@@ -172,8 +172,9 @@ class _PLS(BaseEstimator):
     coefs: array, [p, q]
         The coefficients of the linear model: Y = X coefs + Err
 
-    References
-    ----------
+    Notes
+    -----
+    **References**:
 
     Jacob A. Wegelin. A survey of Partial Least Squares (PLS) methods, with
     emphasis on the two-block case. Technical Report 371, Department of
@@ -477,8 +478,9 @@ class PLSRegression(_PLS):
            scale=True, tol=1e-06)
     >>> Y_pred = pls2.predict(X)
 
-    References
-    ----------
+    Notes
+    -----
+    **References**:
 
     Jacob A. Wegelin. A survey of Partial Least Squares (PLS) methods, with
     emphasis on the two-block case. Technical Report 371, Department of
@@ -583,8 +585,9 @@ class PLSCanonical(_PLS):
            scale=True, tol=1e-06)
     >>> X_c, Y_c = plsca.transform(X, Y)
 
-    References
-    ----------
+    Notes
+    -----
+    **References**:
 
     Jacob A. Wegelin. A survey of Partial Least Squares (PLS) methods, with
     emphasis on the two-block case. Technical Report 371, Department of
@@ -693,8 +696,9 @@ class CCA(_PLS):
             scale=True, tol=1e-06)
     >>> X_c, Y_c = cca.transform(X, Y)
 
-    References
-    ----------
+    Notes
+    -----
+    **References**:
 
     Jacob A. Wegelin. A survey of Partial Least Squares (PLS) methods, with
     emphasis on the two-block case. Technical Report 371, Department of

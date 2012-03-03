@@ -1,26 +1,20 @@
 """
-========================================
-Lasso and Elastic Net for Sparse Signals
-========================================
+========================
+Lasso regression example
+========================
 
 """
 print __doc__
 
 import numpy as np
-import pylab as pl
-
-from sklearn.metrics import r2_score
 
 ###############################################################################
 # generate some sparse data to play with
-np.random.seed(42)
 
 n_samples, n_features = 50, 200
 X = np.random.randn(n_samples, n_features)
 coef = 3 * np.random.randn(n_features)
-inds = np.arange(n_features)
-np.random.shuffle(inds)
-coef[inds[10:]] = 0  # sparsify coef
+coef[10:] = 0  # sparsify coef
 y = np.dot(X, coef)
 
 # add noise
@@ -39,9 +33,9 @@ alpha = 0.1
 lasso = Lasso(alpha=alpha)
 
 y_pred_lasso = lasso.fit(X_train, y_train).predict(X_test)
-r2_score_lasso = r2_score(y_test, y_pred_lasso)
 print lasso
-print "r^2 on test data : %f" % r2_score_lasso
+print "r^2 on test data : %f" % (1 - np.linalg.norm(y_test - y_pred_lasso) ** 2
+                                      / np.linalg.norm(y_test) ** 2)
 
 ###############################################################################
 # ElasticNet
@@ -50,14 +44,6 @@ from sklearn.linear_model import ElasticNet
 enet = ElasticNet(alpha=alpha, rho=0.7)
 
 y_pred_enet = enet.fit(X_train, y_train).predict(X_test)
-r2_score_enet = r2_score(y_test, y_pred_enet)
 print enet
-print "r^2 on test data : %f" % r2_score_enet
-
-pl.plot(enet.coef_, label='Elastic net coefficients')
-pl.plot(lasso.coef_, label='Lasso coefficients')
-pl.plot(coef, '--', label='original coefficients')
-pl.legend(loc='best')
-pl.title("Lasso R^2: %f, Elastic Net R^2: %f" % (r2_score_lasso,
-    r2_score_enet))
-pl.show()
+print "r^2 on test data : %f" % (1 - np.linalg.norm(y_test - y_pred_enet) ** 2
+                                      / np.linalg.norm(y_test) ** 2)

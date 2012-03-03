@@ -601,7 +601,7 @@ class DecisionTreeClassifier(BaseDecisionTree, ClassifierMixin):
         The feature mportances (the higher, the more important the feature).
         The importance I(f) of a feature f is computed as the (normalized)
         total reduction of error brought by that feature. It is also known as
-        the Gini importance [4]_.
+        the Gini importance [4].
 
         .. math::
 
@@ -611,8 +611,9 @@ class DecisionTreeClassifier(BaseDecisionTree, ClassifierMixin):
     --------
     DecisionTreeRegressor
 
-    References
-    ----------
+    Notes
+    -----
+    **References**:
 
     .. [1] http://en.wikipedia.org/wiki/Decision_tree_learning
 
@@ -761,7 +762,7 @@ class DecisionTreeRegressor(BaseDecisionTree, RegressorMixin):
         The feature mportances (the higher, the more important the feature).
         The importance I(f) of a feature f is computed as the (normalized)
         total reduction of error brought by that feature. It is also known as
-        the Gini importance [4]_.
+        the Gini importance [4].
 
         .. math::
 
@@ -771,8 +772,9 @@ class DecisionTreeRegressor(BaseDecisionTree, RegressorMixin):
     --------
     DecisionTreeClassifier
 
-    References
-    ----------
+    Notes
+    -----
+    **References**:
 
     .. [1] http://en.wikipedia.org/wiki/Decision_tree_learning
 
@@ -836,8 +838,9 @@ class ExtraTreeClassifier(DecisionTreeClassifier):
     --------
     ExtraTreeRegressor, ExtraTreesClassifier, ExtraTreesRegressor
 
-    References
-    ----------
+    Notes
+    -----
+    **References**:
 
     .. [1] P. Geurts, D. Ernst., and L. Wehenkel, "Extremely randomized trees",
            Machine Learning, 63(1), 3-42, 2006.
@@ -882,8 +885,9 @@ class ExtraTreeRegressor(DecisionTreeRegressor):
     sklearn.ensemble.ExtraTreesRegressor : An ensemble of extra-trees for
         regression
 
-    References
-    ----------
+    Notes
+    -----
+    **References**:
 
     .. [1] P. Geurts, D. Ernst., and L. Wehenkel, "Extremely randomized trees",
            Machine Learning, 63(1), 3-42, 2006.
