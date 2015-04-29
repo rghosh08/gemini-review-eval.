@@ -6,7 +6,7 @@ from __future__ import print_function, division
 from sympy.assumptions import Q, ask
 from sympy.assumptions.handlers import CommonHandler
 from sympy.ntheory import isprime
-from sympy.core import S, Float
+from sympy.core import S
 
 
 class AskPrimeHandler(CommonHandler):
@@ -18,10 +18,6 @@ class AskPrimeHandler(CommonHandler):
     """
 
     @staticmethod
-    def Expr(expr, assumptions):
-        return expr.is_prime
-
-    @staticmethod
     def _number(expr, assumptions):
         # helper method
         try:
@@ -30,7 +26,7 @@ class AskPrimeHandler(CommonHandler):
                 raise TypeError
         except TypeError:
             return False
-        return isprime(expr)
+        return isprime(i)
 
     @staticmethod
     def Basic(expr, assumptions):
@@ -45,11 +41,13 @@ class AskPrimeHandler(CommonHandler):
         if expr.is_number:
             return AskPrimeHandler._number(expr, assumptions)
         for arg in expr.args:
-            if not ask(Q.integer(arg), assumptions):
-                return None
-        for arg in expr.args:
-            if arg.is_number and arg.is_composite:
-                return False
+            if ask(Q.integer(arg), assumptions):
+                pass
+            else:
+                break
+        else:
+            # a product of integers can't be a prime
+            return False
 
     @staticmethod
     def Pow(expr, assumptions):
@@ -78,11 +76,6 @@ class AskPrimeHandler(CommonHandler):
 
 
 class AskCompositeHandler(CommonHandler):
-
-    @staticmethod
-    def Expr(expr, assumptions):
-        return expr.is_composite
-
     @staticmethod
     def Basic(expr, assumptions):
         _positive = ask(Q.positive(expr), assumptions)
@@ -92,10 +85,6 @@ class AskCompositeHandler(CommonHandler):
                 _prime = ask(Q.prime(expr), assumptions)
                 if _prime is None:
                     return
-                # Positive integer which is not prime is not
-                # necessarily composite
-                if expr.equals(1):
-                    return False
                 return not _prime
             else:
                 return _integer
@@ -104,11 +93,6 @@ class AskCompositeHandler(CommonHandler):
 
 
 class AskEvenHandler(CommonHandler):
-
-    @staticmethod
-    def Expr(expr, assumptions):
-        return expr.is_even
-
     @staticmethod
     def _number(expr, assumptions):
         # helper method
@@ -117,8 +101,6 @@ class AskEvenHandler(CommonHandler):
             if not (expr - i).equals(0):
                 raise TypeError
         except TypeError:
-            return False
-        if isinstance(expr, (float, Float)):
             return False
         return i % 2 == 0
 
@@ -208,6 +190,10 @@ class AskEvenHandler(CommonHandler):
     Rational, Infinity, NegativeInfinity, ImaginaryUnit = [staticmethod(CommonHandler.AlwaysFalse)]*4
 
     @staticmethod
+    def Float(expr, assumptions):
+        return expr % 2 == 0
+
+    @staticmethod
     def NumberSymbol(expr, assumptions):
         return AskEvenHandler._number(expr, assumptions)
 
@@ -232,10 +218,6 @@ class AskOddHandler(CommonHandler):
     Handler for key 'odd'
     Test that an expression represents an odd number
     """
-
-    @staticmethod
-    def Expr(expr, assumptions):
-        return expr.is_odd
 
     @staticmethod
     def Basic(expr, assumptions):

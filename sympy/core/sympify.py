@@ -28,8 +28,8 @@ class CantSympify(object):
     """
     Mix in this trait to a class to disallow sympification of its instances.
 
-    Examples
-    ========
+    Example
+    =======
 
     >>> from sympy.core.sympify import sympify, CantSympify
 
@@ -65,10 +65,6 @@ def sympify(a, locals=None, convert_xor=True, strict=False, rational=False,
        - strings (like "0.09" or "2e-19")
        - booleans, including ``None`` (will leave ``None`` unchanged)
        - lists, sets or tuples containing any of the above
-
-    .. warning::
-        Note that this function uses ``eval``, and thus shouldn't be used on
-        unsanitized input.
 
     If the argument is already a type that SymPy understands, it will do
     nothing but return that value. This can be used at the beginning of a
@@ -144,8 +140,8 @@ def sympify(a, locals=None, convert_xor=True, strict=False, rational=False,
     >>> from sympy.abc import _clash1
     >>> _clash1
     {'C': C, 'E': E, 'I': I, 'N': N, 'O': O, 'Q': Q, 'S': S}
-    >>> sympify('I & Q', _clash1)
-    I & Q
+    >>> sympify('C & Q', _clash1)
+    And(C, Q)
 
     Strict
     ------
@@ -188,7 +184,7 @@ def sympify(a, locals=None, convert_xor=True, strict=False, rational=False,
     ...     def __iter__(self):
     ...         yield 1
     ...         yield 2
-    ...         return
+    ...         raise StopIteration
     ...     def __getitem__(self, i): return list(self)[i]
     ...     def _sympy_(self): return Matrix(self)
     >>> sympify(MyList1())
@@ -205,7 +201,7 @@ def sympify(a, locals=None, convert_xor=True, strict=False, rational=False,
     ...     def __iter__(self):  #     Use _sympy_!
     ...         yield 1
     ...         yield 2
-    ...         return
+    ...         raise StopIteration
     ...     def __getitem__(self, i): return list(self)[i]
     >>> from sympy.core.sympify import converter
     >>> converter[MyList2] = lambda x: Matrix(x)
@@ -235,15 +231,7 @@ def sympify(a, locals=None, convert_xor=True, strict=False, rational=False,
 
     """
     if evaluate is None:
-        if global_evaluate[0] is False:
-            evaluate = global_evaluate[0]
-        else:
-            evaluate = True
-    try:
-        if a in sympy_classes:
-            return a
-    except TypeError: # Type of a is unhashable
-        pass
+        evaluate = global_evaluate[0]
     try:
         cls = a.__class__
     except AttributeError:  # a is probably an old-style class object
@@ -255,23 +243,6 @@ def sympify(a, locals=None, convert_xor=True, strict=False, rational=False,
             raise SympifyError(a)
         else:
             return a
-
-    #Support for basic numpy datatypes
-    if type(a).__module__ == 'numpy':
-        import numpy as np
-        if np.isscalar(a):
-            if not isinstance(a, np.floating):
-                return sympify(np.asscalar(a))
-            else:
-                try:
-                    from sympy.core.numbers import Float
-                    prec = np.finfo(a).nmant
-                    a = str(list(np.reshape(np.asarray(a),
-                                            (1, np.size(a)))[0]))[1:-1]
-                    return Float(a, precision=prec)
-                except NotImplementedError:
-                    raise SympifyError('Translation for numpy float : %s '
-                                       'is not implemented' % a)
 
     try:
         return converter[cls](a)

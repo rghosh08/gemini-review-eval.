@@ -2,6 +2,7 @@ from sympy import (Symbol, Wild, GreaterThan, LessThan, StrictGreaterThan,
     StrictLessThan, pi, I, Rational, sympify, symbols, Dummy
 )
 
+from sympy.core.compatibility import u
 from sympy.utilities.pytest import raises
 
 
@@ -327,7 +328,7 @@ def test_call():
     raises(TypeError, lambda: Wild('x')(1))
 
 def test_unicode():
-    xu = Symbol(u'x')
+    xu = Symbol(u('x'))
     x = Symbol('x')
     assert x == xu
 

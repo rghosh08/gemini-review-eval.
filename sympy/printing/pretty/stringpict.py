@@ -15,7 +15,7 @@ TODO:
 from __future__ import print_function, division
 
 from .pretty_symbology import hobj, vobj, xsym, xobj, pretty_use_unicode
-from sympy.core.compatibility import string_types, range
+from sympy.core.compatibility import u, string_types, range
 
 
 class stringPict(object):
@@ -29,7 +29,6 @@ class stringPict(object):
         """Initialize from string.
         Multiline strings are centered.
         """
-        self.s = s
         #picture is a string that just can be printed
         self.picture = stringPict.equalLengths(s.splitlines())
         #baseline is the line number of the "base line"
@@ -346,7 +345,7 @@ class stringPict(object):
         return str.join('\n', self.picture)
 
     def __unicode__(self):
-        return unicode.join(u'\n', self.picture)
+        return unicode.join(u('\n'), self.picture)
 
     def __repr__(self):
         return "stringPict(%r,%d)" % ('\n'.join(self.picture), self.baseline)
@@ -472,22 +471,15 @@ class prettyForm(stringPict):
         """Make a pretty power.
         """
         a = self
-        use_inline_func_form = False
-        if b.binding == prettyForm.POW:
-            b = stringPict(*b.parens())
         if a.binding > prettyForm.FUNC:
             a = stringPict(*a.parens())
-        elif a.binding == prettyForm.FUNC:
-            # heuristic for when to use inline power
-            if b.height() > 1:
-                a = stringPict(*a.parens())
-            else:
-                use_inline_func_form = True
+        if b.binding == prettyForm.POW:
+            b = stringPict(*b.parens())
 
-        if use_inline_func_form:
+        if a.binding == prettyForm.FUNC:
             #         2
             #  sin  +   + (x)
-            b.baseline = a.prettyFunc.baseline + b.height()
+            b.baseline = a.prettyFunc.baseline + 1
             func = stringPict(*a.prettyFunc.right(b))
             return prettyForm(*func.right(a.prettyArgs))
         else:

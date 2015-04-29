@@ -15,12 +15,8 @@ sympy.stats.rv_interface
 from __future__ import print_function, division
 
 from sympy import (Basic, S, Expr, Symbol, Tuple, And, Add, Eq, lambdify,
-        Equality, Lambda, DiracDelta, sympify)
-from sympy.core.relational import Relational
-from sympy.core.compatibility import string_types
-from sympy.logic.boolalg import Boolean
-from sympy.solvers.solveset import solveset
-from sympy.sets.sets import FiniteSet, ProductSet, Intersection
+        Equality, solve, Lambda, DiracDelta)
+from sympy.sets.sets import FiniteSet, ProductSet
 from sympy.abc import x
 
 
@@ -124,7 +120,7 @@ class PSpace(Basic):
     A Probability Space
 
     Probability Spaces encode processes that equal different values
-    probabilistically. These underly Random Symbols which occur in SymPy
+    probabalistically. These underly Random Symbols which occur in SymPy
     expressions and contain the mechanics to evaluate statistical statements.
 
     See Also
@@ -147,7 +143,7 @@ class PSpace(Basic):
 
     @property
     def values(self):
-        return frozenset(RandomSymbol(sym, self) for sym in self.domain.symbols)
+        return frozenset(RandomSymbol(self, sym) for sym in self.domain.symbols)
 
     @property
     def symbols(self):
@@ -175,7 +171,7 @@ class SinglePSpace(PSpace):
     attributed to a single variable/symbol.
     """
     def __new__(cls, s, distribution):
-        if isinstance(s, string_types):
+        if isinstance(s, str):
             s = Symbol(s)
         if not isinstance(s, Symbol):
             raise TypeError("s should have been string or Symbol")
@@ -183,7 +179,7 @@ class SinglePSpace(PSpace):
 
     @property
     def value(self):
-        return RandomSymbol(self.symbol, self)
+        return RandomSymbol(self, self.symbol)
 
     @property
     def symbol(self):
@@ -224,25 +220,21 @@ class RandomSymbol(Expr):
     convenience functions Normal, Exponential, Coin, Die, FiniteRV, etc....
     """
 
-    def __new__(cls, symbol, pspace=None):
-        if pspace is None:
-            # Allow single arg, representing pspace == PSpace()
-            pspace = PSpace()
+    def __new__(cls, pspace, symbol):
         if not isinstance(symbol, Symbol):
             raise TypeError("symbol should be of type Symbol")
         if not isinstance(pspace, PSpace):
             raise TypeError("pspace variable should be of type PSpace")
-        return Basic.__new__(cls, symbol, pspace)
+        return Basic.__new__(cls, pspace, symbol)
 
     is_finite = True
     is_Symbol = True
-    is_symbol = True
     is_Atom = True
 
     _diff_wrt = True
 
-    pspace = property(lambda self: self.args[1])
-    symbol = property(lambda self: self.args[0])
+    pspace = property(lambda self: self.args[0])
+    symbol = property(lambda self: self.args[1])
     name   = property(lambda self: self.symbol.name)
 
     def _eval_is_positive(self):
@@ -263,7 +255,7 @@ class RandomSymbol(Expr):
 
     @property
     def free_symbols(self):
-        return {self}
+        return set([self])
 
 
 class ProductPSpace(PSpace):
@@ -392,8 +384,7 @@ class ProductDomain(RandomDomain):
         for domain in self.domains:
             # Collect the parts of this event which associate to this domain
             elem = frozenset([item for item in other
-                              if sympify(domain.symbols.contains(item[0]))
-                              is S.true])
+                              if domain.symbols.contains(item[0]) == S.true])
             # Test this sub-event
             if elem not in domain:
                 return False
@@ -430,10 +421,9 @@ def pspace(expr):
     True
     """
 
-    expr = sympify(expr)
     rvs = random_symbols(expr)
     if not rvs:
-        raise ValueError("Expression containing Random Variable expected, not %s" % (expr))
+        return None
     # If only one space present
     if all(rv.pspace == rvs[0].pspace for rv in rvs):
         return rvs[0].pspace
@@ -478,7 +468,7 @@ def given(expr, condition=None, **kwargs):
 
     >>> from sympy.stats import given, density, Die
     >>> X = Die('X', 6)
-    >>> Y = given(X, X > 3)
+    >>> Y = given(X, X>3)
     >>> density(Y).dict
     {4: 1/3, 5: 1/3, 6: 1/3}
 
@@ -512,11 +502,7 @@ def given(expr, condition=None, **kwargs):
     if (isinstance(condition, Equality) and len(condsymbols) == 1 and
         not isinstance(pspace(expr).domain, ConditionalDomain)):
         rv = tuple(condsymbols)[0]
-
-        results = solveset(condition, rv)
-        if isinstance(results, Intersection) and S.Reals in results.args:
-            results = list(results.args[1])
-
+        results = solve(condition, rv)
         return sum(expr.subs(rv, res) for res in results)
 
     # Get full probability space of both the expression and the condition
@@ -559,7 +545,7 @@ def expectation(expr, condition=None, numsamples=None, evaluate=True, **kwargs):
     >>> E(2*X + 1)
     8
 
-    >>> E(X, X > 3) # Expectation of X given that it is above 3
+    >>> E(X, X>3) # Expectation of X given that it is above 3
     5
     """
 
@@ -594,13 +580,14 @@ def probability(condition, given_condition=None, numsamples=None,
     Parameters
     ==========
 
-    condition : Combination of Relationals containing RandomSymbols
+    expr : Relational containing RandomSymbols
         The condition of which you want to compute the probability
-    given_condition : Combination of Relationals containing RandomSymbols
-        A conditional expression. P(X > 1, X > 0) is expectation of X > 1
-        given X > 0
+    given_condition : Relational containing RandomSymbols
+        A conditional expression. P(X>1, X>0) is expectation of X>1 given X>0
     numsamples : int
         Enables sampling and approximates the probability with this many samples
+    evalf : Bool (defaults to True)
+        If sampling return a number rather than a complex expression
     evaluate : Bool (defaults to True)
         In case of continuous systems return unevaluated integral
 
@@ -610,30 +597,13 @@ def probability(condition, given_condition=None, numsamples=None,
     >>> from sympy.stats import P, Die
     >>> from sympy import Eq
     >>> X, Y = Die('X', 6), Die('Y', 6)
-    >>> P(X > 3)
+    >>> P(X>3)
     1/2
-    >>> P(Eq(X, 5), X > 2) # Probability that X == 5 given that X > 2
+    >>> P(Eq(X, 5), X>2) # Probability that X == 5 given that X > 2
     1/4
-    >>> P(X > Y)
+    >>> P(X>Y)
     5/12
     """
-
-    condition = sympify(condition)
-    given_condition = sympify(given_condition)
-
-    if given_condition is not None and \
-            not isinstance(given_condition, (Relational, Boolean)):
-        raise ValueError("%s is not a relational or combination of relationals"
-                % (given_condition))
-    if given_condition == False:
-        return S.Zero
-    if not isinstance(condition, (Relational, Boolean)):
-        raise ValueError("%s is not a relational or combination of relationals"
-                % (condition))
-    if condition is S.true:
-        return S.One
-    if condition is S.false:
-        return S.Zero
 
     if numsamples:
         return sampling_P(condition, given_condition, numsamples=numsamples,
@@ -694,8 +664,7 @@ def density(expr, condition=None, evaluate=True, numsamples=None, **kwargs):
     expr : Expr containing RandomSymbols
         The expression of which you want to compute the density value
     condition : Relational containing RandomSymbols
-        A conditional expression. density(X > 1, X > 0) is density of X > 1
-        given X > 0
+        A conditional expression. density(X>1, X>0) is density of X>1 given X>0
     numsamples : int
         Enables sampling and approximates the density with this many samples
 
@@ -748,11 +717,11 @@ def cdf(expr, condition=None, evaluate=True, **kwargs):
     {1: 1/6, 2: 1/6, 3: 1/6, 4: 1/6, 5: 1/6, 6: 1/6}
     >>> cdf(D)
     {1: 1/6, 2: 1/3, 3: 1/2, 4: 2/3, 5: 5/6, 6: 1}
-    >>> cdf(3*D, D > 2)
+    >>> cdf(3*D, D>2)
     {9: 1/4, 12: 1/2, 15: 3/4, 18: 1}
 
     >>> cdf(X)
-    Lambda(_z, -erfc(sqrt(2)*_z/2)/2 + 1)
+    Lambda(_z, erf(sqrt(2)*_z/2)/2 + 1/2)
     """
     if condition is not None:  # If there is a condition
         # Recompute on new conditional expr
@@ -782,13 +751,13 @@ def where(condition, given_condition=None, **kwargs):
     >>> X = Normal('x', 0, 1)
 
     >>> where(X**2<1)
-    Domain: (-1 < x) & (x < 1)
+    Domain: And(-1 < x, x < 1)
 
     >>> where(X**2<1).set
-    Interval(-1, 1, True, True)
+    (-1, 1)
 
     >>> where(And(D1<=D2 , D2<3))
-    Domain: ((Eq(a, 1)) & (Eq(b, 1))) | ((Eq(a, 1)) & (Eq(b, 2))) | ((Eq(a, 2)) & (Eq(b, 2)))    """
+    Domain: Or(And(Eq(a, 1), Eq(b, 1)), And(Eq(a, 1), Eq(b, 2)), And(Eq(a, 2), Eq(b, 2)))    """
     if given_condition is not None:  # If there is a condition
         # Recompute on new conditional expr
         return where(given(condition, given_condition, **kwargs), **kwargs)
@@ -1068,10 +1037,9 @@ def pspace_independent(a, b):
     pspace_independent(a, b) implies independent(a, b)
     independent(a, b) does not imply pspace_independent(a, b)
     """
-    a_symbols = set(pspace(b).symbols)
-    b_symbols = set(pspace(a).symbols)
-
-    if len(a_symbols.intersection(b_symbols)) == 0:
+    a_symbols = pspace(b).symbols
+    b_symbols = pspace(a).symbols
+    if len(a_symbols.intersect(b_symbols)) == 0:
         return True
     return None
 
@@ -1086,7 +1054,7 @@ def rv_subs(expr, symbols=None):
         symbols = random_symbols(expr)
     if not symbols:
         return expr
-    swapdict = {rv: rv.symbol for rv in symbols}
+    swapdict = dict([(rv, rv.symbol) for rv in symbols])
     return expr.xreplace(swapdict)
 
 class NamedArgsMixin(object):
@@ -1105,5 +1073,5 @@ def _value_check(condition, message):
 
     Raises ValueError with message if condition is not True
     """
-    if condition == False:
+    if condition != True:
         raise ValueError(message)

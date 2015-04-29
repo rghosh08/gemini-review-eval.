@@ -28,7 +28,7 @@ class IntegerRing(Ring, CharacteristicZero, SimpleDomain):
         return QQ
 
     def algebraic_field(self, *extension):
-        r"""Returns an algebraic field, i.e. `\mathbb{Q}(\alpha, \ldots)`. """
+        r"""Returns an algebraic field, i.e. `\mathbb{Q}(\alpha, \dots)`. """
         return self.get_field().algebraic_field(*extension)
 
     def from_AlgebraicField(K1, a, K0):

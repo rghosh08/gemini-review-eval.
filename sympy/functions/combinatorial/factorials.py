@@ -1,20 +1,15 @@
 from __future__ import print_function, division
 
-from sympy.core import S, sympify, Dummy, Mod
+from sympy.core import S, sympify, Dummy
 from sympy.core.function import Function, ArgumentIndexError
 from sympy.core.logic import fuzzy_and
-from sympy.core.numbers import Integer, pi
-from sympy.core.relational import Eq
-
+from sympy.core.numbers import Integer
 from sympy.ntheory import sieve
-
 from math import sqrt as _sqrt
 
-from sympy.core.compatibility import reduce, range, HAS_GMPY
+from sympy.core.compatibility import reduce, range
 from sympy.core.cache import cacheit
 
-from sympy.polys.polytools import poly_from_expr
-from sympy.polys.polyerrors import PolificationFailed
 
 
 class CombinatorialFunction(Function):
@@ -46,7 +41,7 @@ class factorial(CombinatorialFunction):
        kind is very useful in case of combinatorial simplification.
 
        Computation of the factorial is done using two algorithms. For
-       small arguments a precomputed look up table is used. However for bigger
+       small arguments naive product is evaluated. However for bigger
        input algorithm Prime-Swing is used. It is the fastest algorithm
        known and computes n! via prime factorization of special class
        of numbers, called here the 'Swing Numbers'.
@@ -93,8 +88,6 @@ class factorial(CombinatorialFunction):
         12155, 230945, 46189, 969969, 88179, 2028117, 676039, 16900975, 1300075,
         35102025, 5014575, 145422675, 9694845, 300540195, 300540195
     ]
-
-    _small_factorials = []
 
     @classmethod
     def _swing(cls, n):
@@ -152,23 +145,20 @@ class factorial(CombinatorialFunction):
                 if n.is_negative:
                     return S.ComplexInfinity
                 else:
-                    n = n.p
+                    n, result = n.p, 1
 
                     if n < 20:
-                        if not cls._small_factorials:
-                            result = 1
-                            for i in range(1, 20):
-                                result *= i
-                                cls._small_factorials.append(result)
-                        result = cls._small_factorials[n-1]
-
-                    # GMPY factorial is faster, use it when available
-                    elif HAS_GMPY:
-                        from sympy.core.compatibility import gmpy
-                        result = gmpy.fac(n)
-
+                        for i in range(2, n + 1):
+                            result *= i
                     else:
-                        bits = bin(n).count('1')
+                        N, bits = n, 0
+
+                        while N != 0:
+                            if N & 1 == 1:
+                                bits += 1
+
+                            N = N >> 1
+
                         result = cls._recursive(n)*2**(n - bits)
 
                     return Integer(result)
@@ -207,7 +197,7 @@ class MultiFactorial(CombinatorialFunction):
 
 
 class subfactorial(CombinatorialFunction):
-    r"""The subfactorial counts the derangements of n items and is
+    """The subfactorial counts the derangements of n items and is
     defined for non-negative integers as::
 
               ,
@@ -219,14 +209,9 @@ class subfactorial(CombinatorialFunction):
     It can also be written as int(round(n!/exp(1))) but the recursive
     definition with caching is implemented for this function.
 
-    An interesting analytic expression is the following [2]_
+    This function is generalized to noninteger arguments [2]_ as
 
     .. math:: !x = \Gamma(x + 1, -1)/e
-
-    which is valid for non-negative integers x. The above formula
-    is not very useful incase of non-integers. :math:`\Gamma(x + 1, -1)` is
-    single-valued only for integral arguments x, elsewhere on the positive real
-    axis it has an infinite number of branches none of which are real.
 
     References
     ==========
@@ -266,10 +251,8 @@ class subfactorial(CombinatorialFunction):
         if arg.is_Number:
             if arg.is_Integer and arg.is_nonnegative:
                 return cls._eval(arg)
-            elif arg is S.NaN:
-                return S.NaN
             elif arg is S.Infinity:
-                return S.Infinity
+                return arg
 
     def _eval_is_even(self):
         if self.args[0].is_odd and self.args[0].is_nonnegative:
@@ -333,10 +316,9 @@ class factorial2(CombinatorialFunction):
     @classmethod
     def eval(cls, arg):
         # TODO: extend this to complex numbers?
-
         if arg.is_Number:
-            if not arg.is_Integer:
-                raise ValueError("argument must be nonnegative integer or negative odd integer")
+            if arg.is_infinite:
+                return
 
             # This implementation is faster than the recursive one
             # It also avoids "maximum recursion depth exceeded" runtime error
@@ -344,13 +326,13 @@ class factorial2(CombinatorialFunction):
                 if arg.is_even:
                     k = arg / 2
                     return 2 ** k * factorial(k)
+
                 return factorial(arg) / factorial2(arg - 1)
 
+            if arg.is_even:
+                raise ValueError("argument must be nonnegative or odd")
 
-            if arg.is_odd:
-                return arg * (S.NegativeOne) ** ((1 - arg) / 2) / factorial2(-arg)
-            raise ValueError("argument must be nonnegative integer or negative odd integer")
-
+            return arg * (S.NegativeOne) ** ((1 - arg) / 2) / factorial2(-arg)
 
     def _eval_is_even(self):
         # Double factorial is even for every positive even input
@@ -397,10 +379,6 @@ class factorial2(CombinatorialFunction):
             if n.is_odd:
                 return ((n + 1) / 2).is_even
 
-    def _eval_rewrite_as_gamma(self, n):
-        from sympy import gamma, Piecewise, sqrt
-        return 2**(n/2)*gamma(n/2 + 1) * Piecewise((1, Eq(Mod(n, 2), 0)), (sqrt(2/pi), Eq(Mod(n, 2), 1)))
-
 
 ###############################################################################
 ######################## RISING and FALLING FACTORIALS ########################
@@ -409,53 +387,34 @@ class factorial2(CombinatorialFunction):
 
 class RisingFactorial(CombinatorialFunction):
     """Rising factorial (also called Pochhammer symbol) is a double valued
-    function arising in concrete mathematics, hypergeometric functions
-    and series expansions. It is defined by:
+       function arising in concrete mathematics, hypergeometric functions
+       and series expansions. It is defined by:
 
-                rf(x, k) = x * (x + 1) * ... * (x + k - 1)
+                   rf(x, k) = x * (x+1) * ... * (x + k-1)
 
-    where 'x' can be arbitrary expression and 'k' is an integer. For
-    more information check "Concrete mathematics" by Graham, pp. 66
-    or visit http://mathworld.wolfram.com/RisingFactorial.html page.
+       where 'x' can be arbitrary expression and 'k' is an integer. For
+       more information check "Concrete mathematics" by Graham, pp. 66
+       or visit http://mathworld.wolfram.com/RisingFactorial.html page.
 
-    When x is a polynomial f of a single variable y of order >= 1,
-    rf(x,k) = f(y) * f(y+1) * ... * f(x+k-1) as described in
-    Peter Paule, "Greatest Factorial Factorization and Symbolic Summation",
-    Journal of Symbolic Computation, vol. 20, pp. 235-268, 1995.
+       Examples
+       ========
 
-    Examples
-    ========
+       >>> from sympy import rf
+       >>> from sympy.abc import x
 
-    >>> from sympy import rf, symbols, factorial, ff, binomial
-    >>> from sympy.abc import x
-    >>> n, k = symbols('n k', integer=True)
-    >>> rf(x, 0)
-    1
-    >>> rf(1, 5)
-    120
-    >>> rf(x, 5) == x*(1 + x)*(2 + x)*(3 + x)*(4 + x)
-    True
-    >>> rf(x**3, 2)
-    Poly(x**6 + 3*x**5 + 3*x**4 + x**3, x, domain='ZZ')
+       >>> rf(x, 0)
+       1
 
-    Rewrite
+       >>> rf(1, 5)
+       120
 
-    >>> rf(x, k).rewrite(ff)
-    FallingFactorial(k + x - 1, k)
-    >>> rf(x, k).rewrite(binomial)
-    binomial(k + x - 1, k)*factorial(k)
-    >>> rf(n, k).rewrite(factorial)
-    factorial(k + n - 1)/factorial(n - 1)
+       >>> rf(x, 5) == x*(1 + x)*(2 + x)*(3 + x)*(4 + x)
+       True
 
-    See Also
-    ========
+       See Also
+       ========
 
-    factorial, factorial2, FallingFactorial
-
-    References
-    ==========
-
-    .. [1] https://en.wikipedia.org/wiki/Pochhammer_symbol
+       factorial, factorial2, FallingFactorial
     """
 
     @classmethod
@@ -463,12 +422,14 @@ class RisingFactorial(CombinatorialFunction):
         x = sympify(x)
         k = sympify(k)
 
-        if x is S.NaN or k is S.NaN:
+        if x is S.NaN:
             return S.NaN
         elif x is S.One:
             return factorial(k)
         elif k.is_Integer:
-            if k is S.Zero:
+            if k is S.NaN:
+                return S.NaN
+            elif k is S.Zero:
                 return S.One
             else:
                 if k.is_positive:
@@ -480,53 +441,18 @@ class RisingFactorial(CombinatorialFunction):
                         else:
                             return S.Infinity
                     else:
-                        try:
-                            F, opt = poly_from_expr(x)
-                        except PolificationFailed:
-                            return reduce(lambda r, i: r*(x + i), range(0, int(k)), 1)
-                        if len(opt.gens) > 1 or F.degree() <= 1:
-                            return reduce(lambda r, i: r*(x + i), range(0, int(k)), 1)
-                        else:
-                            v = opt.gens[0]
-                            return reduce(lambda r, i:
-                                          r*(F.subs(v, v + i).expand()),
-                                          range(0, int(k)), 1)
+                        return reduce(lambda r, i: r*(x + i), range(0, int(k)), 1)
                 else:
                     if x is S.Infinity:
                         return S.Infinity
                     elif x is S.NegativeInfinity:
                         return S.Infinity
                     else:
-                        try:
-                            F, opt = poly_from_expr(x)
-                        except PolificationFailed:
-                            return 1/reduce(lambda r, i:
-                                            r*(x - i),
-                                            range(1, abs(int(k)) + 1), 1)
-                        if len(opt.gens) > 1 or F.degree() <= 1:
-                            return 1/reduce(lambda r, i:
-                                            r*(x - i),
-                                            range(1, abs(int(k)) + 1), 1)
-                        else:
-                            v = opt.gens[0]
-                            return 1/reduce(lambda r, i:
-                                            r*(F.subs(v, v - i).expand()),
-                                            range(1, abs(int(k)) + 1), 1)
+                        return 1/reduce(lambda r, i: r*(x - i), range(1, abs(int(k)) + 1), 1)
 
     def _eval_rewrite_as_gamma(self, x, k):
         from sympy import gamma
         return gamma(x + k) / gamma(x)
-
-    def _eval_rewrite_as_FallingFactorial(self, x, k):
-        return FallingFactorial(x + k - 1, k)
-
-    def _eval_rewrite_as_factorial(self, x, k):
-        if x.is_integer and k.is_integer:
-            return factorial(k + x - 1) / factorial(x - 1)
-
-    def _eval_rewrite_as_binomial(self, x, k):
-        if k.is_integer:
-            return factorial(k) * binomial(x + k - 1, k)
 
     def _eval_is_integer(self):
         return fuzzy_and((self.args[0].is_integer, self.args[1].is_integer,
@@ -539,54 +465,31 @@ class RisingFactorial(CombinatorialFunction):
 
 class FallingFactorial(CombinatorialFunction):
     """Falling factorial (related to rising factorial) is a double valued
-    function arising in concrete mathematics, hypergeometric functions
-    and series expansions. It is defined by
+       function arising in concrete mathematics, hypergeometric functions
+       and series expansions. It is defined by
 
-                ff(x, k) = x * (x-1) * ... * (x - k+1)
+                   ff(x, k) = x * (x-1) * ... * (x - k+1)
 
-    where 'x' can be arbitrary expression and 'k' is an integer. For
-    more information check "Concrete mathematics" by Graham, pp. 66
-    or visit http://mathworld.wolfram.com/FallingFactorial.html page.
+       where 'x' can be arbitrary expression and 'k' is an integer. For
+       more information check "Concrete mathematics" by Graham, pp. 66
+       or visit http://mathworld.wolfram.com/FallingFactorial.html page.
 
-    When x is a polynomial f of a single variable y of order >= 1,
-    ff(x,k) = f(y) * f(y-1) * ... * f(x-k+1) as described in
-    Peter Paule, "Greatest Factorial Factorization and Symbolic Summation",
-    Journal of Symbolic Computation, vol. 20, pp. 235-268, 1995.
+       >>> from sympy import ff
+       >>> from sympy.abc import x
 
-    >>> from sympy import ff, factorial, rf, gamma, polygamma, binomial, symbols
-    >>> from sympy.abc import x, k
-    >>> n, m = symbols('n m', integer=True)
-    >>> ff(x, 0)
-    1
-    >>> ff(5, 5)
-    120
-    >>> ff(x, 5) == x*(x-1)*(x-2)*(x-3)*(x-4)
-    True
-    >>> ff(x**2, 2)
-    Poly(x**4 - 2*x**3 + x**2, x, domain='ZZ')
-    >>> ff(n, n)
-    factorial(n)
+       >>> ff(x, 0)
+       1
 
-    Rewrite
+       >>> ff(5, 5)
+       120
 
-    >>> ff(x, k).rewrite(gamma)
-    (-1)**k*gamma(k - x)/gamma(-x)
-    >>> ff(x, k).rewrite(rf)
-    RisingFactorial(-k + x + 1, k)
-    >>> ff(x, m).rewrite(binomial)
-    binomial(x, m)*factorial(m)
-    >>> ff(n, m).rewrite(factorial)
-    factorial(n)/factorial(-m + n)
+       >>> ff(x, 5) == x*(x-1)*(x-2)*(x-3)*(x-4)
+       True
 
-    See Also
-    ========
+       See Also
+       ========
 
-    factorial, factorial2, RisingFactorial
-
-    References
-    ==========
-
-    .. [1] http://mathworld.wolfram.com/FallingFactorial.html
+       factorial, factorial2, RisingFactorial
     """
 
     @classmethod
@@ -594,12 +497,12 @@ class FallingFactorial(CombinatorialFunction):
         x = sympify(x)
         k = sympify(k)
 
-        if x is S.NaN or k is S.NaN:
+        if x is S.NaN:
             return S.NaN
-        elif k.is_integer and x == k:
-            return factorial(x)
         elif k.is_Integer:
-            if k is S.Zero:
+            if k is S.NaN:
+                return S.NaN
+            elif k is S.Zero:
                 return S.One
             else:
                 if k.is_positive:
@@ -611,53 +514,18 @@ class FallingFactorial(CombinatorialFunction):
                         else:
                             return S.Infinity
                     else:
-                        try:
-                            F, opt = poly_from_expr(x)
-                        except PolificationFailed:
-                            return reduce(lambda r, i: r*(x - i),
-                                          range(0, int(k)), 1)
-                        if len(opt.gens) > 1 or F.degree() <= 1:
-                            return reduce(lambda r, i: r*(x - i),
-                                          range(0, int(k)), 1)
-                        else:
-                            v = opt.gens[0]
-                            return reduce(lambda r, i:
-                                          r*(F.subs(v, v - i).expand()),
-                                          range(0, int(k)), 1)
+                        return reduce(lambda r, i: r*(x - i), range(0, int(k)), 1)
                 else:
                     if x is S.Infinity:
                         return S.Infinity
                     elif x is S.NegativeInfinity:
                         return S.Infinity
                     else:
-                        try:
-                            F, opt = poly_from_expr(x)
-                        except PolificationFailed:
-                            return 1/reduce(lambda r, i: r*(x + i),
-                                            range(1, abs(int(k)) + 1), 1)
-                        if len(opt.gens) > 1 or F.degree() <= 1:
-                            return 1/reduce(lambda r, i: r*(x + i),
-                                            range(1, abs(int(k)) + 1), 1)
-                        else:
-                            v = opt.gens[0]
-                            return 1/reduce(lambda r, i:
-                                            r*(F.subs(v, v + i).expand()),
-                                            range(1, abs(int(k)) + 1), 1)
+                        return 1/reduce(lambda r, i: r*(x + i), range(1, abs(int(k)) + 1), 1)
 
     def _eval_rewrite_as_gamma(self, x, k):
         from sympy import gamma
-        return (-1)**k*gamma(k - x) / gamma(-x)
-
-    def _eval_rewrite_as_RisingFactorial(self, x, k):
-        return rf(x - k + 1, k)
-
-    def _eval_rewrite_as_binomial(self, x, k):
-        if k.is_integer:
-            return factorial(k) * binomial(x, k)
-
-    def _eval_rewrite_as_factorial(self, x, k):
-        if x.is_integer and k.is_integer:
-            return factorial(x) / factorial(x - k)
+        return (-1)**k * gamma(-x + k) / gamma(-x)
 
     def _eval_is_integer(self):
         return fuzzy_and((self.args[0].is_integer, self.args[1].is_integer,
@@ -665,8 +533,7 @@ class FallingFactorial(CombinatorialFunction):
 
     def _sage_(self):
         import sage.all as sage
-        return sage.falling_factorial(self.args[0]._sage_(),
-                                      self.args[1]._sage_())
+        return sage.falling_factorial(self.args[0]._sage_(), self.args[1]._sage_())
 
 
 rf = RisingFactorial
@@ -810,13 +677,15 @@ class binomial(CombinatorialFunction):
     def eval(cls, n, k):
         n, k = map(sympify, (n, k))
         d = n - k
-        if d.is_zero or k.is_zero:
+        if d.is_zero:
             return S.One
         elif d.is_zero is False:
             if (k - 1).is_zero:
                 return n
             elif k.is_negative:
                 return S.Zero
+            elif k.is_zero:
+                return S.One
             elif n.is_integer and n.is_nonnegative and d.is_negative:
                 return S.Zero
         if k.is_Integer and k > 0 and n.is_Number:
@@ -858,16 +727,5 @@ class binomial(CombinatorialFunction):
         from sympy import gamma
         return gamma(n + 1)/(gamma(k + 1)*gamma(n - k + 1))
 
-    def _eval_rewrite_as_tractable(self, n, k):
-        return self._eval_rewrite_as_gamma(n, k).rewrite('tractable')
-
-    def _eval_rewrite_as_FallingFactorial(self, n, k):
-        if k.is_integer:
-            return ff(n, k) / factorial(k)
-
     def _eval_is_integer(self):
-        n, k = self.args
-        if n.is_integer and k.is_integer:
-            return True
-        elif k.is_integer is False:
-            return False
+        return self.args[0].is_integer and self.args[1].is_integer

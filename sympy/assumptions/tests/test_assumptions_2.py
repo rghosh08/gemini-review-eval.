@@ -7,7 +7,6 @@ from sympy.assumptions.ask import _extract_facts, Q
 from sympy.core import symbols
 from sympy.logic.boolalg import Or
 from sympy.printing import pretty
-from sympy.utilities.pytest import XFAIL
 
 
 def test_equal():
@@ -50,3 +49,9 @@ def test_global():
     global_assumptions.clear()
     assert not Q.is_true(x > 0) in global_assumptions
     assert not Q.is_true(y > 0) in global_assumptions
+
+
+def test_composite_predicates():
+    pred = Q.integer | ~Q.positive
+    assert type(pred(x)) is Or
+    assert pred(x) == Q.integer(x) | ~Q.positive(x)

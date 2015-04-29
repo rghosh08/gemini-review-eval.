@@ -5,18 +5,11 @@
 """
 
 from __future__ import division
-from sympy.physics.units import second, meter, kilogram, ampere
 
 __all__ = ['Medium']
 
 from sympy import Symbol, sympify, sqrt
-from sympy.physics.units import speed_of_light, u0, e0
-
-
-c = speed_of_light.convert_to(meter/second)
-_e0mksa = e0.convert_to(ampere**2*second**4/(kilogram*meter**3))
-_u0mksa = u0.convert_to(meter*kilogram/(ampere**2*second**2))
-
+from sympy.physics.units import c, u0, e0
 
 class Medium(Symbol):
 
@@ -53,9 +46,9 @@ class Medium(Symbol):
     >>> m1 = Medium('m1')
     >>> m2 = Medium('m2', epsilon, mu)
     >>> m1.intrinsic_impedance
-    149896229*pi*kilogram*meter**2/(1250000*ampere**2*second**3)
+    149896229*pi*kg*m**2/(1250000*A**2*s**3)
     >>> m2.refractive_index
-    299792458*meter*sqrt(epsilon*mu)/second
+    299792458*m*sqrt(epsilon*mu)/s
 
 
     References
@@ -81,8 +74,8 @@ class Medium(Symbol):
         elif permittivity is not None and permeability is not None:
             obj._n = c*sqrt(permittivity*permeability)
         elif permittivity is None and permeability is None:
-            obj._permittivity = _e0mksa
-            obj._permeability = _u0mksa
+            obj._permittivity = e0
+            obj._permeability = u0
         return obj
 
     @property
@@ -103,7 +96,7 @@ class Medium(Symbol):
         >>> from sympy.physics.optics import Medium
         >>> m = Medium('m')
         >>> m.intrinsic_impedance
-        149896229*pi*kilogram*meter**2/(1250000*ampere**2*second**3)
+        149896229*pi*kg*m**2/(1250000*A**2*s**3)
 
         """
         return sqrt(self._permeability/self._permittivity)
@@ -119,7 +112,7 @@ class Medium(Symbol):
         >>> from sympy.physics.optics import Medium
         >>> m = Medium('m')
         >>> m.speed
-        299792458*meter/second
+        299792458*m/s
 
         """
         return 1/sqrt(self._permittivity*self._permeability)
@@ -138,7 +131,7 @@ class Medium(Symbol):
         1
 
         """
-        return (c/self.speed)
+        return c/self.speed
 
     @property
     def permittivity(self):
@@ -151,7 +144,7 @@ class Medium(Symbol):
         >>> from sympy.physics.optics import Medium
         >>> m = Medium('m')
         >>> m.permittivity
-        625000*ampere**2*second**4/(22468879468420441*pi*kilogram*meter**3)
+        625000*A**2*s**4/(22468879468420441*pi*kg*m**3)
 
         """
         return self._permittivity
@@ -167,7 +160,7 @@ class Medium(Symbol):
         >>> from sympy.physics.optics import Medium
         >>> m = Medium('m')
         >>> m.permeability
-        pi*kilogram*meter/(2500000*ampere**2*second**2)
+        pi*kg*m/(2500000*A**2*s**2)
 
         """
         return self._permeability

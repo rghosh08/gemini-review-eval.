@@ -1,4 +1,4 @@
-"""Real and complex elements. """
+"""Real and complex elements with built-in truncation. """
 
 from __future__ import print_function, division
 
@@ -19,7 +19,13 @@ class RealElement(_mpf, DomainElement):
     __slots__ = ['__mpf__']
 
     def _set_mpf(self, val):
-        self.__mpf__ = val
+        prec, rounding = self.context._prec_rounding
+        tol = self.context.tol
+
+        if mpf_lt(mpf_abs(val, prec, rounding), tol):
+            self.__mpf__ = fzero
+        else:
+            self.__mpf__ = val
 
     _mpf_ = property(lambda self: self.__mpf__, _set_mpf)
 
@@ -33,7 +39,20 @@ class ComplexElement(_mpc, DomainElement):
     __slots__ = ['__mpc__']
 
     def _set_mpc(self, val):
-        self.__mpc__ = val
+        prec, rounding = self.context._prec_rounding
+        tol = self.context.tol
+
+        # norm = mpc_abs(val, prec, rounding)
+        # tol = mpf_max(tol, mpf_mul(norm, tol))
+
+        re, im = val
+
+        if mpf_lt(mpf_abs(re, prec, rounding), tol):
+            re = fzero
+        if mpf_lt(mpf_abs(im, prec, rounding), tol):
+            im = fzero
+
+        self.__mpc__ = (re, im)
 
     _mpc_ = property(lambda self: self.__mpc__, _set_mpc)
 

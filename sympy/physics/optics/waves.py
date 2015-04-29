@@ -13,10 +13,7 @@ __all__ = ['TWave']
 from sympy import (sympify, pi, sin, cos, sqrt, Symbol, S,
     symbols, Derivative, atan2)
 from sympy.core.expr import Expr
-from sympy.physics.units import speed_of_light, meter, second
-
-
-c = speed_of_light.convert_to(meter/second)
+from sympy.physics.units import c
 
 
 class TWave(Expr):
@@ -71,7 +68,7 @@ class TWave(Expr):
     >>> w3.phase
     atan2(A1*cos(phi1) + A2*cos(phi2), A1*sin(phi1) + A2*sin(phi2))
     >>> w3.speed
-    299792458*meter/(second*n)
+    299792458*m/(n*s)
     >>> w3.angular_velocity
     2*pi*f
 
@@ -152,7 +149,7 @@ class TWave(Expr):
         >>> A, phi, f = symbols('A, phi, f')
         >>> w = TWave(A, f, phi)
         >>> w.wavelength
-        299792458*meter/(second*f*n)
+        299792458*m/(f*n*s)
         """
         return c/(self._frequency*self._n)
 
@@ -204,7 +201,7 @@ class TWave(Expr):
         >>> A, phi, f = symbols('A, phi, f')
         >>> w = TWave(A, f, phi)
         >>> w.speed
-        299792458*meter/(second*n)
+        299792458*m/(n*s)
         """
         return self.wavelength*self._frequency
 
@@ -238,7 +235,7 @@ class TWave(Expr):
         >>> A, phi, f = symbols('A, phi, f')
         >>> w = TWave(A, f, phi)
         >>> w.wavenumber
-        pi*second*f*n/(149896229*meter)
+        pi*f*n*s/(149896229*m)
         """
         return 2*pi/self.wavelength
 

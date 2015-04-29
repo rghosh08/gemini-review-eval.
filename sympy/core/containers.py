@@ -32,9 +32,9 @@ class Tuple(Basic):
 
     """
 
-    def __new__(cls, *args):
+    def __new__(cls, *args, **assumptions):
         args = [ sympify(arg) for arg in args ]
-        obj = Basic.__new__(cls, *args)
+        obj = Basic.__new__(cls, *args, **assumptions)
         return obj
 
     def __getitem__(self, i):
@@ -194,7 +194,8 @@ class Dict(Basic):
     """
 
     def __new__(cls, *args):
-        if len(args) == 1 and isinstance(args[0], (dict, Dict)):
+        if len(args) == 1 and ((args[0].__class__ is dict) or
+                             (args[0].__class__ is Dict)):
             items = [Tuple(k, v) for k, v in args[0].items()]
         elif iterable(args) and all(len(arg) == 2 for arg in args):
             items = [Tuple(k, v) for k, v in args]
