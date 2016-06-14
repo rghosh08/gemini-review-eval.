@@ -390,7 +390,7 @@ class StrPrinter(Printer):
         return "Rational function field in %s over %s with %s order" % \
             (", ".join(map(self._print, field.symbols)), field.domain, field.order)
 
-    def _print_FreeGroupElement(self, elm):
+    def _print_FreeGroupElm(self, elm):
         return elm.__str__()
 
     def _print_PolyElement(self, poly):
@@ -665,7 +665,7 @@ class StrPrinter(Printer):
         return self._print_tuple(expr)
 
     def _print_Transpose(self, T):
-        return "%s.T" % self.parenthesize(T.arg, PRECEDENCE["Pow"])
+        return "%s'" % self.parenthesize(T.arg, PRECEDENCE["Pow"])
 
     def _print_Uniform(self, expr):
         return "Uniform(%s, %s)" % (expr.a, expr.b)

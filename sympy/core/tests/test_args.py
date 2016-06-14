@@ -730,7 +730,7 @@ def test_sympy__stats__rv__RandomSymbol():
     from sympy.stats.rv import RandomSymbol
     from sympy.stats.crv import SingleContinuousPSpace
     A = SingleContinuousPSpace(x, nd)
-    assert _test_args(RandomSymbol(x, A))
+    assert _test_args(RandomSymbol(A, x))
 
 
 def test_sympy__stats__rv__ProductPSpace():
@@ -1263,9 +1263,6 @@ def test_sympy__functions__elementary__hyperbolic__asech():
     from sympy.functions.elementary.hyperbolic import asech
     assert _test_args(asech(2))
 
-def test_sympy__functions__elementary__hyperbolic__acsch():
-    from sympy.functions.elementary.hyperbolic import acsch
-    assert _test_args(acsch(2))
 
 def test_sympy__functions__elementary__hyperbolic__cosh():
     from sympy.functions.elementary.hyperbolic import cosh
@@ -1543,11 +1540,6 @@ def test_sympy__functions__special__elliptic_integrals__elliptic_pi():
 def test_sympy__functions__special__delta_functions__DiracDelta():
     from sympy.functions.special.delta_functions import DiracDelta
     assert _test_args(DiracDelta(x, 1))
-
-
-def test_sympy__functions__special__singularity_functions__SingularityFunction():
-    from sympy.functions.special.singularity_functions import SingularityFunction
-    assert _test_args(SingularityFunction(x, y, z))
 
 
 def test_sympy__functions__special__delta_functions__Heaviside():
@@ -3684,20 +3676,6 @@ def test_sympy__ntheory__factor___udivisor_sigma():
     k = symbols('k', integer=True)
     n = symbols('n', integer=True)
     t = udivisor_sigma(n, k)
-    assert _test_args(t)
-
-
-def test_sympy__ntheory__factor___primenu():
-    from sympy.ntheory.factor_ import primenu
-    n = symbols('n', integer=True)
-    t = primenu(n)
-    assert _test_args(t)
-
-
-def test_sympy__ntheory__factor___primeomega():
-    from sympy.ntheory.factor_ import primeomega
-    n = symbols('n', integer=True)
-    t = primeomega(n)
     assert _test_args(t)
 
 

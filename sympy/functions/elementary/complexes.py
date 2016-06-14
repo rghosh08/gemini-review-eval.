@@ -1,6 +1,7 @@
 from __future__ import print_function, division
 
 from sympy.core import S, Add, Mul, sympify, Symbol, Dummy
+from sympy.core.compatibility import u
 from sympy.core.exprtools import factor_terms
 from sympy.core.function import (Function, Derivative, ArgumentIndexError,
     AppliedUndef)
@@ -51,8 +52,6 @@ class re(Function):
     @classmethod
     def eval(cls, arg):
         if arg is S.NaN:
-            return S.NaN
-        elif arg is S.ComplexInfinity:
             return S.NaN
         elif arg.is_real:
             return arg
@@ -145,8 +144,6 @@ class im(Function):
     @classmethod
     def eval(cls, arg):
         if arg is S.NaN:
-            return S.NaN
-        elif arg is S.ComplexInfinity:
             return S.NaN
         elif arg.is_real:
             return S.Zero
@@ -468,11 +465,9 @@ class Abs(Function):
                     if base.func is cls and exponent is S.NegativeOne:
                         return arg
                     return Abs(base)**exponent
-                if base.is_nonnegative:
+                if base.is_positive == True:
                     return base**re(exponent)
-                if base.is_negative:
-                    return (-base)**re(exponent)*exp(-S.Pi*im(exponent))
-                return
+                return (-base)**re(exponent)*exp(-S.Pi*im(exponent))
         if isinstance(arg, exp):
             return exp(re(arg.args[0]))
         if isinstance(arg, AppliedUndef):

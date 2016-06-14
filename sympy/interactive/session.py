@@ -416,11 +416,15 @@ def init_session(ipython=None, pretty_print=True, order=None,
                 raise RuntimeError("IPython is not available on this system")
             ip = None
         else:
-            try:
-                from IPython import get_ipython
-                ip = get_ipython()
-            except ImportError:
-                ip = None
+            if V(IPython.__version__) >= '0.11':
+                try:
+                    ip = get_ipython()
+                except NameError:
+                    ip = None
+            else:
+                ip = IPython.ipapi.get()
+                if ip:
+                    ip = ip.IP
         in_ipython = bool(ip)
         if ipython is None:
             ipython = in_ipython
@@ -468,10 +472,9 @@ def init_session(ipython=None, pretty_print=True, order=None,
     message = _make_message(ipython, quiet, _preexec_source)
 
     if not in_ipython:
-        print(message)
-        mainloop()
+        mainloop(message)
         sys.exit('Exiting ...')
     else:
-        print(message)
+        ip.write(message)
         import atexit
-        atexit.register(lambda: print("Exiting ...\n"))
+        atexit.register(lambda ip: ip.write("Exiting ...\n"), ip)
