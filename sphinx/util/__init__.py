@@ -224,7 +224,7 @@ def save_traceback(app):
                    platform.python_version(),
                    platform.python_implementation(),
                    docutils.__version__, docutils.__version_details__,
-                   jinja2.__version__,  # type: ignore
+                   jinja2.__version__,
                    last_msgs)).encode('utf-8'))
     if app is not None:
         for extname, extmod in iteritems(app._extensions):
@@ -393,11 +393,11 @@ def parselinenos(spec, total):
                 items.append(int(begend[0]) - 1)
             elif len(begend) == 2:
                 start, end = begend
-                start = start or 1  # type: ignore
-                                    # left half open (cf. -10)
-                end = end or total  # type: ignore
-                                    # right half open (cf. 10-)
-                items.extend(range(int(start) - 1, int(end)))
+                start = int(start or 1)  # left half open (cf. -10)
+                end = int(end or total)  # right half open (cf. 10-)
+                if start > end:  # invalid range (cf. 10-1)
+                    raise ValueError
+                items.extend(range(start - 1, end))
             else:
                 raise ValueError
         except Exception:
@@ -558,7 +558,7 @@ def encode_uri(uri):
 
 def split_docinfo(text):
     # type: (unicode) -> Sequence[unicode]
-    docinfo_re = re.compile('\\A((?:\\s*:\\w+:.*?\n(?:[ \\t]+.*?\n)*)+)', re.M)
+    docinfo_re = re.compile('\A((?:\s*:\w+:.*?\n(?:[ \t]+.*?\n)*)+)', re.M)
     result = docinfo_re.split(text, 1)  # type: ignore
     if len(result) == 1:
         return '', result[0]

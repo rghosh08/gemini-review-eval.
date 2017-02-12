@@ -13,9 +13,6 @@ Incompatible changes
 * LaTeX positioned long tables horizontally centered, and short ones
   flushed left (no text flow around table.) The position now defaults to center in
   both cases, and it will obey Docutils 0.13 ``:align:`` option (refs #3415, #3377)
-* option directive also allows all punctuations for the option name (refs: #3366)
-* #3413: if :rst:dir:`literalinclude`'s ``:start-after:`` is used, make ``:lines:``
-  relative (refs #3412)
 
 Features removed
 ----------------
@@ -56,8 +53,6 @@ Features added
   :confval:`suppress_warnings`.
 * #3377: latex: Add support for Docutils 0.13 ``:align:`` option for tables
   (but does not implement text flow around table).
-* latex: footnotes from inside tables are hyperlinked (except from captions or
-  headers) (refs: #3422)
 
 Bugs fixed
 ----------
@@ -84,10 +79,6 @@ Deprecated
   - ``BuildEnvironment.create_index()``
 
   Please use ``sphinx.environment.adapters`` modules instead.
-* The LaTeX package ``footnote.sty`` will not be loaded anymore at Sphinx 1.7,
-  as Sphinx's ``footnotehyper-sphinx.sty`` will define all macros rather than
-  patch them. In particular the ``\makesavenoteenv`` macro is not in use anymore
-  and its definition will be removed at Sphinx 1.7.
 
 Release 1.5.3 (in development)
 ==============================
@@ -117,11 +108,6 @@ Bugs fixed
 * #3394: When ``'pointsize'`` is not ``10pt``, Japanese ``'manual'`` document
   gets wrong PDF page dimensions
 * #3399: quickstart: conf.py was not overwritten by template
-* #3366: option directive does not allow punctuations
-* #3410: return code in :confval:`release` breaks html search
-* #3427: autodoc: memory addresses are not stripped on Windows
-* #3428: xetex build tests fail due to fontspec v2.6 defining ``\strong``
-* #3349: Result of ``IndexBuilder.load()`` is broken
 
 Testing
 --------

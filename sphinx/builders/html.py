@@ -10,7 +10,6 @@
 """
 
 import os
-import re
 import sys
 import zlib
 import codecs
@@ -61,7 +60,6 @@ INVENTORY_FILENAME = 'objects.inv'
 LAST_BUILD_FILENAME = 'last_build'
 
 logger = logging.getLogger(__name__)
-return_codes_re = re.compile('[\r\n]+')
 
 
 def get_stable_hash(obj):
@@ -350,7 +348,7 @@ class StandaloneHTMLBuilder(Builder):
         self.globalcontext = dict(
             embedded = self.embedded,
             project = self.config.project,
-            release = return_codes_re.sub('', self.config.release),
+            release = self.config.release,
             version = self.config.version,
             last_updated = self.last_updated,
             copyright = self.config.copyright,
@@ -1034,7 +1032,7 @@ class SingleFileHTMLBuilder(StandaloneHTMLBuilder):
         return tree
 
     def assemble_toc_secnumbers(self):
-        # type: () -> Dict[unicode, Dict[unicode, Tuple[int, ...]]]
+        # type: () -> Dict[unicode, Dict[Tuple[unicode, unicode], Tuple[int, ...]]]
         # Assemble toc_secnumbers to resolve section numbers on SingleHTML.
         # Merge all secnumbers to single secnumber.
         #
@@ -1044,16 +1042,15 @@ class SingleFileHTMLBuilder(StandaloneHTMLBuilder):
         #
         #       There are related codes in inline_all_toctres() and
         #       HTMLTranslter#add_secnumber().
-        new_secnumbers = {}  # type: Dict[unicode, Tuple[int, ...]]
+        new_secnumbers = {}
         for docname, secnums in iteritems(self.env.toc_secnumbers):
             for id, secnum in iteritems(secnums):
-                alias = "%s/%s" % (docname, id)
-                new_secnumbers[alias] = secnum
+                new_secnumbers[(docname, id)] = secnum
 
         return {self.config.master_doc: new_secnumbers}
 
     def assemble_toc_fignumbers(self):
-        # type: () -> Dict[unicode, Dict[unicode, Dict[unicode, Tuple[int, ...]]]]  # NOQA
+        # type: () -> Dict[unicode, Dict[Tuple[unicode, unicode], Dict[unicode, Tuple[int, ...]]]]  # NOQA
         # Assemble toc_fignumbers to resolve figure numbers on SingleHTML.
         # Merge all fignumbers to single fignumber.
         #
@@ -1063,14 +1060,13 @@ class SingleFileHTMLBuilder(StandaloneHTMLBuilder):
         #
         #       There are related codes in inline_all_toctres() and
         #       HTMLTranslter#add_fignumber().
-        new_fignumbers = {}  # type: Dict[unicode, Dict[unicode, Tuple[int, ...]]]
+        new_fignumbers = {}  # type: Dict[Tuple[unicode, unicode], Dict[unicode, Tuple[int, ...]]]  # NOQA
         # {u'foo': {'figure': {'id2': (2,), 'id1': (1,)}}, u'bar': {'figure': {'id1': (3,)}}}
         for docname, fignumlist in iteritems(self.env.toc_fignumbers):
             for figtype, fignums in iteritems(fignumlist):
-                alias = "%s/%s" % (docname, figtype)
-                new_fignumbers.setdefault(alias, {})
+                new_fignumbers.setdefault((docname, figtype), {})
                 for id, fignum in iteritems(fignums):
-                    new_fignumbers[alias][id] = fignum
+                    new_fignumbers[(docname, figtype)][id] = fignum
 
         return {self.config.master_doc: new_fignumbers}
 
