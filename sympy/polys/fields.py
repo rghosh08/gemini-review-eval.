@@ -105,13 +105,12 @@ class FracField(DefaultPrinting):
         domain = ring.domain
         order = ring.order
 
-        _hash_tuple = (cls.__name__, symbols, ngens, domain, order)
-        obj = _field_cache.get(_hash_tuple)
+        _hash = hash((cls.__name__, symbols, ngens, domain, order))
+        obj = _field_cache.get(_hash)
 
         if obj is None:
             obj = object.__new__(cls)
-            obj._hash_tuple = _hash_tuple
-            obj._hash = hash(_hash_tuple)
+            obj._hash = _hash
             obj.ring = ring
             obj.dtype = type("FracElement", (FracElement,), {"field": obj})
             obj.symbols = symbols
@@ -131,7 +130,7 @@ class FracField(DefaultPrinting):
                     if not hasattr(obj, name):
                         setattr(obj, name, generator)
 
-            _field_cache[_hash_tuple] = obj
+            _field_cache[_hash] = obj
 
         return obj
 
@@ -146,12 +145,10 @@ class FracField(DefaultPrinting):
         return self._hash
 
     def __eq__(self, other):
-        return isinstance(other, FracField) and \
-            (self.symbols, self.ngens, self.domain, self.order) == \
-            (other.symbols, other.ngens, other.domain, other.order)
+        return self is other
 
     def __ne__(self, other):
-        return not self.__eq__(other)
+        return self is not other
 
     def raw_new(self, numer, denom=None):
         return self.dtype(numer, denom)
@@ -296,7 +293,7 @@ class FracElement(DomainElement, DefaultPrinting, CantSympify):
         return self.numer.as_expr(*symbols)/self.denom.as_expr(*symbols)
 
     def __eq__(f, g):
-        if isinstance(g, FracElement) and f.field == g.field:
+        if isinstance(g, f.field.dtype):
             return f.numer == g.numer and f.denom == g.denom
         else:
             return f.numer == g and f.denom == f.field.ring.one

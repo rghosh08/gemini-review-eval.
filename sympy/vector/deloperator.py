@@ -15,8 +15,7 @@ class Del(Basic):
             SymPyDeprecationWarning(
                 feature="delop operator inside coordinate system",
                 useinstead="it as instance Del class",
-                deprecated_since_version="1.1",
-                issue=12866,
+                deprecated_since_version="1.1"
             ).warn()
         obj = super(Del, cls).__new__(cls)
         obj._name = "delop"
@@ -41,8 +40,8 @@ class Del(Basic):
         Examples
         ========
 
-        >>> from sympy.vector import CoordSys3D, Del
-        >>> C = CoordSys3D('C')
+        >>> from sympy.vector import CoordSysCartesian, Del
+        >>> C = CoordSysCartesian('C')
         >>> delop = Del()
         >>> delop.gradient(9)
         0
@@ -75,9 +74,9 @@ class Del(Basic):
         Examples
         ========
 
-        >>> from sympy.vector import CoordSys3D, Del
+        >>> from sympy.vector import CoordSysCartesian, Del
         >>> delop = Del()
-        >>> C = CoordSys3D('C')
+        >>> C = CoordSysCartesian('C')
         >>> delop.dot(C.x*C.i)
         Derivative(C.x, C.x)
         >>> v = C.x*C.y*C.z * (C.i + C.j + C.k)
@@ -109,8 +108,8 @@ class Del(Basic):
         Examples
         ========
 
-        >>> from sympy.vector import CoordSys3D, Del
-        >>> C = CoordSys3D('C')
+        >>> from sympy.vector import CoordSysCartesian, Del
+        >>> C = CoordSysCartesian('C')
         >>> delop = Del()
         >>> v = C.x*C.y*C.z * (C.i + C.j + C.k)
         >>> delop.cross(v, doit = True)

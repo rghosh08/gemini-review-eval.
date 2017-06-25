@@ -175,8 +175,7 @@ def _construct_composite(coeffs, opt):
             break
 
     if reals:
-        max_prec = max([c._prec for c in coeffs])
-        ground = RealField(prec=max_prec)
+        ground = RR
     elif rationals:
         ground = QQ
     else:
