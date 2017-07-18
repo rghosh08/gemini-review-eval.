@@ -1,7 +1,6 @@
 from sympy import (Sieve, binomial_coefficients, binomial_coefficients_list,
     Mul, S, Pow, sieve, Symbol, summation, Dummy,
     factorial as fac)
-from sympy.core.evalf import bitcount
 from sympy.core.numbers import Integer, Rational
 from sympy.core.compatibility import long, range
 
@@ -13,7 +12,7 @@ from sympy.ntheory import (isprime, n_order, is_primitive_root,
     factorrat, reduced_totient)
 from sympy.ntheory.factor_ import (smoothness, smoothness_p,
     antidivisors, antidivisor_count, core, digits, udivisors, udivisor_sigma,
-    udivisor_count, primenu, primeomega, small_trailing)
+    udivisor_count, primenu, primeomega)
 from sympy.ntheory.generate import cycle_length
 from sympy.ntheory.multinomial import (
     multinomial_coefficients, multinomial_coefficients_iterator)
@@ -67,7 +66,7 @@ def multiproduct(seq=(), start=1):
     return units * multiproduct(multi)**2
 
 
-def test_trailing_bitcount():
+def test_trailing():
     assert trailing(0) == 0
     assert trailing(1) == 0
     assert trailing(-1) == 0
@@ -79,10 +78,6 @@ def test_trailing_bitcount():
         assert trailing((1 << i) * 31337) == i
     assert trailing((1 << 1000001)) == 1000001
     assert trailing((1 << 273956)*7**37) == 273956
-    # issue 12709
-    big = small_trailing[-1]*2
-    assert trailing(-big) == trailing(big)
-    assert bitcount(-big) == bitcount(big)
 
 
 def test_multiplicity():
@@ -306,9 +301,6 @@ def test_totient():
     assert totient(5009) == 5008
     assert totient(2**100) == 2**99
 
-    raises(ValueError, lambda: totient(30.1))
-    raises(ValueError, lambda: totient(20.001))
-
     m = Symbol("m", integer=True)
     assert totient(m)
     assert totient(m).subs(m, 3**10) == 3**10 - 3**9
@@ -316,16 +308,6 @@ def test_totient():
 
     n = Symbol("n", integer=True, positive=True)
     assert totient(n).is_integer
-
-    x=Symbol("x", integer=False)
-    raises(ValueError, lambda: totient(x))
-
-    y=Symbol("y", positive=False)
-    raises(ValueError, lambda: totient(y))
-
-    z=Symbol("z", positive=True, integer=True)
-    raises(ValueError, lambda: totient(2**(-z)))
-
 
 def test_reduced_totient():
     assert [reduced_totient(k) for k in range(1, 16)] == \

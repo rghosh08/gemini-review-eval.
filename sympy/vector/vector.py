@@ -2,8 +2,7 @@ from sympy.core.assumptions import StdFactKB
 from sympy.core import S, Pow, Symbol, sympify
 from sympy.core.expr import AtomicExpr, Expr
 from sympy.core.compatibility import range
-from sympy.matrices import det
-from sympy import sqrt, ImmutableMatrix as Matrix
+from sympy import diff as df, sqrt, ImmutableMatrix as Matrix
 from sympy.vector.coordsysrect import CoordSys3D
 from sympy.vector.basisdependent import (BasisDependent, BasisDependentAdd,
                                          BasisDependentMul, BasisDependentZero)
@@ -61,7 +60,7 @@ class Vector(BasisDependent):
         expression).
         If 'other' is a Dyadic, the dot product is returned as a Vector.
         If 'other' is an instance of Del, returns the directional
-        derivative operator as a Python function. If this function is
+        derivate operator as a Python function. If this function is
         applied to a scalar expression, it returns the directional
         derivative of the scalar field wrt this Vector.
 
@@ -110,8 +109,20 @@ class Vector(BasisDependent):
         # Check if the other is a del operator
         if isinstance(other, Del):
             def directional_derivative(field):
-                from sympy.vector.functions import directional_derivative
-                return directional_derivative(field, self)
+                from sympy.vector.operators import _get_coord_sys_from_expr
+                coord_sys = _get_coord_sys_from_expr(field)
+                if coord_sys is not None:
+                    field = express(field, coord_sys, variables=True)
+                    out = self.dot(coord_sys._i) * df(field, coord_sys._x)
+                    out += self.dot(coord_sys._j) * df(field, coord_sys._y)
+                    out += self.dot(coord_sys._k) * df(field, coord_sys._z)
+                    if out == 0 and isinstance(field, Vector):
+                        out = Vector.zero
+                    return out
+                elif isinstance(field, Vector) :
+                    return Vector.zero
+                else:
+                    return S(0)
             return directional_derivative
 
         if isinstance(self, VectorZero) or isinstance(other, VectorZero):
@@ -178,12 +189,32 @@ class Vector(BasisDependent):
                 isinstance(other, VectorZero)):
             return Vector.zero
 
+        # Compute cross product
+        def _det(mat):
+            """This is needed as a little method for to find the determinant
+            of a list in python.
+            SymPy's Matrix won't take in Vector, so need a custom function.
+            The user shouldn't be calling this.
+
+            """
+
+            return (mat[0][0] * (mat[1][1] * mat[2][2] - mat[1][2] *
+                                 mat[2][1]) +
+                    mat[0][1] * (mat[1][2] * mat[2][0] - mat[1][0] *
+                                 mat[2][2]) +
+                    mat[0][2] * (mat[1][0] * mat[2][1] - mat[1][1] *
+                                 mat[2][0]))
+
         outvec = Vector.zero
         for system, vect in other.separate().items():
-            tempm = [[system.i, system.j, system.k],
-                     [self & system.i, self & system.j, self & system.k],
-                     [vect & system.i, vect & system.j, vect & system.k]]
-            outvec += det(Matrix(tempm))
+            tempi = system.i
+            tempj = system.j
+            tempk = system.k
+            tempm = [[tempi, tempj, tempk],
+                     [self & tempi, self & tempj, self & tempk],
+                     [vect & tempi, vect & tempj, vect & tempk]]
+            outvec += _det(tempm)
+
         return outvec
 
     def __xor__(self, other):
@@ -325,11 +356,8 @@ class BaseVector(Vector, AtomicExpr):
 
     """
 
-    def __new__(cls, index, system, pretty_str=None, latex_str=None):
-        if pretty_str is None:
-            pretty_str = "x{0}".format(index)
-        if latex_str is None:
-            latex_str = "x_{0}".format(index)
+    def __new__(cls, name, index, system, pretty_str, latex_str):
+        name = str(name)
         pretty_str = str(pretty_str)
         latex_str = str(latex_str)
         # Verify arguments
@@ -337,14 +365,15 @@ class BaseVector(Vector, AtomicExpr):
             raise ValueError("index must be 0, 1 or 2")
         if not isinstance(system, CoordSys3D):
             raise TypeError("system should be a CoordSys3D")
-        name = system._vector_names[index]
         # Initialize an object
-        obj = super(BaseVector, cls).__new__(cls, S(index), system)
+        obj = super(BaseVector, cls).__new__(cls, Symbol(name), S(index),
+                                             system, Symbol(pretty_str),
+                                             Symbol(latex_str))
         # Assign important attributes
         obj._base_instance = obj
         obj._components = {obj: S(1)}
         obj._measure_number = S(1)
-        obj._name = system._name + '.' + name
+        obj._name = name
         obj._pretty_form = u'' + pretty_str
         obj._latex_form = latex_str
         obj._system = system
@@ -428,7 +457,7 @@ class VectorZero(BasisDependentZero, Vector):
 
     _op_priority = 12.1
     _pretty_form = u'0'
-    _latex_form = r'\mathbf{\hat{0}}'
+    _latex_form = '\mathbf{\hat{0}}'
 
     def __new__(cls):
         obj = BasisDependentZero.__new__(cls)

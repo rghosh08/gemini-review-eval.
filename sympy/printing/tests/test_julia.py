@@ -207,9 +207,9 @@ def test_containers():
 def test_julia_noninline():
     source = julia_code((x+y)/Catalan, assign_to='me', inline=False)
     expected = (
-        "const Catalan = %s\n"
+        "const Catalan = 0.915965594177219\n"
         "me = (x + y)/Catalan"
-    ) % Catalan.evalf(17)
+    )
     assert source == expected
 
 

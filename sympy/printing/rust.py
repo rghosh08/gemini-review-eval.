@@ -223,7 +223,7 @@ class RustCodePrinter(CodePrinter):
     _default_settings = {
         'order': None,
         'full_prec': 'auto',
-        'precision': 17,
+        'precision': 15,
         'user_functions': {},
         'human': True,
         'contract': True,

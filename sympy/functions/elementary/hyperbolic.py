@@ -771,13 +771,7 @@ class sech(ReciprocalHyperbolicFunction):
 ############################# HYPERBOLIC INVERSES #############################
 ###############################################################################
 
-class InverseHyperbolicFunction(Function):
-    """Base class for inverse hyperbolic functions."""
-
-    pass
-
-
-class asinh(InverseHyperbolicFunction):
+class asinh(Function):
     """
     The inverse hyperbolic sine function.
 
@@ -853,6 +847,9 @@ class asinh(InverseHyperbolicFunction):
             return self.func(arg)
 
     def _eval_rewrite_as_log(self, x):
+        """
+        Rewrites asinh as log function.
+        """
         return log(x + sqrt(x**2 + 1))
 
     def inverse(self, argindex=1):
@@ -862,7 +859,7 @@ class asinh(InverseHyperbolicFunction):
         return sinh
 
 
-class acosh(InverseHyperbolicFunction):
+class acosh(Function):
     """
     The inverse hyperbolic cosine function.
 
@@ -957,9 +954,6 @@ class acosh(InverseHyperbolicFunction):
         else:
             return self.func(arg)
 
-    def _eval_rewrite_as_log(self, x):
-        return log(x + sqrt(x + 1) * sqrt(x - 1))
-
     def inverse(self, argindex=1):
         """
         Returns the inverse of this function.
@@ -967,7 +961,7 @@ class acosh(InverseHyperbolicFunction):
         return cosh
 
 
-class atanh(InverseHyperbolicFunction):
+class atanh(Function):
     """
     The inverse hyperbolic tangent function.
 
@@ -1035,9 +1029,6 @@ class atanh(InverseHyperbolicFunction):
         else:
             return self.func(arg)
 
-    def _eval_rewrite_as_log(self, x):
-        return (log(1 + x) - log(1 - x)) / 2
-
     def inverse(self, argindex=1):
         """
         Returns the inverse of this function.
@@ -1045,7 +1036,7 @@ class atanh(InverseHyperbolicFunction):
         return tanh
 
 
-class acoth(InverseHyperbolicFunction):
+class acoth(Function):
     """
     The inverse hyperbolic cotangent function.
 
@@ -1110,9 +1101,6 @@ class acoth(InverseHyperbolicFunction):
         else:
             return self.func(arg)
 
-    def _eval_rewrite_as_log(self, x):
-        return (log(1 + 1/x) - log(1 - 1/x)) / 2
-
     def inverse(self, argindex=1):
         """
         Returns the inverse of this function.
@@ -1120,7 +1108,7 @@ class acoth(InverseHyperbolicFunction):
         return coth
 
 
-class asech(InverseHyperbolicFunction):
+class asech(Function):
     """
     The inverse hyperbolic secant function.
 
@@ -1244,10 +1232,10 @@ class asech(InverseHyperbolicFunction):
         return sech
 
     def _eval_rewrite_as_log(self, arg):
-        return log(1/arg + sqrt(1/arg - 1) * sqrt(1/arg + 1))
+        return log(1/arg + sqrt(1/arg**2 - 1))
 
 
-class acsch(InverseHyperbolicFunction):
+class acsch(Function):
     """
     The inverse hyperbolic cosecant function.
 

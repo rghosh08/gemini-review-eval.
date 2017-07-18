@@ -1,7 +1,6 @@
 """Base class for all the objects in SymPy"""
 from __future__ import print_function, division
 from collections import Mapping, defaultdict
-from itertools import chain
 
 from .assumptions import BasicMeta, ManagedProperties
 from .cache import cacheit
@@ -313,7 +312,7 @@ class Basic(with_metaclass(ManagedProperties)):
             try:
                 other = _sympify(other)
             except SympifyError:
-                return NotImplemented
+                return False    # sympy != other
 
             if type(self) != type(other):
                 return False
@@ -329,7 +328,7 @@ class Basic(with_metaclass(ManagedProperties)):
 
            but faster
         """
-        return not self == other
+        return not self.__eq__(other)
 
     def dummy_eq(self, other, symbol=None):
         """
@@ -702,10 +701,7 @@ class Basic(with_metaclass(ManagedProperties)):
         """A stub to allow Basic args (like Tuple) to be skipped when computing
         the content and primitive components of an expression.
 
-        See Also
-        ========
-
-        sympy.core.expr.Expr.as_content_primitive
+        See docstring of Expr.as_content_primitive
         """
         return S.One, self
 
@@ -1180,7 +1176,7 @@ class Basic(with_metaclass(ManagedProperties)):
 
     def _has_matcher(self):
         """Helper for .has()"""
-        return lambda other: self == other
+        return self.__eq__
 
     def replace(self, query, value, map=False, simultaneous=True, exact=False):
         """
@@ -1650,13 +1646,8 @@ class Basic(with_metaclass(ManagedProperties)):
                 if i in Basic._constructor_postprocessor_mapping:
                     for k, v in Basic._constructor_postprocessor_mapping[i].items():
                         postprocessors[k].extend([j for j in v if j not in postprocessors[k]])
-                else:
-                    postprocessor_mappings = (
-                        Basic._constructor_postprocessor_mapping[cls].items()
-                        for cls in type(i).mro()
-                        if cls in Basic._constructor_postprocessor_mapping
-                    )
-                    for k, v in chain.from_iterable(postprocessor_mappings):
+                elif type(i) in Basic._constructor_postprocessor_mapping:
+                    for k, v in Basic._constructor_postprocessor_mapping[type(i)].items():
                         postprocessors[k].extend([j for j in v if j not in postprocessors[k]])
             except TypeError:
                 pass

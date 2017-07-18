@@ -22,15 +22,14 @@ c = speed_of_light.convert_to(meter/second)
 class TWave(Expr):
 
     r"""
-    This is a simple transverse sine wave travelling in a one-dimensional space.
-    Basic properties are required at the time of creation of the object,
-    but they can be changed later with respective methods provided.
+    This is a simple transverse sine wave travelling in a one dimensional space.
+    Basic properties are required at the time of creation of the object but
+    they can be changed later with respective methods provided.
 
-    It is represented as :math:`A \times cos(k*x - \omega \times t + \phi )`,
-    where :math:`A` is the amplitude, :math:`\omega` is the angular velocity,
-    :math:`k` is the wavenumber (spatial frequency), :math:`x` is a spatial variable
-    to represent the position on the dimension on which the wave propagates,
-    and :math:`\phi` is the phase angle of the wave.
+    It has been represented as :math:`A \times cos(k*x - \omega \times t + \phi )`
+    where :math:`A` is amplitude, :math:`\omega` is angular velocity, :math:`k`is
+    wavenumber, :math:`x` is a spatial variable to represent the position on the
+    dimension on which the wave propagates and :math:`\phi` is phase angle of the wave.
 
 
     Arguments
@@ -108,8 +107,7 @@ class TWave(Expr):
     @property
     def frequency(self):
         """
-        Returns the frequency of the wave,
-        in cycles per second.
+        Returns the frequency of the wave.
 
         Examples
         ========
@@ -126,8 +124,7 @@ class TWave(Expr):
     @property
     def time_period(self):
         """
-        Returns the temporal period of the wave,
-        in seconds per cycle.
+        Returns the time period of the wave.
 
         Examples
         ========
@@ -144,8 +141,7 @@ class TWave(Expr):
     @property
     def wavelength(self):
         """
-        Returns the wavelength (spatial period) of the wave,
-        in meters per cycle.
+        Returns wavelength of the wave.
         It depends on the medium of the wave.
 
         Examples
@@ -180,8 +176,7 @@ class TWave(Expr):
     @property
     def phase(self):
         """
-        Returns the phase angle of the wave,
-        in radians.
+        Returns the phase angle of the wave.
 
         Examples
         ========
@@ -198,9 +193,8 @@ class TWave(Expr):
     @property
     def speed(self):
         """
-        Returns the propagation speed of the wave,
-        in meters per second.
-        It is dependent on the propagation medium.
+        Returns the speed of travelling wave.
+        It is medium dependent.
 
         Examples
         ========
@@ -217,8 +211,7 @@ class TWave(Expr):
     @property
     def angular_velocity(self):
         """
-        Returns the angular velocity of the wave,
-        in radians per second.
+        Returns angular velocity of the wave.
 
         Examples
         ========
@@ -235,8 +228,7 @@ class TWave(Expr):
     @property
     def wavenumber(self):
         """
-        Returns the wavenumber of the wave,
-        in radians per meter.
+        Returns wavenumber of the wave.
 
         Examples
         ========

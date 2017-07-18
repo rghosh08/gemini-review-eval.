@@ -1000,11 +1000,11 @@ class DMP(PicklableWithSlots, CantSympify):
         return False
 
     def __ne__(f, g):
-        return not f == g
+        return not f.__eq__(g)
 
     def eq(f, g, strict=False):
         if not strict:
-            return f == g
+            return f.__eq__(g)
         else:
             return f._strict_eq(g)
 
@@ -1018,19 +1018,19 @@ class DMP(PicklableWithSlots, CantSympify):
 
     def __lt__(f, g):
         _, _, _, F, G = f.unify(g)
-        return F < G
+        return F.__lt__(G)
 
     def __le__(f, g):
         _, _, _, F, G = f.unify(g)
-        return F <= G
+        return F.__le__(G)
 
     def __gt__(f, g):
         _, _, _, F, G = f.unify(g)
-        return F > G
+        return F.__gt__(G)
 
     def __ge__(f, g):
         _, _, _, F, G = f.unify(g)
-        return F >= G
+        return F.__ge__(G)
 
     def __nonzero__(f):
         return not dmp_zero_p(f.rep, f.lev)
@@ -1465,19 +1465,19 @@ class DMF(PicklableWithSlots, CantSympify):
 
     def __lt__(f, g):
         _, _, _, F, G = f.frac_unify(g)
-        return F < G
+        return F.__lt__(G)
 
     def __le__(f, g):
         _, _, _, F, G = f.frac_unify(g)
-        return F <= G
+        return F.__le__(G)
 
     def __gt__(f, g):
         _, _, _, F, G = f.frac_unify(g)
-        return F > G
+        return F.__gt__(G)
 
     def __ge__(f, g):
         _, _, _, F, G = f.frac_unify(g)
-        return F >= G
+        return F.__ge__(G)
 
     def __nonzero__(f):
         return not dmp_zero_p(f.num, f.lev)
@@ -1730,19 +1730,19 @@ class ANP(PicklableWithSlots, CantSympify):
 
     def __lt__(f, g):
         _, _, F, G, _ = f.unify(g)
-        return F < G
+        return F.__lt__(G)
 
     def __le__(f, g):
         _, _, F, G, _ = f.unify(g)
-        return F <= G
+        return F.__le__(G)
 
     def __gt__(f, g):
         _, _, F, G, _ = f.unify(g)
-        return F > G
+        return F.__gt__(G)
 
     def __ge__(f, g):
         _, _, F, G, _ = f.unify(g)
-        return F >= G
+        return F.__ge__(G)
 
     def __nonzero__(f):
         return bool(f.rep)

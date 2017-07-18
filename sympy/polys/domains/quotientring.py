@@ -85,7 +85,7 @@ class QuotientRingElement(object):
         return self.ring.is_zero(self - om)
 
     def __ne__(self, om):
-        return not self == om
+        return not self.__eq__(om)
 
 
 class QuotientRing(Ring):
