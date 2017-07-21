@@ -1,13 +1,15 @@
 """Test the split module"""
 from __future__ import division
 import warnings
-import pytest
+
 import numpy as np
 from scipy.sparse import coo_matrix, csc_matrix, csr_matrix
 from scipy import stats
 from itertools import combinations
 from itertools import combinations_with_replacement
 
+from sklearn.utils.testing import assert_true
+from sklearn.utils.testing import assert_false
 from sklearn.utils.testing import assert_equal
 from sklearn.utils.testing import assert_almost_equal
 from sklearn.utils.testing import assert_raises
@@ -21,7 +23,6 @@ from sklearn.utils.testing import assert_warns_message
 from sklearn.utils.testing import assert_warns
 from sklearn.utils.testing import assert_raise_message
 from sklearn.utils.testing import ignore_warnings
-from sklearn.utils.testing import assert_no_warnings
 from sklearn.utils.validation import _num_samples
 from sklearn.utils.mocking import MockDataFrame
 
@@ -47,12 +48,14 @@ from sklearn.model_selection import RepeatedStratifiedKFold
 from sklearn.linear_model import Ridge
 
 from sklearn.model_selection._split import _validate_shuffle_split
+from sklearn.model_selection._split import _CVIterableWrapper
 from sklearn.model_selection._split import _build_repr
-from sklearn.model_selection._split import CV_WARNING
-from sklearn.model_selection._split import NSPLIT_WARNING
 
 from sklearn.datasets import load_digits
 from sklearn.datasets import make_classification
+
+from sklearn.externals import six
+from sklearn.externals.six.moves import zip
 
 from sklearn.utils.fixes import comb
 
@@ -99,27 +102,27 @@ class MockClassifier(object):
         if X.ndim >= 3 and not self.allow_nd:
             raise ValueError('X cannot be d')
         if sample_weight is not None:
-            assert sample_weight.shape[0] == X.shape[0], (
-                'MockClassifier extra fit_param sample_weight.shape[0]'
-                ' is {0}, should be {1}'.format(sample_weight.shape[0],
-                                                X.shape[0]))
+            assert_true(sample_weight.shape[0] == X.shape[0],
+                        'MockClassifier extra fit_param sample_weight.shape[0]'
+                        ' is {0}, should be {1}'.format(sample_weight.shape[0],
+                                                        X.shape[0]))
         if class_prior is not None:
-            assert class_prior.shape[0] == len(np.unique(y)), (
+            assert_true(class_prior.shape[0] == len(np.unique(y)),
                         'MockClassifier extra fit_param class_prior.shape[0]'
                         ' is {0}, should be {1}'.format(class_prior.shape[0],
                                                         len(np.unique(y))))
         if sparse_sample_weight is not None:
             fmt = ('MockClassifier extra fit_param sparse_sample_weight'
                    '.shape[0] is {0}, should be {1}')
-            assert sparse_sample_weight.shape[0] == X.shape[0], \
-                fmt.format(sparse_sample_weight.shape[0], X.shape[0])
+            assert_true(sparse_sample_weight.shape[0] == X.shape[0],
+                        fmt.format(sparse_sample_weight.shape[0], X.shape[0]))
         if sparse_param is not None:
             fmt = ('MockClassifier extra fit_param sparse_param.shape '
                    'is ({0}, {1}), should be ({2}, {3})')
-            assert sparse_param.shape == P_sparse.shape, (
-                fmt.format(sparse_param.shape[0],
-                           sparse_param.shape[1],
-                           P_sparse.shape[0], P_sparse.shape[1]))
+            assert_true(sparse_param.shape == P_sparse.shape,
+                        fmt.format(sparse_param.shape[0],
+                                   sparse_param.shape[1],
+                                   P_sparse.shape[0], P_sparse.shape[1]))
         return self
 
     def predict(self, T):
@@ -194,34 +197,6 @@ def test_cross_validator_with_default_params():
                          loo.get_n_splits, None, y, groups)
     assert_raise_message(ValueError, msg,
                          lpo.get_n_splits, None, y, groups)
-
-
-@pytest.mark.filterwarnings('ignore: You should specify a value')  # 0.22
-def test_2d_y():
-    # smoke test for 2d y and multi-label
-    n_samples = 30
-    rng = np.random.RandomState(1)
-    X = rng.randint(0, 3, size=(n_samples, 2))
-    y = rng.randint(0, 3, size=(n_samples,))
-    y_2d = y.reshape(-1, 1)
-    y_multilabel = rng.randint(0, 2, size=(n_samples, 3))
-    groups = rng.randint(0, 3, size=(n_samples,))
-    splitters = [LeaveOneOut(), LeavePOut(p=2), KFold(), StratifiedKFold(),
-                 RepeatedKFold(), RepeatedStratifiedKFold(),
-                 ShuffleSplit(), StratifiedShuffleSplit(test_size=.5),
-                 GroupShuffleSplit(), LeaveOneGroupOut(),
-                 LeavePGroupsOut(n_groups=2), GroupKFold(), TimeSeriesSplit(),
-                 PredefinedSplit(test_fold=groups)]
-    for splitter in splitters:
-        list(splitter.split(X, y, groups))
-        list(splitter.split(X, y_2d, groups))
-        try:
-            list(splitter.split(X, y_multilabel, groups))
-        except ValueError as e:
-            allowed_target_types = ('binary', 'multiclass')
-            msg = "Supported target types are: {}. Got 'multilabel".format(
-                allowed_target_types)
-            assert msg in str(e)
 
 
 def check_valid_split(train, test, n_samples=None):
@@ -402,9 +377,11 @@ def test_kfold_balance():
     # Check that KFold returns folds with balanced sizes
     for i in range(11, 17):
         kf = KFold(5).split(X=np.ones(i))
-        sizes = [len(test) for _, test in kf]
+        sizes = []
+        for _, test in kf:
+            sizes.append(len(test))
 
-        assert (np.max(sizes) - np.min(sizes)) <= 1
+        assert_true((np.max(sizes) - np.min(sizes)) <= 1)
         assert_equal(np.sum(sizes), i)
 
 
@@ -419,9 +396,11 @@ def test_stratifiedkfold_balance():
         cv = StratifiedKFold(3, shuffle=shuffle)
         for i in range(11, 17):
             skf = cv.split(X[:i], y[:i])
-            sizes = [len(test) for _, test in skf]
+            sizes = []
+            for _, test in skf:
+                sizes.append(len(test))
 
-            assert (np.max(sizes) - np.min(sizes)) <= 1
+            assert_true((np.max(sizes) - np.min(sizes)) <= 1)
             assert_equal(np.sum(sizes), i)
 
 
@@ -448,13 +427,13 @@ def test_shuffle_kfold():
 
 
 def test_shuffle_kfold_stratifiedkfold_reproducibility():
+    # Check that when the shuffle is True multiple split calls produce the
+    # same split when random_state is set
     X = np.ones(15)  # Divisible by 3
     y = [0] * 7 + [1] * 8
     X2 = np.ones(16)  # Not divisible by 3
     y2 = [0] * 8 + [1] * 8
 
-    # Check that when the shuffle is True, multiple split calls produce the
-    # same split when random_state is int
     kf = KFold(3, shuffle=True, random_state=0)
     skf = StratifiedKFold(3, shuffle=True, random_state=0)
 
@@ -462,24 +441,21 @@ def test_shuffle_kfold_stratifiedkfold_reproducibility():
         np.testing.assert_equal(list(cv.split(X, y)), list(cv.split(X, y)))
         np.testing.assert_equal(list(cv.split(X2, y2)), list(cv.split(X2, y2)))
 
-    # Check that when the shuffle is True, multiple split calls often
-    # (not always) produce different splits when random_state is
-    # RandomState instance or None
-    kf = KFold(3, shuffle=True, random_state=np.random.RandomState(0))
-    skf = StratifiedKFold(3, shuffle=True,
-                          random_state=np.random.RandomState(0))
+    kf = KFold(3, shuffle=True)
+    skf = StratifiedKFold(3, shuffle=True)
 
     for cv in (kf, skf):
         for data in zip((X, X2), (y, y2)):
-            # Test if the two splits are different cv
-            for (_, test_a), (_, test_b) in zip(cv.split(*data),
-                                                cv.split(*data)):
-                # cv.split(...) returns an array of tuples, each tuple
-                # consisting of an array with train indices and test indices
-                # Ensure that the splits for data are not same
-                # when random state is not set
-                with pytest.raises(AssertionError):
-                    np.testing.assert_array_equal(test_a, test_b)
+            # Test if the two splits are different
+            # numpy's assert_equal properly compares nested lists
+            try:
+                np.testing.assert_array_equal(list(cv.split(*data)),
+                                              list(cv.split(*data)))
+            except AssertionError:
+                pass
+            else:
+                raise AssertionError("The splits for data, %s, are same even "
+                                     "when random state is not set" % data)
 
 
 def test_shuffle_stratifiedkfold():
@@ -543,7 +519,8 @@ def test_shuffle_split():
     ss1 = ShuffleSplit(test_size=0.2, random_state=0).split(X)
     ss2 = ShuffleSplit(test_size=2, random_state=0).split(X)
     ss3 = ShuffleSplit(test_size=np.int32(2), random_state=0).split(X)
-    ss4 = ShuffleSplit(test_size=int(2), random_state=0).split(X)
+    for typ in six.integer_types:
+        ss4 = ShuffleSplit(test_size=typ(2), random_state=0).split(X)
     for t1, t2, t3, t4 in zip(ss1, ss2, ss3, ss4):
         assert_array_equal(t1[0], t2[0])
         assert_array_equal(t2[0], t3[0])
@@ -643,8 +620,9 @@ def test_stratified_shuffle_split_even():
         bf = stats.binom(n_splits, p)
         for count in idx_counts:
             prob = bf.pmf(count)
-            assert prob > threshold, \
-                "An index is not drawn with chance corresponding to even draws"
+            assert_true(prob > threshold,
+                        "An index is not drawn with chance corresponding "
+                        "to even draws")
 
     for n_samples in (6, 22):
         groups = np.array((n_samples // 2) * [0, 1])
@@ -721,42 +699,23 @@ def test_stratified_shuffle_split_multilabel():
         assert_equal(expected_ratio, np.mean(y_test[:, 0]))
 
 
-def test_stratified_shuffle_split_multilabel_many_labels():
-    # fix in PR #9922: for multilabel data with > 1000 labels, str(row)
-    # truncates with an ellipsis for elements in positions 4 through
-    # len(row) - 4, so labels were not being correctly split using the powerset
-    # method for transforming a multilabel problem to a multiclass one; this
-    # test checks that this problem is fixed.
-    row_with_many_zeros = [1, 0, 1] + [0] * 1000 + [1, 0, 1]
-    row_with_many_ones = [1, 0, 1] + [1] * 1000 + [1, 0, 1]
-    y = np.array([row_with_many_zeros] * 10 + [row_with_many_ones] * 100)
-    X = np.ones_like(y)
-
-    sss = StratifiedShuffleSplit(n_splits=1, test_size=0.5, random_state=0)
-    train, test = next(sss.split(X=X, y=y))
-    y_train = y[train]
-    y_test = y[test]
-
-    # correct stratification of entire rows
-    # (by design, here y[:, 4] uniquely determines the entire row of y)
-    expected_ratio = np.mean(y[:, 4])
-    assert_equal(expected_ratio, np.mean(y_train[:, 4]))
-    assert_equal(expected_ratio, np.mean(y_test[:, 4]))
-
-
 def test_predefinedsplit_with_kfold_split():
     # Check that PredefinedSplit can reproduce a split generated by Kfold.
-    folds = np.full(10, -1.)
+    folds = -1 * np.ones(10)
     kf_train = []
     kf_test = []
     for i, (train_ind, test_ind) in enumerate(KFold(5, shuffle=True).split(X)):
         kf_train.append(train_ind)
         kf_test.append(test_ind)
         folds[test_ind] = i
+    ps_train = []
+    ps_test = []
     ps = PredefinedSplit(folds)
     # n_splits is simply the no of unique folds
     assert_equal(len(np.unique(folds)), ps.get_n_splits())
-    ps_train, ps_test = zip(*ps.split())
+    for train_ind, test_ind in ps.split():
+        ps_train.append(train_ind)
+        ps_test.append(test_ind)
     assert_array_equal(ps_train, kf_train)
     assert_array_equal(ps_test, kf_test)
 
@@ -765,7 +724,7 @@ def test_group_shuffle_split():
     for groups_i in test_groups:
         X = y = np.ones(len(groups_i))
         n_splits = 6
-        test_size = 1. / 3
+        test_size = 1./3
         slo = GroupShuffleSplit(n_splits, test_size=test_size, random_state=0)
 
         # Make sure the repr works
@@ -781,8 +740,8 @@ def test_group_shuffle_split():
             # First test: no train group is in the test set and vice versa
             l_train_unique = np.unique(l[train])
             l_test_unique = np.unique(l[test])
-            assert not np.any(np.in1d(l[train], l_test_unique))
-            assert not np.any(np.in1d(l[test], l_train_unique))
+            assert_false(np.any(np.in1d(l[train], l_test_unique)))
+            assert_false(np.any(np.in1d(l[test], l_train_unique)))
 
             # Second test: train and test add up to all the data
             assert_equal(l[train].size + l[test].size, l.size)
@@ -792,10 +751,10 @@ def test_group_shuffle_split():
 
             # Fourth test:
             # unique train and test groups are correct, +- 1 for rounding error
-            assert abs(len(l_test_unique) -
-                       round(test_size * len(l_unique))) <= 1
-            assert abs(len(l_train_unique) -
-                       round((1.0 - test_size) * len(l_unique))) <= 1
+            assert_true(abs(len(l_test_unique) -
+                            round(test_size * len(l_unique))) <= 1)
+            assert_true(abs(len(l_train_unique) -
+                            round((1.0 - test_size) * len(l_unique))) <= 1)
 
 
 def test_leave_one_p_group_out():
@@ -835,7 +794,7 @@ def test_leave_one_p_group_out():
 
                 # Third test:
                 # The number of groups in test must be equal to p_groups_out
-                assert np.unique(groups_arr[test]).shape[0], p_groups_out
+                assert_true(np.unique(groups_arr[test]).shape[0], p_groups_out)
 
     # check get_n_splits() with dummy parameters
     assert_equal(logo.get_n_splits(None, None, ['a', 'b', 'c', 'b', 'c']), 3)
@@ -886,22 +845,20 @@ def test_leave_one_p_group_out_error_on_fewer_number_of_groups():
     assert_raise_message(ValueError, "Found array with 0 sample(s)", next,
                          LeaveOneGroupOut().split(X, y, groups))
     X = y = groups = np.ones(1)
-    msg = ("The groups parameter contains fewer than 2 unique groups ({}). "
-           "LeaveOneGroupOut expects at least 2.").format(groups)
+    msg = ("The groups parameter contains fewer than 2 unique groups ([ 1.]). "
+           "LeaveOneGroupOut expects at least 2.")
     assert_raise_message(ValueError, msg, next,
                          LeaveOneGroupOut().split(X, y, groups))
     X = y = groups = np.ones(1)
     msg = ("The groups parameter contains fewer than (or equal to) n_groups "
-           "(3) numbers of unique groups ({}). LeavePGroupsOut expects "
-           "that at least n_groups + 1 (4) unique groups "
-           "be present").format(groups)
+           "(3) numbers of unique groups ([ 1.]). LeavePGroupsOut expects "
+           "that at least n_groups + 1 (4) unique groups be present")
     assert_raise_message(ValueError, msg, next,
                          LeavePGroupsOut(n_groups=3).split(X, y, groups))
     X = y = groups = np.arange(3)
     msg = ("The groups parameter contains fewer than (or equal to) n_groups "
-           "(3) numbers of unique groups ({}). LeavePGroupsOut expects "
-           "that at least n_groups + 1 (4) unique groups "
-           "be present").format(groups)
+           "(3) numbers of unique groups ([0 1 2]). LeavePGroupsOut expects "
+           "that at least n_groups + 1 (4) unique groups be present")
     assert_raise_message(ValueError, msg, next,
                          LeavePGroupsOut(n_groups=3).split(X, y, groups))
 
@@ -994,59 +951,21 @@ def test_repeated_stratified_kfold_determinstic_split():
 
 
 def test_train_test_split_errors():
-    pytest.raises(ValueError, train_test_split)
-    with warnings.catch_warnings():
-        # JvR: Currently, a future warning is raised if test_size is not
-        # given. As that is the point of this test, ignore the future warning
-        warnings.filterwarnings("ignore", category=FutureWarning)
-        pytest.raises(ValueError, train_test_split, range(3), train_size=1.1)
-
-    pytest.raises(ValueError, train_test_split, range(3), test_size=0.6,
+    assert_raises(ValueError, train_test_split)
+    assert_raises(ValueError, train_test_split, range(3), train_size=1.1)
+    assert_raises(ValueError, train_test_split, range(3), test_size=0.6,
                   train_size=0.6)
-    pytest.raises(ValueError, train_test_split, range(3),
+    assert_raises(ValueError, train_test_split, range(3),
                   test_size=np.float32(0.6), train_size=np.float32(0.6))
-    pytest.raises(ValueError, train_test_split, range(3),
+    assert_raises(ValueError, train_test_split, range(3),
                   test_size="wrong_type")
-    pytest.raises(ValueError, train_test_split, range(3), test_size=2,
+    assert_raises(ValueError, train_test_split, range(3), test_size=2,
                   train_size=4)
-    pytest.raises(TypeError, train_test_split, range(3),
+    assert_raises(TypeError, train_test_split, range(3),
                   some_argument=1.1)
-    pytest.raises(ValueError, train_test_split, range(3), range(42))
-    pytest.raises(ValueError, train_test_split, range(10),
+    assert_raises(ValueError, train_test_split, range(3), range(42))
+    assert_raises(ValueError, train_test_split, range(10),
                   shuffle=False, stratify=True)
-
-    with pytest.raises(ValueError,
-                       match=r'train_size=11 should be either positive and '
-                             r'smaller than the number of samples 10 or a '
-                             r'float in the \(0,1\) range'):
-        train_test_split(range(10), train_size=11, test_size=1)
-
-
-@pytest.mark.parametrize("train_size,test_size", [
-    (1.2, 0.8),
-    (1., 0.8),
-    (0.0, 0.8),
-    (-.2, 0.8),
-    (0.8, 1.2),
-    (0.8, 1.),
-    (0.8, 0.),
-    (0.8, -.2)])
-def test_train_test_split_invalid_sizes1(train_size, test_size):
-    with pytest.raises(ValueError, match=r'should be in the \(0, 1\) range'):
-        train_test_split(range(10), train_size=train_size, test_size=test_size)
-
-
-@pytest.mark.parametrize("train_size,test_size", [
-    (-10, 0.8),
-    (0, 0.8),
-    (11, 0.8),
-    (0.8, -10),
-    (0.8, 0),
-    (0.8, 11)])
-def test_train_test_split_invalid_sizes2(train_size, test_size):
-    with pytest.raises(ValueError,
-                       match=r'should be either positive and smaller'):
-        train_test_split(range(10), train_size=train_size, test_size=test_size)
 
 
 def test_train_test_split():
@@ -1065,8 +984,8 @@ def test_train_test_split():
     # don't convert lists to anything else by default
     split = train_test_split(X, X_s, y.tolist())
     X_train, X_test, X_s_train, X_s_test, y_train, y_test = split
-    assert isinstance(y_train, list)
-    assert isinstance(y_test, list)
+    assert_true(isinstance(y_train, list))
+    assert_true(isinstance(y_test, list))
 
     # allow nd-arrays
     X_4d = np.arange(10 * 5 * 3 * 2).reshape(10, 5, 3, 2)
@@ -1110,8 +1029,8 @@ def train_test_split_pandas():
         # X dataframe
         X_df = InputFeatureType(X)
         X_train, X_test = train_test_split(X_df)
-        assert isinstance(X_train, InputFeatureType)
-        assert isinstance(X_test, InputFeatureType)
+        assert_true(isinstance(X_train, InputFeatureType))
+        assert_true(isinstance(X_test, InputFeatureType))
 
 
 def train_test_split_sparse():
@@ -1122,16 +1041,16 @@ def train_test_split_sparse():
     for InputFeatureType in sparse_types:
         X_s = InputFeatureType(X)
         X_train, X_test = train_test_split(X_s)
-        assert isinstance(X_train, csr_matrix)
-        assert isinstance(X_test, csr_matrix)
+        assert_true(isinstance(X_train, csr_matrix))
+        assert_true(isinstance(X_test, csr_matrix))
 
 
 def train_test_split_mock_pandas():
     # X mock dataframe
     X_df = MockDataFrame(X)
     X_train, X_test = train_test_split(X_df)
-    assert isinstance(X_train, MockDataFrame)
-    assert isinstance(X_test, MockDataFrame)
+    assert_true(isinstance(X_train, MockDataFrame))
+    assert_true(isinstance(X_test, MockDataFrame))
     X_train_arr, X_test_arr = train_test_split(X_df)
 
 
@@ -1219,15 +1138,6 @@ def test_check_cv():
     cv = check_cv(3, y_multiclass, classifier=True)
     np.testing.assert_equal(list(StratifiedKFold(3).split(X, y_multiclass)),
                             list(cv.split(X, y_multiclass)))
-    # also works with 2d multiclass
-    y_multiclass_2d = y_multiclass.reshape(-1, 1)
-    cv = check_cv(3, y_multiclass_2d, classifier=True)
-    np.testing.assert_equal(list(StratifiedKFold(3).split(X, y_multiclass_2d)),
-                            list(cv.split(X, y_multiclass_2d)))
-
-    assert not np.all(
-        next(StratifiedKFold(3).split(X, y_multiclass_2d))[0] ==
-        next(KFold(3).split(X, y_multiclass_2d))[0])
 
     X = np.ones(5)
     y_multilabel = np.array([[0, 0, 0, 0], [0, 1, 1, 0], [0, 0, 0, 1],
@@ -1239,10 +1149,36 @@ def test_check_cv():
     cv = check_cv(3, y_multioutput, classifier=True)
     np.testing.assert_equal(list(KFold(3).split(X)), list(cv.split(X)))
 
+    # Check if the old style classes are wrapped to have a split method
+    X = np.ones(9)
+    y_multiclass = np.array([0, 1, 0, 1, 2, 1, 2, 0, 2])
+    cv1 = check_cv(3, y_multiclass, classifier=True)
+
+    with warnings.catch_warnings(record=True):
+        from sklearn.cross_validation import StratifiedKFold as OldSKF
+
+    cv2 = check_cv(OldSKF(y_multiclass, n_folds=3))
+    np.testing.assert_equal(list(cv1.split(X, y_multiclass)),
+                            list(cv2.split()))
+
     assert_raises(ValueError, check_cv, cv="lolo")
 
 
 def test_cv_iterable_wrapper():
+    y_multiclass = np.array([0, 1, 0, 1, 2, 1, 2, 0, 2])
+
+    with warnings.catch_warnings(record=True):
+        from sklearn.cross_validation import StratifiedKFold as OldSKF
+
+    cv = OldSKF(y_multiclass, n_folds=3)
+    wrapped_old_skf = _CVIterableWrapper(cv)
+
+    # Check if split works correctly
+    np.testing.assert_equal(list(cv), list(wrapped_old_skf.split()))
+
+    # Check if get_n_splits works correctly
+    assert_equal(len(cv), wrapped_old_skf.get_n_splits())
+
     kf_iter = KFold(n_splits=5).split(X, y)
     kf_iter_wrapped = check_cv(kf_iter)
     # Since the wrapped iterable is enlisted and stored,
@@ -1264,9 +1200,8 @@ def test_cv_iterable_wrapper():
         splits_are_equal = True
     except AssertionError:
         splits_are_equal = False
-    assert not splits_are_equal, (
-        "If the splits are randomized, "
-        "successive calls to split should yield different results")
+    assert_false(splits_are_equal, "If the splits are randomized, "
+                 "successive calls to split should yield different results")
 
 
 def test_group_kfold():
@@ -1401,7 +1336,7 @@ def test_time_series_cv():
 def _check_time_series_max_train_size(splits, check_splits, max_train_size):
     for (train, test), (check_train, check_test) in zip(splits, check_splits):
         assert_array_equal(test, check_test)
-        assert len(check_train) <= max_train_size
+        assert_true(len(check_train) <= max_train_size)
         suffix_start = max(len(train) - max_train_size, 0)
         assert_array_equal(check_train, train[suffix_start:])
 
@@ -1421,7 +1356,6 @@ def test_time_series_max_train_size():
     _check_time_series_max_train_size(splits, check_splits, max_train_size=2)
 
 
-@pytest.mark.filterwarnings('ignore: You should specify a value')  # 0.22
 def test_nested_cv():
     # Test if nested cross validation works with different combinations of cv
     rng = np.random.RandomState(0)
@@ -1434,7 +1368,7 @@ def test_nested_cv():
 
     for inner_cv, outer_cv in combinations_with_replacement(cvs, 2):
         gs = GridSearchCV(Ridge(), param_grid={'alpha': [1, .1]},
-                          cv=inner_cv, error_score='raise', iid=False)
+                          cv=inner_cv)
         cross_val_score(gs, X=X, y=y, groups=groups, cv=outer_cv,
                         fit_params={'groups': groups})
 
@@ -1445,26 +1379,6 @@ def test_train_test_default_warning():
     assert_warns(FutureWarning, StratifiedShuffleSplit, train_size=0.75)
     assert_warns(FutureWarning, train_test_split, range(3),
                  train_size=0.75)
-
-
-def test_nsplit_default_warn():
-    # Test that warnings are raised. Will be removed in 0.22
-    assert_warns_message(FutureWarning, NSPLIT_WARNING, KFold)
-    assert_warns_message(FutureWarning, NSPLIT_WARNING, GroupKFold)
-    assert_warns_message(FutureWarning, NSPLIT_WARNING, StratifiedKFold)
-    assert_warns_message(FutureWarning, NSPLIT_WARNING, TimeSeriesSplit)
-
-    assert_no_warnings(KFold, n_splits=5)
-    assert_no_warnings(GroupKFold, n_splits=5)
-    assert_no_warnings(StratifiedKFold, n_splits=5)
-    assert_no_warnings(TimeSeriesSplit, n_splits=5)
-
-
-def test_check_cv_default_warn():
-    # Test that warnings are raised. Will be removed in 0.22
-    assert_warns_message(FutureWarning, CV_WARNING, check_cv)
-    assert_warns_message(FutureWarning, CV_WARNING, check_cv, None)
-    assert_no_warnings(check_cv, cv=5)
 
 
 def test_build_repr():

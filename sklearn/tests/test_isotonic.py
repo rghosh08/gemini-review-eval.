@@ -7,12 +7,11 @@ from sklearn.isotonic import (check_increasing, isotonic_regression,
                               IsotonicRegression)
 
 from sklearn.utils.testing import (assert_raises, assert_array_equal,
-                                   assert_equal,
+                                   assert_true, assert_false, assert_equal,
                                    assert_array_almost_equal,
                                    assert_warns_message, assert_no_warnings)
 from sklearn.utils import shuffle
 
-from scipy.special import expit
 
 def test_permutation_invariance():
     # check that fit is permutation invariant.
@@ -33,7 +32,7 @@ def test_check_increasing_small_number_of_samples():
     y = [1, 1.1, 1.05]
 
     is_increasing = assert_no_warnings(check_increasing, x, y)
-    assert is_increasing
+    assert_true(is_increasing)
 
 
 def test_check_increasing_up():
@@ -42,7 +41,7 @@ def test_check_increasing_up():
 
     # Check that we got increasing=True and no warnings
     is_increasing = assert_no_warnings(check_increasing, x, y)
-    assert is_increasing
+    assert_true(is_increasing)
 
 
 def test_check_increasing_up_extreme():
@@ -51,7 +50,7 @@ def test_check_increasing_up_extreme():
 
     # Check that we got increasing=True and no warnings
     is_increasing = assert_no_warnings(check_increasing, x, y)
-    assert is_increasing
+    assert_true(is_increasing)
 
 
 def test_check_increasing_down():
@@ -60,7 +59,7 @@ def test_check_increasing_down():
 
     # Check that we got increasing=False and no warnings
     is_increasing = assert_no_warnings(check_increasing, x, y)
-    assert not is_increasing
+    assert_false(is_increasing)
 
 
 def test_check_increasing_down_extreme():
@@ -69,7 +68,7 @@ def test_check_increasing_down_extreme():
 
     # Check that we got increasing=False and no warnings
     is_increasing = assert_no_warnings(check_increasing, x, y)
-    assert not is_increasing
+    assert_false(is_increasing)
 
 
 def test_check_ci_warn():
@@ -81,7 +80,7 @@ def test_check_ci_warn():
                                          check_increasing,
                                          x, y)
 
-    assert not is_increasing
+    assert_false(is_increasing)
 
 
 def test_isotonic_regression():
@@ -167,30 +166,6 @@ def test_isotonic_regression_ties_secondary_():
     assert_array_almost_equal(ir.fit_transform(x, y), y_true, 4)
 
 
-def test_isotonic_regression_with_ties_in_differently_sized_groups():
-    """
-    Non-regression test to handle issue 9432:
-    https://github.com/scikit-learn/scikit-learn/issues/9432
-
-    Compare against output in R:
-    > library("isotone")
-    > x <- c(0, 1, 1, 2, 3, 4)
-    > y <- c(0, 0, 1, 0, 0, 1)
-    > res1 <- gpava(x, y, ties="secondary")
-    > res1$x
-
-    `isotone` version: 1.1-0, 2015-07-24
-    R version: R version 3.3.2 (2016-10-31)
-    """
-    x = np.array([0, 1, 1, 2, 3, 4])
-    y = np.array([0, 0, 1, 0, 0, 1])
-    y_true = np.array([0., 0.25, 0.25, 0.25, 0.25, 1.])
-    ir = IsotonicRegression()
-    ir.fit(x, y)
-    assert_array_almost_equal(ir.transform(x), y_true)
-    assert_array_almost_equal(ir.fit_transform(x, y), y_true)
-
-
 def test_isotonic_regression_reversed():
     y = np.array([10, 9, 10, 7, 6, 6.1, 5])
     y_ = IsotonicRegression(increasing=False).fit_transform(
@@ -209,12 +184,12 @@ def test_isotonic_regression_auto_decreasing():
         warnings.simplefilter("always")
         y_ = ir.fit_transform(x, y)
         # work-around for pearson divide warnings in scipy <= 0.17.0
-        assert all(["invalid value encountered in "
-                    in str(warn.message) for warn in w])
+        assert_true(all(["invalid value encountered in "
+                         in str(warn.message) for warn in w]))
 
     # Check that relationship decreases
     is_increasing = y_[0] < y_[-1]
-    assert not is_increasing
+    assert_false(is_increasing)
 
 
 def test_isotonic_regression_auto_increasing():
@@ -228,12 +203,12 @@ def test_isotonic_regression_auto_increasing():
         warnings.simplefilter("always")
         y_ = ir.fit_transform(x, y)
         # work-around for pearson divide warnings in scipy <= 0.17.0
-        assert all(["invalid value encountered in "
-                    in str(warn.message) for warn in w])
+        assert_true(all(["invalid value encountered in "
+                         in str(warn.message) for warn in w]))
 
     # Check that relationship increases
     is_increasing = y_[0] < y_[-1]
-    assert is_increasing
+    assert_true(is_increasing)
 
 
 def test_assert_raises_exceptions():
@@ -372,7 +347,7 @@ def test_isotonic_duplicate_min_entry():
     ir = IsotonicRegression(increasing=True, out_of_bounds="clip")
     ir.fit(x, y)
     all_predictions_finite = np.all(np.isfinite(ir.predict(x)))
-    assert all_predictions_finite
+    assert_true(all_predictions_finite)
 
 
 def test_isotonic_ymin_ymax():
@@ -428,7 +403,10 @@ def test_fast_predict():
     n_samples = 10 ** 3
     # X values over the -10,10 range
     X_train = 20.0 * rng.rand(n_samples) - 10
-    y_train = np.less(rng.rand(n_samples), expit(X_train)).astype('int64')
+    y_train = np.less(
+        rng.rand(n_samples),
+        1.0 / (1.0 + np.exp(-X_train))
+    ).astype('int64')
 
     weights = rng.rand(n_samples)
     # we also want to test that everything still works when some weights are 0

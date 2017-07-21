@@ -9,12 +9,13 @@ from functools import update_wrapper
 import numpy as np
 
 from ..utils import safe_indexing
+from ..externals import six
 from ..base import BaseEstimator
 
 __all__ = ['if_delegate_has_method']
 
 
-class _BaseComposition(BaseEstimator, metaclass=ABCMeta):
+class _BaseComposition(six.with_metaclass(ABCMeta, BaseEstimator)):
     """Handles parameter management for classifiers composed of named estimators.
     """
     @abstractmethod
@@ -22,15 +23,16 @@ class _BaseComposition(BaseEstimator, metaclass=ABCMeta):
         pass
 
     def _get_params(self, attr, deep=True):
-        out = super(_BaseComposition, self).get_params(deep=deep)
+        out = super(_BaseComposition, self).get_params(deep=False)
         if not deep:
             return out
         estimators = getattr(self, attr)
         out.update(estimators)
         for name, estimator in estimators:
-            if hasattr(estimator, 'get_params'):
-                for key, value in estimator.get_params(deep=True).items():
-                    out['%s__%s' % (name, key)] = value
+            if estimator is None:
+                continue
+            for key, value in six.iteritems(estimator.get_params(deep=True)):
+                out['%s__%s' % (name, key)] = value
         return out
 
     def _set_params(self, attr, **params):
@@ -39,20 +41,17 @@ class _BaseComposition(BaseEstimator, metaclass=ABCMeta):
         if attr in params:
             setattr(self, attr, params.pop(attr))
         # 2. Step replacement
-        items = getattr(self, attr)
-        names = []
-        if items:
-            names, _ = zip(*items)
-        for name in list(params.keys()):
+        names, _ = zip(*getattr(self, attr))
+        for name in list(six.iterkeys(params)):
             if '__' not in name and name in names:
                 self._replace_estimator(attr, name, params.pop(name))
-        # 3. Step parameters and other initialisation arguments
+        # 3. Step parameters and other initilisation arguments
         super(_BaseComposition, self).set_params(**params)
         return self
 
     def _replace_estimator(self, attr, name, new_val):
         # assumes `name` is a valid estimator name
-        new_estimators = list(getattr(self, attr))
+        new_estimators = getattr(self, attr)[:]
         for i, (estimator_name, _) in enumerate(new_estimators):
             if estimator_name == name:
                 new_estimators[i] = (name, new_val)
@@ -153,7 +152,7 @@ def _safe_split(estimator, X, y, indices, train_indices=None):
     we slice rows using ``indices`` (assumed the test set) and columns
     using ``train_indices``, indicating the training set.
 
-    Labels y will always be indexed only along the first axis.
+    Labels y will always be sliced only along the last axis.
 
     Parameters
     ----------
@@ -162,11 +161,11 @@ def _safe_split(estimator, X, y, indices, train_indices=None):
         columns.
 
     X : array-like, sparse matrix or iterable
-        Data to be indexed. If ``estimator._pairwise is True``,
+        Data to be sliced. If ``estimator._pairwise is True``,
         this needs to be a square array-like or sparse matrix.
 
     y : array-like, sparse matrix or iterable
-        Targets to be indexed.
+        Targets to be sliced.
 
     indices : array of int
         Rows to select from X and y.
@@ -179,11 +178,11 @@ def _safe_split(estimator, X, y, indices, train_indices=None):
 
     Returns
     -------
-    X_subset : array-like, sparse matrix or list
-        Indexed data.
+    X_sliced : array-like, sparse matrix or list
+        Sliced data.
 
-    y_subset : array-like, sparse matrix or list
-        Indexed targets.
+    y_sliced : array-like, sparse matrix or list
+        Sliced targets.
 
     """
     if getattr(estimator, "_pairwise", False):

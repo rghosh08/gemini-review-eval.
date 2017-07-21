@@ -15,8 +15,9 @@ import numpy as np
 from scipy import linalg
 
 from ..base import BaseEstimator, TransformerMixin
-from ..exceptions import ConvergenceWarning
-
+from ..externals import six
+from ..externals.six import moves
+from ..externals.six import string_types
 from ..utils import check_array, as_float_array, check_random_state
 from ..utils.validation import check_is_fitted
 from ..utils.validation import FLOAT_DTYPES
@@ -74,7 +75,7 @@ def _ica_def(X, tol, g, fun_args, max_iter, w_init):
         w = w_init[j, :].copy()
         w /= np.sqrt((w ** 2).sum())
 
-        for i in range(max_iter):
+        for i in moves.xrange(max_iter):
             gwtx, g_wtx = g(np.dot(w.T, X), fun_args)
 
             w1 = (X * gwtx).mean(axis=1) - g_wtx.mean() * w
@@ -103,7 +104,7 @@ def _ica_par(X, tol, g, fun_args, max_iter, w_init):
     W = _sym_decorrelation(w_init)
     del w_init
     p_ = float(X.shape[1])
-    for ii in range(max_iter):
+    for ii in moves.xrange(max_iter):
         gwtx, g_wtx = g(np.dot(W, X), fun_args)
         W1 = _sym_decorrelation(np.dot(gwtx, X.T) / p_
                                 - g_wtx[:, np.newaxis] * W)
@@ -115,8 +116,7 @@ def _ica_par(X, tol, g, fun_args, max_iter, w_init):
             break
     else:
         warnings.warn('FastICA did not converge. Consider increasing '
-                      'tolerance or the maximum number of iterations.',
-                      ConvergenceWarning)
+                      'tolerance or the maximum number of iterations.')
 
     return W, ii + 1
 
@@ -180,11 +180,10 @@ def fastica(X, n_components=None, algorithm="parallel", whiten=True,
         or 'cube'.
         You can also provide your own function. It should return a tuple
         containing the value of the function, and of its derivative, in the
-        point. The derivative should be averaged along its last dimension.
-        Example:
+        point. Example:
 
         def my_g(x):
-            return x ** 3, np.mean(3 * x ** 2, axis=-1)
+            return x ** 3, 3 * x ** 2
 
     fun_args : dictionary, optional
         Arguments to send to the functional form.
@@ -268,8 +267,7 @@ def fastica(X, n_components=None, algorithm="parallel", whiten=True,
     fun_args = {} if fun_args is None else fun_args
     # make interface compatible with other decompositions
     # a copy is required only for non whitened data
-    X = check_array(X, copy=whiten, dtype=FLOAT_DTYPES,
-                    ensure_min_samples=2).T
+    X = check_array(X, copy=whiten, dtype=FLOAT_DTYPES).T
 
     alpha = fun_args.get('alpha', 1.0)
     if not 1 <= alpha <= 2:
@@ -285,7 +283,7 @@ def fastica(X, n_components=None, algorithm="parallel", whiten=True,
         def g(x, fun_args):
             return fun(x, **fun_args)
     else:
-        exc = ValueError if isinstance(fun, str) else TypeError
+        exc = ValueError if isinstance(fun, six.string_types) else TypeError
         raise exc("Unknown function %r;"
                   " should be one of 'logcosh', 'exp', 'cube' or callable"
                   % fun)
@@ -441,17 +439,6 @@ class FastICA(BaseEstimator, TransformerMixin):
         maximum number of iterations run across all components. Else
         they are just the number of iterations taken to converge.
 
-    Examples
-    --------
-    >>> from sklearn.datasets import load_digits
-    >>> from sklearn.decomposition import FastICA
-    >>> X, _ = load_digits(return_X_y=True)
-    >>> transformer = FastICA(n_components=7,
-    ...         random_state=0)
-    >>> X_transformed = transformer.fit_transform(X)
-    >>> X_transformed.shape
-    (1797, 7)
-
     Notes
     -----
     Implementation based on
@@ -464,9 +451,6 @@ class FastICA(BaseEstimator, TransformerMixin):
                  fun='logcosh', fun_args=None, max_iter=200, tol=1e-4,
                  w_init=None, random_state=None):
         super(FastICA, self).__init__()
-        if max_iter < 1:
-            raise ValueError("max_iter should be greater than 1, got "
-                             "(max_iter={})".format(max_iter))
         self.n_components = n_components
         self.algorithm = algorithm
         self.whiten = whiten
@@ -525,8 +509,6 @@ class FastICA(BaseEstimator, TransformerMixin):
             Training data, where n_samples is the number of samples
             and n_features is the number of features.
 
-        y : Ignored
-
         Returns
         -------
         X_new : array-like, shape (n_samples, n_components)
@@ -542,8 +524,6 @@ class FastICA(BaseEstimator, TransformerMixin):
             Training data, where n_samples is the number of samples
             and n_features is the number of features.
 
-        y : Ignored
-
         Returns
         -------
         self
@@ -551,7 +531,7 @@ class FastICA(BaseEstimator, TransformerMixin):
         self._fit(X, compute_sources=False)
         return self
 
-    def transform(self, X, copy=True):
+    def transform(self, X, y='deprecated', copy=True):
         """Recover the sources from X (apply the unmixing matrix).
 
         Parameters
@@ -559,7 +539,9 @@ class FastICA(BaseEstimator, TransformerMixin):
         X : array-like, shape (n_samples, n_features)
             Data to transform, where n_samples is the number of samples
             and n_features is the number of features.
-
+        y : (ignored)
+            .. deprecated:: 0.19
+               This parameter will be removed in 0.21.
         copy : bool (optional)
             If False, data passed to fit are overwritten. Defaults to True.
 
@@ -567,6 +549,11 @@ class FastICA(BaseEstimator, TransformerMixin):
         -------
         X_new : array-like, shape (n_samples, n_components)
         """
+        if not isinstance(y, string_types) or y != 'deprecated':
+            warnings.warn("The parameter y on transform() is "
+                          "deprecated since 0.19 and will be removed in 0.21",
+                          DeprecationWarning)
+
         check_is_fitted(self, 'mixing_')
 
         X = check_array(X, copy=copy, dtype=FLOAT_DTYPES)

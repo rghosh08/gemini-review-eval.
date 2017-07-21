@@ -229,9 +229,6 @@ def _compute_n_patches(i_h, i_w, p_h, p_w, max_patches=None):
         if (isinstance(max_patches, (numbers.Integral))
                 and max_patches < all_patches):
             return max_patches
-        elif (isinstance(max_patches, (numbers.Integral))
-              and max_patches >= all_patches):
-            return all_patches
         elif (isinstance(max_patches, (numbers.Real))
                 and 0 < max_patches < 1):
             return int(max_patches * all_patches)
@@ -286,7 +283,7 @@ def extract_patches(arr, patch_shape=8, extraction_step=1):
 
     patch_strides = arr.strides
 
-    slices = tuple(slice(None, None, st) for st in extraction_step)
+    slices = [slice(None, None, st) for st in extraction_step]
     indexing_strides = arr[slices].strides
 
     patch_indices_shape = ((np.array(arr.shape) - np.array(patch_shape)) //
@@ -338,7 +335,7 @@ def extract_patches_2d(image, patch_size, max_patches=None, random_state=None):
 
     Examples
     --------
-    >>> import numpy as np
+
     >>> from sklearn.feature_extraction import image
     >>> one_image = np.arange(16).reshape((4, 4))
     >>> one_image
@@ -347,7 +344,7 @@ def extract_patches_2d(image, patch_size, max_patches=None, random_state=None):
            [ 8,  9, 10, 11],
            [12, 13, 14, 15]])
     >>> patches = image.extract_patches_2d(one_image, (2, 2))
-    >>> patches.shape
+    >>> print(patches.shape)
     (9, 2, 2)
     >>> patches[0]
     array([[0, 1],
@@ -472,11 +469,6 @@ class PatchExtractor(BaseEstimator):
 
         This method is just there to implement the usual API and hence
         work in pipelines.
-
-        Parameters
-        ----------
-        X : array-like, shape [n_samples, n_features]
-            Training data.
         """
         return self
 

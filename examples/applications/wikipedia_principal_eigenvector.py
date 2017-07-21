@@ -23,7 +23,7 @@ power iteration method:
     https://en.wikipedia.org/wiki/Power_iteration
 
 Here the computation is achieved thanks to Martinsson's Randomized SVD
-algorithm implemented in scikit-learn.
+algorithm implemented in the scikit.
 
 The graph data is fetched from the DBpedia dumps. DBpedia is an extraction
 of the latent structured data of the Wikipedia content.
@@ -44,10 +44,10 @@ import numpy as np
 
 from scipy import sparse
 
-from joblib import Memory
-
 from sklearn.decomposition import randomized_svd
-from urllib.request import urlopen
+from sklearn.externals.joblib import Memory
+from sklearn.externals.six.moves.urllib.request import urlopen
+from sklearn.externals.six import iteritems
 
 
 print(__doc__)
@@ -172,7 +172,7 @@ def get_adjacency_matrix(redirects_filename, page_links_filename, limit=None):
 # stop after 5M links to make it possible to work in RAM
 X, redirects, index_map = get_adjacency_matrix(
     redirects_filename, page_links_filename, limit=5000000)
-names = dict((i, name) for name, i in index_map.items())
+names = dict((i, name) for name, i in iteritems(index_map))
 
 print("Computing the principal singular vectors using randomized_svd")
 t0 = time()
@@ -204,10 +204,9 @@ def centrality_scores(X, alpha=0.85, max_iter=100, tol=1e-10):
     print("Normalizing the graph")
     for i in incoming_counts.nonzero()[0]:
         X.data[X.indptr[i]:X.indptr[i + 1]] *= 1.0 / incoming_counts[i]
-    dangle = np.asarray(np.where(np.isclose(X.sum(axis=1), 0),
-                                 1.0 / n, 0)).ravel()
+    dangle = np.asarray(np.where(X.sum(axis=1) == 0, 1.0 / n, 0)).ravel()
 
-    scores = np.full(n, 1. / n, dtype=np.float32)  # initial guess
+    scores = np.ones(n, dtype=np.float32) / n  # initial guess
     for i in range(max_iter):
         print("power iteration #%d" % i)
         prev_scores = scores

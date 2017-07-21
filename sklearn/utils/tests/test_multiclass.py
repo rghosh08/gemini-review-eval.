@@ -4,6 +4,8 @@ import numpy as np
 import scipy.sparse as sp
 from itertools import product
 
+from sklearn.externals.six.moves import xrange
+from sklearn.externals.six import iteritems
 
 from scipy.sparse import issparse
 from scipy.sparse import csc_matrix
@@ -15,9 +17,10 @@ from scipy.sparse import lil_matrix
 from sklearn.utils.testing import assert_array_equal
 from sklearn.utils.testing import assert_array_almost_equal
 from sklearn.utils.testing import assert_equal
+from sklearn.utils.testing import assert_true
+from sklearn.utils.testing import assert_false
 from sklearn.utils.testing import assert_raises
 from sklearn.utils.testing import assert_raises_regex
-from sklearn.utils.testing import SkipTest
 
 from sklearn.utils.multiclass import unique_labels
 from sklearn.utils.multiclass import is_multilabel
@@ -126,7 +129,7 @@ EXAMPLES = {
         # sequence of sequences that weren't supported even before deprecation
         np.array([np.array([]), np.array([1, 2, 3])], dtype=object),
         [np.array([]), np.array([1, 2, 3])],
-        [{1, 2, 3}, {1, 2}],
+        [set([1, 2, 3]), set([1, 2])],
         [frozenset([1, 2, 3]), frozenset([1, 2])],
 
         # and also confusable as sequences of sequences
@@ -141,7 +144,7 @@ EXAMPLES = {
 }
 
 NON_ARRAY_LIKE_EXAMPLES = [
-    {1, 2, 3},
+    set([1, 2, 3]),
     {0: 'a', 1: 'b'},
     {0: [5], 1: [5]},
     'abc',
@@ -162,7 +165,7 @@ def test_unique_labels():
     assert_raises(ValueError, unique_labels)
 
     # Multiclass problem
-    assert_array_equal(unique_labels(range(10)), np.arange(10))
+    assert_array_equal(unique_labels(xrange(10)), np.arange(10))
     assert_array_equal(unique_labels(np.arange(10)), np.arange(10))
     assert_array_equal(unique_labels([4, 0, 2]), np.array([0, 2, 4]))
 
@@ -177,7 +180,7 @@ def test_unique_labels():
                        np.arange(3))
 
     # Several arrays passed
-    assert_array_equal(unique_labels([4, 0, 2], range(5)),
+    assert_array_equal(unique_labels([4, 0, 2], xrange(5)),
                        np.arange(5))
     assert_array_equal(unique_labels((0, 1, 2), (0,), (2, 1)),
                        np.arange(3))
@@ -224,19 +227,19 @@ def test_unique_labels_mixed_types():
 
 
 def test_is_multilabel():
-    for group, group_examples in EXAMPLES.items():
+    for group, group_examples in iteritems(EXAMPLES):
         if group in ['multilabel-indicator']:
-            dense_exp = True
+            dense_assert_, dense_exp = assert_true, 'True'
         else:
-            dense_exp = False
+            dense_assert_, dense_exp = assert_false, 'False'
 
         for example in group_examples:
             # Only mark explicitly defined sparse examples as valid sparse
             # multilabel-indicators
             if group == 'multilabel-indicator' and issparse(example):
-                sparse_exp = True
+                sparse_assert_, sparse_exp = assert_true, 'True'
             else:
-                sparse_exp = False
+                sparse_assert_, sparse_exp = assert_false, 'False'
 
             if (issparse(example) or
                 (hasattr(example, '__array__') and
@@ -250,18 +253,18 @@ def test_is_multilabel():
                                                          dok_matrix,
                                                          lil_matrix]]
                 for exmpl_sparse in examples_sparse:
-                    assert sparse_exp == is_multilabel(exmpl_sparse), (
-                            'is_multilabel(%r) should be %s'
-                            % (exmpl_sparse, sparse_exp))
+                    sparse_assert_(is_multilabel(exmpl_sparse),
+                                   msg=('is_multilabel(%r)'
+                                   ' should be %s')
+                                   % (exmpl_sparse, sparse_exp))
 
             # Densify sparse examples before testing
             if issparse(example):
                 example = example.toarray()
 
-            assert dense_exp == is_multilabel(example), (
-                    'is_multilabel(%r) should be %s'
-                    % (example, dense_exp))
-
+            dense_assert_(is_multilabel(example),
+                          msg='is_multilabel(%r) should be %s'
+                          % (example, dense_exp))
 
 def test_check_classification_targets():
     for y_type in EXAMPLES.keys():
@@ -269,22 +272,21 @@ def test_check_classification_targets():
             for example in EXAMPLES[y_type]:
                 msg = 'Unknown label type: '
                 assert_raises_regex(ValueError, msg,
-                                    check_classification_targets, example)
+                    check_classification_targets, example)
         else:
             for example in EXAMPLES[y_type]:
                 check_classification_targets(example)
 
-
 # @ignore_warnings
 def test_type_of_target():
-    for group, group_examples in EXAMPLES.items():
+    for group, group_examples in iteritems(EXAMPLES):
         for example in group_examples:
             assert_equal(type_of_target(example), group,
                          msg=('type_of_target(%r) should be %r, got %r'
                               % (example, group, type_of_target(example))))
 
     for example in NON_ARRAY_LIKE_EXAMPLES:
-        msg_regex = r'Expected array-like \(array or non-string sequence\).*'
+        msg_regex = 'Expected array-like \(array or non-string sequence\).*'
         assert_raises_regex(ValueError, msg_regex, type_of_target, example)
 
     for example in MULTILABEL_SEQUENCES:
@@ -292,15 +294,6 @@ def test_type_of_target():
                'representation. Sequence of sequences are no longer supported;'
                ' use a binary array or sparse matrix instead.')
         assert_raises_regex(ValueError, msg, type_of_target, example)
-
-    try:
-        from pandas import SparseSeries
-    except ImportError:
-        raise SkipTest("Pandas not found")
-
-    y = SparseSeries([1, 0, 0, 1, 0])
-    msg = "y cannot be class 'SparseSeries'."
-    assert_raises_regex(ValueError, msg, type_of_target, y)
 
 
 def test_class_distribution():

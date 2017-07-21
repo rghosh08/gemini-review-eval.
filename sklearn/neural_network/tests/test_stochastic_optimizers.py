@@ -3,7 +3,8 @@ import numpy as np
 from sklearn.neural_network._stochastic_optimizers import (BaseOptimizer,
                                                            SGDOptimizer,
                                                            AdamOptimizer)
-from sklearn.utils.testing import (assert_array_equal, assert_equal)
+from sklearn.utils.testing import (assert_array_equal, assert_true,
+                                   assert_false, assert_equal)
 
 
 shapes = [(4, 6), (6, 8), (7, 8, 9)]
@@ -14,7 +15,7 @@ def test_base_optimizer():
 
     for lr in [10 ** i for i in range(-3, 4)]:
         optimizer = BaseOptimizer(params, lr)
-        assert optimizer.trigger_stopping('', False)
+        assert_true(optimizer.trigger_stopping('', False))
 
 
 def test_sgd_optimizer_no_momentum():
@@ -52,9 +53,9 @@ def test_sgd_optimizer_trigger_stopping():
     params = [np.zeros(shape) for shape in shapes]
     lr = 2e-6
     optimizer = SGDOptimizer(params, lr, lr_schedule='adaptive')
-    assert not optimizer.trigger_stopping('', False)
+    assert_false(optimizer.trigger_stopping('', False))
     assert_equal(lr / 5, optimizer.learning_rate)
-    assert optimizer.trigger_stopping('', False)
+    assert_true(optimizer.trigger_stopping('', False))
 
 
 def test_sgd_optimizer_nesterovs_momentum():

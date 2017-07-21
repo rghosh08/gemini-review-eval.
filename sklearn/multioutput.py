@@ -18,17 +18,17 @@ import numpy as np
 import scipy.sparse as sp
 from abc import ABCMeta, abstractmethod
 from .base import BaseEstimator, clone, MetaEstimatorMixin
-from .base import RegressorMixin, ClassifierMixin, is_classifier
+from .base import RegressorMixin, ClassifierMixin
 from .model_selection import cross_val_predict
 from .utils import check_array, check_X_y, check_random_state
 from .utils.fixes import parallel_helper
 from .utils.metaestimators import if_delegate_has_method
 from .utils.validation import check_is_fitted, has_fit_parameter
 from .utils.multiclass import check_classification_targets
-from .utils._joblib import Parallel, delayed
+from .externals.joblib import Parallel, delayed
+from .externals import six
 
-__all__ = ["MultiOutputRegressor", "MultiOutputClassifier",
-           "ClassifierChain", "RegressorChain"]
+__all__ = ["MultiOutputRegressor", "MultiOutputClassifier", "ClassifierChain"]
 
 
 def _fit_estimator(estimator, X, y, sample_weight=None):
@@ -59,10 +59,10 @@ def _partial_fit_estimator(estimator, X, y, classes=None, sample_weight=None,
     return estimator
 
 
-class MultiOutputEstimator(BaseEstimator, MetaEstimatorMixin,
-                           metaclass=ABCMeta):
+class MultiOutputEstimator(six.with_metaclass(ABCMeta, BaseEstimator,
+                                              MetaEstimatorMixin)):
     @abstractmethod
-    def __init__(self, estimator, n_jobs=None):
+    def __init__(self, estimator, n_jobs=1):
         self.estimator = estimator
         self.n_jobs = n_jobs
 
@@ -96,6 +96,7 @@ class MultiOutputEstimator(BaseEstimator, MetaEstimatorMixin,
         Returns
         -------
         self : object
+            Returns self.
         """
         X, y = check_X_y(X, y,
                          multi_output=True,
@@ -141,6 +142,7 @@ class MultiOutputEstimator(BaseEstimator, MetaEstimatorMixin,
         Returns
         -------
         self : object
+            Returns self.
         """
 
         if not hasattr(self.estimator, "fit"):
@@ -150,7 +152,7 @@ class MultiOutputEstimator(BaseEstimator, MetaEstimatorMixin,
                          multi_output=True,
                          accept_sparse=True)
 
-        if is_classifier(self):
+        if isinstance(self, ClassifierMixin):
             check_classification_targets(y)
 
         if y.ndim == 1:
@@ -208,18 +210,15 @@ class MultiOutputRegressor(MultiOutputEstimator, RegressorMixin):
     estimator : estimator object
         An estimator object implementing `fit` and `predict`.
 
-    n_jobs : int or None, optional (default=None)
-        The number of jobs to run in parallel for `fit`.
-        ``None`` means 1 unless in a :obj:`joblib.parallel_backend` context.
-        ``-1`` means using all processors. See :term:`Glossary <n_jobs>`
-        for more details.
-
+    n_jobs : int, optional, default=1
+        The number of jobs to run in parallel for `fit`. If -1,
+        then the number of jobs is set to the number of cores.
         When individual estimators are fast to train or predict
         using `n_jobs>1` can result in slower performance due
         to the overhead of spawning processes.
     """
 
-    def __init__(self, estimator, n_jobs=None):
+    def __init__(self, estimator, n_jobs=1):
         super(MultiOutputRegressor, self).__init__(estimator, n_jobs)
 
     @if_delegate_has_method('estimator')
@@ -243,6 +242,7 @@ class MultiOutputRegressor(MultiOutputEstimator, RegressorMixin):
         Returns
         -------
         self : object
+            Returns self.
         """
         super(MultiOutputRegressor, self).partial_fit(
             X, y, sample_weight=sample_weight)
@@ -297,12 +297,13 @@ class MultiOutputClassifier(MultiOutputEstimator, ClassifierMixin):
     estimator : estimator object
         An estimator object implementing `fit`, `score` and `predict_proba`.
 
-    n_jobs : int or None, optional (default=None)
+    n_jobs : int, optional, default=1
+        The number of jobs to use for the computation. If -1 all CPUs are used.
+        If 1 is given, no parallel computing code is used at all, which is
+        useful for debugging. For n_jobs below -1, (n_cpus + 1 + n_jobs) are
+        used. Thus for n_jobs = -2, all CPUs but one are used.
         The number of jobs to use for the computation.
         It does each target variable in y in parallel.
-        ``None`` means 1 unless in a :obj:`joblib.parallel_backend` context.
-        ``-1`` means using all processors. See :term:`Glossary <n_jobs>`
-        for more details.
 
     Attributes
     ----------
@@ -310,12 +311,12 @@ class MultiOutputClassifier(MultiOutputEstimator, ClassifierMixin):
         Estimators used for predictions.
     """
 
-    def __init__(self, estimator, n_jobs=None):
+    def __init__(self, estimator, n_jobs=1):
         super(MultiOutputClassifier, self).__init__(estimator, n_jobs)
 
     def predict_proba(self, X):
         """Probability estimates.
-        Returns prediction probabilities for each class of each output.
+        Returns prediction probabilites for each class of each output.
 
         Parameters
         ----------
@@ -367,14 +368,77 @@ class MultiOutputClassifier(MultiOutputEstimator, ClassifierMixin):
         return np.mean(np.all(y == y_pred, axis=1))
 
 
-class _BaseChain(BaseEstimator, metaclass=ABCMeta):
+class ClassifierChain(BaseEstimator):
+    """A multi-label model that arranges binary classifiers into a chain.
+
+    Each model makes a prediction in the order specified by the chain using
+    all of the available features provided to the model plus the predictions
+    of models that are earlier in the chain.
+
+    Parameters
+    ----------
+    base_estimator : estimator
+        The base estimator from which the classifier chain is built.
+
+    order : array-like, shape=[n_outputs] or 'random', optional
+        By default the order will be determined by the order of columns in
+        the label matrix Y.::
+
+            order = [0, 1, 2, ..., Y.shape[1] - 1]
+
+        The order of the chain can be explicitly set by providing a list of
+        integers. For example, for a chain of length 5.::
+
+            order = [1, 3, 2, 4, 0]
+
+        means that the first model in the chain will make predictions for
+        column 1 in the Y matrix, the second model will make predictions
+        for column 3, etc.
+
+        If order is 'random' a random ordering will be used.
+
+    cv : int, cross-validation generator or an iterable, optional (
+    default=None)
+        Determines whether to use cross validated predictions or true
+        labels for the results of previous estimators in the chain.
+        If cv is None the true labels are used when fitting. Otherwise
+        possible inputs for cv are:
+            * integer, to specify the number of folds in a (Stratified)KFold,
+            * An object to be used as a cross-validation generator.
+            * An iterable yielding train, test splits.
+
+    random_state : int, RandomState instance or None, optional (default=None)
+        If int, random_state is the seed used by the random number generator;
+        If RandomState instance, random_state is the random number generator;
+        If None, the random number generator is the RandomState instance used
+        by `np.random`.
+
+        The random number generator is used to generate random chain orders.
+
+    Attributes
+    ----------
+    classes_ : list
+        A list of arrays of length ``len(estimators_)`` containing the
+        class labels for each estimator in the chain.
+
+    estimators_ : list
+        A list of clones of base_estimator.
+
+    order_ : list
+        The order of labels in the classifier chain.
+
+    References
+    ----------
+    Jesse Read, Bernhard Pfahringer, Geoff Holmes, Eibe Frank, "Classifier
+    Chains for Multi-label Classification", 2009.
+
+    """
     def __init__(self, base_estimator, order=None, cv=None, random_state=None):
         self.base_estimator = base_estimator
         self.order = order
         self.cv = cv
         self.random_state = random_state
 
-    @abstractmethod
     def fit(self, X, Y):
         """Fit the model to data matrix X and targets Y.
 
@@ -388,6 +452,7 @@ class _BaseChain(BaseEstimator, metaclass=ABCMeta):
         Returns
         -------
         self : object
+            Returns self.
         """
         X, Y = check_X_y(X, Y, multi_output=True, accept_sparse=True)
 
@@ -404,6 +469,8 @@ class _BaseChain(BaseEstimator, metaclass=ABCMeta):
 
         self.estimators_ = [clone(self.base_estimator)
                             for _ in range(Y.shape[1])]
+
+        self.classes_ = []
 
         if self.cv is None:
             Y_pred_chain = Y[:, self.order_]
@@ -436,6 +503,7 @@ class _BaseChain(BaseEstimator, metaclass=ABCMeta):
                 else:
                     X_aug[:, col_idx] = cv_result
 
+            self.classes_.append(estimator.classes_)
         return self
 
     def predict(self, X):
@@ -471,105 +539,14 @@ class _BaseChain(BaseEstimator, metaclass=ABCMeta):
 
         return Y_pred
 
-
-class ClassifierChain(_BaseChain, ClassifierMixin, MetaEstimatorMixin):
-    """A multi-label model that arranges binary classifiers into a chain.
-
-    Each model makes a prediction in the order specified by the chain using
-    all of the available features provided to the model plus the predictions
-    of models that are earlier in the chain.
-
-    Read more in the :ref:`User Guide <classifierchain>`.
-
-    Parameters
-    ----------
-    base_estimator : estimator
-        The base estimator from which the classifier chain is built.
-
-    order : array-like, shape=[n_outputs] or 'random', optional
-        By default the order will be determined by the order of columns in
-        the label matrix Y.::
-
-            order = [0, 1, 2, ..., Y.shape[1] - 1]
-
-        The order of the chain can be explicitly set by providing a list of
-        integers. For example, for a chain of length 5.::
-
-            order = [1, 3, 2, 4, 0]
-
-        means that the first model in the chain will make predictions for
-        column 1 in the Y matrix, the second model will make predictions
-        for column 3, etc.
-
-        If order is 'random' a random ordering will be used.
-
-    cv : int, cross-validation generator or an iterable, optional \
-    (default=None)
-        Determines whether to use cross validated predictions or true
-        labels for the results of previous estimators in the chain.
-        If cv is None the true labels are used when fitting. Otherwise
-        possible inputs for cv are:
-
-        - integer, to specify the number of folds in a (Stratified)KFold,
-        - :term:`CV splitter`,
-        - An iterable yielding (train, test) splits as arrays of indices.
-
-    random_state : int, RandomState instance or None, optional (default=None)
-        If int, random_state is the seed used by the random number generator;
-        If RandomState instance, random_state is the random number generator;
-        If None, the random number generator is the RandomState instance used
-        by `np.random`.
-
-        The random number generator is used to generate random chain orders.
-
-    Attributes
-    ----------
-    classes_ : list
-        A list of arrays of length ``len(estimators_)`` containing the
-        class labels for each estimator in the chain.
-
-    estimators_ : list
-        A list of clones of base_estimator.
-
-    order_ : list
-        The order of labels in the classifier chain.
-
-    See also
-    --------
-    RegressorChain: Equivalent for regression
-    MultioutputClassifier: Classifies each output independently rather than
-        chaining.
-
-    References
-    ----------
-    Jesse Read, Bernhard Pfahringer, Geoff Holmes, Eibe Frank, "Classifier
-    Chains for Multi-label Classification", 2009.
-
-    """
-
-    def fit(self, X, Y):
-        """Fit the model to data matrix X and targets Y.
-
-        Parameters
-        ----------
-        X : {array-like, sparse matrix}, shape (n_samples, n_features)
-            The input data.
-        Y : array-like, shape (n_samples, n_classes)
-            The target values.
-
-        Returns
-        -------
-        self : object
-        """
-        super(ClassifierChain, self).fit(X, Y)
-        self.classes_ = [estimator.classes_
-                         for chain_idx, estimator
-                         in enumerate(self.estimators_)]
-        return self
-
     @if_delegate_has_method('base_estimator')
     def predict_proba(self, X):
         """Predict probability estimates.
+
+        By default the inputs to later models in a chain is the binary class
+        predictions not the class probabilities. To use class probabilities
+        as features in subsequent models set the cv property to be one of
+        the allowed values other than None.
 
         Parameters
         ----------
@@ -626,86 +603,3 @@ class ClassifierChain(_BaseChain, ClassifierMixin, MetaEstimatorMixin):
         Y_decision = Y_decision_chain[:, inv_order]
 
         return Y_decision
-
-
-class RegressorChain(_BaseChain, RegressorMixin, MetaEstimatorMixin):
-    """A multi-label model that arranges regressions into a chain.
-
-    Each model makes a prediction in the order specified by the chain using
-    all of the available features provided to the model plus the predictions
-    of models that are earlier in the chain.
-
-    Read more in the :ref:`User Guide <regressorchain>`.
-
-    Parameters
-    ----------
-    base_estimator : estimator
-        The base estimator from which the classifier chain is built.
-
-    order : array-like, shape=[n_outputs] or 'random', optional
-        By default the order will be determined by the order of columns in
-        the label matrix Y.::
-
-            order = [0, 1, 2, ..., Y.shape[1] - 1]
-
-        The order of the chain can be explicitly set by providing a list of
-        integers. For example, for a chain of length 5.::
-
-            order = [1, 3, 2, 4, 0]
-
-        means that the first model in the chain will make predictions for
-        column 1 in the Y matrix, the second model will make predictions
-        for column 3, etc.
-
-        If order is 'random' a random ordering will be used.
-
-    cv : int, cross-validation generator or an iterable, optional \
-    (default=None)
-        Determines whether to use cross validated predictions or true
-        labels for the results of previous estimators in the chain.
-        If cv is None the true labels are used when fitting. Otherwise
-        possible inputs for cv are:
-
-        - integer, to specify the number of folds in a (Stratified)KFold,
-        - :term:`CV splitter`,
-        - An iterable yielding (train, test) splits as arrays of indices.
-
-    random_state : int, RandomState instance or None, optional (default=None)
-        If int, random_state is the seed used by the random number generator;
-        If RandomState instance, random_state is the random number generator;
-        If None, the random number generator is the RandomState instance used
-        by `np.random`.
-
-        The random number generator is used to generate random chain orders.
-
-    Attributes
-    ----------
-    estimators_ : list
-        A list of clones of base_estimator.
-
-    order_ : list
-        The order of labels in the classifier chain.
-
-    See also
-    --------
-    ClassifierChain: Equivalent for classification
-    MultioutputRegressor: Learns each output independently rather than
-        chaining.
-
-    """
-    def fit(self, X, Y):
-        """Fit the model to data matrix X and targets Y.
-
-        Parameters
-        ----------
-        X : {array-like, sparse matrix}, shape (n_samples, n_features)
-            The input data.
-        Y : array-like, shape (n_samples, n_classes)
-            The target values.
-
-        Returns
-        -------
-        self : object
-        """
-        super(RegressorChain, self).fit(X, Y)
-        return self

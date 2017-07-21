@@ -27,7 +27,7 @@ X = diabetes.data
 y = diabetes.target
 
 print("Computing regularization path using the LARS ...")
-_, _, coefs = linear_model.lars_path(X, y, method='lasso', verbose=True)
+alphas, _, coefs = linear_model.lars_path(X, y, method='lasso', verbose=True)
 
 xx = np.sum(np.abs(coefs.T), axis=1)
 xx /= xx[-1]

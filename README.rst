@@ -1,6 +1,6 @@
 .. -*- mode: rst -*-
 
-|Travis|_ |AppVeyor|_ |Codecov|_ |CircleCI|_ |Python35|_ |PyPi|_ |DOI|_
+|Travis|_ |AppVeyor|_ |Codecov|_ |CircleCI|_ |Python27|_ |Python35|_ |PyPi|_ |DOI|_
 
 .. |Travis| image:: https://api.travis-ci.org/scikit-learn/scikit-learn.svg?branch=master
 .. _Travis: https://travis-ci.org/scikit-learn/scikit-learn
@@ -13,6 +13,9 @@
 
 .. |CircleCI| image:: https://circleci.com/gh/scikit-learn/scikit-learn/tree/master.svg?style=shield&circle-token=:circle-token
 .. _CircleCI: https://circleci.com/gh/scikit-learn/scikit-learn
+
+.. |Python27| image:: https://img.shields.io/badge/python-2.7-blue.svg
+.. _Python27: https://badge.fury.io/py/scikit-learn
 
 .. |Python35| image:: https://img.shields.io/badge/python-3.5-blue.svg
 .. _Python35: https://badge.fury.io/py/scikit-learn
@@ -31,8 +34,7 @@ SciPy and distributed under the 3-Clause BSD license.
 
 The project was started in 2007 by David Cournapeau as a Google Summer
 of Code project, and since then many volunteers have contributed. See
-the `About us <http://scikit-learn.org/dev/about.html#authors>`_ page
-for a list of core contributors.
+the `AUTHORS.rst <AUTHORS.rst>`_ file for a complete list of contributors.
 
 It is currently maintained by a team of volunteers.
 
@@ -47,22 +49,17 @@ Dependencies
 
 scikit-learn requires:
 
-- Python (>= 3.5)
-- NumPy (>= 1.11.0)
-- SciPy (>= 0.17.0)
+- Python (>= 2.7 or >= 3.3)
+- NumPy (>= 1.8.2)
+- SciPy (>= 0.13.3)
 
-**Scikit-learn 0.20 was the last version to support Python2.7.**
-Scikit-learn 0.21 and later require Python 3.5 or newer.
-
-For running the examples Matplotlib >= 1.5.1 is required. A few examples
-require scikit-image >= 0.12.3, a few examples require pandas >= 0.18.0
-and a few example require joblib >= 0.11.
+For running the examples Matplotlib >= 1.1.1 is required.
 
 scikit-learn also uses CBLAS, the C interface to the Basic Linear Algebra
 Subprograms library. scikit-learn comes with a reference implementation, but
 the system CBLAS will be detected by the build system and used if present.
 CBLAS exists in many implementations; see `Linear algebra libraries
-<http://scikit-learn.org/stable/modules/computing#linear-algebra-libraries>`_
+<http://scikit-learn.org/stable/modules/computational_performance.html#linear-algebra-libraries>`_
 for known issues.
 
 User installation
@@ -80,12 +77,6 @@ or ``conda``::
 The documentation includes more detailed `installation instructions <http://scikit-learn.org/stable/install.html>`_.
 
 
-Changelog
----------
-
-See the `changelog <http://scikit-learn.org/dev/whats_new.html>`__
-for a history of notable changes to scikit-learn.
-
 Development
 -----------
 
@@ -99,7 +90,7 @@ Important links
 ~~~~~~~~~~~~~~~
 
 - Official source code repo: https://github.com/scikit-learn/scikit-learn
-- Download releases: https://pypi.org/project/scikit-learn/
+- Download releases: https://pypi.python.org/pypi/scikit-learn
 - Issue tracker: https://github.com/scikit-learn/scikit-learn/issues
 
 Source code
@@ -119,11 +110,17 @@ Testing
 ~~~~~~~
 
 After installation, you can launch the test suite from outside the
-source directory (you will need to have ``pytest`` >= 3.3.0 installed)::
+source directory (you will need to have the ``nose`` package installed)::
 
-    pytest sklearn
+    nosetests -v sklearn
 
-See the web page http://scikit-learn.org/dev/developers/advanced_installation.html#testing
+Under Windows, it is recommended to use the following command (adjust the path
+to the ``python.exe`` program) as using the ``nosetests.exe`` program can badly
+interact with tests that use ``multiprocessing``::
+
+    C:\Python34\python.exe -c "import nose; nose.main()" -v sklearn
+
+See the web page http://scikit-learn.org/stable/developers/advanced_installation.html#testing
 for more information.
 
     Random number generation can be controlled during testing by setting
@@ -142,8 +139,7 @@ Project History
 
 The project was started in 2007 by David Cournapeau as a Google Summer
 of Code project, and since then many volunteers have contributed. See
-the  `About us <http://scikit-learn.org/dev/about.html#authors>`_ page
-for a list of core contributors.
+the  `AUTHORS.rst <AUTHORS.rst>`_ file for a complete list of contributors.
 
 The project is currently maintained by a team of volunteers.
 
@@ -165,7 +161,7 @@ Communication
 
 - Mailing list: https://mail.python.org/mailman/listinfo/scikit-learn
 - IRC channel: ``#scikit-learn`` at ``webchat.freenode.net``
-- Stack Overflow: https://stackoverflow.com/questions/tagged/scikit-learn
+- Stack Overflow: http://stackoverflow.com/questions/tagged/scikit-learn
 - Website: http://scikit-learn.org
 
 Citation

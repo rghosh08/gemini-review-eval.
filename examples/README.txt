@@ -1,9 +1,6 @@
 .. _general_examples:
 
-Examples
-========
+General examples
+----------------
 
-Miscellaneous examples
-----------------------
-
-Miscellaneous and introductory examples for scikit-learn.
+General-purpose and introductory examples for the scikit.

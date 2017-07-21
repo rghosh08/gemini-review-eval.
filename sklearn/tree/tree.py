@@ -29,7 +29,7 @@ from scipy.sparse import issparse
 from ..base import BaseEstimator
 from ..base import ClassifierMixin
 from ..base import RegressorMixin
-from ..base import is_classifier
+from ..externals import six
 from ..utils import check_array
 from ..utils import check_random_state
 from ..utils import compute_sample_weight
@@ -71,7 +71,7 @@ SPARSE_SPLITTERS = {"best": _splitter.BestSparseSplitter,
 # =============================================================================
 
 
-class BaseDecisionTree(BaseEstimator, metaclass=ABCMeta):
+class BaseDecisionTree(six.with_metaclass(ABCMeta, BaseEstimator)):
     """Base class for decision trees.
 
     Warning: This class should not be used directly.
@@ -107,21 +107,6 @@ class BaseDecisionTree(BaseEstimator, metaclass=ABCMeta):
         self.class_weight = class_weight
         self.presort = presort
 
-    def get_depth(self):
-        """Returns the depth of the decision tree.
-
-        The depth of a tree is the maximum distance between the root
-        and any leaf.
-        """
-        check_is_fitted(self, 'tree_')
-        return self.tree_.max_depth
-
-    def get_n_leaves(self):
-        """Returns the number of leaves of the decision tree.
-        """
-        check_is_fitted(self, 'tree_')
-        return self.tree_.n_leaves
-
     def fit(self, X, y, sample_weight=None, check_input=True,
             X_idx_sorted=None):
 
@@ -138,7 +123,7 @@ class BaseDecisionTree(BaseEstimator, metaclass=ABCMeta):
 
         # Determine output settings
         n_samples, self.n_features_ = X.shape
-        is_classification = is_classifier(self)
+        is_classification = isinstance(self, ClassifierMixin)
 
         y = np.atleast_1d(y)
         expanded_class_weight = None
@@ -218,7 +203,7 @@ class BaseDecisionTree(BaseEstimator, metaclass=ABCMeta):
 
         min_samples_split = max(min_samples_split, 2 * min_samples_leaf)
 
-        if isinstance(self.max_features, str):
+        if isinstance(self.max_features, six.string_types):
             if self.max_features == "auto":
                 if is_classification:
                     max_features = max(1, int(np.sqrt(self.n_features_)))
@@ -290,9 +275,8 @@ class BaseDecisionTree(BaseEstimator, metaclass=ABCMeta):
                                np.sum(sample_weight))
 
         if self.min_impurity_split is not None:
-            warnings.warn("The min_impurity_split parameter is deprecated. "
-                          "Its default value will change from 1e-7 to 0 in "
-                          "version 0.23, and it will be removed in 0.25. "
+            warnings.warn("The min_impurity_split parameter is deprecated and"
+                          " will be removed in version 0.21. "
                           "Use the min_impurity_decrease parameter instead.",
                           DeprecationWarning)
             min_impurity_split = self.min_impurity_split
@@ -307,20 +291,17 @@ class BaseDecisionTree(BaseEstimator, metaclass=ABCMeta):
             raise ValueError("min_impurity_decrease must be greater than "
                              "or equal to 0")
 
-        allowed_presort = ('auto', True, False)
-        if self.presort not in allowed_presort:
-            raise ValueError("'presort' should be in {}. Got {!r} instead."
-                             .format(allowed_presort, self.presort))
-
-        if self.presort is True and issparse(X):
-            raise ValueError("Presorting is not supported for sparse "
-                             "matrices.")
-
         presort = self.presort
         # Allow presort to be 'auto', which means True if the dataset is dense,
         # otherwise it will be False.
-        if self.presort == 'auto':
-            presort = not issparse(X)
+        if self.presort == 'auto' and issparse(X):
+            presort = False
+        elif self.presort == 'auto':
+            presort = True
+
+        if presort is True and issparse(X):
+            raise ValueError("Presorting is not supported for sparse "
+                             "matrices.")
 
         # If multiple trees are built on the same dataset, we only want to
         # presort once. Splitters now can accept presorted indices if desired,
@@ -432,7 +413,7 @@ class BaseDecisionTree(BaseEstimator, metaclass=ABCMeta):
         n_samples = X.shape[0]
 
         # Classification
-        if is_classifier(self):
+        if isinstance(self, ClassifierMixin):
             if self.n_outputs_ == 1:
                 return self.classes_.take(np.argmax(proba, axis=1), axis=0)
 
@@ -525,129 +506,6 @@ class BaseDecisionTree(BaseEstimator, metaclass=ABCMeta):
 
         return self.tree_.compute_feature_importances()
 
-    def print_tree(self, feature_names=None, class_names=None,
-                   max_depth=10, show_value=False, show_class=False):
-        """Build a text report showing the rules in the tree.
-
-        Parameters
-        ----------
-        feature_names : list, optional (default=None)
-            A list of length n_features containing the feature names.
-            If None generic names will be used ("feature_1", "feature_2", ...).
-
-        max_depth : int, optional (default=10)
-            Only the first max_depth levels of the tree are printed.
-
-        class_names : list of strings, bool or None, optional (default=None)
-            Names of each of the target classes in ascending numerical order.
-            Only relevant for classification, not supported for multi-output.
-            Ignored if show_class is False.
-
-        show_value : bool, optional (default=False)
-            If True the value of each internal node is printed.
-            Otherwise the value will be reported only for leaves.
-
-        show_class : bool, optional (default=False)
-            If True the class label is printed for each node.
-            Only relevant for classification.
-
-        Sample output:
-
-        ```
-        |---petal width (cm) <= 0.80
-        |   | (class: setosa)
-        |   |---* value: [ 50.   0.   0.]
-        |   |   | (class: setosa)
-        |---petal width (cm) >  0.80
-        |   | (class: setosa)
-        |   |---petal width (cm) <= 1.75
-        |   |   | (class: versicolor)
-        |   |   |---* value: [  0.  49.   5.]
-        |   |   |   | (class: versicolor)
-        |   |---petal width (cm) >  1.75
-        |   |   | (class: versicolor)
-        |   |   |---* value: [  0.   1.  45.]
-        |   |   |   | (class: virginica)
-        ```
-
-        Returns
-        -------
-        report : string
-            Text summary of all the rules in the decision tree.
-        """
-        check_is_fitted(self, 'tree_')
-
-        if max_depth <= 0:
-            raise ValueError("max_depth bust be > 10, given %d" % max_depth)
-
-        if (class_names is not None and
-                len(class_names) != self.tree_.n_classes[0]):
-            raise ValueError("class_names must contain "
-                             "%d elements, got %d" % (self.tree_.n_classes[0],
-                                                      len(class_names)))
-
-        if (feature_names is not None and
-                len(feature_names) != self.tree_.n_features):
-            raise ValueError("feature_names must contain "
-                             "%d elements, got %d" % (self.tree_.n_features,
-                                                      len(feature_names)))
-
-        if feature_names:
-            feature_names_ = [feature_names[i] for i in self.tree_.feature]
-        else:
-            feature_names_ = []
-            for i in self.tree_.feature:
-                feature_names_.append("feature_"+str(i))
-
-        self.report = ""
-
-        def print_tree_recurse(node, depth):
-            indent = "|   " * depth
-            indent = indent[:-3] + '---'
-            info_indent = indent.replace('---', '   ')
-            if depth <= max_depth:
-                value = self.tree_.value[node][0]
-                class_name = np.argmax(value)
-                if (class_names is not None and
-                        self.tree_.n_classes[0] != 1 and
-                        self.tree_.n_outputs == 1):
-                    class_name = class_names[class_name]
-
-                info_line = ""
-                if show_value:
-                    info_line += "{}| (value: {})\n".format(info_indent, value)
-                if show_class:
-                    info_line += "{}| (class: {})\n".format(info_indent,
-                                                            class_name)
-
-                if self.tree_.feature[node] != _tree.TREE_UNDEFINED:
-                    name = feature_names_[node]
-                    threshold = self.tree_.threshold[node]
-                    right_child_string = "{}{} <= {:.2f}\n"
-                    self.report += right_child_string.format(indent,
-                                                             name,
-                                                             threshold)
-                    self.report += info_line
-                    print_tree_recurse(self.tree_.children_left[node],
-                                       depth+1)
-
-                    left_child_string = "{}{} >  {:.2f}\n"
-                    self.report += left_child_string.format(indent,
-                                                            name,
-                                                            threshold)
-                    self.report += info_line
-                    print_tree_recurse(self.tree_.children_right[node],
-                                       depth+1)
-                else:  # leaf
-                    self.report += "{}* value: {}\n".format(indent, value)
-                    if show_class:
-                        self.report += "{}| (class: {})\n".format(info_indent,
-                                                                  class_name)
-
-        print_tree_recurse(0, 1)
-
-        return self.report
-
 
 # =============================================================================
 # Public estimators
@@ -678,27 +536,23 @@ class DecisionTreeClassifier(BaseDecisionTree, ClassifierMixin):
         The minimum number of samples required to split an internal node:
 
         - If int, then consider `min_samples_split` as the minimum number.
-        - If float, then `min_samples_split` is a fraction and
+        - If float, then `min_samples_split` is a percentage and
           `ceil(min_samples_split * n_samples)` are the minimum
           number of samples for each split.
 
         .. versionchanged:: 0.18
-           Added float values for fractions.
+           Added float values for percentages.
 
     min_samples_leaf : int, float, optional (default=1)
-        The minimum number of samples required to be at a leaf node.
-        A split point at any depth will only be considered if it leaves at
-        least ``min_samples_leaf`` training samples in each of the left and
-        right branches.  This may have the effect of smoothing the model,
-        especially in regression.
+        The minimum number of samples required to be at a leaf node:
 
         - If int, then consider `min_samples_leaf` as the minimum number.
-        - If float, then `min_samples_leaf` is a fraction and
+        - If float, then `min_samples_leaf` is a percentage and
           `ceil(min_samples_leaf * n_samples)` are the minimum
           number of samples for each node.
 
         .. versionchanged:: 0.18
-           Added float values for fractions.
+           Added float values for percentages.
 
     min_weight_fraction_leaf : float, optional (default=0.)
         The minimum weighted fraction of the sum total of weights (of all
@@ -709,7 +563,7 @@ class DecisionTreeClassifier(BaseDecisionTree, ClassifierMixin):
         The number of features to consider when looking for the best split:
 
             - If int, then consider `max_features` features at each split.
-            - If float, then `max_features` is a fraction and
+            - If float, then `max_features` is a percentage and
               `int(max_features * n_features)` features are considered at each
               split.
             - If "auto", then `max_features=sqrt(n_features)`.
@@ -750,15 +604,14 @@ class DecisionTreeClassifier(BaseDecisionTree, ClassifierMixin):
 
         .. versionadded:: 0.19
 
-    min_impurity_split : float, (default=1e-7)
+    min_impurity_split : float,
         Threshold for early stopping in tree growth. A node will split
         if its impurity is above the threshold, otherwise it is a leaf.
 
         .. deprecated:: 0.19
            ``min_impurity_split`` has been deprecated in favor of
-           ``min_impurity_decrease`` in 0.19. The default value of
-           ``min_impurity_split`` will change from 1e-7 to 0 in 0.23 and it
-           will be removed in 0.25. Use ``min_impurity_decrease`` instead.
+           ``min_impurity_decrease`` in 0.19 and will be removed in 0.21.
+           Use ``min_impurity_decrease`` instead.
 
     class_weight : dict, list of dicts, "balanced" or None, default=None
         Weights associated with classes in the form ``{class_label: weight}``.
@@ -815,10 +668,7 @@ class DecisionTreeClassifier(BaseDecisionTree, ClassifierMixin):
         The number of outputs when ``fit`` is performed.
 
     tree_ : Tree object
-        The underlying Tree object. Please refer to
-        ``help(sklearn.tree._tree.Tree)`` for attributes of Tree object and
-        :ref:`sphx_glr_auto_examples_tree_plot_unveil_tree_structure.py`
-        for basic usage of these attributes.
+        The underlying Tree object.
 
     Notes
     -----
@@ -851,7 +701,7 @@ class DecisionTreeClassifier(BaseDecisionTree, ClassifierMixin):
            Learning", Springer, 2009.
 
     .. [4] L. Breiman, and A. Cutler, "Random Forests",
-           https://www.stat.berkeley.edu/~breiman/RandomForests/cc_home.htm
+           http://www.stat.berkeley.edu/~breiman/RandomForests/cc_home.htm
 
     Examples
     --------
@@ -929,6 +779,7 @@ class DecisionTreeClassifier(BaseDecisionTree, ClassifierMixin):
         Returns
         -------
         self : object
+            Returns self.
         """
 
         super(DecisionTreeClassifier, self).fit(
@@ -1051,27 +902,23 @@ class DecisionTreeRegressor(BaseDecisionTree, RegressorMixin):
         The minimum number of samples required to split an internal node:
 
         - If int, then consider `min_samples_split` as the minimum number.
-        - If float, then `min_samples_split` is a fraction and
+        - If float, then `min_samples_split` is a percentage and
           `ceil(min_samples_split * n_samples)` are the minimum
           number of samples for each split.
 
         .. versionchanged:: 0.18
-           Added float values for fractions.
+           Added float values for percentages.
 
     min_samples_leaf : int, float, optional (default=1)
-        The minimum number of samples required to be at a leaf node.
-        A split point at any depth will only be considered if it leaves at
-        least ``min_samples_leaf`` training samples in each of the left and
-        right branches.  This may have the effect of smoothing the model,
-        especially in regression.
+        The minimum number of samples required to be at a leaf node:
 
         - If int, then consider `min_samples_leaf` as the minimum number.
-        - If float, then `min_samples_leaf` is a fraction and
+        - If float, then `min_samples_leaf` is a percentage and
           `ceil(min_samples_leaf * n_samples)` are the minimum
           number of samples for each node.
 
         .. versionchanged:: 0.18
-           Added float values for fractions.
+           Added float values for percentages.
 
     min_weight_fraction_leaf : float, optional (default=0.)
         The minimum weighted fraction of the sum total of weights (of all
@@ -1082,7 +929,7 @@ class DecisionTreeRegressor(BaseDecisionTree, RegressorMixin):
         The number of features to consider when looking for the best split:
 
         - If int, then consider `max_features` features at each split.
-        - If float, then `max_features` is a fraction and
+        - If float, then `max_features` is a percentage and
           `int(max_features * n_features)` features are considered at each
           split.
         - If "auto", then `max_features=n_features`.
@@ -1123,15 +970,14 @@ class DecisionTreeRegressor(BaseDecisionTree, RegressorMixin):
 
         .. versionadded:: 0.19
 
-    min_impurity_split : float, (default=1e-7)
+    min_impurity_split : float,
         Threshold for early stopping in tree growth. A node will split
         if its impurity is above the threshold, otherwise it is a leaf.
 
         .. deprecated:: 0.19
            ``min_impurity_split`` has been deprecated in favor of
-           ``min_impurity_decrease`` in 0.19. The default value of
-           ``min_impurity_split`` will change from 1e-7 to 0 in 0.23 and it
-           will be removed in 0.25. Use ``min_impurity_decrease`` instead.
+           ``min_impurity_decrease`` in 0.19 and will be removed in 0.21.
+           Use ``min_impurity_decrease`` instead.
 
     presort : bool, optional (default=False)
         Whether to presort the data to speed up the finding of best splits in
@@ -1159,10 +1005,7 @@ class DecisionTreeRegressor(BaseDecisionTree, RegressorMixin):
         The number of outputs when ``fit`` is performed.
 
     tree_ : Tree object
-        The underlying Tree object. Please refer to
-        ``help(sklearn.tree._tree.Tree)`` for attributes of Tree object and
-        :ref:`sphx_glr_auto_examples_tree_plot_unveil_tree_structure.py`
-        for basic usage of these attributes.
+        The underlying Tree object.
 
     Notes
     -----
@@ -1195,7 +1038,7 @@ class DecisionTreeRegressor(BaseDecisionTree, RegressorMixin):
            Learning", Springer, 2009.
 
     .. [4] L. Breiman, and A. Cutler, "Random Forests",
-           https://www.stat.berkeley.edu/~breiman/RandomForests/cc_home.htm
+           http://www.stat.berkeley.edu/~breiman/RandomForests/cc_home.htm
 
     Examples
     --------
@@ -1270,6 +1113,7 @@ class DecisionTreeRegressor(BaseDecisionTree, RegressorMixin):
         Returns
         -------
         self : object
+            Returns self.
         """
 
         super(DecisionTreeRegressor, self).fit(
@@ -1300,7 +1144,7 @@ class ExtraTreeClassifier(DecisionTreeClassifier):
         The function to measure the quality of a split. Supported criteria are
         "gini" for the Gini impurity and "entropy" for the information gain.
 
-    splitter : string, optional (default="random")
+    splitter : string, optional (default="best")
         The strategy used to choose the split at each node. Supported
         strategies are "best" to choose the best split and "random" to choose
         the best random split.
@@ -1314,38 +1158,34 @@ class ExtraTreeClassifier(DecisionTreeClassifier):
         The minimum number of samples required to split an internal node:
 
         - If int, then consider `min_samples_split` as the minimum number.
-        - If float, then `min_samples_split` is a fraction and
+        - If float, then `min_samples_split` is a percentage and
           `ceil(min_samples_split * n_samples)` are the minimum
           number of samples for each split.
 
         .. versionchanged:: 0.18
-           Added float values for fractions.
+           Added float values for percentages.
 
     min_samples_leaf : int, float, optional (default=1)
-        The minimum number of samples required to be at a leaf node.
-        A split point at any depth will only be considered if it leaves at
-        least ``min_samples_leaf`` training samples in each of the left and
-        right branches.  This may have the effect of smoothing the model,
-        especially in regression.
+        The minimum number of samples required to be at a leaf node:
 
         - If int, then consider `min_samples_leaf` as the minimum number.
-        - If float, then `min_samples_leaf` is a fraction and
+        - If float, then `min_samples_leaf` is a percentage and
           `ceil(min_samples_leaf * n_samples)` are the minimum
           number of samples for each node.
 
         .. versionchanged:: 0.18
-           Added float values for fractions.
+           Added float values for percentages.
 
     min_weight_fraction_leaf : float, optional (default=0.)
         The minimum weighted fraction of the sum total of weights (of all
         the input samples) required to be at a leaf node. Samples have
         equal weight when sample_weight is not provided.
 
-    max_features : int, float, string or None, optional (default="auto")
+    max_features : int, float, string or None, optional (default=None)
         The number of features to consider when looking for the best split:
 
             - If int, then consider `max_features` features at each split.
-            - If float, then `max_features` is a fraction and
+            - If float, then `max_features` is a percentage and
               `int(max_features * n_features)` features are considered at each
               split.
             - If "auto", then `max_features=sqrt(n_features)`.
@@ -1386,15 +1226,14 @@ class ExtraTreeClassifier(DecisionTreeClassifier):
 
         .. versionadded:: 0.19
 
-    min_impurity_split : float, (default=1e-7)
+    min_impurity_split : float,
         Threshold for early stopping in tree growth. A node will split
         if its impurity is above the threshold, otherwise it is a leaf.
 
         .. deprecated:: 0.19
            ``min_impurity_split`` has been deprecated in favor of
-           ``min_impurity_decrease`` in 0.19. The default value of
-           ``min_impurity_split`` will change from 1e-7 to 0 in 0.23 and it
-           will be removed in 0.25. Use ``min_impurity_decrease`` instead.
+           ``min_impurity_decrease`` in 0.19 and will be removed in 0.21.
+           Use ``min_impurity_decrease`` instead.
 
     class_weight : dict, list of dicts, "balanced" or None, default=None
         Weights associated with classes in the form ``{class_label: weight}``.
@@ -1419,8 +1258,7 @@ class ExtraTreeClassifier(DecisionTreeClassifier):
 
     See also
     --------
-    ExtraTreeRegressor, sklearn.ensemble.ExtraTreesClassifier,
-    sklearn.ensemble.ExtraTreesRegressor
+    ExtraTreeRegressor, ExtraTreesClassifier, ExtraTreesRegressor
 
     Notes
     -----
@@ -1489,7 +1327,7 @@ class ExtraTreeRegressor(DecisionTreeRegressor):
         .. versionadded:: 0.18
            Mean Absolute Error (MAE) criterion.
 
-    splitter : string, optional (default="random")
+    splitter : string, optional (default="best")
         The strategy used to choose the split at each node. Supported
         strategies are "best" to choose the best split and "random" to choose
         the best random split.
@@ -1503,38 +1341,34 @@ class ExtraTreeRegressor(DecisionTreeRegressor):
         The minimum number of samples required to split an internal node:
 
         - If int, then consider `min_samples_split` as the minimum number.
-        - If float, then `min_samples_split` is a fraction and
+        - If float, then `min_samples_split` is a percentage and
           `ceil(min_samples_split * n_samples)` are the minimum
           number of samples for each split.
 
         .. versionchanged:: 0.18
-           Added float values for fractions.
+           Added float values for percentages.
 
     min_samples_leaf : int, float, optional (default=1)
-        The minimum number of samples required to be at a leaf node.
-        A split point at any depth will only be considered if it leaves at
-        least ``min_samples_leaf`` training samples in each of the left and
-        right branches.  This may have the effect of smoothing the model,
-        especially in regression.
+        The minimum number of samples required to be at a leaf node:
 
         - If int, then consider `min_samples_leaf` as the minimum number.
-        - If float, then `min_samples_leaf` is a fraction and
+        - If float, then `min_samples_leaf` is a percentage and
           `ceil(min_samples_leaf * n_samples)` are the minimum
           number of samples for each node.
 
         .. versionchanged:: 0.18
-           Added float values for fractions.
+           Added float values for percentages.
 
     min_weight_fraction_leaf : float, optional (default=0.)
         The minimum weighted fraction of the sum total of weights (of all
         the input samples) required to be at a leaf node. Samples have
         equal weight when sample_weight is not provided.
 
-    max_features : int, float, string or None, optional (default="auto")
+    max_features : int, float, string or None, optional (default=None)
         The number of features to consider when looking for the best split:
 
         - If int, then consider `max_features` features at each split.
-        - If float, then `max_features` is a fraction and
+        - If float, then `max_features` is a percentage and
           `int(max_features * n_features)` features are considered at each
           split.
         - If "auto", then `max_features=n_features`.
@@ -1570,15 +1404,14 @@ class ExtraTreeRegressor(DecisionTreeRegressor):
 
         .. versionadded:: 0.19
 
-    min_impurity_split : float, (default=1e-7)
+    min_impurity_split : float,
         Threshold for early stopping in tree growth. A node will split
         if its impurity is above the threshold, otherwise it is a leaf.
 
         .. deprecated:: 0.19
            ``min_impurity_split`` has been deprecated in favor of
-           ``min_impurity_decrease`` in 0.19. The default value of
-           ``min_impurity_split`` will change from 1e-7 to 0 in 0.23 and it
-           will be removed in 0.25. Use ``min_impurity_decrease`` instead.
+           ``min_impurity_decrease`` in 0.19 and will be removed in 0.21.
+           Use ``min_impurity_decrease`` instead.
 
     max_leaf_nodes : int or None, optional (default=None)
         Grow a tree with ``max_leaf_nodes`` in best-first fashion.
@@ -1588,8 +1421,7 @@ class ExtraTreeRegressor(DecisionTreeRegressor):
 
     See also
     --------
-    ExtraTreeClassifier, sklearn.ensemble.ExtraTreesClassifier,
-    sklearn.ensemble.ExtraTreesRegressor
+    ExtraTreeClassifier, ExtraTreesClassifier, ExtraTreesRegressor
 
     Notes
     -----

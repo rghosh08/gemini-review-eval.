@@ -114,7 +114,7 @@ cdef class DistanceMetric:
 
     >>> dist = DistanceMetric.get_metric('euclidean')
     >>> X = [[0, 1, 2],
-             [3, 4, 5]]
+             [3, 4, 5]])
     >>> dist.pairwise(X)
     array([[ 0.        ,  5.19615242],
            [ 5.19615242,  0.        ]])
@@ -132,7 +132,7 @@ cdef class DistanceMetric:
     "manhattan"     ManhattanDistance     -         ``sum(|x - y|)``
     "chebyshev"     ChebyshevDistance     -         ``max(|x - y|)``
     "minkowski"     MinkowskiDistance     p         ``sum(|x - y|^p)^(1/p)``
-    "wminkowski"    WMinkowskiDistance    p, w      ``sum(|w * (x - y)|^p)^(1/p)``
+    "wminkowski"    WMinkowskiDistance    p, w      ``sum(w * |x - y|^p)^(1/p)``
     "seuclidean"    SEuclideanDistance    V         ``sqrt(sum((x - y)^2 / V))``
     "mahalanobis"   MahalanobisDistance   V or VI   ``sqrt((x - y)' V^-1 (x - y))``
     ==============  ====================  ========  ===============================
@@ -141,11 +141,12 @@ cdef class DistanceMetric:
     distance metric requires data in the form of [latitude, longitude] and both
     inputs and outputs are in units of radians.
 
-    ============  ==================  ===============================================================
+    ============  ==================  ========================================
     identifier    class name          distance function
-    ------------  ------------------  ---------------------------------------------------------------
-    "haversine"   HaversineDistance   ``2 arcsin(sqrt(sin^2(0.5*dx) + cos(x1)cos(x2)sin^2(0.5*dy)))``
-    ============  ==================  ===============================================================
+    ------------  ------------------  ----------------------------------------
+    "haversine"   HaversineDistance   2 arcsin(sqrt(sin^2(0.5*dx)
+                                             + cos(x1)cos(x2)sin^2(0.5*dy)))
+    ============  ==================  ========================================
 
 
     **Metrics intended for integer-valued vector spaces:**  Though intended
@@ -330,7 +331,7 @@ cdef class DistanceMetric:
                 D[i1, i2] = self.dist(&X[i1, 0], &Y[i2, 0], X.shape[1])
         return 0
 
-    cdef DTYPE_t _rdist_to_dist(self, DTYPE_t rdist) nogil except -1:
+    cdef DTYPE_t _rdist_to_dist(self, DTYPE_t rdist) except -1:
         """Convert the reduced distance to the distance"""
         return rdist
 
@@ -402,7 +403,7 @@ cdef class DistanceMetric:
 # Euclidean Distance
 #  d = sqrt(sum(x_i^2 - y_i^2))
 cdef class EuclideanDistance(DistanceMetric):
-    r"""Euclidean Distance metric
+    """Euclidean Distance metric
 
     .. math::
        D(x, y) = \sqrt{ \sum_i (x_i - y_i) ^ 2 }
@@ -418,7 +419,7 @@ cdef class EuclideanDistance(DistanceMetric):
                               ITYPE_t size) nogil except -1:
         return euclidean_rdist(x1, x2, size)
 
-    cdef inline DTYPE_t _rdist_to_dist(self, DTYPE_t rdist) nogil except -1:
+    cdef inline DTYPE_t _rdist_to_dist(self, DTYPE_t rdist) except -1:
         return sqrt(rdist)
 
     cdef inline DTYPE_t _dist_to_rdist(self, DTYPE_t dist) nogil except -1:
@@ -435,7 +436,7 @@ cdef class EuclideanDistance(DistanceMetric):
 # SEuclidean Distance
 #  d = sqrt(sum((x_i - y_i2)^2 / v_i))
 cdef class SEuclideanDistance(DistanceMetric):
-    r"""Standardized Euclidean Distance metric
+    """Standardized Euclidean Distance metric
 
     .. math::
        D(x, y) = \sqrt{ \sum_i \frac{ (x_i - y_i) ^ 2}{V_i} }
@@ -462,7 +463,7 @@ cdef class SEuclideanDistance(DistanceMetric):
                              ITYPE_t size) nogil except -1:
         return sqrt(self.rdist(x1, x2, size))
 
-    cdef inline DTYPE_t _rdist_to_dist(self, DTYPE_t rdist) nogil except -1:
+    cdef inline DTYPE_t _rdist_to_dist(self, DTYPE_t rdist) except -1:
         return sqrt(rdist)
 
     cdef inline DTYPE_t _dist_to_rdist(self, DTYPE_t dist) nogil except -1:
@@ -479,7 +480,7 @@ cdef class SEuclideanDistance(DistanceMetric):
 # Manhattan Distance
 #  d = sum(abs(x_i - y_i))
 cdef class ManhattanDistance(DistanceMetric):
-    r"""Manhattan/City-block Distance metric
+    """Manhattan/City-block Distance metric
 
     .. math::
        D(x, y) = \sum_i |x_i - y_i|
@@ -521,7 +522,7 @@ cdef class ChebyshevDistance(DistanceMetric):
 # Minkowski Distance
 #  d = sum(x_i^p - y_i^p) ^ (1/p)
 cdef class MinkowskiDistance(DistanceMetric):
-    r"""Minkowski Distance
+    """Minkowski Distance
 
     .. math::
        D(x, y) = [\sum_i (x_i - y_i)^p] ^ (1/p)
@@ -551,7 +552,7 @@ cdef class MinkowskiDistance(DistanceMetric):
                              ITYPE_t size) nogil except -1:
         return pow(self.rdist(x1, x2, size), 1. / self.p)
 
-    cdef inline DTYPE_t _rdist_to_dist(self, DTYPE_t rdist) nogil except -1:
+    cdef inline DTYPE_t _rdist_to_dist(self, DTYPE_t rdist) except -1:
         return pow(rdist, 1. / self.p)
 
     cdef inline DTYPE_t _dist_to_rdist(self, DTYPE_t dist) nogil except -1:
@@ -566,12 +567,12 @@ cdef class MinkowskiDistance(DistanceMetric):
 
 #------------------------------------------------------------
 # W-Minkowski Distance
-#  d = sum(w_i^p * (x_i^p - y_i^p)) ^ (1/p)
+#  d = sum(w_i * (x_i^p - y_i^p)) ^ (1/p)
 cdef class WMinkowskiDistance(DistanceMetric):
-    r"""Weighted Minkowski Distance
+    """Weighted Minkowski Distance
 
     .. math::
-       D(x, y) = [\sum_i |w_i * (x_i - y_i)|^p] ^ (1/p)
+       D(x, y) = [\sum_i w_i (x_i - y_i)^p] ^ (1/p)
 
     Weighted Minkowski Distance requires p >= 1 and finite.
 
@@ -610,7 +611,7 @@ cdef class WMinkowskiDistance(DistanceMetric):
                              ITYPE_t size) nogil except -1:
         return pow(self.rdist(x1, x2, size), 1. / self.p)
 
-    cdef inline DTYPE_t _rdist_to_dist(self, DTYPE_t rdist) nogil except -1:
+    cdef inline DTYPE_t _rdist_to_dist(self, DTYPE_t rdist) except -1:
         return pow(rdist, 1. / self.p)
 
     cdef inline DTYPE_t _dist_to_rdist(self, DTYPE_t dist) nogil except -1:
@@ -683,7 +684,7 @@ cdef class MahalanobisDistance(DistanceMetric):
                              ITYPE_t size) nogil except -1:
         return sqrt(self.rdist(x1, x2, size))
 
-    cdef inline DTYPE_t _rdist_to_dist(self, DTYPE_t rdist) nogil except -1:
+    cdef inline DTYPE_t _rdist_to_dist(self, DTYPE_t rdist) except -1:
         return sqrt(rdist)
 
     cdef inline DTYPE_t _dist_to_rdist(self, DTYPE_t dist) nogil except -1:
@@ -700,7 +701,7 @@ cdef class MahalanobisDistance(DistanceMetric):
 # Hamming Distance
 #  d = N_unequal(x, y) / N_tot
 cdef class HammingDistance(DistanceMetric):
-    r"""Hamming Distance
+    """Hamming Distance
 
     Hamming distance is meant for discrete-valued vectors, though it is
     a valid metric for real-valued vectors.
@@ -722,7 +723,7 @@ cdef class HammingDistance(DistanceMetric):
 # Canberra Distance
 #  D(x, y) = sum[ abs(x_i - y_i) / (abs(x_i) + abs(y_i)) ]
 cdef class CanberraDistance(DistanceMetric):
-    r"""Canberra Distance
+    """Canberra Distance
 
     Canberra distance is meant for discrete-valued vectors, though it is
     a valid metric for real-valued vectors.
@@ -745,7 +746,7 @@ cdef class CanberraDistance(DistanceMetric):
 # Bray-Curtis Distance
 #  D(x, y) = sum[abs(x_i - y_i)] / sum[abs(x_i) + abs(y_i)]
 cdef class BrayCurtisDistance(DistanceMetric):
-    r"""Bray-Curtis Distance
+    """Bray-Curtis Distance
 
     Bray-Curtis distance is meant for discrete-valued vectors, though it is
     a valid metric for real-valued vectors.
@@ -770,7 +771,7 @@ cdef class BrayCurtisDistance(DistanceMetric):
 # Jaccard Distance (boolean)
 #  D(x, y) = N_unequal(x, y) / N_nonzero(x, y)
 cdef class JaccardDistance(DistanceMetric):
-    r"""Jaccard Distance
+    """Jaccard Distance
 
     Jaccard Distance is a dissimilarity measure for boolean-valued
     vectors. All nonzero entries will be treated as True, zero entries will
@@ -788,11 +789,6 @@ cdef class JaccardDistance(DistanceMetric):
             tf2 = x2[j] != 0
             nnz += (tf1 or tf2)
             n_eq += (tf1 and tf2)
-        # Based on https://github.com/scipy/scipy/pull/7373
-        # When comparing two all-zero vectors, scipy>=1.2.0 jaccard metric
-        # was changed to return 0, instead of nan.
-        if nnz == 0:
-            return 0
         return (nnz - n_eq) * 1.0 / nnz
 
 
@@ -800,7 +796,7 @@ cdef class JaccardDistance(DistanceMetric):
 # Matching Distance (boolean)
 #  D(x, y) = n_neq / n
 cdef class MatchingDistance(DistanceMetric):
-    r"""Matching Distance
+    """Matching Distance
 
     Matching Distance is a dissimilarity measure for boolean-valued
     vectors. All nonzero entries will be treated as True, zero entries will
@@ -824,7 +820,7 @@ cdef class MatchingDistance(DistanceMetric):
 # Dice Distance (boolean)
 #  D(x, y) = n_neq / (2 * ntt + n_neq)
 cdef class DiceDistance(DistanceMetric):
-    r"""Dice Distance
+    """Dice Distance
 
     Dice Distance is a dissimilarity measure for boolean-valued
     vectors. All nonzero entries will be treated as True, zero entries will
@@ -849,7 +845,7 @@ cdef class DiceDistance(DistanceMetric):
 # Kulsinski Distance (boolean)
 #  D(x, y) = (ntf + nft - ntt + n) / (n_neq + n)
 cdef class KulsinskiDistance(DistanceMetric):
-    r"""Kulsinski Distance
+    """Kulsinski Distance
 
     Kulsinski Distance is a dissimilarity measure for boolean-valued
     vectors. All nonzero entries will be treated as True, zero entries will
@@ -874,7 +870,7 @@ cdef class KulsinskiDistance(DistanceMetric):
 # Rogers-Tanimoto Distance (boolean)
 #  D(x, y) = 2 * n_neq / (n + n_neq)
 cdef class RogersTanimotoDistance(DistanceMetric):
-    r"""Rogers-Tanimoto Distance
+    """Rogers-Tanimoto Distance
 
     Rogers-Tanimoto Distance is a dissimilarity measure for boolean-valued
     vectors. All nonzero entries will be treated as True, zero entries will
@@ -898,7 +894,7 @@ cdef class RogersTanimotoDistance(DistanceMetric):
 # Russell-Rao Distance (boolean)
 #  D(x, y) = (n - ntt) / n
 cdef class RussellRaoDistance(DistanceMetric):
-    r"""Russell-Rao Distance
+    """Russell-Rao Distance
 
     Russell-Rao Distance is a dissimilarity measure for boolean-valued
     vectors. All nonzero entries will be treated as True, zero entries will
@@ -922,7 +918,7 @@ cdef class RussellRaoDistance(DistanceMetric):
 # Sokal-Michener Distance (boolean)
 #  D(x, y) = 2 * n_neq / (n + n_neq)
 cdef class SokalMichenerDistance(DistanceMetric):
-    r"""Sokal-Michener Distance
+    """Sokal-Michener Distance
 
     Sokal-Michener Distance is a dissimilarity measure for boolean-valued
     vectors. All nonzero entries will be treated as True, zero entries will
@@ -946,7 +942,7 @@ cdef class SokalMichenerDistance(DistanceMetric):
 # Sokal-Sneath Distance (boolean)
 #  D(x, y) = n_neq / (0.5 * n_tt + n_neq)
 cdef class SokalSneathDistance(DistanceMetric):
-    r"""Sokal-Sneath Distance
+    """Sokal-Sneath Distance
 
     Sokal-Sneath Distance is a dissimilarity measure for boolean-valued
     vectors. All nonzero entries will be treated as True, zero entries will
@@ -1003,7 +999,7 @@ cdef class HaversineDistance(DistanceMetric):
         return 2 * asin(sqrt(sin_0 * sin_0
                              + cos(x1[0]) * cos(x2[0]) * sin_1 * sin_1))
 
-    cdef inline DTYPE_t _rdist_to_dist(self, DTYPE_t rdist) nogil except -1:
+    cdef inline DTYPE_t _rdist_to_dist(self, DTYPE_t rdist) except -1:
         return 2 * asin(sqrt(rdist))
 
     cdef inline DTYPE_t _dist_to_rdist(self, DTYPE_t dist) nogil except -1:

@@ -6,6 +6,8 @@ import scipy.sparse as sp
 
 import sklearn
 from sklearn.utils.testing import assert_array_equal
+from sklearn.utils.testing import assert_true
+from sklearn.utils.testing import assert_false
 from sklearn.utils.testing import assert_equal
 from sklearn.utils.testing import assert_not_equal
 from sklearn.utils.testing import assert_raises
@@ -22,6 +24,7 @@ from sklearn.model_selection import GridSearchCV
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.tree import DecisionTreeRegressor
 from sklearn import datasets
+from sklearn.utils import deprecated
 
 from sklearn.base import TransformerMixin
 from sklearn.utils.mocking import MockDataFrame
@@ -56,6 +59,19 @@ class ModifyInitParams(BaseEstimator):
     """
     def __init__(self, a=np.array([0])):
         self.a = a.copy()
+
+
+class DeprecatedAttributeEstimator(BaseEstimator):
+    def __init__(self, a=None, b=None):
+        self.a = a
+        if b is not None:
+            DeprecationWarning("b is deprecated and renamed 'a'")
+            self.a = b
+
+    @property
+    @deprecated("Parameter 'b' is deprecated and renamed to 'a'")
+    def b(self):
+        return self._b
 
 
 class Buggy(BaseEstimator):
@@ -95,12 +111,12 @@ def test_clone():
 
     selector = SelectFpr(f_classif, alpha=0.1)
     new_selector = clone(selector)
-    assert selector is not new_selector
+    assert_true(selector is not new_selector)
     assert_equal(selector.get_params(), new_selector.get_params())
 
     selector = SelectFpr(f_classif, alpha=np.zeros((10, 2)))
     new_selector = clone(selector)
-    assert selector is not new_selector
+    assert_true(selector is not new_selector)
 
 
 def test_clone_2():
@@ -114,7 +130,7 @@ def test_clone_2():
     selector = SelectFpr(f_classif, alpha=0.1)
     selector.own_attribute = "test"
     new_selector = clone(selector)
-    assert not hasattr(new_selector, "own_attribute")
+    assert_false(hasattr(new_selector, "own_attribute"))
 
 
 def test_clone_buggy():
@@ -128,9 +144,6 @@ def test_clone_buggy():
 
     varg_est = VargEstimator()
     assert_raises(RuntimeError, clone, varg_est)
-
-    est = ModifyInitParams()
-    assert_raises(RuntimeError, clone, est)
 
 
 def test_clone_empty_array():
@@ -149,7 +162,17 @@ def test_clone_nan():
     clf = MyEstimator(empty=np.nan)
     clf2 = clone(clf)
 
-    assert clf.empty is clf2.empty
+    assert_true(clf.empty is clf2.empty)
+
+
+def test_clone_copy_init_params():
+    # test for deprecation warning when copying or casting an init parameter
+    est = ModifyInitParams()
+    message = ("Estimator ModifyInitParams modifies parameters in __init__. "
+               "This behavior is deprecated as of 0.18 and support "
+               "for this behavior will be removed in 0.20.")
+
+    assert_warns_message(DeprecationWarning, message, clone, est)
 
 
 def test_clone_sparse_matrices():
@@ -161,17 +184,8 @@ def test_clone_sparse_matrices():
         sparse_matrix = cls(np.eye(5))
         clf = MyEstimator(empty=sparse_matrix)
         clf_cloned = clone(clf)
-        assert clf.empty.__class__ is clf_cloned.empty.__class__
+        assert_true(clf.empty.__class__ is clf_cloned.empty.__class__)
         assert_array_equal(clf.empty.toarray(), clf_cloned.empty.toarray())
-
-
-def test_clone_estimator_types():
-    # Check that clone works for parameters that are types rather than
-    # instances
-    clf = MyEstimator(empty=MyEstimator)
-    clf2 = clone(clf)
-
-    assert clf.empty is clf2.empty
 
 
 def test_repr():
@@ -185,7 +199,7 @@ def test_repr():
     )
 
     some_est = T(a=["long_params"] * 1000)
-    assert_equal(len(repr(some_est)), 495)
+    assert_equal(len(repr(some_est)), 415)
 
 
 def test_str():
@@ -197,21 +211,34 @@ def test_str():
 def test_get_params():
     test = T(K(), K())
 
-    assert 'a__d' in test.get_params(deep=True)
-    assert 'a__d' not in test.get_params(deep=False)
+    assert_true('a__d' in test.get_params(deep=True))
+    assert_true('a__d' not in test.get_params(deep=False))
 
     test.set_params(a__d=2)
-    assert test.a.d == 2
+    assert_true(test.a.d == 2)
     assert_raises(ValueError, test.set_params, a__a=2)
+
+
+def test_get_params_deprecated():
+    # deprecated attribute should not show up as params
+    est = DeprecatedAttributeEstimator(a=1)
+
+    assert_true('a' in est.get_params())
+    assert_true('a' in est.get_params(deep=True))
+    assert_true('a' in est.get_params(deep=False))
+
+    assert_true('b' not in est.get_params())
+    assert_true('b' not in est.get_params(deep=True))
+    assert_true('b' not in est.get_params(deep=False))
 
 
 def test_is_classifier():
     svc = SVC()
-    assert is_classifier(svc)
-    assert is_classifier(GridSearchCV(svc, {'C': [0.1, 1]}))
-    assert is_classifier(Pipeline([('svc', svc)]))
-    assert is_classifier(Pipeline(
-        [('svc_cv', GridSearchCV(svc, {'C': [0.1, 1]}))]))
+    assert_true(is_classifier(svc))
+    assert_true(is_classifier(GridSearchCV(svc, {'C': [0.1, 1]})))
+    assert_true(is_classifier(Pipeline([('svc', svc)])))
+    assert_true(is_classifier(Pipeline(
+        [('svc_cv', GridSearchCV(svc, {'C': [0.1, 1]}))])))
 
 
 def test_set_params():
@@ -225,32 +252,6 @@ def test_set_params():
     # bad_pipeline = Pipeline([("bad", NoEstimator())])
     # assert_raises(AttributeError, bad_pipeline.set_params,
     #               bad__stupid_param=True)
-
-
-def test_set_params_passes_all_parameters():
-    # Make sure all parameters are passed together to set_params
-    # of nested estimator. Regression test for #9944
-
-    class TestDecisionTree(DecisionTreeClassifier):
-        def set_params(self, **kwargs):
-            super(TestDecisionTree, self).set_params(**kwargs)
-            # expected_kwargs is in test scope
-            assert kwargs == expected_kwargs
-            return self
-
-    expected_kwargs = {'max_depth': 5, 'min_samples_leaf': 2}
-    for est in [Pipeline([('estimator', TestDecisionTree())]),
-                GridSearchCV(TestDecisionTree(), {})]:
-        est.set_params(estimator__max_depth=5,
-                       estimator__min_samples_leaf=2)
-
-
-def test_set_params_updates_valid_params():
-    # Check that set_params tries to set SVC().C, not
-    # DecisionTreeClassifier().C
-    gscv = GridSearchCV(DecisionTreeClassifier(), {})
-    gscv.set_params(estimator=SVC(), estimator__C=42.0)
-    assert gscv.estimator.C == 42.0
 
 
 def test_score_sample_weight():
@@ -309,7 +310,7 @@ def test_clone_pandas_dataframe():
     cloned_e = clone(e)
 
     # the test
-    assert (e.df == cloned_e.df).values.all()
+    assert_true((e.df == cloned_e.df).values.all())
     assert_equal(e.scalar_param, cloned_e.scalar_param)
 
 
@@ -317,7 +318,7 @@ def test_pickle_version_warning_is_not_raised_with_matching_version():
     iris = datasets.load_iris()
     tree = DecisionTreeClassifier().fit(iris.data, iris.target)
     tree_pickle = pickle.dumps(tree)
-    assert b"version" in tree_pickle
+    assert_true(b"version" in tree_pickle)
     tree_restored = assert_no_warnings(pickle.loads, tree_pickle)
 
     # test that we can predict with the restored decision tree classifier
@@ -360,7 +361,7 @@ def test_pickle_version_warning_is_issued_when_no_version_info_in_pickle():
     tree = TreeNoVersion().fit(iris.data, iris.target)
 
     tree_pickle_noversion = pickle.dumps(tree)
-    assert b"version" not in tree_pickle_noversion
+    assert_false(b"version" in tree_pickle_noversion)
     message = pickle_error_message.format(estimator="TreeNoVersion",
                                           old_version="pre-0.18",
                                           current_version=sklearn.__version__)
@@ -406,7 +407,7 @@ def test_pickling_when_getstate_is_overwritten_by_mixin():
     estimator_restored = pickle.loads(serialized)
     assert_equal(estimator_restored.attribute_pickled, 5)
     assert_equal(estimator_restored._attribute_not_pickled, None)
-    assert estimator_restored._restored
+    assert_true(estimator_restored._restored)
 
 
 def test_pickling_when_getstate_is_overwritten_by_mixin_outside_of_sklearn():
@@ -424,7 +425,7 @@ def test_pickling_when_getstate_is_overwritten_by_mixin_outside_of_sklearn():
         serialized['attribute_pickled'] = 4
         estimator.__setstate__(serialized)
         assert_equal(estimator.attribute_pickled, 4)
-        assert estimator._restored
+        assert_true(estimator._restored)
     finally:
         type(estimator).__module__ = old_mod
 

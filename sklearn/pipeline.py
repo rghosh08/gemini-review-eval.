@@ -10,20 +10,20 @@ estimator, as a chain of transforms and estimators.
 # License: BSD
 
 from collections import defaultdict
-from itertools import islice
 
 import numpy as np
 from scipy import sparse
 
 from .base import clone, TransformerMixin
-from .utils._joblib import Parallel, delayed
+from .externals.joblib import Parallel, delayed, Memory
+from .externals import six
+from .utils import tosequence
 from .utils.metaestimators import if_delegate_has_method
 from .utils import Bunch
-from .utils.validation import check_memory
 
 from .utils.metaestimators import _BaseComposition
 
-__all__ = ['Pipeline', 'FeatureUnion', 'make_pipeline', 'make_union']
+__all__ = ['Pipeline', 'FeatureUnion']
 
 
 class Pipeline(_BaseComposition):
@@ -41,7 +41,7 @@ class Pipeline(_BaseComposition):
     names and the parameter name separated by a '__', as in the example below.
     A step's estimator may be replaced entirely by setting the parameter
     with its name to another estimator, or a transformer removed by setting
-    it to 'passthrough' or ``None``.
+    to None.
 
     Read more in the :ref:`User Guide <pipeline>`.
 
@@ -52,7 +52,8 @@ class Pipeline(_BaseComposition):
         chained, in the order in which they are chained, with the last object
         an estimator.
 
-    memory : None, str or object with the joblib.Memory interface, optional
+    memory : Instance of sklearn.external.joblib.Memory or string, optional \
+            (default=None)
         Used to cache the fitted transformers of the pipeline. By default,
         no caching is performed. If a string is given, it is the path to
         the caching directory. Enabling caching triggers a clone of
@@ -67,11 +68,6 @@ class Pipeline(_BaseComposition):
     named_steps : bunch object, a dictionary with attribute access
         Read-only attribute to access any step parameter by user given name.
         Keys are step names and values are steps parameters.
-
-    See also
-    --------
-    sklearn.pipeline.make_pipeline : convenience function for simplified
-        pipeline construction.
 
     Examples
     --------
@@ -97,25 +93,26 @@ class Pipeline(_BaseComposition):
                     ('svc', SVC(...))])
     >>> prediction = anova_svm.predict(X)
     >>> anova_svm.score(X, y)                        # doctest: +ELLIPSIS
-    0.83
+    0.829...
     >>> # getting the selected features chosen by anova_filter
     >>> anova_svm.named_steps['anova'].get_support()
     ... # doctest: +NORMALIZE_WHITESPACE
     array([False, False,  True,  True, False, False, True,  True, False,
            True,  False,  True,  True, False, True,  False, True, True,
-           False, False])
+           False, False], dtype=bool)
     >>> # Another way to get selected features chosen by anova_filter
     >>> anova_svm.named_steps.anova.get_support()
     ... # doctest: +NORMALIZE_WHITESPACE
     array([False, False,  True,  True, False, False, True,  True, False,
            True,  False,  True,  True, False, True,  False, True, True,
-           False, False])
+           False, False], dtype=bool)
     """
 
     # BaseEstimator interface
 
     def __init__(self, steps, memory=None):
-        self.steps = steps
+        # shallow copy of steps
+        self.steps = tosequence(steps)
         self._validate_steps()
         self.memory = memory
 
@@ -158,34 +155,19 @@ class Pipeline(_BaseComposition):
         estimator = estimators[-1]
 
         for t in transformers:
-            if t is None or t == 'passthrough':
+            if t is None:
                 continue
             if (not (hasattr(t, "fit") or hasattr(t, "fit_transform")) or not
                     hasattr(t, "transform")):
                 raise TypeError("All intermediate steps should be "
-                                "transformers and implement fit and transform "
-                                "or be the string 'passthrough' "
-                                "'%s' (type %s) doesn't" % (t, type(t)))
+                                "transformers and implement fit and transform."
+                                " '%s' (type %s) doesn't" % (t, type(t)))
 
         # We allow last estimator to be None as an identity transformation
-        if (estimator is not None and estimator != 'passthrough'
-                and not hasattr(estimator, "fit")):
-            raise TypeError(
-                "Last step of Pipeline should implement fit "
-                "or be the string 'passthrough'. "
-                "'%s' (type %s) doesn't" % (estimator, type(estimator)))
-
-    def _iter(self, with_final=True):
-        """
-        Generate (name, trans) tuples excluding 'passthrough' transformers
-        """
-        stop = len(self.steps)
-        if not with_final:
-            stop -= 1
-
-        for idx, (name, trans) in enumerate(islice(self.steps, 0, stop)):
-            if trans is not None and trans != 'passthrough':
-                yield idx, name, trans
+        if estimator is not None and not hasattr(estimator, "fit"):
+            raise TypeError("Last step of Pipeline should implement fit. "
+                            "'%s' (type %s) doesn't"
+                            % (estimator, type(estimator)))
 
     @property
     def _estimator_type(self):
@@ -198,54 +180,51 @@ class Pipeline(_BaseComposition):
 
     @property
     def _final_estimator(self):
-        estimator = self.steps[-1][1]
-        return 'passthrough' if estimator is None else estimator
+        return self.steps[-1][1]
 
     # Estimator interface
 
     def _fit(self, X, y=None, **fit_params):
-        # shallow copy of steps - this should really be steps_
-        self.steps = list(self.steps)
         self._validate_steps()
         # Setup the memory
-        memory = check_memory(self.memory)
+        memory = self.memory
+        if memory is None:
+            memory = Memory(cachedir=None, verbose=0)
+        elif isinstance(memory, six.string_types):
+            memory = Memory(cachedir=memory, verbose=0)
+        elif not isinstance(memory, Memory):
+            raise ValueError("'memory' should either be a string or"
+                             " a sklearn.externals.joblib.Memory"
+                             " instance, got 'memory={!r}' instead.".format(
+                                 type(memory)))
 
         fit_transform_one_cached = memory.cache(_fit_transform_one)
 
         fit_params_steps = dict((name, {}) for name, step in self.steps
                                 if step is not None)
-        for pname, pval in fit_params.items():
+        for pname, pval in six.iteritems(fit_params):
             step, param = pname.split('__', 1)
             fit_params_steps[step][param] = pval
         Xt = X
-        for step_idx, name, transformer in self._iter(with_final=False):
-            if hasattr(memory, 'location'):
-                # joblib >= 0.12
-                if memory.location is None:
-                    # we do not clone when caching is disabled to
-                    # preserve backward compatibility
-                    cloned_transformer = transformer
-                else:
-                    cloned_transformer = clone(transformer)
-            elif hasattr(memory, 'cachedir'):
-                # joblib < 0.11
-                if memory.cachedir is None:
-                    # we do not clone when caching is disabled to
-                    # preserve backward compatibility
-                    cloned_transformer = transformer
-                else:
-                    cloned_transformer = clone(transformer)
+        for step_idx, (name, transformer) in enumerate(self.steps[:-1]):
+            if transformer is None:
+                pass
             else:
-                cloned_transformer = clone(transformer)
-            # Fit or load from cache the current transfomer
-            Xt, fitted_transformer = fit_transform_one_cached(
-                cloned_transformer, Xt, y, None,
-                **fit_params_steps[name])
-            # Replace the transformer of the step with the fitted
-            # transformer. This is necessary when loading the transformer
-            # from the cache.
-            self.steps[step_idx] = (name, fitted_transformer)
-        if self._final_estimator == 'passthrough':
+                if memory.cachedir is None:
+                    # we do not clone when caching is disabled to preserve
+                    # backward compatibility
+                    cloned_transformer = transformer
+                else:
+                    cloned_transformer = clone(transformer)
+                # Fit or load from cache the current transfomer
+                Xt, fitted_transformer = fit_transform_one_cached(
+                    cloned_transformer, None, Xt, y,
+                    **fit_params_steps[name])
+                # Replace the transformer of the step with the fitted
+                # transformer. This is necessary when loading the transformer
+                # from the cache.
+                self.steps[step_idx] = (name, fitted_transformer)
+        if self._final_estimator is None:
             return Xt, {}
         return Xt, fit_params_steps[self.steps[-1][0]]
 
@@ -276,7 +255,7 @@ class Pipeline(_BaseComposition):
             This estimator
         """
         Xt, fit_params = self._fit(X, y, **fit_params)
-        if self._final_estimator != 'passthrough':
+        if self._final_estimator is not None:
             self._final_estimator.fit(Xt, y, **fit_params)
         return self
 
@@ -311,13 +290,13 @@ class Pipeline(_BaseComposition):
         Xt, fit_params = self._fit(X, y, **fit_params)
         if hasattr(last_step, 'fit_transform'):
             return last_step.fit_transform(Xt, y, **fit_params)
-        elif last_step == 'passthrough':
+        elif last_step is None:
             return Xt
         else:
             return last_step.fit(Xt, y, **fit_params).transform(Xt)
 
     @if_delegate_has_method(delegate='_final_estimator')
-    def predict(self, X, **predict_params):
+    def predict(self, X):
         """Apply transforms to the data, and predict with the final estimator
 
         Parameters
@@ -326,22 +305,15 @@ class Pipeline(_BaseComposition):
             Data to predict on. Must fulfill input requirements of first step
             of the pipeline.
 
-        **predict_params : dict of string -> object
-            Parameters to the ``predict`` called at the end of all
-            transformations in the pipeline. Note that while this may be
-            used to return uncertainties from some models with return_std
-            or return_cov, uncertainties that are generated by the
-            transformations in the pipeline are not propagated to the
-            final estimator.
-
         Returns
         -------
         y_pred : array-like
         """
         Xt = X
-        for _, name, transform in self._iter(with_final=False):
-            Xt = transform.transform(Xt)
-        return self.steps[-1][-1].predict(Xt, **predict_params)
+        for name, transform in self.steps[:-1]:
+            if transform is not None:
+                Xt = transform.transform(Xt)
+        return self.steps[-1][-1].predict(Xt)
 
     @if_delegate_has_method(delegate='_final_estimator')
     def fit_predict(self, X, y=None, **fit_params):
@@ -388,8 +360,9 @@ class Pipeline(_BaseComposition):
         y_proba : array-like, shape = [n_samples, n_classes]
         """
         Xt = X
-        for _, name, transform in self._iter(with_final=False):
-            Xt = transform.transform(Xt)
+        for name, transform in self.steps[:-1]:
+            if transform is not None:
+                Xt = transform.transform(Xt)
         return self.steps[-1][-1].predict_proba(Xt)
 
     @if_delegate_has_method(delegate='_final_estimator')
@@ -407,8 +380,9 @@ class Pipeline(_BaseComposition):
         y_score : array-like, shape = [n_samples, n_classes]
         """
         Xt = X
-        for _, name, transform in self._iter(with_final=False):
-            Xt = transform.transform(Xt)
+        for name, transform in self.steps[:-1]:
+            if transform is not None:
+                Xt = transform.transform(Xt)
         return self.steps[-1][-1].decision_function(Xt)
 
     @if_delegate_has_method(delegate='_final_estimator')
@@ -426,8 +400,9 @@ class Pipeline(_BaseComposition):
         y_score : array-like, shape = [n_samples, n_classes]
         """
         Xt = X
-        for _, name, transform in self._iter(with_final=False):
-            Xt = transform.transform(Xt)
+        for name, transform in self.steps[:-1]:
+            if transform is not None:
+                Xt = transform.transform(Xt)
         return self.steps[-1][-1].predict_log_proba(Xt)
 
     @property
@@ -448,15 +423,15 @@ class Pipeline(_BaseComposition):
         Xt : array-like, shape = [n_samples, n_transformed_features]
         """
         # _final_estimator is None or has transform, otherwise attribute error
-        # XXX: Handling the None case means we can't use if_delegate_has_method
-        if self._final_estimator != 'passthrough':
+        if self._final_estimator is not None:
             self._final_estimator.transform
         return self._transform
 
     def _transform(self, X):
         Xt = X
-        for _, _, transform in self._iter():
-            Xt = transform.transform(Xt)
+        for name, transform in self.steps:
+            if transform is not None:
+                Xt = transform.transform(Xt)
         return Xt
 
     @property
@@ -478,16 +453,16 @@ class Pipeline(_BaseComposition):
         Xt : array-like, shape = [n_samples, n_features]
         """
         # raise AttributeError if necessary for hasattr behaviour
-        # XXX: Handling the None case means we can't use if_delegate_has_method
-        for _, _, transform in self._iter():
-            transform.inverse_transform
+        for name, transform in self.steps:
+            if transform is not None:
+                transform.inverse_transform
         return self._inverse_transform
 
     def _inverse_transform(self, X):
         Xt = X
-        reverse_iter = reversed(list(self._iter()))
-        for _, _, transform in reverse_iter:
-            Xt = transform.inverse_transform(Xt)
+        for name, transform in self.steps[::-1]:
+            if transform is not None:
+                Xt = transform.inverse_transform(Xt)
         return Xt
 
     @if_delegate_has_method(delegate='_final_estimator')
@@ -513,8 +488,9 @@ class Pipeline(_BaseComposition):
         score : float
         """
         Xt = X
-        for _, name, transform in self._iter(with_final=False):
-            Xt = transform.transform(Xt)
+        for name, transform in self.steps[:-1]:
+            if transform is not None:
+                Xt = transform.transform(Xt)
         score_params = {}
         if sample_weight is not None:
             score_params['sample_weight'] = sample_weight
@@ -533,16 +509,12 @@ class Pipeline(_BaseComposition):
 def _name_estimators(estimators):
     """Generate names for estimators."""
 
-    names = [
-        estimator
-        if isinstance(estimator, str) else type(estimator).__name__.lower()
-        for estimator in estimators
-    ]
+    names = [type(estimator).__name__.lower() for estimator in estimators]
     namecount = defaultdict(int)
     for est, name in zip(estimators, names):
         namecount[name] += 1
 
-    for k, v in list(namecount.items()):
+    for k, v in list(six.iteritems(namecount)):
         if v == 1:
             del namecount[k]
 
@@ -564,9 +536,10 @@ def make_pipeline(*steps, **kwargs):
 
     Parameters
     ----------
-    *steps : list of estimators.
+    *steps : list of estimators,
 
-    memory : None, str or object with the joblib.Memory interface, optional
+    memory : Instance of sklearn.externals.joblib.Memory or string, optional \
+            (default=None)
         Used to cache the fitted transformers of the pipeline. By default,
         no caching is performed. If a string is given, it is the path to
         the caching directory. Enabling caching triggers a clone of
@@ -575,11 +548,6 @@ def make_pipeline(*steps, **kwargs):
         directly. Use the attribute ``named_steps`` or ``steps`` to
         inspect estimators within the pipeline. Caching the
         transformers is advantageous when fitting is time consuming.
-
-    See also
-    --------
-    sklearn.pipeline.Pipeline : Class for creating a pipeline of
-        transforms with a final estimator.
 
     Examples
     --------
@@ -590,8 +558,7 @@ def make_pipeline(*steps, **kwargs):
     Pipeline(memory=None,
              steps=[('standardscaler',
                      StandardScaler(copy=True, with_mean=True, with_std=True)),
-                    ('gaussiannb',
-                     GaussianNB(priors=None, var_smoothing=1e-09))])
+                    ('gaussiannb', GaussianNB(priors=None))])
 
     Returns
     -------
@@ -604,14 +571,11 @@ def make_pipeline(*steps, **kwargs):
     return Pipeline(_name_estimators(steps), memory=memory)
 
 
-# weight and fit_params are not used but it allows _fit_one_transformer,
-# _transform_one and _fit_transform_one to have the same signature to
-#  factorize the code in ColumnTransformer
-def _fit_one_transformer(transformer, X, y, weight=None, **fit_params):
+def _fit_one_transformer(transformer, X, y):
     return transformer.fit(X, y)
 
 
-def _transform_one(transformer, X, y, weight, **fit_params):
+def _transform_one(transformer, weight, X):
     res = transformer.transform(X)
     # if we have a weight for this transformer, multiply output
     if weight is None:
@@ -619,7 +583,8 @@ def _transform_one(transformer, X, y, weight, **fit_params):
     return res * weight
 
 
-def _fit_transform_one(transformer, X, y, weight, **fit_params):
+def _fit_transform_one(transformer, weight, X, y,
+                       **fit_params):
     if hasattr(transformer, 'fit_transform'):
         res = transformer.fit_transform(X, y, **fit_params)
     else:
@@ -640,7 +605,7 @@ class FeatureUnion(_BaseComposition, TransformerMixin):
     Parameters of the transformers may be set using its name and the parameter
     name separated by a '__'. A transformer may be replaced entirely by
     setting the parameter with its name to another transformer,
-    or removed by setting to 'drop' or ``None``.
+    or removed by setting to ``None``.
 
     Read more in the :ref:`User Guide <feature_union>`.
 
@@ -650,35 +615,16 @@ class FeatureUnion(_BaseComposition, TransformerMixin):
         List of transformer objects to be applied to the data. The first
         half of each tuple is the name of the transformer.
 
-    n_jobs : int or None, optional (default=None)
-        Number of jobs to run in parallel.
-        ``None`` means 1 unless in a :obj:`joblib.parallel_backend` context.
-        ``-1`` means using all processors. See :term:`Glossary <n_jobs>`
-        for more details.
+    n_jobs : int, optional
+        Number of jobs to run in parallel (default 1).
 
     transformer_weights : dict, optional
         Multiplicative weights for features per transformer.
         Keys are transformer names, values the weights.
 
-    See also
-    --------
-    sklearn.pipeline.make_union : convenience function for simplified
-        feature union construction.
-
-    Examples
-    --------
-    >>> from sklearn.pipeline import FeatureUnion
-    >>> from sklearn.decomposition import PCA, TruncatedSVD
-    >>> union = FeatureUnion([("pca", PCA(n_components=1)),
-    ...                       ("svd", TruncatedSVD(n_components=2))])
-    >>> X = [[0., 1., 3], [2., 2., 5]]
-    >>> union.fit_transform(X)    # doctest: +NORMALIZE_WHITESPACE +ELLIPSIS
-    array([[ 1.5       ,  3.0...,  0.8...],
-           [-1.5       ,  5.7..., -0.4...]])
     """
-    def __init__(self, transformer_list, n_jobs=None,
-                 transformer_weights=None):
-        self.transformer_list = transformer_list
+    def __init__(self, transformer_list, n_jobs=1, transformer_weights=None):
+        self.transformer_list = tosequence(transformer_list)
         self.n_jobs = n_jobs
         self.transformer_weights = transformer_weights
         self._validate_transformers()
@@ -719,7 +665,7 @@ class FeatureUnion(_BaseComposition, TransformerMixin):
 
         # validate estimators
         for t in transformers:
-            if t is None or t == 'drop':
+            if t is None:
                 continue
             if (not (hasattr(t, "fit") or hasattr(t, "fit_transform")) or not
                     hasattr(t, "transform")):
@@ -728,14 +674,12 @@ class FeatureUnion(_BaseComposition, TransformerMixin):
                                 (t, type(t)))
 
     def _iter(self):
-        """
-        Generate (name, trans, weight) tuples excluding None and
-        'drop' transformers.
+        """Generate (name, est, weight) tuples excluding None transformers
         """
         get_weight = (self.transformer_weights or {}).get
         return ((name, trans, get_weight(name))
                 for name, trans in self.transformer_list
-                if trans is not None and trans != 'drop')
+                if trans is not None)
 
     def get_feature_names(self):
         """Get feature names from all transformers.
@@ -771,7 +715,6 @@ class FeatureUnion(_BaseComposition, TransformerMixin):
         self : FeatureUnion
             This estimator
         """
-        self.transformer_list = list(self.transformer_list)
         self._validate_transformers()
         transformers = Parallel(n_jobs=self.n_jobs)(
             delayed(_fit_one_transformer)(trans, X, y)
@@ -798,7 +741,7 @@ class FeatureUnion(_BaseComposition, TransformerMixin):
         """
         self._validate_transformers()
         result = Parallel(n_jobs=self.n_jobs)(
-            delayed(_fit_transform_one)(trans, X, y, weight,
+            delayed(_fit_transform_one)(trans, weight, X, y,
                                         **fit_params)
             for name, trans, weight in self._iter())
 
@@ -828,7 +771,7 @@ class FeatureUnion(_BaseComposition, TransformerMixin):
             sum of n_components (output dimension) over transformers.
         """
         Xs = Parallel(n_jobs=self.n_jobs)(
-            delayed(_transform_one)(trans, X, None, weight)
+            delayed(_transform_one)(trans, weight, X)
             for name, trans, weight in self._iter())
         if not Xs:
             # All transformers are None
@@ -841,9 +784,10 @@ class FeatureUnion(_BaseComposition, TransformerMixin):
 
     def _update_transformer_list(self, transformers):
         transformers = iter(transformers)
-        self.transformer_list[:] = [(name, old if old is None or old == 'drop'
-                                     else next(transformers))
-                                    for name, old in self.transformer_list]
+        self.transformer_list[:] = [
+            (name, None if old is None else next(transformers))
+            for name, old in self.transformer_list
+        ]
 
 
 def make_union(*transformers, **kwargs):
@@ -857,27 +801,19 @@ def make_union(*transformers, **kwargs):
     ----------
     *transformers : list of estimators
 
-    n_jobs : int or None, optional (default=None)
-        Number of jobs to run in parallel.
-        ``None`` means 1 unless in a :obj:`joblib.parallel_backend` context.
-        ``-1`` means using all processors. See :term:`Glossary <n_jobs>`
-        for more details.
+    n_jobs : int, optional
+        Number of jobs to run in parallel (default 1).
 
     Returns
     -------
     f : FeatureUnion
-
-    See also
-    --------
-    sklearn.pipeline.FeatureUnion : Class for concatenating the results
-        of multiple transformer objects.
 
     Examples
     --------
     >>> from sklearn.decomposition import PCA, TruncatedSVD
     >>> from sklearn.pipeline import make_union
     >>> make_union(PCA(), TruncatedSVD())    # doctest: +NORMALIZE_WHITESPACE
-    FeatureUnion(n_jobs=None,
+    FeatureUnion(n_jobs=1,
            transformer_list=[('pca',
                               PCA(copy=True, iterated_power='auto',
                                   n_components=None, random_state=None,
@@ -888,7 +824,7 @@ def make_union(*transformers, **kwargs):
                               random_state=None, tol=0.0))],
            transformer_weights=None)
     """
-    n_jobs = kwargs.pop('n_jobs', None)
+    n_jobs = kwargs.pop('n_jobs', 1)
     if kwargs:
         # We do not currently support `transformer_weights` as we may want to
         # change its type spec in make_union
