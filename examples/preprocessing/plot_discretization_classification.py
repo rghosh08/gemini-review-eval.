@@ -99,12 +99,10 @@ datasets = [
                         n_clusters_per_class=1)
 ]
 
-fig, axes = plt.subplots(nrows=len(datasets), ncols=len(classifiers) + 1,
-                         figsize=(21, 9))
-
+figure = plt.figure(figsize=(21, 9))
 cm = plt.cm.PiYG
 cm_bright = ListedColormap(['#b30065', '#178000'])
-
+i = 1
 # iterate over datasets
 for ds_cnt, (X, y) in enumerate(datasets):
     print('\ndataset %d\n---------' % ds_cnt)
@@ -121,7 +119,7 @@ for ds_cnt, (X, y) in enumerate(datasets):
         np.arange(x_min, x_max, h), np.arange(y_min, y_max, h))
 
     # plot the dataset first
-    ax = axes[ds_cnt, 0]
+    ax = plt.subplot(len(datasets), len(classifiers) + 1, i)
     if ds_cnt == 0:
         ax.set_title("Input data")
     # plot the training points
@@ -134,11 +132,11 @@ for ds_cnt, (X, y) in enumerate(datasets):
     ax.set_ylim(yy.min(), yy.max())
     ax.set_xticks(())
     ax.set_yticks(())
+    i += 1
 
     # iterate over classifiers
-    for est_idx, (name, (estimator, param_grid)) in \
-            enumerate(zip(names, classifiers)):
-        ax = axes[ds_cnt, est_idx + 1]
+    for name, (estimator, param_grid) in zip(names, classifiers):
+        ax = plt.subplot(len(datasets), len(classifiers) + 1, i)
 
         clf = GridSearchCV(estimator=estimator, param_grid=param_grid, cv=5,
                            iid=False)
@@ -175,6 +173,7 @@ for ds_cnt, (X, y) in enumerate(datasets):
                 bbox=dict(boxstyle='round', alpha=0.8, facecolor='white'),
                 transform=ax.transAxes, horizontalalignment='right')
 
+        i += 1
 
 plt.tight_layout()
 
@@ -185,8 +184,8 @@ suptitles = [
     'Feature discretization and linear classifiers',
     'Non-linear classifiers',
 ]
-for i, suptitle in zip([1, 3, 5], suptitles):
-    ax = axes[0, i]
+for i, suptitle in zip([2, 4, 6], suptitles):
+    ax = plt.subplot(len(datasets), len(classifiers) + 1, i)
     ax.text(1.05, 1.25, suptitle, transform=ax.transAxes,
             horizontalalignment='center', size='x-large')
 plt.show()

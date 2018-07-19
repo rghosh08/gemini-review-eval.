@@ -11,8 +11,7 @@ from scipy.sparse.csgraph import connected_components
 from sklearn.feature_extraction.image import (
     img_to_graph, grid_to_graph, extract_patches_2d,
     reconstruct_from_patches_2d, PatchExtractor, extract_patches)
-from sklearn.utils.testing import (assert_equal, assert_true, assert_raises,
-                                   ignore_warnings)
+from sklearn.utils.testing import assert_equal, assert_true, assert_raises
 
 
 def test_img_to_graph():
@@ -56,7 +55,6 @@ def test_grid_to_graph():
     assert_true(A.dtype == np.float64)
 
 
-@ignore_warnings(category=DeprecationWarning)  # scipy deprecation inside face
 def test_connect_regions():
     try:
         face = sp.face(gray=True)
@@ -70,7 +68,6 @@ def test_connect_regions():
         assert_equal(ndimage.label(mask)[1], connected_components(graph)[0])
 
 
-@ignore_warnings(category=DeprecationWarning)  # scipy deprecation inside face
 def test_connect_regions_with_grid():
     try:
         face = sp.face(gray=True)
