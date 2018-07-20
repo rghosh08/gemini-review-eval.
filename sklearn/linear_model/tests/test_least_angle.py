@@ -10,6 +10,7 @@ import pytest
 from sklearn.model_selection import train_test_split
 from sklearn.utils.testing import assert_equal
 from sklearn.utils.testing import assert_array_almost_equal
+from sklearn.utils.testing import assert_true
 from sklearn.utils.testing import assert_false
 from sklearn.utils.testing import assert_less
 from sklearn.utils.testing import assert_greater
@@ -49,10 +50,10 @@ def test_simple():
             eps = 1e-3
             ocur = len(cov[C - eps < abs(cov)])
             if i < X.shape[1]:
-                assert ocur == i + 1
+                assert_true(ocur == i + 1)
             else:
                 # no more than max_pred variables can go into the active set
-                assert ocur == X.shape[1]
+                assert_true(ocur == X.shape[1])
     finally:
         sys.stdout = old_stdout
 
@@ -71,14 +72,15 @@ def test_simple_precomputed():
         eps = 1e-3
         ocur = len(cov[C - eps < abs(cov)])
         if i < X.shape[1]:
-            assert ocur == i + 1
+            assert_true(ocur == i + 1)
         else:
             # no more than max_pred variables can go into the active set
-            assert ocur == X.shape[1]
+            assert_true(ocur == X.shape[1])
 
 
 def test_all_precomputed():
     # Test that lars_path with precomputed Gram and Xy gives the right answer
+    X, y = diabetes.data, diabetes.target
     G = np.dot(X.T, X)
     Xy = np.dot(X.T, y)
     for method in 'lar', 'lasso':
@@ -122,7 +124,7 @@ def test_collinearity():
 
     f = ignore_warnings
     _, _, coef_path_ = f(linear_model.lars_path)(X, y, alpha_min=0.01)
-    assert not np.isnan(coef_path_).any()
+    assert_true(not np.isnan(coef_path_).any())
     residual = np.dot(X, coef_path_[:, -1]) - y
     assert_less((residual ** 2).sum(), 1.)  # just make sure it's bounded
 
@@ -145,7 +147,7 @@ def test_no_path():
         diabetes.data, diabetes.target, method="lar", return_path=False)
 
     assert_array_almost_equal(coef, coef_path_[:, -1])
-    assert alpha_ == alphas_[-1]
+    assert_true(alpha_ == alphas_[-1])
 
 
 def test_no_path_precomputed():
@@ -160,7 +162,7 @@ def test_no_path_precomputed():
         return_path=False)
 
     assert_array_almost_equal(coef, coef_path_[:, -1])
-    assert alpha_ == alphas_[-1]
+    assert_true(alpha_ == alphas_[-1])
 
 
 def test_no_path_all_precomputed():
@@ -177,7 +179,7 @@ def test_no_path_all_precomputed():
         X, y, method="lasso", Gram=G, Xy=Xy, alpha_min=0.9, return_path=False)
 
     assert_array_almost_equal(coef, coef_path_[:, -1])
-    assert alpha_ == alphas_[-1]
+    assert_true(alpha_ == alphas_[-1])
 
 
 @pytest.mark.filterwarnings('ignore: You should specify a value')  # 0.22
@@ -186,6 +188,7 @@ def test_no_path_all_precomputed():
         [linear_model.Lars, linear_model.LarsCV, linear_model.LassoLarsIC])
 def test_lars_precompute(classifier):
     # Check for different values of precompute
+    X, y = diabetes.data, diabetes.target
     G = np.dot(X.T, X)
 
     clf = classifier(precompute=G)
@@ -303,7 +306,7 @@ def test_lasso_lars_path_length():
     lasso2.fit(X, y)
     assert_array_almost_equal(lasso.alphas_[:3], lasso2.alphas_)
     # Also check that the sequence of alphas is always decreasing
-    assert np.all(np.diff(lasso.alphas_) < 0)
+    assert_true(np.all(np.diff(lasso.alphas_) < 0))
 
 
 def test_lasso_lars_vs_lasso_cd_ill_conditioned():
@@ -375,7 +378,7 @@ def test_lars_add_features():
     H = 1. / (np.arange(1, n + 1) + np.arange(n)[:, np.newaxis])
     clf = linear_model.Lars(fit_intercept=False).fit(
         H, np.arange(n))
-    assert np.all(np.isfinite(clf.coef_))
+    assert_true(np.all(np.isfinite(clf.coef_)))
 
 
 def test_lars_n_nonzero_coefs(verbose=False):
@@ -443,7 +446,7 @@ def test_lars_cv_max_iter():
         X = np.c_[X, x, x]  # add correlated features
         lars_cv = linear_model.LassoLarsCV(max_iter=5)
         lars_cv.fit(X, y)
-    assert len(w) == 0
+    assert_true(len(w) == 0)
 
 
 def test_lasso_lars_ic():
@@ -506,13 +509,13 @@ def test_lars_path_positive_constraint():
         linear_model.lars_path(diabetes['data'], diabetes['target'],
                                return_path=True, method=method,
                                positive=False)
-    assert coefs.min() < 0
+    assert_true(coefs.min() < 0)
 
     alpha, active, coefs = \
         linear_model.lars_path(diabetes['data'], diabetes['target'],
                                return_path=True, method=method,
                                positive=True)
-    assert coefs.min() >= 0
+    assert_true(coefs.min() >= 0)
 
 
 # now we gonna test the positive option for all estimator classes
@@ -534,10 +537,10 @@ def test_estimatorclasses_positive_constraint():
         params.update(estimator_parameter_map[estname])
         estimator = getattr(linear_model, estname)(positive=False, **params)
         estimator.fit(diabetes['data'], diabetes['target'])
-        assert estimator.coef_.min() < 0
+        assert_true(estimator.coef_.min() < 0)
         estimator = getattr(linear_model, estname)(positive=True, **params)
         estimator.fit(diabetes['data'], diabetes['target'])
-        assert min(estimator.coef_) >= 0
+        assert_true(min(estimator.coef_) >= 0)
 
 
 def test_lasso_lars_vs_lasso_cd_positive(verbose=False):

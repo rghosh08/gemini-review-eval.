@@ -12,7 +12,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy import __version__ as scipy_version
 
-from sklearn.utils.testing import assert_false, assert_equal
+from sklearn.utils.testing import assert_true, assert_false, assert_equal
 from sklearn.utils.testing import assert_raises
 from sklearn.utils.testing import assert_raises_regex
 from sklearn.utils.testing import assert_no_warnings
@@ -39,9 +39,7 @@ from sklearn.utils.validation import (
     check_consistent_length,
     assert_all_finite,
     check_memory,
-    check_non_negative,
-    LARGE_SPARSE_SUPPORTED,
-    _num_samples
+    LARGE_SPARSE_SUPPORTED
 )
 import sklearn
 
@@ -62,7 +60,7 @@ def test_as_float_array():
     X = X.astype(np.int64)
     X2 = as_float_array(X, copy=True)
     # Checking that the array wasn't overwritten
-    assert as_float_array(X, False) is not X
+    assert_true(as_float_array(X, False) is not X)
     assert_equal(X2.dtype, np.float64)
     # Test int dtypes <= 32bit
     tested_dtypes = [np.bool,
@@ -80,10 +78,10 @@ def test_as_float_array():
 
     # Here, X is of the right type, it shouldn't be modified
     X = np.ones((3, 2), dtype=np.float32)
-    assert as_float_array(X, copy=False) is X
+    assert_true(as_float_array(X, copy=False) is X)
     # Test that if X is fortran ordered it stays
     X = np.asfortranarray(X)
-    assert np.isfortran(as_float_array(X, copy=True))
+    assert_true(np.isfortran(as_float_array(X, copy=True)))
 
     # Test the copy parameter with some matrices
     matrices = [
@@ -141,9 +139,9 @@ def test_ordering():
     for A in X, X.T:
         for copy in (True, False):
             B = check_array(A, order='C', copy=copy)
-            assert B.flags['C_CONTIGUOUS']
+            assert_true(B.flags['C_CONTIGUOUS'])
             B = check_array(A, order='F', copy=copy)
-            assert B.flags['F_CONTIGUOUS']
+            assert_true(B.flags['F_CONTIGUOUS'])
             if copy:
                 assert_false(A is B)
 
@@ -174,7 +172,7 @@ def test_check_array_force_all_finite_valid(value, force_all_finite, retype):
      (np.inf, 'allow-nan', 'Input contains infinity'),
      (np.nan, True, 'Input contains NaN, infinity'),
      (np.nan, 'allow-inf', 'force_all_finite should be a bool or "allow-nan"'),
-     (np.nan, 1, 'Input contains NaN, infinity')]
+     (np.nan, 1, 'force_all_finite should be a bool or "allow-nan"')]
 )
 @pytest.mark.parametrize(
     "retype",
@@ -184,7 +182,7 @@ def test_check_array_force_all_finiteinvalid(value, force_all_finite,
                                              match_msg, retype):
     X = retype(np.arange(4).reshape(2, 2).astype(np.float))
     X[0, 0] = value
-    with pytest.raises(ValueError, match=match_msg):
+    with pytest.raises(ValueError, message=match_msg):
         check_array(X, force_all_finite=force_all_finite,
                     accept_sparse=True)
 
@@ -228,10 +226,10 @@ def test_check_array():
         else:
             assert_equal(X_checked.dtype, X.dtype)
         if order == 'C':
-            assert X_checked.flags['C_CONTIGUOUS']
+            assert_true(X_checked.flags['C_CONTIGUOUS'])
             assert_false(X_checked.flags['F_CONTIGUOUS'])
         elif order == 'F':
-            assert X_checked.flags['F_CONTIGUOUS']
+            assert_true(X_checked.flags['F_CONTIGUOUS'])
             assert_false(X_checked.flags['C_CONTIGUOUS'])
         if copy:
             assert_false(X is X_checked)
@@ -240,7 +238,7 @@ def test_check_array():
             if (X.dtype == X_checked.dtype and
                     X_checked.flags['C_CONTIGUOUS'] == X.flags['C_CONTIGUOUS']
                     and X_checked.flags['F_CONTIGUOUS'] == X.flags['F_CONTIGUOUS']):
-                assert X is X_checked
+                assert_true(X is X_checked)
 
     # allowed sparse != None
     X_csc = sp.csc_matrix(X_C)
@@ -260,7 +258,7 @@ def test_check_array():
             message = str(w[0].message)
             messages = ["object dtype is not supported by sparse matrices",
                         "Can't check dok sparse matrix for nan or inf."]
-            assert message in messages
+            assert_true(message in messages)
         else:
             assert_equal(len(w), 0)
         if dtype is not None:
@@ -278,19 +276,19 @@ def test_check_array():
         else:
             # doesn't copy if it was already good
             if (X.dtype == X_checked.dtype and X.format == X_checked.format):
-                assert X is X_checked
+                assert_true(X is X_checked)
 
     # other input formats
     # convert lists to arrays
     X_dense = check_array([[1, 2], [3, 4]])
-    assert isinstance(X_dense, np.ndarray)
+    assert_true(isinstance(X_dense, np.ndarray))
     # raise on too deep lists
     assert_raises(ValueError, check_array, X_ndim.tolist())
     check_array(X_ndim.tolist(), allow_nd=True)  # doesn't raise
     # convert weird stuff to arrays
     X_no_array = NotAnArray(X_dense)
     result = check_array(X_no_array)
-    assert isinstance(result, np.ndarray)
+    assert_true(isinstance(result, np.ndarray))
 
     # deprecation warning if string-like array with dtype="numeric"
     expected_warn_regex = r"converted to decimal numbers if dtype='numeric'"
@@ -388,7 +386,7 @@ def test_check_array_dtype_warning():
                                        dtype=[np.float64, np.float32],
                                        accept_sparse=True)
         assert_equal(X_checked.dtype, np.float32)
-        assert X_checked is X
+        assert_true(X_checked is X)
 
         X_checked = assert_no_warnings(check_array, X,
                                        dtype=[np.float64, np.float32],
@@ -579,9 +577,9 @@ def test_check_array_complex_data_error():
 
 def test_has_fit_parameter():
     assert_false(has_fit_parameter(KNeighborsClassifier, "sample_weight"))
-    assert has_fit_parameter(RandomForestRegressor, "sample_weight")
-    assert has_fit_parameter(SVR, "sample_weight")
-    assert has_fit_parameter(SVR(), "sample_weight")
+    assert_true(has_fit_parameter(RandomForestRegressor, "sample_weight"))
+    assert_true(has_fit_parameter(SVR, "sample_weight"))
+    assert_true(has_fit_parameter(SVR(), "sample_weight"))
 
     class TestClassWithDeprecatedFitMethod:
         @deprecated("Deprecated for the purpose of testing has_fit_parameter")
@@ -694,14 +692,6 @@ def test_suppress_validation():
     assert_raises(ValueError, assert_all_finite, X)
 
 
-def test_check_array_series():
-    # regression test that check_array works on pandas Series
-    pd = importorskip("pandas")
-    res = check_array(pd.Series([1, 2, 3]), ensure_2d=False,
-                      warn_on_dtype=True)
-    assert_array_equal(res, np.array([1, 2, 3]))
-
-
 def test_check_dataframe_warns_on_dtype():
     # Check that warn_on_dtype also works for DataFrames.
     # https://github.com/scikit-learn/scikit-learn/issues/10948
@@ -753,13 +743,14 @@ def test_check_memory():
     memory = check_memory(dummy)
     assert memory is dummy
     assert_raises_regex(ValueError, "'memory' should be None, a string or"
-                        " have the same interface as joblib.Memory."
+                        " have the same interface as "
+                        "sklearn.utils.Memory."
                         " Got memory='1' instead.", check_memory, 1)
     dummy = WrongDummyMemory()
     assert_raises_regex(ValueError, "'memory' should be None, a string or"
-                        " have the same interface as joblib.Memory."
-                        " Got memory='{}' instead.".format(dummy),
-                        check_memory, dummy)
+                        " have the same interface as "
+                        "sklearn.utils.Memory. Got memory='{}' "
+                        "instead.".format(dummy), check_memory, dummy)
 
 
 @pytest.mark.parametrize('copy', [True, False])
@@ -769,40 +760,3 @@ def test_check_array_memmap(copy):
         X_checked = check_array(X_memmap, copy=copy)
         assert np.may_share_memory(X_memmap, X_checked) == (not copy)
         assert X_checked.flags['WRITEABLE'] == copy
-
-
-@pytest.mark.parametrize('retype', [
-    np.asarray, sp.csr_matrix, sp.csc_matrix, sp.coo_matrix, sp.lil_matrix,
-    sp.bsr_matrix, sp.dok_matrix, sp.dia_matrix
-])
-def test_check_non_negative(retype):
-    A = np.array([[1, 1, 0, 0],
-                  [1, 1, 0, 0],
-                  [0, 0, 0, 0],
-                  [0, 0, 0, 0]])
-    X = retype(A)
-    check_non_negative(X, "")
-    X = retype([[0, 0], [0, 0]])
-    check_non_negative(X, "")
-
-    A[0, 0] = -1
-    X = retype(A)
-    assert_raises_regex(ValueError, "Negative ", check_non_negative, X, "")
-
-
-def test_check_X_y_informative_error():
-    X = np.ones((2, 2))
-    y = None
-    assert_raise_message(ValueError, "y cannot be None", check_X_y, X, y)
-
-
-def test_retrieve_samples_from_non_standard_shape():
-    class TestNonNumericShape:
-        def __init__(self):
-            self.shape = ("not numeric",)
-
-        def __len__(self):
-            return len([1, 2, 3])
-
-    X = TestNonNumericShape()
-    assert _num_samples(X) == len(X)

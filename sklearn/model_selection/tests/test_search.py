@@ -7,6 +7,7 @@ import pickle
 import sys
 from types import GeneratorType
 import re
+import warnings
 
 import numpy as np
 import scipy.sparse as sp
@@ -25,7 +26,6 @@ from sklearn.utils.testing import assert_raise_message
 from sklearn.utils.testing import assert_false, assert_true
 from sklearn.utils.testing import assert_array_equal
 from sklearn.utils.testing import assert_array_almost_equal
-from sklearn.utils.testing import assert_allclose
 from sklearn.utils.testing import assert_almost_equal
 from sklearn.utils.testing import assert_greater_equal
 from sklearn.utils.testing import ignore_warnings
@@ -36,6 +36,7 @@ from scipy.stats import bernoulli, expon, uniform
 from sklearn.base import BaseEstimator
 from sklearn.base import clone
 from sklearn.exceptions import NotFittedError
+from sklearn.exceptions import ConvergenceWarning
 from sklearn.datasets import make_classification
 from sklearn.datasets import make_blobs
 from sklearn.datasets import make_multilabel_classification
@@ -53,7 +54,6 @@ from sklearn.model_selection import GridSearchCV
 from sklearn.model_selection import RandomizedSearchCV
 from sklearn.model_selection import ParameterGrid
 from sklearn.model_selection import ParameterSampler
-from sklearn.model_selection._search import BaseSearchCV
 
 from sklearn.model_selection._validation import FitFailedWarning
 
@@ -82,7 +82,7 @@ class MockClassifier(object):
         self.foo_param = foo_param
 
     def fit(self, X, Y):
-        assert len(X) == len(Y)
+        assert_true(len(X) == len(Y))
         self.classes_ = np.unique(Y)
         return self
 
@@ -131,13 +131,13 @@ def assert_grid_iter_equals_getitem(grid):
 
 @pytest.mark.parametrize(
     "input, error_type, error_message",
-    [(0, TypeError, r'Parameter grid is not a dict or a list \(0\)'),
-     ([{'foo': [0]}, 0], TypeError, r'Parameter grid is not a dict \(0\)'),
+    [(0, TypeError, 'Parameter grid is not a dict or a list (0)'),
+     ([{'foo': [0]}, 0], TypeError, 'Parameter grid is not a dict (0)'),
      ({'foo': 0}, TypeError, "Parameter grid value is not iterable "
-      r"\(key='foo', value=0\)")]
+      "(key='foo', value=0)")]
 )
 def test_validate_parameter_grid_input(input, error_type, error_message):
-    with pytest.raises(error_type, match=error_message):
+    with pytest.raises(error_type, message=error_message):
         ParameterGrid(input)
 
 
@@ -146,8 +146,8 @@ def test_parameter_grid():
     # Test basic properties of ParameterGrid.
     params1 = {"foo": [1, 2, 3]}
     grid1 = ParameterGrid(params1)
-    assert isinstance(grid1, Iterable)
-    assert isinstance(grid1, Sized)
+    assert_true(isinstance(grid1, Iterable))
+    assert_true(isinstance(grid1, Sized))
     assert_equal(len(grid1), 3)
     assert_grid_iter_equals_getitem(grid1)
 
@@ -180,6 +180,7 @@ def test_parameter_grid():
 
 @pytest.mark.filterwarnings('ignore: The default of the `iid`')  # 0.22
 @pytest.mark.filterwarnings('ignore: You should specify a value')  # 0.22
+
 def test_grid_search():
     # Test that the best estimator contains the right value for foo_param
     clf = MockClassifier()
@@ -235,6 +236,57 @@ def test_random_search_with_fit_params():
                                                   error_score='raise')
 
 
+@pytest.mark.filterwarnings('ignore: The default of the `iid`')  # 0.22
+def test_grid_search_fit_params_deprecation():
+    # NOTE: Remove this test in v0.21
+
+    # Use of `fit_params` in the class constructor is deprecated,
+    # but will still work until v0.21.
+    X = np.arange(100).reshape(10, 10)
+    y = np.array([0] * 5 + [1] * 5)
+    clf = CheckingClassifier(expected_fit_params=['spam'])
+    grid_search = GridSearchCV(clf, {'foo_param': [1, 2, 3]},
+                               fit_params={'spam': np.ones(10)})
+    assert_warns(DeprecationWarning, grid_search.fit, X, y)
+
+
+@pytest.mark.filterwarnings('ignore: The default of the `iid`')  # 0.22
+@pytest.mark.filterwarnings('ignore: You should specify a value')  # 0.22
+def test_grid_search_fit_params_two_places():
+    # NOTE: Remove this test in v0.21
+
+    # If users try to input fit parameters in both
+    # the constructor (deprecated use) and the `fit`
+    # method, we'll ignore the values passed to the constructor.
+    X = np.arange(100).reshape(10, 10)
+    y = np.array([0] * 5 + [1] * 5)
+    clf = CheckingClassifier(expected_fit_params=['spam'])
+
+    # The "spam" array is too short and will raise an
+    # error in the CheckingClassifier if used.
+    grid_search = GridSearchCV(clf, {'foo_param': [1, 2, 3]},
+                               fit_params={'spam': np.ones(1)})
+
+    expected_warning = ('Ignoring fit_params passed as a constructor '
+                        'argument in favor of keyword arguments to '
+                        'the "fit" method.')
+    assert_warns_message(RuntimeWarning, expected_warning,
+                         grid_search.fit, X, y, spam=np.ones(10))
+
+    # Verify that `fit` prefers its own kwargs by giving valid
+    # kwargs in the constructor and invalid in the method call
+    with warnings.catch_warnings():
+        # JvR: As passing fit params to the constructor is deprecated, this
+        # unit test raises a warning (unit test can be removed after version
+        # 0.22)
+        warnings.filterwarnings("ignore", category=DeprecationWarning)
+        grid_search = GridSearchCV(clf, {'foo_param': [1, 2, 3]},
+                                   fit_params={'spam': np.ones(10)},
+                                   error_score='raise')
+        assert_raise_message(AssertionError, "Fit parameter spam has length 1",
+                             grid_search.fit, X, y, spam=np.ones(1))
+
+
 @ignore_warnings
 def test_grid_search_no_score():
     # Test grid-search on classifier that has no score function.
@@ -284,8 +336,8 @@ def test_grid_search_score_method():
     score_auc = search_auc.score(X, y)
 
     # ensure the test is sane
-    assert score_auc < 1.0
-    assert score_accuracy < 1.0
+    assert_true(score_auc < 1.0)
+    assert_true(score_accuracy < 1.0)
     assert_not_equal(score_auc, score_accuracy)
 
     assert_almost_equal(score_accuracy, score_no_scoring)
@@ -319,6 +371,44 @@ def test_grid_search_groups():
         gs = GridSearchCV(clf, grid, cv=cv)
         # Should not raise an error
         gs.fit(X, y)
+
+
+def test_return_train_score_warn():
+    # Test that warnings are raised. Will be removed in 0.21
+
+    X = np.arange(100).reshape(10, 10)
+    y = np.array([0] * 5 + [1] * 5)
+    grid = {'C': [1, 2]}
+
+    estimators = [GridSearchCV(LinearSVC(random_state=0), grid,
+                               iid=False, cv=3),
+                  RandomizedSearchCV(LinearSVC(random_state=0), grid,
+                                     n_iter=2, iid=False, cv=3)]
+
+    result = {}
+    for estimator in estimators:
+        for val in [True, False, 'warn']:
+            estimator.set_params(return_train_score=val)
+            fit_func = ignore_warnings(estimator.fit,
+                                       category=ConvergenceWarning)
+            result[val] = assert_no_warnings(fit_func, X, y).cv_results_
+
+    train_keys = ['split0_train_score', 'split1_train_score',
+                  'split2_train_score', 'mean_train_score', 'std_train_score']
+    for key in train_keys:
+        msg = (
+            'You are accessing a training score ({!r}), '
+            'which will not be available by default '
+            'any more in 0.21. If you need training scores, '
+            'please set return_train_score=True').format(key)
+        train_score = assert_warns_message(FutureWarning, msg,
+                                           result['warn'].get, key)
+        assert np.allclose(train_score, result[True][key])
+        assert key not in result[False]
+
+    for key in result['warn']:
+        if key not in train_keys:
+            assert_no_warnings(result['warn'].get, key)
 
 
 @pytest.mark.filterwarnings('ignore: The default of the `iid`')  # 0.22
@@ -357,11 +447,11 @@ def test_trivial_cv_results_attr():
     clf = MockClassifier()
     grid_search = GridSearchCV(clf, {'foo_param': [1]})
     grid_search.fit(X, y)
-    assert hasattr(grid_search, "cv_results_")
+    assert_true(hasattr(grid_search, "cv_results_"))
 
     random_search = RandomizedSearchCV(clf, {'foo_param': [0]}, n_iter=1)
     random_search.fit(X, y)
-    assert hasattr(grid_search, "cv_results_")
+    assert_true(hasattr(grid_search, "cv_results_"))
 
 
 @pytest.mark.filterwarnings('ignore: The default of the `iid`')  # 0.22
@@ -463,7 +553,7 @@ def test_grid_search_bad_param_grid():
         "(but not a string) or np.ndarray.",
         GridSearchCV, clf, param_dict)
 
-    param_dict = {"C": np.ones((3, 2))}
+    param_dict = {"C": np.ones(6).reshape(3, 2)}
     clf = SVC(gamma="scale")
     assert_raises(ValueError, GridSearchCV, clf, param_dict)
 
@@ -487,7 +577,7 @@ def test_grid_search_sparse():
     y_pred2 = cv.predict(X_[180:])
     C2 = cv.best_estimator_.C
 
-    assert np.mean(y_pred == y_pred2) >= .9
+    assert_true(np.mean(y_pred == y_pred2) >= .9)
     assert_equal(C, C2)
 
 
@@ -543,7 +633,7 @@ def test_grid_search_precomputed_kernel():
     cv = GridSearchCV(clf, {'C': [0.1, 1.0]})
     cv.fit(K_train, y_train)
 
-    assert cv.best_score_ >= 0
+    assert_true(cv.best_score_ >= 0)
 
     # compute the test kernel matrix
     K_test = np.dot(X_[180:], X_[:180].T)
@@ -551,7 +641,7 @@ def test_grid_search_precomputed_kernel():
 
     y_pred = cv.predict(K_test)
 
-    assert np.mean(y_pred == y_test) >= 0
+    assert_true(np.mean(y_pred == y_test) >= 0)
 
     # test error is raised when the precomputed kernel is not array-like
     # or sparse
@@ -577,7 +667,7 @@ class BrokenClassifier(BaseEstimator):
         self.parameter = parameter
 
     def fit(self, X, y):
-        assert not hasattr(self, 'has_been_fit_')
+        assert_true(not hasattr(self, 'has_been_fit_'))
         self.has_been_fit_ = True
 
     def predict(self, X):
@@ -608,7 +698,7 @@ def test_gridsearch_nd():
     clf = CheckingClassifier(check_X=check_X, check_y=check_y)
     grid_search = GridSearchCV(clf, {'foo_param': [1, 2, 3]})
     grid_search.fit(X_4d, y_3d).score(X, y)
-    assert hasattr(grid_search, "cv_results_")
+    assert_true(hasattr(grid_search, "cv_results_"))
 
 
 @pytest.mark.filterwarnings('ignore: The default of the `iid`')  # 0.22
@@ -621,7 +711,7 @@ def test_X_as_list():
     cv = KFold(n_splits=3)
     grid_search = GridSearchCV(clf, {'foo_param': [1, 2, 3]}, cv=cv)
     grid_search.fit(X.tolist(), y).score(X, y)
-    assert hasattr(grid_search, "cv_results_")
+    assert_true(hasattr(grid_search, "cv_results_"))
 
 
 @pytest.mark.filterwarnings('ignore: The default of the `iid`')  # 0.22
@@ -634,7 +724,7 @@ def test_y_as_list():
     cv = KFold(n_splits=3)
     grid_search = GridSearchCV(clf, {'foo_param': [1, 2, 3]}, cv=cv)
     grid_search.fit(X, y.tolist()).score(X, y)
-    assert hasattr(grid_search, "cv_results_")
+    assert_true(hasattr(grid_search, "cv_results_"))
 
 
 @ignore_warnings
@@ -665,7 +755,7 @@ def test_pandas_input():
         grid_search = GridSearchCV(clf, {'foo_param': [1, 2, 3]})
         grid_search.fit(X_df, y_ser).score(X_df, y_ser)
         grid_search.predict(X_df)
-        assert hasattr(grid_search, "cv_results_")
+        assert_true(hasattr(grid_search, "cv_results_"))
 
 
 @pytest.mark.filterwarnings('ignore: The default of the `iid`')  # 0.22
@@ -722,8 +812,8 @@ def test_param_sampler():
     samples = [x for x in sampler]
     assert_equal(len(samples), 10)
     for sample in samples:
-        assert sample["kernel"] in ["rbf", "linear"]
-        assert 0 <= sample["C"] <= 1
+        assert_true(sample["kernel"] in ["rbf", "linear"])
+        assert_true(0 <= sample["C"] <= 1)
 
     # test that repeated calls yield identical parameters
     param_distributions = {"C": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
@@ -741,9 +831,9 @@ def test_param_sampler():
 def check_cv_results_array_types(search, param_keys, score_keys):
     # Check if the search `cv_results`'s array are of correct types
     cv_results = search.cv_results_
-    assert all(isinstance(cv_results[param], np.ma.MaskedArray)
-               for param in param_keys)
-    assert all(cv_results[key].dtype == object for key in param_keys)
+    assert_true(all(isinstance(cv_results[param], np.ma.MaskedArray)
+                    for param in param_keys))
+    assert_true(all(cv_results[key].dtype == object for key in param_keys))
     assert_false(any(isinstance(cv_results[key], np.ma.MaskedArray)
                      for key in score_keys))
     assert_true(all(cv_results[key].dtype == np.float64
@@ -752,15 +842,15 @@ def check_cv_results_array_types(search, param_keys, score_keys):
     scorer_keys = search.scorer_.keys() if search.multimetric_ else ['score']
 
     for key in scorer_keys:
-        assert cv_results['rank_test_%s' % key].dtype == np.int32
+        assert_true(cv_results['rank_test_%s' % key].dtype == np.int32)
 
 
 def check_cv_results_keys(cv_results, param_keys, score_keys, n_cand):
     # Test the search.cv_results_ contains all the required results
     assert_array_equal(sorted(cv_results.keys()),
                        sorted(param_keys + score_keys + ('params',)))
-    assert all(cv_results[key].shape == (n_cand,)
-               for key in param_keys + score_keys)
+    assert_true(all(cv_results[key].shape == (n_cand,)
+                    for key in param_keys + score_keys))
 
 
 def test_grid_search_cv_results():
@@ -791,7 +881,7 @@ def test_grid_search_cv_results():
         assert_equal(iid, search.iid)
         cv_results = search.cv_results_
         # Check if score and timing are reasonable
-        assert all(cv_results['rank_test_score'] >= 1)
+        assert_true(all(cv_results['rank_test_score'] >= 1))
         assert_true(all(cv_results[k] >= 0) for k in score_keys
                     if k is not 'rank_test_score')
         assert_true(all(cv_results[k] <= 1) for k in score_keys
@@ -846,8 +936,8 @@ def test_random_search_cv_results():
         check_cv_results_array_types(search, param_keys, score_keys)
         check_cv_results_keys(cv_results, param_keys, score_keys, n_cand)
         # For random_search, all the param array vals should be unmasked
-        assert_false(any(np.ma.getmaskarray(cv_results['param_C'])) or
-                     any(np.ma.getmaskarray(cv_results['param_gamma'])))
+        assert_false(any(cv_results['param_C'].mask) or
+                     any(cv_results['param_gamma'].mask))
 
 
 @ignore_warnings(category=DeprecationWarning)
@@ -874,7 +964,7 @@ def test_search_iid_param():
                                        return_train_score=True)
     for search in (grid_search, random_search):
         search.fit(X, y)
-        assert search.iid or search.iid is None
+        assert_true(search.iid or search.iid is None)
 
         test_cv_scores = np.array(list(search.cv_results_['split%d_test_score'
                                                           % s_i][0]
@@ -1008,7 +1098,7 @@ def compare_cv_results_multimetric_with_single(
     single metric cv_results from single metric grid/random search"""
 
     assert_equal(search_multi.iid, iid)
-    assert search_multi.multimetric_
+    assert_true(search_multi.multimetric_)
     assert_array_equal(sorted(search_multi.scorer_),
                        ('accuracy', 'recall'))
 
@@ -1113,16 +1203,16 @@ def test_search_cv_timing():
         for key in ['mean_fit_time', 'std_fit_time']:
             # NOTE The precision of time.time in windows is not high
             # enough for the fit/score times to be non-zero for trivial X and y
-            assert np.all(search.cv_results_[key] >= 0)
-            assert np.all(search.cv_results_[key] < 1)
+            assert_true(np.all(search.cv_results_[key] >= 0))
+            assert_true(np.all(search.cv_results_[key] < 1))
 
         for key in ['mean_score_time', 'std_score_time']:
-            assert search.cv_results_[key][1] >= 0
-            assert search.cv_results_[key][0] == 0.0
-            assert np.all(search.cv_results_[key] < 1)
+            assert_true(search.cv_results_[key][1] >= 0)
+            assert_true(search.cv_results_[key][0] == 0.0)
+            assert_true(np.all(search.cv_results_[key] < 1))
 
-        assert hasattr(search, "refit_time_")
-        assert isinstance(search.refit_time_, float)
+        assert_true(hasattr(search, "refit_time_"))
+        assert_true(isinstance(search.refit_time_, float))
         assert_greater_equal(search.refit_time_, 0)
 
 
@@ -1142,7 +1232,7 @@ def test_grid_search_correct_score_results():
         expected_keys = (("mean_test_score", "rank_test_score") +
                          tuple("split%d_test_score" % cv_i
                                for cv_i in range(n_splits)))
-        assert all(np.in1d(expected_keys, result_keys))
+        assert_true(all(np.in1d(expected_keys, result_keys)))
 
         cv = StratifiedKFold(n_splits=n_splits)
         n_splits = grid_search.n_splits_
@@ -1295,9 +1385,6 @@ class FailingClassifier(BaseEstimator):
     def predict(self, X):
         return np.zeros(X.shape[0])
 
-    def score(self, X=None, Y=None):
-        return 0.
-
 
 @pytest.mark.filterwarnings('ignore: The default of the `iid`')  # 0.22
 def test_grid_search_failing_classifier():
@@ -1382,7 +1469,7 @@ def test_parameters_sampler_replacement():
     samples = list(sampler)
     assert_equal(len(samples), 6)
     for values in ParameterGrid(params):
-        assert values in samples
+        assert_true(values in samples)
 
     # test sampling without replacement in a large grid
     params = {'a': range(10), 'b': range(10), 'c': range(10)}
@@ -1439,7 +1526,8 @@ def test_search_train_scores_set_to_false():
     y = [0, 0, 0, 1, 1, 1]
     clf = LinearSVC(random_state=0)
 
-    gs = GridSearchCV(clf, param_grid={'C': [0.1, 0.2]})
+    gs = GridSearchCV(clf, param_grid={'C': [0.1, 0.2]},
+                      return_train_score=False)
     gs.fit(X, y)
 
 
@@ -1534,76 +1622,6 @@ def test_transform_inverse_transform_round_trip():
     grid_search.fit(X, y)
     X_round_trip = grid_search.inverse_transform(grid_search.transform(X))
     assert_array_equal(X, X_round_trip)
-
-
-def test_custom_run_search():
-    def check_results(results, gscv):
-        exp_results = gscv.cv_results_
-        assert sorted(results.keys()) == sorted(exp_results)
-        for k in results:
-            if not k.endswith('_time'):
-                # XXX: results['params'] is a list :|
-                results[k] = np.asanyarray(results[k])
-                if results[k].dtype.kind == 'O':
-                    assert_array_equal(exp_results[k], results[k],
-                                       err_msg='Checking ' + k)
-                else:
-                    assert_allclose(exp_results[k], results[k],
-                                    err_msg='Checking ' + k)
-
-    def fit_grid(param_grid):
-        return GridSearchCV(clf, param_grid, cv=5,
-                            return_train_score=True).fit(X, y)
-
-    class CustomSearchCV(BaseSearchCV):
-        def __init__(self, estimator, **kwargs):
-            super(CustomSearchCV, self).__init__(estimator, **kwargs)
-
-        def _run_search(self, evaluate):
-            results = evaluate([{'max_depth': 1}, {'max_depth': 2}])
-            check_results(results, fit_grid({'max_depth': [1, 2]}))
-            results = evaluate([{'min_samples_split': 5},
-                                {'min_samples_split': 10}])
-            check_results(results, fit_grid([{'max_depth': [1, 2]},
-                                             {'min_samples_split': [5, 10]}]))
-
-    # Using regressor to make sure each score differs
-    clf = DecisionTreeRegressor(random_state=0)
-    X, y = make_classification(n_samples=100, n_informative=4,
-                               random_state=0)
-    mycv = CustomSearchCV(clf, cv=5, return_train_score=True).fit(X, y)
-    gscv = fit_grid([{'max_depth': [1, 2]},
-                     {'min_samples_split': [5, 10]}])
-
-    results = mycv.cv_results_
-    check_results(results, gscv)
-    for attr in dir(gscv):
-        if attr[0].islower() and attr[-1:] == '_' and \
-           attr not in {'cv_results_', 'best_estimator_',
-                        'refit_time_'}:
-            assert getattr(gscv, attr) == getattr(mycv, attr), \
-                   "Attribute %s not equal" % attr
-
-
-def test__custom_fit_no_run_search():
-    class NoRunSearchSearchCV(BaseSearchCV):
-        def __init__(self, estimator, **kwargs):
-            super(NoRunSearchSearchCV, self).__init__(estimator, **kwargs)
-
-        def fit(self, X, y=None, groups=None, **fit_params):
-            return self
-
-    # this should not raise any exceptions
-    NoRunSearchSearchCV(SVC(), cv=5).fit(X, y)
-
-    class BadSearchCV(BaseSearchCV):
-        def __init__(self, estimator, **kwargs):
-            super(BadSearchCV, self).__init__(estimator, **kwargs)
-
-    with pytest.raises(NotImplementedError,
-                       match="_run_search not implemented."):
-        # this should raise a NotImplementedError
-        BadSearchCV(SVC(), cv=5).fit(X, y)
 
 
 def test_deprecated_grid_search_iid():

@@ -880,7 +880,7 @@ def non_negative_factorization(X, W=None, H=None, n_components=None,
 
     init :  None | 'random' | 'nndsvd' | 'nndsvda' | 'nndsvdar' | 'custom'
         Method used to initialize the procedure.
-        Default: 'random'.
+        Default: 'nndsvd' if n_components < n_features, otherwise random.
         Valid options:
 
         - 'random': non-negative random matrices, scaled with:
@@ -1018,7 +1018,7 @@ def non_negative_factorization(X, W=None, H=None, n_components=None,
         # 'mu' solver should not be initialized by zeros
         if solver == 'mu':
             avg = np.sqrt(X.mean() / n_components)
-            W = np.full((n_samples, n_components), avg)
+            W = avg * np.ones((n_samples, n_components))
         else:
             W = np.zeros((n_samples, n_components))
     else:

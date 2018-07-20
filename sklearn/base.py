@@ -48,7 +48,7 @@ def clone(estimator, safe=True):
     # XXX: not handling dictionaries
     if estimator_type in (list, tuple, set, frozenset):
         return estimator_type([clone(e, safe=safe) for e in estimator])
-    elif not hasattr(estimator, 'get_params') or isinstance(estimator, type):
+    elif not hasattr(estimator, 'get_params'):
         if not safe:
             return copy.deepcopy(estimator)
         else:
@@ -342,12 +342,9 @@ class ClusterMixin(object):
         X : ndarray, shape (n_samples, n_features)
             Input data.
 
-        y : Ignored
-            not used, present for API consistency by convention.
-
         Returns
         -------
-        labels : ndarray, shape (n_samples,)
+        y : ndarray, shape (n_samples,)
             cluster labels
         """
         # non-optimized default implementation; override when a better
@@ -496,9 +493,6 @@ class OutlierMixin(object):
         ----------
         X : ndarray, shape (n_samples, n_features)
             Input data.
-
-        y : Ignored
-            not used, present for API consistency by convention.
 
         Returns
         -------

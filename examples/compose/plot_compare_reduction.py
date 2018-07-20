@@ -43,8 +43,7 @@ from sklearn.feature_selection import SelectKBest, chi2
 print(__doc__)
 
 pipe = Pipeline([
-    # the reduce_dim stage is populated by the param_grid
-    ('reduce_dim', 'passthrough'),
+    ('reduce_dim', PCA()),
     ('classify', LinearSVC())
 ])
 
@@ -105,7 +104,7 @@ plt.show()
 
 from tempfile import mkdtemp
 from shutil import rmtree
-from joblib import Memory
+from sklearn.utils import Memory
 
 # Create a temporary folder to store the transformers of the pipeline
 cachedir = mkdtemp()

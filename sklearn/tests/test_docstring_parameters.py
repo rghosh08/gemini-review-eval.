@@ -19,11 +19,24 @@ from sklearn.utils.testing import _get_func_name
 from sklearn.utils.testing import ignore_warnings
 from sklearn.utils.deprecation import _is_deprecated
 
-import pytest
-
 PUBLIC_MODULES = set([pckg[1] for pckg in walk_packages(prefix='sklearn.',
                                                         path=sklearn.__path__)
                       if not ("._" in pckg[1] or ".tests." in pckg[1])])
+
+# TODO Uncomment all modules and fix doc inconsistencies everywhere
+# The list of modules that are not tested for now
+IGNORED_MODULES = (
+    'cluster',
+    'datasets',
+    'model_selection',
+    'multioutput',
+    'setup',
+    'utils',
+    # Deprecated modules
+    'cross_validation',
+    'grid_search',
+    'learning_curve',
+)
 
 
 # functions to ignore args / docstring of
@@ -32,7 +45,6 @@ _DOCSTRING_IGNORES = [
     'sklearn.pipeline.make_pipeline',
     'sklearn.pipeline.make_union',
     'sklearn.utils.extmath.safe_sparse_dot',
-    'sklearn.utils._joblib'
 ]
 
 # Methods where y param should be ignored if y=None by default
@@ -48,8 +60,7 @@ _METHODS_IGNORE_NONE_Y = [
 
 # numpydoc 0.8.0's docscrape tool raises because of collections.abc under
 # Python 3.7
-@pytest.mark.filterwarnings('ignore::DeprecationWarning')
-@pytest.mark.skipif(IS_PYPY, reason='test segfaults on PyPy')
+@ignore_warnings(category=DeprecationWarning)
 def test_docstring_parameters():
     # Test module docstring formatting
 
@@ -65,8 +76,7 @@ def test_docstring_parameters():
 
     incorrect = []
     for name in PUBLIC_MODULES:
-        if name == 'sklearn.utils.fixes':
-            # We cannot always control these docstrings
+        if name.startswith('_') or name.split(".")[1] in IGNORED_MODULES:
             continue
         with warnings.catch_warnings(record=True):
             module = importlib.import_module(name)

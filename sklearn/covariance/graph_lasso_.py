@@ -23,7 +23,7 @@ from ..utils.fixes import _Sequence as Sequence
 from ..linear_model import lars_path
 from ..linear_model import cd_fast
 from ..model_selection import check_cv, cross_val_score
-from ..utils._joblib import Parallel, delayed
+from ..utils import Parallel, delayed
 
 
 # Helper functions to compute the objective and dual objective functions
@@ -467,9 +467,7 @@ def graphical_lasso_path(X, alphas, cov_init=None, X_test=None, mode='cd',
 
 
 class GraphicalLassoCV(GraphicalLasso):
-    """Sparse inverse covariance w/ cross-validated choice of the l1 penalty.
-
-    See glossary entry for :term:`cross-validation estimator`.
+    """Sparse inverse covariance w/ cross-validated choice of the l1 penalty
 
     Read more in the :ref:`User Guide <sparse_inverse_covariance>`.
 
@@ -491,8 +489,8 @@ class GraphicalLassoCV(GraphicalLasso):
 
         - None, to use the default 3-fold cross-validation,
         - integer, to specify the number of folds.
-        - :term:`CV splitter`,
-        - An iterable yielding (train, test) splits as arrays of indices.
+        - An object to be used as a cross-validation generator.
+        - An iterable yielding train/test splits.
 
         For integer/None inputs :class:`KFold` is used.
 
@@ -522,11 +520,8 @@ class GraphicalLassoCV(GraphicalLasso):
         than number of samples. Elsewhere prefer cd which is more numerically
         stable.
 
-    n_jobs : int or None, optional (default=None)
-        number of jobs to run in parallel.
-        ``None`` means 1 unless in a :obj:`joblib.parallel_backend` context.
-        ``-1`` means using all processors. See :term:`Glossary <n_jobs>`
-        for more details.
+    n_jobs : int, optional
+        number of jobs to run in parallel (default 1).
 
     verbose : boolean, optional
         If verbose is True, the objective function and duality gap are
@@ -576,7 +571,7 @@ class GraphicalLassoCV(GraphicalLasso):
     """
 
     def __init__(self, alphas=4, n_refinements=4, cv='warn', tol=1e-4,
-                 enet_tol=1e-4, max_iter=100, mode='cd', n_jobs=None,
+                 enet_tol=1e-4, max_iter=100, mode='cd', n_jobs=1,
                  verbose=False, assume_centered=False):
         super(GraphicalLassoCV, self).__init__(
             mode=mode, tol=tol, verbose=verbose, enet_tol=enet_tol,
@@ -585,6 +580,12 @@ class GraphicalLassoCV(GraphicalLasso):
         self.n_refinements = n_refinements
         self.cv = cv
         self.n_jobs = n_jobs
+
+    @property
+    @deprecated("Attribute grid_scores was deprecated in version 0.19 and "
+                "will be removed in 0.21. Use ``grid_scores_`` instead")
+    def grid_scores(self):
+        return self.grid_scores_
 
     def fit(self, X, y=None):
         """Fits the GraphicalLasso covariance model to X.
@@ -871,9 +872,7 @@ class GraphLasso(GraphicalLasso):
 @deprecated("The 'GraphLassoCV' was renamed to 'GraphicalLassoCV' "
             "in version 0.20 and will be removed in 0.22.")
 class GraphLassoCV(GraphicalLassoCV):
-    """Sparse inverse covariance w/ cross-validated choice of the l1 penalty.
-
-    See glossary entry for :term:`cross-validation estimator`.
+    """Sparse inverse covariance w/ cross-validated choice of the l1 penalty
 
     This class implements the Graphical Lasso algorithm.
 
@@ -897,8 +896,8 @@ class GraphLassoCV(GraphicalLassoCV):
 
         - None, to use the default 3-fold cross-validation,
         - integer, to specify the number of folds.
-        - :term:`CV splitter`,
-        - An iterable yielding (train, test) splits as arrays of indices.
+        - An object to be used as a cross-validation generator.
+        - An iterable yielding train/test splits.
 
         For integer/None inputs :class:`KFold` is used.
 
@@ -928,11 +927,8 @@ class GraphLassoCV(GraphicalLassoCV):
         than number of samples. Elsewhere prefer cd which is more numerically
         stable.
 
-    n_jobs : int or None, optional (default=None)
-        number of jobs to run in parallel.
-        ``None`` means 1 unless in a :obj:`joblib.parallel_backend` context.
-        ``-1`` means using all processors. See :term:`Glossary <n_jobs>`
-        for more details.
+    n_jobs : int, optional
+        number of jobs to run in parallel (default 1).
 
     verbose : boolean, optional
         If verbose is True, the objective function and duality gap are

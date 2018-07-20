@@ -5,12 +5,13 @@ import numpy as np
 import scipy.sparse as sp
 
 from sklearn.externals.six.moves import cStringIO as StringIO
+from sklearn.externals import joblib
 
 from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.utils import deprecated
-from sklearn.utils import _joblib
-from sklearn.utils.testing import (assert_raises_regex, assert_equal,
-                                   ignore_warnings, assert_warns)
+from sklearn.utils.testing import (assert_raises_regex, assert_true,
+                                   assert_equal, ignore_warnings,
+                                   assert_warns)
 from sklearn.utils.estimator_checks import check_estimator
 from sklearn.utils.estimator_checks import set_random_state
 from sklearn.utils.estimator_checks import set_checking_parameters
@@ -345,7 +346,7 @@ def test_check_estimator():
         pass
     finally:
         sys.stdout = old_stdout
-    assert msg in string_buffer.getvalue()
+    assert_true(msg in string_buffer.getvalue())
 
     # Large indices test on bad estimator
     msg = ('Estimator LargeSparseNotSupportedClassifier doesn\'t seem to '
@@ -385,9 +386,9 @@ def test_check_estimator_clones():
             set_checking_parameters(est)
             set_random_state(est)
             # without fitting
-            old_hash = _joblib.hash(est)
+            old_hash = joblib.hash(est)
             check_estimator(est)
-        assert_equal(old_hash, _joblib.hash(est))
+        assert_equal(old_hash, joblib.hash(est))
 
         with ignore_warnings(category=(FutureWarning, DeprecationWarning)):
             # when 'est = SGDClassifier()'
@@ -396,9 +397,9 @@ def test_check_estimator_clones():
             set_random_state(est)
             # with fitting
             est.fit(iris.data + 10, iris.target)
-            old_hash = _joblib.hash(est)
+            old_hash = joblib.hash(est)
             check_estimator(est)
-        assert_equal(old_hash, _joblib.hash(est))
+        assert_equal(old_hash, joblib.hash(est))
 
 
 def test_check_estimators_unfitted():
