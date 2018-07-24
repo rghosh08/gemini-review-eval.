@@ -48,7 +48,6 @@ Functions
    config_context
    get_config
    set_config
-   show_versions
 
 .. _calibration_ref:
 
@@ -257,8 +256,8 @@ Loaders
    datasets.fetch_kddcup99
    datasets.fetch_lfw_pairs
    datasets.fetch_lfw_people
+   datasets.fetch_mldata
    datasets.fetch_olivetti_faces
-   datasets.fetch_openml
    datasets.fetch_rcv1
    datasets.fetch_species_distributions
    datasets.get_data_home
@@ -1512,7 +1511,6 @@ To be removed in 0.22
    :template: deprecated_function.rst
 
    covariance.graph_lasso
-   datasets.fetch_mldata
 
 
 To be removed in 0.21

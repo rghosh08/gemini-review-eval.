@@ -4,20 +4,6 @@
     for core contributors, and occasionally for contributors who do not want
     their github page to be their URL target. Historically it was used to
     hyperlink all contributors' names, and ``:user:`` should now be preferred.
-    It also defines other ReST substitutions.
-
-.. role:: raw-html(raw)
-   :format: html
-
-.. role:: raw-latex(raw)
-   :format: latex
-
-.. |MajorFeature| replace:: :raw-html:`<span class="label label-success">Major Feature</span>` :raw-latex:`{\small\sc [Major Feature]}`
-.. |Feature| replace:: :raw-html:`<span class="label label-success">Feature</span>` :raw-latex:`{\small\sc [Feature]}`
-.. |Efficiency| replace:: :raw-html:`<span class="label label-info">Efficiency</span>` :raw-latex:`{\small\sc [Efficiency]}`
-.. |Enhancement| replace:: :raw-html:`<span class="label label-info">Enhancement</span>` :raw-latex:`{\small\sc [Enhancement]}`
-.. |Fix| replace:: :raw-html:`<span class="label label-danger">Fix</span>` :raw-latex:`{\small\sc [Fix]}`
-.. |API| replace:: :raw-html:`<span class="label label-warning">API Change</span>` :raw-latex:`{\small\sc [API Change]}`
 
 
 .. _Olivier Grisel: https://twitter.com/ogrisel
@@ -32,11 +18,11 @@
 
 .. _James Bergstra: http://www-etud.iro.umontreal.ca/~bergstrj/
 
-.. _liblinear: https://www.csie.ntu.edu.tw/~cjlin/liblinear/
+.. _liblinear: http://www.csie.ntu.edu.tw/~cjlin/liblinear/
 
 .. _Yaroslav Halchenko: http://www.onerussian.com/
 
-.. _Vlad Niculae: https://vene.ro/
+.. _Vlad Niculae: http://vene.ro
 
 .. _Edouard Duchesnay: https://sites.google.com/site/duchesnay/home
 
@@ -48,15 +34,15 @@
 
 .. _Bertrand Thirion: https://team.inria.fr/parietal/bertrand-thirions-page
 
-.. _Andreas Müller: https://peekaboo-vision.blogspot.com/
+.. _Andreas Müller: http://peekaboo-vision.blogspot.com
 
 .. _Matthieu Perrot: http://brainvisa.info/biblio/lnao/en/Author/PERROT-M.html
 
-.. _Jake Vanderplas: https://staff.washington.edu/jakevdp/
+.. _Jake Vanderplas: http://staff.washington.edu/jakevdp/
 
 .. _Gilles Louppe: http://www.montefiore.ulg.ac.be/~glouppe/
 
-.. _INRIA: https://www.inria.fr/
+.. _INRIA: http://www.inria.fr
 
 .. _Parietal Team: http://parietal.saclay.inria.fr/
 
@@ -64,31 +50,31 @@
 
 .. _Brian Holt: http://personal.ee.surrey.ac.uk/Personal/B.Holt
 
-.. _Satrajit Ghosh: https://www.mit.edu/~satra/
+.. _Satrajit Ghosh: http://www.mit.edu/~satra/
 
 .. _Robert Layton: https://twitter.com/robertlayton
 
 .. _Scott White: https://twitter.com/scottblanc
 
-.. _David Marek: https://davidmarek.cz/
+.. _David Marek: http://www.davidmarek.cz/
 
 .. _Christian Osendorfer: https://osdf.github.io
 
 .. _Arnaud Joly: http://www.ajoly.org
 
-.. _Rob Zinkov: https://www.zinkov.com/
+.. _Rob Zinkov: http://zinkov.com
 
-.. _Joel Nothman: https://joelnothman.com/
+.. _Joel Nothman: http://joelnothman.com
 
-.. _Nicolas Trésegnie: https://github.com/NicolasTr
+.. _Nicolas Trésegnie : http://nicolastr.com/
 
 .. _Kemal Eren: http://www.kemaleren.com
 
-.. _Yann Dauphin: https://ynd.github.io/
+.. _Yann Dauphin: http://ynd.github.io/
 
 .. _Yannick Schwartz: https://team.inria.fr/parietal/schwarty/
 
-.. _Kyle Kastner: https://kastnerkyle.github.io/
+.. _Kyle Kastner: http://kastnerkyle.github.io
 
 .. _Daniel Nouri: http://danielnouri.org
 
@@ -100,7 +86,7 @@
 
 .. _Antony Lee: https://www.ocf.berkeley.edu/~antonyl/
 
-.. _Martin Billinger: https://tnsre.embs.org/author/martinbillinger/
+.. _Martin Billinger: http://tnsre.embs.org/author/martinbillinger
 
 .. _Matteo Visconti di Oleggio Castello: http://www.mvdoc.me
 
@@ -110,19 +96,19 @@
 
 .. _Will Dawson: http://www.dawsonresearch.com
 
-.. _Andrew Tulloch: https://tullo.ch/
+.. _Andrew Tulloch: http://tullo.ch/
 
-.. _Hanna Wallach: https://dirichlet.net/
+.. _Hanna Wallach: http://dirichlet.net/
 
 .. _Yan Yi: http://seowyanyi.org
 
-.. _Hervé Bredin: https://herve.niderb.fr/
+.. _Hervé Bredin: http://herve.niderb.fr/
 
 .. _Eric Martin: http://www.ericmart.in
 
-.. _Nicolas Goix: https://ngoix.github.io/
+.. _Nicolas Goix: http://ngoix.github.io
 
-.. _Sebastian Raschka: https://sebastianraschka.com/
+.. _Sebastian Raschka: http://sebastianraschka.com
 
 .. _Brian McFee: https://bmcfee.github.io
 
@@ -150,7 +136,7 @@
 
 .. _Srivatsan Ramesh: https://github.com/srivatsan-ramesh
 
-.. _Ron Weiss: https://www.ee.columbia.edu/~ronw/
+.. _Ron Weiss: http://www.ee.columbia.edu/~ronw
 
 .. _Kathleen Chen: https://github.com/kchen17
 

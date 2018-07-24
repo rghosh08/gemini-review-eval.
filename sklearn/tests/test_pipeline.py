@@ -230,13 +230,11 @@ def test_pipeline_init_tuple():
     pipe.fit(X, y=None)
     pipe.score(X)
 
-    pipe.set_params(transf=None)
+    pipe.set_params(transf='passthrough')
     pipe.fit(X, y=None)
     pipe.score(X)
 
 
-@pytest.mark.filterwarnings('ignore: Default solver will be changed')  # 0.22
-@pytest.mark.filterwarnings('ignore: Default multi_class will')  # 0.22
 def test_pipeline_methods_anova():
     # Test the various methods of the pipeline (anova).
     iris = load_iris()
@@ -582,6 +580,51 @@ def test_set_pipeline_step_none():
     mult3 = Mult(mult=3)
     mult5 = Mult(mult=5)
 
+    pipeline = Pipeline([('m2', mult2), ('m3', mult3), ('last', mult5)])
+    pipeline.set_params(m3=None)
+    exp = 2 * 5
+
+    depr_message = ("Transformer 'm3' is set to None. Please use "
+                    "'passthrough' for the same behavior. "
+                    "None has been deprecated "
+                    "in version 0.20 and will be removed in 0.22.")
+
+    with pytest.warns(DeprecationWarning, match=depr_message):
+        assert_array_equal([[exp]], pipeline.fit_transform(X, y))
+
+    with pytest.warns(DeprecationWarning, match=depr_message):
+        assert_array_equal([exp], pipeline.fit(X).predict(X))
+
+    # last transformer is None
+    depr_message = ("Estimator 'last' is set to None. Please use "
+                    "'passthrough' for the same behavior. "
+                    "None has been deprecated "
+                    "in version 0.20 and will be removed in 0.22.")
+    exp = 2 * 3
+
+    with pytest.warns(DeprecationWarning, match=depr_message):
+        pipeline = Pipeline([('m2', mult2), ('m3', mult3), ('last', None)])
+
+    with pytest.warns(DeprecationWarning, match=depr_message):
+        assert_array_equal([[exp]], pipeline.fit_transform(X, y))
+
+    # make pipeline with Non
+    depr_message = ("Estimator 'nonetype' is set to None. Please use "
+                    "'passthrough' for the same behavior. "
+                    "None has been deprecated "
+                    "in version 0.20 and will be removed in 0.22.")
+    with pytest.warns(DeprecationWarning, match=depr_message):
+        pipeline = make_pipeline(None)
+
+
+def test_set_pipeline_step_passthrough():
+    # Test setting Pipeline steps to None
+    X = np.array([[1]])
+    y = np.array([1])
+    mult2 = Mult(mult=2)
+    mult3 = Mult(mult=3)
+    mult5 = Mult(mult=5)
+
     def make():
         return Pipeline([('m2', mult2), ('m3', mult3), ('last', mult5)])
 
@@ -592,7 +635,7 @@ def test_set_pipeline_step_none():
     assert_array_equal([exp], pipeline.fit(X).predict(X))
     assert_array_equal(X, pipeline.inverse_transform([[exp]]))
 
-    pipeline.set_params(m3=None)
+    pipeline.set_params(m3='passthrough')
     exp = 2 * 5
     assert_array_equal([[exp]], pipeline.fit_transform(X, y))
     assert_array_equal([exp], pipeline.fit(X).predict(X))
@@ -600,14 +643,14 @@ def test_set_pipeline_step_none():
     assert_dict_equal(pipeline.get_params(deep=True),
                       {'steps': pipeline.steps,
                        'm2': mult2,
-                       'm3': None,
+                       'm3': 'passthrough',
                        'last': mult5,
                        'memory': None,
                        'm2__mult': 2,
                        'last__mult': 5,
                        })
 
-    pipeline.set_params(m2=None)
+    pipeline.set_params(m2='passthrough')
     exp = 5
     assert_array_equal([[exp]], pipeline.fit_transform(X, y))
     assert_array_equal([exp], pipeline.fit(X).predict(X))
@@ -626,19 +669,20 @@ def test_set_pipeline_step_none():
     assert_array_equal(X, pipeline.inverse_transform([[exp]]))
 
     pipeline = make()
-    pipeline.set_params(last=None)
+    pipeline.set_params(last='passthrough')
     # mult2 and mult3 are active
     exp = 6
     assert_array_equal([[exp]], pipeline.fit(X, y).transform(X))
     assert_array_equal([[exp]], pipeline.fit_transform(X, y))
     assert_array_equal(X, pipeline.inverse_transform([[exp]]))
     assert_raise_message(AttributeError,
-                         "'NoneType' object has no attribute 'predict'",
+                         "'str' object has no attribute 'predict'",
                          getattr, pipeline, 'predict')
 
-    # Check None step at construction time
+    # Check 'passthrough' step at construction time
     exp = 2 * 5
-    pipeline = Pipeline([('m2', mult2), ('m3', None), ('last', mult5)])
+    pipeline = Pipeline(
+        [('m2', mult2), ('m3', 'passthrough'), ('last', mult5)])
     assert_array_equal([[exp]], pipeline.fit_transform(X, y))
     assert_array_equal([exp], pipeline.fit(X).predict(X))
     assert_array_equal(X, pipeline.inverse_transform([[exp]]))
@@ -655,7 +699,7 @@ def test_pipeline_ducktyping():
     pipeline.transform
     pipeline.inverse_transform
 
-    pipeline = make_pipeline(None)
+    pipeline = make_pipeline('passthrough')
     assert_false(hasattr(pipeline, 'predict'))
     pipeline.transform
     pipeline.inverse_transform
@@ -787,8 +831,6 @@ def test_feature_union_feature_names():
                          'get_feature_names', ft.get_feature_names)
 
 
-@pytest.mark.filterwarnings('ignore: Default solver will be changed')  # 0.22
-@pytest.mark.filterwarnings('ignore: Default multi_class will')  # 0.22
 def test_classes_property():
     iris = load_iris()
     X = iris.data
@@ -832,8 +874,7 @@ def test_set_feature_union_steps():
     assert_equal(['mock__x5'], ft.get_feature_names())
 
 
-@pytest.mark.parametrize('drop', ['drop', None])
-def test_set_feature_union_step_drop(drop):
+def test_set_feature_union_step_none():
     mult2 = Mult(2)
     mult2.get_feature_names = lambda: ['x2']
     mult3 = Mult(3)
@@ -845,12 +886,12 @@ def test_set_feature_union_step_drop(drop):
     assert_array_equal([[2, 3]], ft.fit_transform(X))
     assert_equal(['m2__x2', 'm3__x3'], ft.get_feature_names())
 
-    ft.set_params(m2=drop)
+    ft.set_params(m2=None)
     assert_array_equal([[3]], ft.fit(X).transform(X))
     assert_array_equal([[3]], ft.fit_transform(X))
     assert_equal(['m3__x3'], ft.get_feature_names())
 
-    ft.set_params(m3=drop)
+    ft.set_params(m3=None)
     assert_array_equal([[]], ft.fit(X).transform(X))
     assert_array_equal([[]], ft.fit_transform(X))
     assert_equal([], ft.get_feature_names())
@@ -858,12 +899,6 @@ def test_set_feature_union_step_drop(drop):
     # check we can change back
     ft.set_params(m3=mult3)
     assert_array_equal([[3]], ft.fit(X).transform(X))
-
-    # Check 'drop' step at construction time
-    ft = FeatureUnion([('m2', drop), ('m3', mult3)])
-    assert_array_equal([[3]], ft.fit(X).transform(X))
-    assert_array_equal([[3]], ft.fit_transform(X))
-    assert_equal(['m3__x3'], ft.get_feature_names())
 
 
 def test_step_name_validation():
@@ -899,8 +934,6 @@ def test_step_name_validation():
                                  [[1]], [1])
 
 
-@pytest.mark.filterwarnings('ignore: Default solver will be changed')  # 0.22
-@pytest.mark.filterwarnings('ignore: Default multi_class will')  # 0.22
 def test_set_params_nested_pipeline():
     estimator = Pipeline([
         ('a', Pipeline([

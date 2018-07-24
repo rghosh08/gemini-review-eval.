@@ -12,6 +12,7 @@ classification estimators.
 # License: BSD 3 clause
 
 import numpy as np
+import warnings
 
 from ..base import ClassifierMixin
 from ..base import TransformerMixin
@@ -58,13 +59,11 @@ class VotingClassifier(_BaseComposition, ClassifierMixin, TransformerMixin):
         predicted class labels (`hard` voting) or class probabilities
         before averaging (`soft` voting). Uses uniform weights if `None`.
 
-    n_jobs : int or None, optional (default=None)
+    n_jobs : int, optional (default=1)
         The number of jobs to run in parallel for ``fit``.
-        ``None`` means 1 unless in a :obj:`joblib.parallel_backend` context.
-        ``-1`` means using all processors. See :term:`Glossary <n_jobs>`
-        for more details.
+        If -1, then the number of jobs is set to the number of cores.
 
-    flatten_transform : bool, optional (default=True)
+    flatten_transform : bool, optional (default=None)
         Affects shape of transform output only when voting='soft'
         If voting='soft' and flatten_transform=True, transform method returns
         matrix with shape (n_samples, n_classifiers * n_classes). If
@@ -91,8 +90,7 @@ class VotingClassifier(_BaseComposition, ClassifierMixin, TransformerMixin):
     >>> from sklearn.linear_model import LogisticRegression
     >>> from sklearn.naive_bayes import GaussianNB
     >>> from sklearn.ensemble import RandomForestClassifier, VotingClassifier
-    >>> clf1 = LogisticRegression(solver='lbfgs', multi_class='multinomial',
-    ...                           random_state=1)
+    >>> clf1 = LogisticRegression(random_state=1)
     >>> clf2 = RandomForestClassifier(n_estimators=50, random_state=1)
     >>> clf3 = GaussianNB()
     >>> X = np.array([[-1, -1], [-2, -1], [-3, -2], [1, 1], [2, 1], [3, 2]])
@@ -120,10 +118,11 @@ class VotingClassifier(_BaseComposition, ClassifierMixin, TransformerMixin):
     [1 1 1 2 2 2]
     >>> print(eclf3.transform(X).shape)
     (6, 6)
+    >>>
     """
 
-    def __init__(self, estimators, voting='hard', weights=None, n_jobs=None,
-                 flatten_transform=True):
+    def __init__(self, estimators, voting='hard', weights=None, n_jobs=1,
+                 flatten_transform=None):
         self.estimators = estimators
         self.voting = voting
         self.weights = weights
@@ -298,9 +297,17 @@ class VotingClassifier(_BaseComposition, ClassifierMixin, TransformerMixin):
 
         if self.voting == 'soft':
             probas = self._collect_probas(X)
-            if not self.flatten_transform:
+            if self.flatten_transform is None:
+                warnings.warn("'flatten_transform' default value will be "
+                              "changed to True in 0.21. "
+                              "To silence this warning you may"
+                              " explicitly set flatten_transform=False.",
+                              DeprecationWarning)
                 return probas
-            return np.hstack(probas)
+            elif not self.flatten_transform:
+                return probas
+            else:
+                return np.hstack(probas)
 
         else:
             return self._predict(X)

@@ -211,9 +211,6 @@ def load_data(module_path, data_file_name):
 
     Parameters
     ----------
-    module_path : string
-        The module path.
-
     data_file_name : string
         Name of csv file to be loaded from
         module_path/data/data_file_name. For example 'wine_data.csv'.
@@ -264,7 +261,7 @@ def load_wine(return_X_y=False):
     Features            real, positive
     =================   ==============
 
-    Read more in the :ref:`User Guide <wine_dataset>`.
+    Read more in the :ref:`User Guide <datasets>`.
 
     Parameters
     ----------
@@ -339,7 +336,7 @@ def load_iris(return_X_y=False):
     Features            real, positive
     =================   ==============
 
-    Read more in the :ref:`User Guide <iris_dataset>`.
+    Read more in the :ref:`User Guide <datasets>`.
 
     Parameters
     ----------
@@ -413,8 +410,6 @@ def load_breast_cancer(return_X_y=False):
     Dimensionality                  30
     Features            real, positive
     =================   ==============
-
-    Read more in the :ref:`User Guide <breast_cancer_dataset>`.
 
     Parameters
     ----------
@@ -500,7 +495,7 @@ def load_digits(n_class=10, return_X_y=False):
     Features             integers 0-16
     =================   ==============
 
-    Read more in the :ref:`User Guide <digits_dataset>`.
+    Read more in the :ref:`User Guide <datasets>`.
 
     Parameters
     ----------
@@ -527,7 +522,7 @@ def load_digits(n_class=10, return_X_y=False):
         .. versionadded:: 0.18
 
     This is a copy of the test set of the UCI ML hand-written digits datasets
-    https://archive.ics.uci.edu/ml/datasets/Optical+Recognition+of+Handwritten+Digits
+    http://archive.ics.uci.edu/ml/datasets/Optical+Recognition+of+Handwritten+Digits
 
     Examples
     --------
@@ -577,7 +572,7 @@ def load_diabetes(return_X_y=False):
     Targets             integer 25 - 346
     ==============      ==================
 
-    Read more in the :ref:`User Guide <diabetes_dataset>`.
+    Read more in the :ref:`User Guide <datasets>`.
 
     Parameters
     ----------
@@ -629,8 +624,6 @@ def load_linnerud(return_X_y=False):
     Features          integer
     Targets           integer
     ==============    ============================
-
-    Read more in the :ref:`User Guide <linnerrud_dataset>`.
 
     Parameters
     ----------
@@ -693,8 +686,6 @@ def load_boston(return_X_y=False):
     Features           real, positive
     Targets             real 5. - 50.
     ==============     ==============
-
-    Read more in the :ref:`User Guide <boston_dataset>`.
 
     Parameters
     ----------
@@ -766,8 +757,6 @@ def load_sample_images():
 
     Loads both, ``china`` and ``flower``.
 
-    Read more in the :ref:`User Guide <sample_images>`.
-
     Returns
     -------
     data : Bunch
@@ -808,8 +797,6 @@ def load_sample_images():
 
 def load_sample_image(image_name):
     """Load the numpy array of a single sample image
-
-    Read more in the :ref:`User Guide <sample_images>`.
 
     Parameters
     -----------

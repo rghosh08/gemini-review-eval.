@@ -96,8 +96,7 @@ class RandomData(object):
         self.X = dict(zip(COVARIANCE_TYPE, [generate_data(
             n_samples, n_features, self.weights, self.means, self.covariances,
             covar_type) for covar_type in COVARIANCE_TYPE]))
-        self.Y = np.hstack([np.full(int(np.round(w * n_samples)), k,
-                                    dtype=np.int)
+        self.Y = np.hstack([k * np.ones(int(np.round(w * n_samples)))
                             for k, w in enumerate(self.weights)])
 
 
@@ -288,8 +287,8 @@ def test_check_precisions():
     precisions_not_positive = {
         'full': precisions_not_pos,
         'tied': precisions_not_pos[0],
-        'diag': np.full((n_components, n_features), -1.),
-        'spherical': np.full(n_components, -1.)}
+        'diag': -1. * np.ones((n_components, n_features)),
+        'spherical': -1. * np.ones(n_components)}
 
     not_positive_errors = {
         'full': 'symmetric, positive-definite',
@@ -686,10 +685,10 @@ def test_multiple_init():
     for cv_type in COVARIANCE_TYPE:
         train1 = GaussianMixture(n_components=n_components,
                                  covariance_type=cv_type,
-                                 random_state=0).fit(X).score(X)
+                                 random_state=rng).fit(X).score(X)
         train2 = GaussianMixture(n_components=n_components,
                                  covariance_type=cv_type,
-                                 random_state=0, n_init=5).fit(X).score(X)
+                                 random_state=rng, n_init=5).fit(X).score(X)
         assert_greater_equal(train2, train1)
 
 

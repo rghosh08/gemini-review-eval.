@@ -145,7 +145,7 @@ class LinearSVC(BaseEstimator, LinearClassifierMixin,
     References
     ----------
     `LIBLINEAR: A Library for Large Linear Classification
-    <https://www.csie.ntu.edu.tw/~cjlin/liblinear/>`__
+    <http://www.csie.ntu.edu.tw/~cjlin/liblinear/>`__
 
     See also
     --------
@@ -543,7 +543,7 @@ class SVC(BaseSVC):
         non-trivial. See the section about multi-class classification in the
         SVM section of the User Guide for details.
 
-    coef_ : array, shape = [n_class * (n_class-1) / 2, n_features]
+    coef_ : array, shape = [n_class-1, n_features]
         Weights assigned to the features (coefficients in the primal
         problem). This is only available in the case of a linear kernel.
 
@@ -707,7 +707,7 @@ class NuSVC(BaseSVC):
         non-trivial. See the section about multi-class classification in
         the SVM section of the User Guide for details.
 
-    coef_ : array, shape = [n_class * (n_class-1) / 2, n_features]
+    coef_ : array, shape = [n_class-1, n_features]
         Weights assigned to the features (coefficients in the primal
         problem). This is only available in the case of a linear kernel.
 
@@ -840,6 +840,9 @@ class SVR(BaseLibSVM, RegressorMixin):
 
     intercept_ : array, shape = [1]
         Constants in decision function.
+
+    sample_weight : array-like, shape = [n_samples]
+            Individual weights for each sample
 
     Examples
     --------
@@ -1118,9 +1121,6 @@ class OneClassSVM(BaseLibSVM, OutlierMixin):
         sample_weight : array-like, shape (n_samples,)
             Per-sample weights. Rescale C per sample. Higher weights
             force the classifier to put more emphasis on these points.
-
-        y : Ignored
-            not used, present for API consistency by convention.
 
         Returns
         -------
