@@ -1,7 +1,5 @@
-# License: BSD 3 clause
-#
-# cython: language_level=3
 """Helper to load LossFunction from sgd_fast.pyx to sag_fast.pyx"""
+# License: BSD 3 clause
 
 cdef class LossFunction:
     cdef double loss(self, double p, double y) nogil

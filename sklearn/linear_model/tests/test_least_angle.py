@@ -3,13 +3,15 @@ import warnings
 from distutils.version import LooseVersion
 
 import numpy as np
-import pytest
 from scipy import linalg
 
+import pytest
+
 from sklearn.model_selection import train_test_split
-from sklearn.utils.testing import assert_allclose
-from sklearn.utils.testing import assert_array_almost_equal
 from sklearn.utils.testing import assert_equal
+from sklearn.utils.testing import assert_array_almost_equal
+from sklearn.utils.testing import assert_true
+from sklearn.utils.testing import assert_false
 from sklearn.utils.testing import assert_less
 from sklearn.utils.testing import assert_greater
 from sklearn.utils.testing import assert_raises
@@ -18,42 +20,40 @@ from sklearn.utils.testing import assert_warns
 from sklearn.utils.testing import TempMemmap
 from sklearn.exceptions import ConvergenceWarning
 from sklearn import linear_model, datasets
-from sklearn.linear_model.least_angle import _lars_path_residues, LassoLarsIC
+from sklearn.linear_model.least_angle import _lars_path_residues
 
-# TODO: use another dataset that has multiple drops
 diabetes = datasets.load_diabetes()
 X, y = diabetes.data, diabetes.target
-G = np.dot(X.T, X)
-Xy = np.dot(X.T, y)
-n_samples = y.size
+
+# TODO: use another dataset that has multiple drops
 
 
 def test_simple():
     # Principle of Lars is to keep covariances tied and decreasing
 
     # also test verbose output
-    from io import StringIO
+    from sklearn.externals.six.moves import cStringIO as StringIO
     import sys
     old_stdout = sys.stdout
     try:
         sys.stdout = StringIO()
 
-        _, _, coef_path_ = linear_model.lars_path(
-            X, y, method='lar', verbose=10)
+        alphas_, active, coef_path_ = linear_model.lars_path(
+            diabetes.data, diabetes.target, method="lar", verbose=10)
 
         sys.stdout = old_stdout
 
-        for i, coef_ in enumerate(coef_path_.T):
+        for (i, coef_) in enumerate(coef_path_.T):
             res = y - np.dot(X, coef_)
             cov = np.dot(X.T, res)
             C = np.max(abs(cov))
             eps = 1e-3
             ocur = len(cov[C - eps < abs(cov)])
             if i < X.shape[1]:
-                assert ocur == i + 1
+                assert_true(ocur == i + 1)
             else:
                 # no more than max_pred variables can go into the active set
-                assert ocur == X.shape[1]
+                assert_true(ocur == X.shape[1])
     finally:
         sys.stdout = old_stdout
 
@@ -61,8 +61,9 @@ def test_simple():
 def test_simple_precomputed():
     # The same, with precomputed Gram matrix
 
-    _, _, coef_path_ = linear_model.lars_path(
-        X, y, Gram=G, method='lar')
+    G = np.dot(diabetes.data.T, diabetes.data)
+    alphas_, active, coef_path_ = linear_model.lars_path(
+        diabetes.data, diabetes.target, Gram=G, method="lar")
 
     for i, coef_ in enumerate(coef_path_.T):
         res = y - np.dot(X, coef_)
@@ -71,35 +72,10 @@ def test_simple_precomputed():
         eps = 1e-3
         ocur = len(cov[C - eps < abs(cov)])
         if i < X.shape[1]:
-            assert ocur == i + 1
+            assert_true(ocur == i + 1)
         else:
             # no more than max_pred variables can go into the active set
-            assert ocur == X.shape[1]
-
-
-def _assert_same_lars_path_result(output1, output2):
-    assert_equal(len(output1), len(output2))
-    for o1, o2 in zip(output1, output2):
-        assert_allclose(o1, o2)
-
-
-@pytest.mark.parametrize('method', ['lar', 'lasso'])
-@pytest.mark.parametrize('return_path', [True, False])
-def test_lars_path_gram_equivalent(method, return_path):
-    _assert_same_lars_path_result(
-        linear_model.lars_path_gram(
-            Xy=Xy, Gram=G, n_samples=n_samples, method=method,
-            return_path=return_path),
-        linear_model.lars_path(
-            X, y, Gram=G, method=method,
-            return_path=return_path))
-
-
-def test_x_none_gram_none_raises_value_error():
-    # Test that lars_path with no X and Gram raises exception
-    Xy = np.dot(X.T, y)
-    assert_raises(ValueError, linear_model.lars_path, None, y, Gram=None,
-                  Xy=Xy)
+            assert_true(ocur == X.shape[1])
 
 
 def test_all_precomputed():
@@ -108,8 +84,7 @@ def test_all_precomputed():
     Xy = np.dot(X.T, y)
     for method in 'lar', 'lasso':
         output = linear_model.lars_path(X, y, method=method)
-        output_pre = linear_model.lars_path(X, y, Gram=G, Xy=Xy,
-                                            method=method)
+        output_pre = linear_model.lars_path(X, y, Gram=G, Xy=Xy, method=method)
         for expected, got in zip(output, output_pre):
             assert_array_almost_equal(expected, got)
 
@@ -119,7 +94,7 @@ def test_all_precomputed():
 def test_lars_lstsq():
     # Test that Lars gives least square solution at the end
     # of the path
-    X1 = 3 * X  # use un-normalized dataset
+    X1 = 3 * diabetes.data  # use un-normalized dataset
     clf = linear_model.LassoLars(alpha=0.)
     clf.fit(X1, y)
     # Avoid FutureWarning about default value change when numpy >= 1.14
@@ -133,7 +108,7 @@ def test_lars_lstsq():
 def test_lasso_gives_lstsq_solution():
     # Test that Lars Lasso gives least square solution at the end
     # of the path
-    _, _, coef_path_ = linear_model.lars_path(X, y, method='lasso')
+    alphas_, active, coef_path_ = linear_model.lars_path(X, y, method="lasso")
     coef_lstsq = np.linalg.lstsq(X, y)[0]
     assert_array_almost_equal(coef_lstsq, coef_path_[:, -1])
 
@@ -148,7 +123,7 @@ def test_collinearity():
 
     f = ignore_warnings
     _, _, coef_path_ = f(linear_model.lars_path)(X, y, alpha_min=0.01)
-    assert not np.isnan(coef_path_).any()
+    assert_true(not np.isnan(coef_path_).any())
     residual = np.dot(X, coef_path_[:, -1]) - y
     assert_less((residual ** 2).sum(), 1.)  # just make sure it's bounded
 
@@ -164,24 +139,29 @@ def test_collinearity():
 
 def test_no_path():
     # Test that the ``return_path=False`` option returns the correct output
-    alphas_, _, coef_path_ = linear_model.lars_path(
-        X, y, method='lar')
-    alpha_, _, coef = linear_model.lars_path(
-        X, y, method='lar', return_path=False)
+
+    alphas_, active_, coef_path_ = linear_model.lars_path(
+        diabetes.data, diabetes.target, method="lar")
+    alpha_, active, coef = linear_model.lars_path(
+        diabetes.data, diabetes.target, method="lar", return_path=False)
 
     assert_array_almost_equal(coef, coef_path_[:, -1])
-    assert alpha_ == alphas_[-1]
+    assert_true(alpha_ == alphas_[-1])
 
 
 def test_no_path_precomputed():
     # Test that the ``return_path=False`` option with Gram remains correct
-    alphas_, _, coef_path_ = linear_model.lars_path(
-        X, y, method='lar', Gram=G)
-    alpha_, _, coef = linear_model.lars_path(
-        X, y, method='lar', Gram=G, return_path=False)
+
+    G = np.dot(diabetes.data.T, diabetes.data)
+
+    alphas_, active_, coef_path_ = linear_model.lars_path(
+        diabetes.data, diabetes.target, method="lar", Gram=G)
+    alpha_, active, coef = linear_model.lars_path(
+        diabetes.data, diabetes.target, method="lar", Gram=G,
+        return_path=False)
 
     assert_array_almost_equal(coef, coef_path_[:, -1])
-    assert alpha_ == alphas_[-1]
+    assert_true(alpha_ == alphas_[-1])
 
 
 def test_no_path_all_precomputed():
@@ -190,16 +170,18 @@ def test_no_path_all_precomputed():
     X, y = 3 * diabetes.data, diabetes.target
     G = np.dot(X.T, X)
     Xy = np.dot(X.T, y)
-    alphas_, _, coef_path_ = linear_model.lars_path(
-        X, y, method='lasso', Xy=Xy, Gram=G, alpha_min=0.9)
-    alpha_, _, coef = linear_model.lars_path(
-        X, y, method='lasso', Gram=G, Xy=Xy, alpha_min=0.9, return_path=False)
+
+    alphas_, active_, coef_path_ = linear_model.lars_path(
+        X, y, method="lasso", Gram=G, Xy=Xy, alpha_min=0.9)
+    print("---")
+    alpha_, active, coef = linear_model.lars_path(
+        X, y, method="lasso", Gram=G, Xy=Xy, alpha_min=0.9, return_path=False)
 
     assert_array_almost_equal(coef, coef_path_[:, -1])
-    assert alpha_ == alphas_[-1]
+    assert_true(alpha_ == alphas_[-1])
 
 
-@pytest.mark.filterwarnings('ignore: The default value of cv')  # 0.22
+@pytest.mark.filterwarnings('ignore: You should specify a value')  # 0.22
 @pytest.mark.parametrize(
         'classifier',
         [linear_model.Lars, linear_model.LarsCV, linear_model.LassoLarsIC])
@@ -219,7 +201,7 @@ def test_singular_matrix():
     # Test when input is a singular matrix
     X1 = np.array([[1, 1.], [1., 1.]])
     y1 = np.array([1, 1])
-    _, _, coef_path = linear_model.lars_path(X1, y1)
+    alphas, active, coef_path = linear_model.lars_path(X1, y1)
     assert_array_almost_equal(coef_path.T, [[0, 0], [1, 0]])
 
 
@@ -228,14 +210,14 @@ def test_rank_deficient_design():
     # deficient input data (with n_features < rank) in the same way
     # as coordinate descent Lasso
     y = [5, 0, 5]
-    for X in (
-              [[5, 0],
+    for X in ([[5, 0],
                [0, 5],
                [10, 10]],
+
               [[10, 10, 0],
                [1e-32, 0, 0],
-               [0, 0, 1]]
-             ):
+               [0, 0, 1]],
+              ):
         # To be able to use the coefs to compute the objective function,
         # we need to turn off normalization
         lars = linear_model.LassoLars(.1, normalize=False)
@@ -250,7 +232,7 @@ def test_rank_deficient_design():
         assert_less(obj_lars, obj_cd * (1. + 1e-8))
 
 
-def test_lasso_lars_vs_lasso_cd():
+def test_lasso_lars_vs_lasso_cd(verbose=False):
     # Test that LassoLars and Lasso using coordinate descent give the
     # same results.
     X = 3 * diabetes.data
@@ -287,7 +269,7 @@ def test_lasso_lars_vs_lasso_cd():
         assert_less(error, 0.01)
 
 
-def test_lasso_lars_vs_lasso_cd_early_stopping():
+def test_lasso_lars_vs_lasso_cd_early_stopping(verbose=False):
     # Test that LassoLars and Lasso using coordinate descent give the
     # same results when early stopping is used.
     # (test : before, in the middle, and in the last part of the path)
@@ -322,7 +304,7 @@ def test_lasso_lars_path_length():
     lasso2.fit(X, y)
     assert_array_almost_equal(lasso.alphas_[:3], lasso2.alphas_)
     # Also check that the sequence of alphas is always decreasing
-    assert np.all(np.diff(lasso.alphas_) < 0)
+    assert_true(np.all(np.diff(lasso.alphas_) < 0))
 
 
 def test_lasso_lars_vs_lasso_cd_ill_conditioned():
@@ -394,7 +376,7 @@ def test_lars_add_features():
     H = 1. / (np.arange(1, n + 1) + np.arange(n)[:, np.newaxis])
     clf = linear_model.Lars(fit_intercept=False).fit(
         H, np.arange(n))
-    assert np.all(np.isfinite(clf.coef_))
+    assert_true(np.all(np.isfinite(clf.coef_)))
 
 
 def test_lars_n_nonzero_coefs(verbose=False):
@@ -409,7 +391,8 @@ def test_lars_n_nonzero_coefs(verbose=False):
 @ignore_warnings
 def test_multitarget():
     # Assure that estimators receiving multidimensional y do the right thing
-    Y = np.vstack([y, y ** 2]).T
+    X = diabetes.data
+    Y = np.vstack([diabetes.target, diabetes.target ** 2]).T
     n_targets = Y.shape[1]
     estimators = [
         linear_model.LassoLars(),
@@ -434,7 +417,7 @@ def test_multitarget():
             assert_array_almost_equal(Y_pred[:, k], y_pred)
 
 
-@pytest.mark.filterwarnings('ignore: The default value of cv')  # 0.22
+@pytest.mark.filterwarnings('ignore: You should specify a value')  # 0.22
 def test_lars_cv():
     # Test the LassoLarsCV object by checking that the optimal alpha
     # increases as the number of samples increases.
@@ -448,19 +431,20 @@ def test_lars_cv():
         lars_cv.fit(X, y)
         np.testing.assert_array_less(old_alpha, lars_cv.alpha_)
         old_alpha = lars_cv.alpha_
-    assert not hasattr(lars_cv, 'n_nonzero_coefs')
+    assert_false(hasattr(lars_cv, 'n_nonzero_coefs'))
 
 
 @pytest.mark.filterwarnings('ignore::FutureWarning')
 def test_lars_cv_max_iter():
     with warnings.catch_warnings(record=True) as w:
+        X = diabetes.data
+        y = diabetes.target
         rng = np.random.RandomState(42)
         x = rng.randn(len(y))
-        X = diabetes.data
         X = np.c_[X, x, x]  # add correlated features
         lars_cv = linear_model.LassoLarsCV(max_iter=5)
         lars_cv.fit(X, y)
-    assert len(w) == 0
+    assert_true(len(w) == 0)
 
 
 def test_lasso_lars_ic():
@@ -472,6 +456,7 @@ def test_lasso_lars_ic():
     lars_aic = linear_model.LassoLarsIC('aic')
     rng = np.random.RandomState(42)
     X = diabetes.data
+    y = diabetes.target
     X = np.c_[X, rng.randn(X.shape[0], 5)]  # add 5 bad features
     lars_bic.fit(X, y)
     lars_aic.fit(X, y)
@@ -511,20 +496,24 @@ def test_lars_path_positive_constraint():
     # Once deprecation of LAR + positive option is done use these:
     # assert_raises(ValueError, linear_model.lars_path, diabetes['data'],
     #               diabetes['target'], method='lar', positive=True)
-    with pytest.warns(DeprecationWarning, match='broken'):
+
+    with pytest.warns(DeprecationWarning, match="broken"):
         linear_model.lars_path(diabetes['data'], diabetes['target'],
                                return_path=True, method='lar',
                                positive=True)
-    method = 'lasso'
-    _, _, coefs = \
-        linear_model.lars_path(X, y, return_path=True, method=method,
-                               positive=False)
-    assert coefs.min() < 0
 
-    _, _, coefs = \
-        linear_model.lars_path(X, y, return_path=True, method=method,
+    method = 'lasso'
+    alpha, active, coefs = \
+        linear_model.lars_path(diabetes['data'], diabetes['target'],
+                               return_path=True, method=method,
+                               positive=False)
+    assert_true(coefs.min() < 0)
+
+    alpha, active, coefs = \
+        linear_model.lars_path(diabetes['data'], diabetes['target'],
+                               return_path=True, method=method,
                                positive=True)
-    assert coefs.min() >= 0
+    assert_true(coefs.min() >= 0)
 
 
 # now we gonna test the positive option for all estimator classes
@@ -536,27 +525,23 @@ estimator_parameter_map = {'LassoLars': {'alpha': 0.1},
                            'LassoLarsIC': {}}
 
 
-@pytest.mark.filterwarnings('ignore: The default value of cv')  # 0.22
+@pytest.mark.filterwarnings('ignore: You should specify a value')  # 0.22
 def test_estimatorclasses_positive_constraint():
     # testing the transmissibility for the positive option of all estimator
     # classes in this same function here
-    default_parameter = {'fit_intercept': False}
 
-    estimator_parameter_map = {'LassoLars': {'alpha': 0.1},
-                               'LassoLarsCV': {},
-                               'LassoLarsIC': {}}
     for estname in estimator_parameter_map:
         params = default_parameter.copy()
         params.update(estimator_parameter_map[estname])
         estimator = getattr(linear_model, estname)(positive=False, **params)
-        estimator.fit(X, y)
-        assert estimator.coef_.min() < 0
+        estimator.fit(diabetes['data'], diabetes['target'])
+        assert_true(estimator.coef_.min() < 0)
         estimator = getattr(linear_model, estname)(positive=True, **params)
-        estimator.fit(X, y)
-        assert min(estimator.coef_) >= 0
+        estimator.fit(diabetes['data'], diabetes['target'])
+        assert_true(min(estimator.coef_) >= 0)
 
 
-def test_lasso_lars_vs_lasso_cd_positive():
+def test_lasso_lars_vs_lasso_cd_positive(verbose=False):
     # Test that LassoLars and Lasso using coordinate descent give the
     # same results when using the positive option
 
@@ -647,7 +632,7 @@ def test_lasso_lars_vs_R_implementation():
                    0.025219751009936],
                   [0, -3.577397088285891, -4.702795355871871,
                    -7.016748621359461, -7.614898471899412, -0.336938391359179,
-                   0, 0, 0.001213370600853, 0.048162321585148],
+                   0, 0, 0.001213370600853,  0.048162321585148],
                   [0, 0, 0, 2.231558436628169, 2.723267514525966,
                    2.811549786389614, 2.813766976061531, 2.817462468949557,
                    2.817368178703816, 2.816221090636795],
@@ -703,34 +688,3 @@ def test_lasso_lars_vs_R_implementation():
 
     assert_array_almost_equal(r2, skl_betas2, decimal=12)
     ###########################################################################
-
-
-@pytest.mark.parametrize('copy_X', [True, False])
-def test_lasso_lars_copyX_behaviour(copy_X):
-    """
-    Test that user input regarding copy_X is not being overridden (it was until
-    at least version 0.21)
-
-    """
-    lasso_lars = LassoLarsIC(copy_X=copy_X, precompute=False)
-    rng = np.random.RandomState(0)
-    X = rng.normal(0, 1, (100, 5))
-    X_copy = X.copy()
-    y = X[:, 2]
-    lasso_lars.fit(X, y)
-    assert copy_X == np.array_equal(X, X_copy)
-
-
-@pytest.mark.parametrize('copy_X', [True, False])
-def test_lasso_lars_fit_copyX_behaviour(copy_X):
-    """
-    Test that user input to .fit for copy_X overrides default __init__ value
-
-    """
-    lasso_lars = LassoLarsIC(precompute=False)
-    rng = np.random.RandomState(0)
-    X = rng.normal(0, 1, (100, 5))
-    X_copy = X.copy()
-    y = X[:, 2]
-    lasso_lars.fit(X, y, copy_X=copy_X)
-    assert copy_X == np.array_equal(X, X_copy)

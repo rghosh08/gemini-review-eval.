@@ -16,6 +16,8 @@ from sklearn.utils.testing import assert_equal
 from sklearn.utils.testing import assert_raises
 from sklearn.utils.testing import assert_greater
 from sklearn.utils.testing import assert_less
+from sklearn.utils.testing import assert_true
+from sklearn.utils.testing import assert_false
 from sklearn.utils.testing import assert_warns
 from sklearn.utils.testing import assert_warns_message
 from sklearn.utils.testing import assert_raise_message
@@ -32,8 +34,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.feature_selection import SelectKBest
 from sklearn.model_selection import train_test_split
 from sklearn.datasets import load_boston, load_iris, make_hastie_10_2
-from sklearn.utils import check_random_state
-from sklearn.utils import _joblib
+from sklearn.utils import check_random_state, hash
 from sklearn.preprocessing import FunctionTransformer
 
 from scipy.sparse import csc_matrix, csr_matrix
@@ -85,7 +86,7 @@ def test_sparse_classification():
         """SVC variant that records the nature of the training set"""
 
         def fit(self, X, y):
-            super().fit(X, y)
+            super(CustomSVC, self).fit(X, y)
             self.data_type_ = type(X)
             return self
 
@@ -173,7 +174,7 @@ def test_sparse_regression():
         """SVC variant that records the nature of the training set"""
 
         def fit(self, X, y):
-            super().fit(X, y)
+            super(CustomSVR, self).fit(X, y)
             self.data_type_ = type(X)
             return self
 
@@ -226,7 +227,7 @@ class DummySizeEstimator(BaseEstimator):
 
     def fit(self, X, y):
         self.training_size_ = X.shape[0]
-        self.training_hash_ = _joblib.hash(X)
+        self.training_hash_ = hash(X)
 
 
 def test_bootstrap_samples():
@@ -433,7 +434,7 @@ def test_error():
                   BaggingClassifier(base, max_features="foobar").fit, X, y)
 
     # Test support of decision_function
-    assert not hasattr(BaggingClassifier(base).fit(X, y), 'decision_function')
+    assert_false(hasattr(BaggingClassifier(base).fit(X, y), 'decision_function'))
 
 
 def test_parallel_classification():
@@ -518,7 +519,7 @@ def test_parallel_regression():
 
 
 @pytest.mark.filterwarnings('ignore: The default of the `iid`')  # 0.22
-@pytest.mark.filterwarnings('ignore: The default value of cv')  # 0.22
+@pytest.mark.filterwarnings('ignore: You should specify a value')  # 0.22
 def test_gridsearch():
     # Check that bagging ensembles can be grid-searched.
     # Transform iris into a binary classification task
@@ -547,19 +548,19 @@ def test_base_estimator():
                                  n_jobs=3,
                                  random_state=0).fit(X_train, y_train)
 
-    assert isinstance(ensemble.base_estimator_, DecisionTreeClassifier)
+    assert_true(isinstance(ensemble.base_estimator_, DecisionTreeClassifier))
 
     ensemble = BaggingClassifier(DecisionTreeClassifier(),
                                  n_jobs=3,
                                  random_state=0).fit(X_train, y_train)
 
-    assert isinstance(ensemble.base_estimator_, DecisionTreeClassifier)
+    assert_true(isinstance(ensemble.base_estimator_, DecisionTreeClassifier))
 
     ensemble = BaggingClassifier(Perceptron(tol=1e-3),
                                  n_jobs=3,
                                  random_state=0).fit(X_train, y_train)
 
-    assert isinstance(ensemble.base_estimator_, Perceptron)
+    assert_true(isinstance(ensemble.base_estimator_, Perceptron))
 
     # Regression
     X_train, X_test, y_train, y_test = train_test_split(boston.data,
@@ -570,18 +571,18 @@ def test_base_estimator():
                                 n_jobs=3,
                                 random_state=0).fit(X_train, y_train)
 
-    assert isinstance(ensemble.base_estimator_, DecisionTreeRegressor)
+    assert_true(isinstance(ensemble.base_estimator_, DecisionTreeRegressor))
 
     ensemble = BaggingRegressor(DecisionTreeRegressor(),
                                 n_jobs=3,
                                 random_state=0).fit(X_train, y_train)
 
-    assert isinstance(ensemble.base_estimator_, DecisionTreeRegressor)
+    assert_true(isinstance(ensemble.base_estimator_, DecisionTreeRegressor))
 
     ensemble = BaggingRegressor(SVR(gamma='scale'),
                                 n_jobs=3,
                                 random_state=0).fit(X_train, y_train)
-    assert isinstance(ensemble.base_estimator_, SVR)
+    assert_true(isinstance(ensemble.base_estimator_, SVR))
 
 
 def test_bagging_with_pipeline():
@@ -589,7 +590,8 @@ def test_bagging_with_pipeline():
                                                 DecisionTreeClassifier()),
                                   max_features=2)
     estimator.fit(iris.data, iris.target)
-    assert isinstance(estimator[0].steps[-1][1].random_state, int)
+    assert_true(isinstance(estimator[0].steps[-1][1].random_state,
+                           int))
 
 
 class DummyZeroEstimator(BaseEstimator):
@@ -810,7 +812,7 @@ def test_set_oob_score_label_encoding():
 
 
 def replace(X):
-    X = X.astype('float', copy=True)
+    X = X.copy().astype('float')
     X[~np.isfinite(X)] = 0
     return X
 

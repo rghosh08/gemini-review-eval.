@@ -6,15 +6,16 @@ different columns.
 # Author: Andreas Mueller
 #         Joris Van den Bossche
 # License: BSD
+from __future__ import division
 
 from itertools import chain
 
 import numpy as np
-import warnings
 from scipy import sparse
 
 from ..base import clone, TransformerMixin
-from ..utils._joblib import Parallel, delayed
+from ..utils import Parallel, delayed
+from ..externals import six
 from ..pipeline import _fit_transform_one, _transform_one, _name_estimators
 from ..preprocessing import FunctionTransformer
 from ..utils import Bunch
@@ -81,10 +82,10 @@ boolean mask array or callable
         the transformers.
         By setting ``remainder`` to be an estimator, the remaining
         non-specified columns will use the ``remainder`` estimator. The
-        estimator must support :term:`fit` and :term:`transform`.
+        estimator must support `fit` and `transform`.
 
     sparse_threshold : float, default = 0.3
-        If the output of the different transformers contains sparse matrices,
+        If the output of the different transfromers contains sparse matrices,
         these will be stacked as a sparse matrix if the overall density is
         lower than this value. Use ``sparse_threshold=0`` to always return
         dense.  When the transformed output consists of all dense data, the
@@ -142,7 +143,6 @@ boolean mask array or callable
 
     Examples
     --------
-    >>> import numpy as np
     >>> from sklearn.compose import ColumnTransformer
     >>> from sklearn.preprocessing import Normalizer
     >>> ct = ColumnTransformer(
@@ -158,7 +158,6 @@ boolean mask array or callable
            [0.5, 0.5, 0. , 1. ]])
 
     """
-    _required_parameters = ['transformers']
 
     def __init__(self, transformers, remainder='drop', sparse_threshold=0.3,
                  n_jobs=None, transformer_weights=None):
@@ -313,8 +312,8 @@ boolean mask array or callable
 
         """
         # Use Bunch object to improve autocomplete
-        return Bunch(**{name: trans for name, trans, _
-                        in self.transformers_})
+        return Bunch(**dict([(name, trans) for name, trans, _
+                             in self.transformers_]))
 
     def get_feature_names(self):
         """Get feature names from all transformers.
@@ -546,7 +545,7 @@ def _check_key_type(key, superclass):
     ----------
     key : scalar, list, slice, array-like
         The column specification to check
-    superclass : int or str
+    superclass : int or six.string_types
         The type for which to check the `key`
 
     """
@@ -561,7 +560,7 @@ def _check_key_type(key, superclass):
         if superclass is int:
             return key.dtype.kind == 'i'
         else:
-            # superclass = str
+            # superclass = six.string_types
             return key.dtype.kind in ('O', 'U', 'S')
     return False
 
@@ -590,7 +589,7 @@ def _get_column(X, key):
     # check whether we have string column names or integers
     if _check_key_type(key, int):
         column_names = False
-    elif _check_key_type(key, str):
+    elif _check_key_type(key, six.string_types):
         column_names = True
     elif hasattr(key, 'dtype') and np.issubdtype(key.dtype, np.bool_):
         # boolean mask
@@ -628,18 +627,21 @@ def _get_column_indices(X, key):
     """
     n_columns = X.shape[1]
 
-    if (_check_key_type(key, int)
-            or hasattr(key, 'dtype') and np.issubdtype(key.dtype, np.bool_)):
-        # Convert key into positive indexes
-        idx = np.arange(n_columns)[key]
-        return np.atleast_1d(idx).tolist()
-    elif _check_key_type(key, str):
+    if _check_key_type(key, int):
+        if isinstance(key, int):
+            return [key]
+        elif isinstance(key, slice):
+            return list(range(n_columns)[key])
+        else:
+            return list(key)
+
+    elif _check_key_type(key, six.string_types):
         try:
             all_columns = list(X.columns)
         except AttributeError:
             raise ValueError("Specifying the columns using strings is only "
                              "supported for pandas DataFrames")
-        if isinstance(key, str):
+        if isinstance(key, six.string_types):
             columns = [key]
         elif isinstance(key, slice):
             start, stop = key.start, key.stop
@@ -655,6 +657,10 @@ def _get_column_indices(X, key):
             columns = list(key)
 
         return [all_columns.index(col) for col in columns]
+
+    elif hasattr(key, 'dtype') and np.issubdtype(key.dtype, np.bool_):
+        # boolean mask
+        return list(np.arange(n_columns)[key])
     else:
         raise ValueError("No valid specification of the columns. Only a "
                          "scalar, list or slice of all integers or all "
@@ -675,63 +681,14 @@ def _is_empty_column_selection(column):
         return False
 
 
-def _validate_transformers(transformers):
-    """Checks if given transformers are valid.
-
-    This is a helper function to support the deprecated tuple order.
-    XXX Remove in v0.22
-    """
-    if not transformers:
-        return True
-
-    for t in transformers:
-        if isinstance(t, str) and t in ('drop', 'passthrough'):
-            continue
-        if (not (hasattr(t, "fit") or hasattr(t, "fit_transform")) or not
-                hasattr(t, "transform")):
-            return False
-
-    return True
-
-
-def _is_deprecated_tuple_order(tuples):
-    """Checks if the input follows the deprecated tuple order.
-
-    Returns
-    -------
-    Returns true if (transformer, columns) is not a valid assumption for the
-    input, but (columns, transformer) is valid. The latter is deprecated and
-    its support will stop in v0.22.
-
-    XXX Remove in v0.22
-    """
-    transformers, columns = zip(*tuples)
-    if (not _validate_transformers(transformers)
-            and _validate_transformers(columns)):
-        return True
-
-    return False
-
-
 def _get_transformer_list(estimators):
     """
     Construct (name, trans, column) tuples from list
 
     """
-    message = ('`make_column_transformer` now expects (transformer, columns) '
-               'as input tuples instead of (columns, transformer). This '
-               'has been introduced in v0.20.1. `make_column_transformer` '
-               'will stop accepting the deprecated (columns, transformer) '
-               'order in v0.22.')
-
-    transformers, columns = zip(*estimators)
-
-    # XXX Remove in v0.22
-    if _is_deprecated_tuple_order(estimators):
-        transformers, columns = columns, transformers
-        warnings.warn(message, DeprecationWarning)
-
-    names, _ = zip(*_name_estimators(transformers))
+    transformers = [trans[1] for trans in estimators]
+    columns = [trans[0] for trans in estimators]
+    names = [trans[0] for trans in _name_estimators(transformers)]
 
     transformer_list = list(zip(names, transformers, columns))
     return transformer_list
@@ -747,7 +704,7 @@ def make_column_transformer(*transformers, **kwargs):
 
     Parameters
     ----------
-    *transformers : tuples of transformers and column selections
+    *transformers : tuples of column selections and transformers
 
     remainder : {'drop', 'passthrough'} or estimator, default 'drop'
         By default, only the specified columns in `transformers` are
@@ -759,7 +716,7 @@ def make_column_transformer(*transformers, **kwargs):
         the transformers.
         By setting ``remainder`` to be an estimator, the remaining
         non-specified columns will use the ``remainder`` estimator. The
-        estimator must support :term:`fit` and :term:`transform`.
+        estimator must support `fit` and `transform`.
 
     sparse_threshold : float, default = 0.3
         If the transformed output consists of a mix of sparse and dense data,
@@ -790,8 +747,8 @@ def make_column_transformer(*transformers, **kwargs):
     >>> from sklearn.preprocessing import StandardScaler, OneHotEncoder
     >>> from sklearn.compose import make_column_transformer
     >>> make_column_transformer(
-    ...     (StandardScaler(), ['numerical_column']),
-    ...     (OneHotEncoder(), ['categorical_column']))
+    ...     (['numerical_column'], StandardScaler()),
+    ...     (['categorical_column'], OneHotEncoder()))
     ...     # doctest: +NORMALIZE_WHITESPACE +ELLIPSIS
     ColumnTransformer(n_jobs=None, remainder='drop', sparse_threshold=0.3,
              transformer_weights=None,

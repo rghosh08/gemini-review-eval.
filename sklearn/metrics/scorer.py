@@ -19,7 +19,6 @@ ground truth labeling (or ``None`` in the case of unsupervised models).
 # License: Simplified BSD
 
 from abc import ABCMeta
-from collections.abc import Iterable
 
 import numpy as np
 
@@ -28,7 +27,7 @@ from . import (r2_score, median_absolute_error, max_error, mean_absolute_error,
                f1_score, roc_auc_score, average_precision_score,
                precision_score, recall_score, log_loss,
                balanced_accuracy_score, explained_variance_score,
-               brier_score_loss, jaccard_score)
+               brier_score_loss)
 
 from .cluster import adjusted_rand_score
 from .cluster import homogeneity_score
@@ -40,10 +39,12 @@ from .cluster import normalized_mutual_info_score
 from .cluster import fowlkes_mallows_score
 
 from ..utils.multiclass import type_of_target
+from ..utils.fixes import _Iterable as Iterable
+from ..externals import six
 from ..base import is_regressor
 
 
-class _BaseScorer(metaclass=ABCMeta):
+class _BaseScorer(six.with_metaclass(ABCMeta, object)):
     def __init__(self, score_func, sign, kwargs):
         self._kwargs = kwargs
         self._score_func = score_func
@@ -125,13 +126,7 @@ class _ProbaScorer(_BaseScorer):
         y_type = type_of_target(y)
         y_pred = clf.predict_proba(X)
         if y_type == "binary":
-            if y_pred.shape[1] == 2:
-                y_pred = y_pred[:, 1]
-            else:
-                raise ValueError('got predict_proba of shape {},'
-                                 ' but need classifier with two'
-                                 ' classes for {} scoring'.format(
-                                     y_pred.shape, self._score_func.__name__))
+            y_pred = y_pred[:, 1]
         if sample_weight is not None:
             return self._sign * self._score_func(y, y_pred,
                                                  sample_weight=sample_weight,
@@ -188,14 +183,7 @@ class _ThresholdScorer(_BaseScorer):
                 y_pred = clf.predict_proba(X)
 
                 if y_type == "binary":
-                    if y_pred.shape[1] == 2:
-                        y_pred = y_pred[:, 1]
-                    else:
-                        raise ValueError('got predict_proba of shape {},'
-                                         ' but need classifier with two'
-                                         ' classes for {} scoring'.format(
-                                             y_pred.shape,
-                                             self._score_func.__name__))
+                    y_pred = y_pred[:, 1]
                 elif isinstance(y_pred, list):
                     y_pred = np.vstack([p[:, -1] for p in y_pred]).T
 
@@ -223,7 +211,7 @@ def get_scorer(scoring):
     scorer : callable
         The scorer.
     """
-    if isinstance(scoring, str):
+    if isinstance(scoring, six.string_types):
         try:
             scorer = SCORERS[scoring]
         except KeyError:
@@ -268,7 +256,7 @@ def check_scoring(estimator, scoring=None, allow_none=False):
     if not hasattr(estimator, 'fit'):
         raise TypeError("estimator should be an estimator implementing "
                         "'fit' method, %r was passed" % estimator)
-    if isinstance(scoring, str):
+    if isinstance(scoring, six.string_types):
         return get_scorer(scoring)
     elif callable(scoring):
         # Heuristic to ensure user has not passed a metric
@@ -323,9 +311,9 @@ def _check_multimetric_scoring(estimator, scoring=None):
 
         See :ref:`multimetric_grid_search` for an example.
 
-        If None the estimator's score method is used.
+        If None the estimator's default scorer (if available) is used.
         The return value in that case will be ``{'score': <default_scorer>}``.
-        If the estimator's score method is not available, a ``TypeError``
+        If the estimator's default scorer is not available, a ``TypeError``
         is raised.
 
     Returns
@@ -338,7 +326,7 @@ def _check_multimetric_scoring(estimator, scoring=None):
         False if scorer is None/str/callable
     """
     if callable(scoring) or scoring is None or isinstance(scoring,
-                                                          str):
+                                                          six.string_types):
         scorers = {"score": check_scoring(estimator, scoring=scoring)}
         return scorers, False
     else:
@@ -364,7 +352,7 @@ def _check_multimetric_scoring(estimator, scoring=None):
                 raise ValueError(err_msg + "Duplicate elements were found in"
                                  " the given list. %r" % repr(scoring))
             elif len(keys) > 0:
-                if not all(isinstance(k, str) for k in keys):
+                if not all(isinstance(k, six.string_types) for k in keys):
                     if any(callable(k) for k in keys):
                         raise ValueError(err_msg +
                                          "One or more of the elements were "
@@ -384,7 +372,7 @@ def _check_multimetric_scoring(estimator, scoring=None):
 
         elif isinstance(scoring, dict):
             keys = set(scoring)
-            if not all(isinstance(k, str) for k in keys):
+            if not all(isinstance(k, six.string_types) for k in keys):
                 raise ValueError("Non-string types were found in the keys of "
                                  "the given dict. scoring=%r" % repr(scoring))
             if len(keys) == 0:
@@ -480,6 +468,7 @@ neg_median_absolute_error_scorer = make_scorer(median_absolute_error,
 
 # Standard Classification Scores
 accuracy_scorer = make_scorer(accuracy_score)
+f1_scorer = make_scorer(f1_score)
 balanced_accuracy_scorer = make_scorer(balanced_accuracy_score)
 
 # Score functions that need decision values
@@ -487,6 +476,8 @@ roc_auc_scorer = make_scorer(roc_auc_score, greater_is_better=True,
                              needs_threshold=True)
 average_precision_scorer = make_scorer(average_precision_score,
                                        needs_threshold=True)
+precision_scorer = make_scorer(precision_score)
+recall_scorer = make_scorer(recall_score)
 
 # Score function for probabilistic classification
 neg_log_loss_scorer = make_scorer(log_loss, greater_is_better=False,
@@ -531,9 +522,8 @@ SCORERS = dict(explained_variance=explained_variance_scorer,
 
 
 for name, metric in [('precision', precision_score),
-                     ('recall', recall_score), ('f1', f1_score),
-                     ('jaccard', jaccard_score)]:
-    SCORERS[name] = make_scorer(metric, average='binary')
+                     ('recall', recall_score), ('f1', f1_score)]:
+    SCORERS[name] = make_scorer(metric)
     for average in ['macro', 'micro', 'samples', 'weighted']:
         qualified_name = '{0}_{1}'.format(name, average)
         SCORERS[qualified_name] = make_scorer(metric, pos_label=None,

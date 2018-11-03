@@ -48,4 +48,10 @@ run_tests() {
     $TEST_CMD sklearn
 }
 
-run_tests
+if [[ "$RUN_FLAKE8" == "true" ]]; then
+    source build_tools/travis/flake8_diff.sh
+fi
+
+if [[ "$SKIP_TESTS" != "true" ]]; then
+    run_tests
+fi

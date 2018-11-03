@@ -32,7 +32,9 @@ from sklearn.neural_network import MLPClassifier
 h = .02  # step size in the mesh
 
 alphas = np.logspace(-5, 3, 5)
-names = ['alpha ' + str(i) for i in alphas]
+names = []
+for i in alphas:
+    names.append('alpha ' + str(i))
 
 classifiers = []
 for i in alphas:

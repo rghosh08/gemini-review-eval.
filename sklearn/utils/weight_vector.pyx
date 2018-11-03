@@ -1,7 +1,6 @@
 # cython: cdivision=True
 # cython: boundscheck=False
 # cython: wraparound=False
-# cython: language_level=3
 #
 # Author: Peter Prettenhofer <peter.prettenhofer@gmail.com>
 #         Lars Buitinck
@@ -15,8 +14,11 @@ from libc.math cimport sqrt
 import numpy as np
 cimport numpy as np
 
-from ._cython_blas cimport _dot, _scal, _axpy
-
+cdef extern from "cblas.h":
+    double ddot "cblas_ddot"(int, double *, int, double *, int) nogil
+    void dscal "cblas_dscal"(int, double, double *, int) nogil
+    void daxpy "cblas_daxpy" (int, double, const double*,
+                              int, double*, int) nogil
 
 np.import_array()
 
@@ -57,7 +59,7 @@ cdef class WeightVector(object):
         self.w_data_ptr = wdata
         self.wscale = 1.0
         self.n_features = w.shape[0]
-        self.sq_norm = _dot(<int>w.shape[0], wdata, 1, wdata, 1)
+        self.sq_norm = ddot(<int>w.shape[0], wdata, 1, wdata, 1)
 
         self.aw = aw
         if self.aw is not None:
@@ -181,14 +183,14 @@ cdef class WeightVector(object):
     cdef void reset_wscale(self) nogil:
         """Scales each coef of ``w`` by ``wscale`` and resets it to 1. """
         if self.aw is not None:
-            _axpy(<int>self.aw.shape[0], self.average_a,
+            daxpy(<int>self.aw.shape[0], self.average_a,
                   <double *>self.w.data, 1, <double *>self.aw.data, 1)
-            _scal(<int>self.aw.shape[0], 1.0 / self.average_b,
+            dscal(<int>self.aw.shape[0], 1.0 / self.average_b,
                   <double *>self.aw.data, 1)
             self.average_a = 0.0
             self.average_b = 1.0
 
-        _scal(<int>self.w.shape[0], self.wscale, <double *>self.w.data, 1)
+        dscal(<int>self.w.shape[0], self.wscale, <double *>self.w.data, 1)
         self.wscale = 1.0
 
     cdef double norm(self) nogil:

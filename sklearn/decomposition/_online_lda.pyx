@@ -1,6 +1,3 @@
-#
-# cython: language_level=3, boundscheck=False, wraparound=False
-
 cimport cython
 cimport numpy as np
 import numpy as np
@@ -11,6 +8,8 @@ from libc.math cimport exp, fabs, log
 from numpy.math cimport EULER
 
 
+@cython.boundscheck(False)
+@cython.wraparound(False)
 def mean_change(np.ndarray[ndim=1, dtype=np.float64_t] arr_1,
                 np.ndarray[ndim=1, dtype=np.float64_t] arr_2):
     """Calculate the mean difference between two arrays.
@@ -30,6 +29,8 @@ def mean_change(np.ndarray[ndim=1, dtype=np.float64_t] arr_1,
     return total / size
 
 
+@cython.boundscheck(False)
+@cython.wraparound(False)
 def _dirichlet_expectation_1d(np.ndarray[ndim=1, dtype=np.float64_t] doc_topic,
                               double doc_topic_prior,
                               np.ndarray[ndim=1, dtype=np.float64_t] out):
@@ -58,6 +59,8 @@ def _dirichlet_expectation_1d(np.ndarray[ndim=1, dtype=np.float64_t] doc_topic,
         out[i] = exp(psi(doc_topic[i]) - psi_total)
 
 
+@cython.boundscheck(False)
+@cython.wraparound(False)
 def _dirichlet_expectation_2d(np.ndarray[ndim=2, dtype=np.float64_t] arr):
     """Dirichlet expectation for multiple samples:
     E[log(theta)] for theta ~ Dir(arr).

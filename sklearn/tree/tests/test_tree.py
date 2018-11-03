@@ -29,6 +29,7 @@ from sklearn.utils.testing import assert_greater
 from sklearn.utils.testing import assert_greater_equal
 from sklearn.utils.testing import assert_less
 from sklearn.utils.testing import assert_less_equal
+from sklearn.utils.testing import assert_true
 from sklearn.utils.testing import assert_warns
 from sklearn.utils.testing import assert_warns_message
 from sklearn.utils.testing import ignore_warnings
@@ -804,9 +805,9 @@ def test_min_impurity_split():
         # impurity 1e-7
         est = TreeEstimator(max_leaf_nodes=max_leaf_nodes,
                             random_state=0)
-        assert est.min_impurity_split is None, (
-            "Failed, min_impurity_split = {0} > 1e-7".format(
-                est.min_impurity_split))
+        assert_true(est.min_impurity_split is None,
+                    "Failed, min_impurity_split = {0} > 1e-7".format(
+                        est.min_impurity_split))
         try:
             assert_warns(DeprecationWarning, est.fit, X, y)
         except AssertionError:
@@ -1209,6 +1210,7 @@ def test_class_weight_errors(name):
 
 def test_max_leaf_nodes():
     # Test greedy trees with max_depth + 1 leafs.
+    from sklearn.tree._tree import TREE_LEAF
     X, y = datasets.make_hastie_10_2(n_samples=100, random_state=1)
     k = 4
     for name, TreeEstimator in ALL_TREES.items():
@@ -1230,7 +1232,7 @@ def test_max_leaf_nodes_max_depth():
     k = 4
     for name, TreeEstimator in ALL_TREES.items():
         est = TreeEstimator(max_depth=1, max_leaf_nodes=k).fit(X, y)
-        assert_equal(est.get_depth(), 1)
+        assert_greater(est.get_depth(), 1)
 
 
 def test_arrays_persist():
@@ -1241,8 +1243,8 @@ def test_arrays_persist():
         value = getattr(DecisionTreeClassifier().fit([[0], [1]],
                                                      [0, 1]).tree_, attr)
         # if pointing to freed memory, contents may be arbitrary
-        assert -3 <= value.flat[0] < 3, \
-            'Array points to arbitrary memory'
+        assert_true(-3 <= value.flat[0] < 3,
+                    'Array points to arbitrary memory')
 
 
 def test_only_constant_features():
@@ -1579,7 +1581,7 @@ def test_min_weight_leaf_split_level(name):
 
 
 def check_public_apply(name):
-    X_small32 = X_small.astype(tree._tree.DTYPE, copy=False)
+    X_small32 = X_small.astype(tree._tree.DTYPE)
 
     est = ALL_TREES[name]()
     est.fit(X_small, y_small)
@@ -1588,7 +1590,7 @@ def check_public_apply(name):
 
 
 def check_public_apply_sparse(name):
-    X_small32 = csr_matrix(X_small.astype(tree._tree.DTYPE, copy=False))
+    X_small32 = csr_matrix(X_small.astype(tree._tree.DTYPE))
 
     est = ALL_TREES[name]()
     est.fit(X_small, y_small)
@@ -1828,23 +1830,3 @@ def test_empty_leaf_infinite_threshold():
         infinite_threshold = np.where(~np.isfinite(tree.tree_.threshold))[0]
         assert len(infinite_threshold) == 0
         assert len(empty_leaf) == 0
-
-
-@pytest.mark.parametrize('name', CLF_TREES)
-def test_multi_target(name):
-    Tree = CLF_TREES[name]
-
-    clf = Tree()
-
-    X = iris.data
-
-    # Make multi column mixed type target.
-    y = np.vstack([
-        iris.target.astype(float),
-        iris.target.astype(int),
-        iris.target.astype(str),
-    ]).T
-
-    # Try to fit and predict.
-    clf.fit(X, y)
-    clf.predict(X)

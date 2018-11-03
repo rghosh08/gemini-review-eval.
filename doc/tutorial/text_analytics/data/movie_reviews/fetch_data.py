@@ -3,7 +3,10 @@
 import os
 import tarfile
 from contextlib import closing
-from urllib.request import urlopen
+try:
+    from urllib import urlopen
+except ImportError:
+    from urllib.request import urlopen
 
 
 URL = ("http://www.cs.cornell.edu/people/pabo/"

@@ -1,10 +1,11 @@
 import numpy as np
 
 from ..base import BaseEstimator, ClassifierMixin
+from .testing import assert_true
 from .validation import _num_samples, check_array
 
 
-class ArraySlicingWrapper:
+class ArraySlicingWrapper(object):
     """
     Parameters
     ----------
@@ -17,7 +18,7 @@ class ArraySlicingWrapper:
         return MockDataFrame(self.array[aslice])
 
 
-class MockDataFrame:
+class MockDataFrame(object):
     """
     Parameters
     ----------
@@ -86,22 +87,21 @@ class CheckingClassifier(BaseEstimator, ClassifierMixin):
         **fit_params : dict of string -> object
             Parameters passed to the ``fit`` method of the estimator
         """
-        assert len(X) == len(y)
+        assert_true(len(X) == len(y))
         if self.check_X is not None:
-            assert self.check_X(X)
+            assert_true(self.check_X(X))
         if self.check_y is not None:
-            assert self.check_y(y)
+            assert_true(self.check_y(y))
         self.classes_ = np.unique(check_array(y, ensure_2d=False,
                                               allow_nd=True))
         if self.expected_fit_params:
             missing = set(self.expected_fit_params) - set(fit_params)
-            assert len(missing) == 0, 'Expected fit parameter(s) %s not ' \
-                                      'seen.' % list(missing)
+            assert_true(len(missing) == 0, 'Expected fit parameter(s) %s not '
+                                           'seen.' % list(missing))
             for key, value in fit_params.items():
-                assert len(value) == len(X), (
-                        'Fit parameter %s has length %d; '
-                        'expected %d.'
-                        % (key, len(value), len(X)))
+                assert_true(len(value) == len(X),
+                            'Fit parameter %s has length %d; '
+                            'expected %d.' % (key, len(value), len(X)))
 
         return self
 
@@ -112,7 +112,7 @@ class CheckingClassifier(BaseEstimator, ClassifierMixin):
         T : indexable, length n_samples
         """
         if self.check_X is not None:
-            assert self.check_X(T)
+            assert_true(self.check_X(T))
         return self.classes_[np.zeros(_num_samples(T), dtype=np.int)]
 
     def score(self, X=None, Y=None):
@@ -132,6 +132,3 @@ class CheckingClassifier(BaseEstimator, ClassifierMixin):
         else:
             score = 0.
         return score
-
-    def _more_tags(self):
-        return {'_skip_test': True, 'X_types': ['1dlabel']}

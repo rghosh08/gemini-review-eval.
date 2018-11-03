@@ -90,6 +90,8 @@ matrix as a binary prediction (micro-averaging).
              :func:`sklearn.metrics.precision_score`,
              :func:`sklearn.metrics.f1_score`
 """
+from __future__ import print_function
+
 ###############################################################################
 # In binary classification settings
 # --------------------------------------------------------
@@ -135,7 +137,7 @@ print('Average precision-recall score: {0:0.2f}'.format(
 # ................................
 from sklearn.metrics import precision_recall_curve
 import matplotlib.pyplot as plt
-from inspect import signature
+from sklearn.utils.fixes import signature
 
 precision, recall, _ = precision_recall_curve(y_test, y_score)
 

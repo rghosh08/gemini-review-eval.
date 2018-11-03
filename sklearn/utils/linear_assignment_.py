@@ -60,7 +60,7 @@ def linear_assignment(X):
     return indices
 
 
-class _HungarianState:
+class _HungarianState(object):
     """State of one execution of the Hungarian algorithm.
 
     Parameters

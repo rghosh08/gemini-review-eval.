@@ -90,9 +90,8 @@ enhance the functionality of scikit-learn's estimators.
 
 **Model export for production**
 
-- `onnxmltools <https://github.com/onnx/onnxmltools>`_ Serializes many
-  Scikit-learn pipelines to `ONNX <https://onnx.ai/>`_ for interchange and
-  prediction.
+- `sklearn-pmml <https://github.com/alex-pirozhenko/sklearn-pmml>`_
+  Serialization of (some) scikit-learn estimators into PMML.
 
 - `sklearn2pmml <https://github.com/jpmml/sklearn2pmml>`_
   Serialization of a wide variety of scikit-learn estimators and transformers
@@ -151,9 +150,6 @@ and tasks.
 
 - `lasagne <https://github.com/Lasagne/Lasagne>`_ A lightweight library to
   build and train neural networks in Theano.
-  
-- `skorch <https://github.com/dnouri/skorch>`_ A scikit-learn compatible 
-  neural network library that wraps PyTorch.
 
 **Broad scope**
 

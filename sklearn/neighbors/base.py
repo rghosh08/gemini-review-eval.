@@ -9,6 +9,7 @@
 from functools import partial
 from distutils.version import LooseVersion
 
+import sys
 import warnings
 from abc import ABCMeta, abstractmethod
 
@@ -17,15 +18,16 @@ from scipy.sparse import csr_matrix, issparse
 
 from .ball_tree import BallTree
 from .kd_tree import KDTree
-from ..base import BaseEstimator, MultiOutputMixin
+from ..base import BaseEstimator
 from ..metrics import pairwise_distances_chunked
 from ..metrics.pairwise import PAIRWISE_DISTANCE_FUNCTIONS
 from ..utils import check_X_y, check_array, gen_even_slices
 from ..utils.multiclass import check_classification_targets
 from ..utils.validation import check_is_fitted
-from ..exceptions import DataConversionWarning
-from ..utils._joblib import Parallel, delayed, effective_n_jobs
+from ..externals import six
+from ..utils import Parallel, delayed, effective_n_jobs
 from ..utils._joblib import __version__ as joblib_version
+from ..exceptions import DataConversionWarning
 
 VALID_METRICS = dict(ball_tree=BallTree.valid_metrics,
                      kd_tree=KDTree.valid_metrics,
@@ -101,7 +103,7 @@ def _get_weights(dist, weights):
                          "'distance', or a callable function")
 
 
-class NeighborsBase(BaseEstimator, MultiOutputMixin, metaclass=ABCMeta):
+class NeighborsBase(six.with_metaclass(ABCMeta, BaseEstimator)):
     """Base class for nearest neighbors estimators."""
 
     @abstractmethod
@@ -281,16 +283,7 @@ class NeighborsBase(BaseEstimator, MultiOutputMixin, metaclass=ABCMeta):
         return self.metric == 'precomputed'
 
 
-def _tree_query_parallel_helper(tree, data, n_neighbors, return_distance):
-    """Helper for the Parallel calls in KNeighborsMixin.kneighbors
-
-    The Cython method tree.query is not directly picklable by cloudpickle
-    under PyPy.
-    """
-    return tree.query(data, n_neighbors, return_distance)
-
-
-class KNeighborsMixin:
+class KNeighborsMixin(object):
     """Mixin for k-neighbors searches"""
 
     def _kneighbors_reduce_func(self, dist, start,
@@ -437,19 +430,18 @@ class KNeighborsMixin:
                 raise ValueError(
                     "%s does not work with sparse matrices. Densify the data, "
                     "or set algorithm='brute'" % self._fit_method)
-            old_joblib = LooseVersion(joblib_version) < LooseVersion('0.12')
-            if old_joblib:
+            if (sys.version_info < (3,) or
+                    LooseVersion(joblib_version) < LooseVersion('0.12')):
                 # Deal with change of API in joblib
-                check_pickle = False if old_joblib else None
-                delayed_query = delayed(_tree_query_parallel_helper,
-                                        check_pickle=check_pickle)
+                delayed_query = delayed(self._tree.query,
+                                        check_pickle=False)
                 parallel_kwargs = {"backend": "threading"}
             else:
-                delayed_query = delayed(_tree_query_parallel_helper)
+                delayed_query = delayed(self._tree.query)
                 parallel_kwargs = {"prefer": "threads"}
             result = Parallel(n_jobs, **parallel_kwargs)(
                 delayed_query(
-                    self._tree, X[s], n_neighbors, return_distance)
+                    X[s], n_neighbors, return_distance)
                 for s in gen_even_slices(X.shape[0], n_jobs)
             )
         else:
@@ -570,16 +562,7 @@ class KNeighborsMixin:
         return kneighbors_graph
 
 
-def _tree_query_radius_parallel_helper(tree, data, radius, return_distance):
-    """Helper for the Parallel calls in RadiusNeighborsMixin.radius_neighbors
-
-    The Cython method tree.query_radius is not directly picklable by
-    cloudpickle under PyPy.
-    """
-    return tree.query_radius(data, radius, return_distance)
-
-
-class RadiusNeighborsMixin:
+class RadiusNeighborsMixin(object):
     """Mixin for radius-based neighbors searches"""
 
     def _radius_neighbors_reduce_func(self, dist, start,
@@ -735,14 +718,14 @@ class RadiusNeighborsMixin:
             n_jobs = effective_n_jobs(self.n_jobs)
             if LooseVersion(joblib_version) < LooseVersion('0.12'):
                 # Deal with change of API in joblib
-                delayed_query = delayed(_tree_query_radius_parallel_helper,
+                delayed_query = delayed(self._tree.query_radius,
                                         check_pickle=False)
                 parallel_kwargs = {"backend": "threading"}
             else:
-                delayed_query = delayed(_tree_query_radius_parallel_helper)
+                delayed_query = delayed(self._tree.query_radius)
                 parallel_kwargs = {"prefer": "threads"}
             results = Parallel(n_jobs, **parallel_kwargs)(
-                delayed_query(self._tree, X[s], radius, return_distance)
+                delayed_query(X[s], radius, return_distance)
                 for s in gen_even_slices(X.shape[0], n_jobs)
             )
             if return_distance:
@@ -853,7 +836,7 @@ class RadiusNeighborsMixin:
                           shape=(n_samples1, n_samples2))
 
 
-class SupervisedFloatMixin:
+class SupervisedFloatMixin(object):
     def fit(self, X, y):
         """Fit the model using X as training data and y as target values
 
@@ -873,7 +856,7 @@ class SupervisedFloatMixin:
         return self._fit(X)
 
 
-class SupervisedIntegerMixin:
+class SupervisedIntegerMixin(object):
     def fit(self, X, y):
         """Fit the model using X as training data and y as target values
 
@@ -916,7 +899,7 @@ class SupervisedIntegerMixin:
         return self._fit(X)
 
 
-class UnsupervisedMixin:
+class UnsupervisedMixin(object):
     def fit(self, X, y=None):
         """Fit the model using X as training data
 
