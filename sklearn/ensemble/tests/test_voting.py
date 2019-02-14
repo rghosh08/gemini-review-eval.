@@ -1,17 +1,17 @@
-"""Testing for the VotingClassifier and AveragingRegressor"""
+"""Testing for the VotingClassifier and VotingRegressor"""
 
 import pytest
 import numpy as np
 
 from sklearn.utils.testing import assert_almost_equal, assert_array_equal
 from sklearn.utils.testing import assert_array_almost_equal
-from sklearn.utils.testing import assert_equal, assert_true, assert_false
+from sklearn.utils.testing import assert_equal
 from sklearn.utils.testing import assert_raise_message
 from sklearn.exceptions import NotFittedError
 from sklearn.linear_model import LogisticRegression
 from sklearn.naive_bayes import GaussianNB
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.ensemble import VotingClassifier, AveragingRegressor
+from sklearn.ensemble import VotingClassifier, VotingRegressor
 from sklearn.model_selection import GridSearchCV
 from sklearn import datasets
 from sklearn.model_selection import cross_val_score, train_test_split
@@ -80,7 +80,7 @@ def test_notfitted():
     eclf = VotingClassifier(estimators=[('lr1', LogisticRegression()),
                                         ('lr2', LogisticRegression())],
                             voting='soft')
-    ereg = AveragingRegressor([('dr', DummyRegressor())])
+    ereg = VotingRegressor([('dr', DummyRegressor())])
     msg = ("This %s instance is not fitted yet. Call \'fit\'"
            " with appropriate arguments before using this method.")
     assert_raise_message(NotFittedError, msg % 'VotingClassifier',
@@ -89,9 +89,9 @@ def test_notfitted():
                          eclf.predict_proba, X)
     assert_raise_message(NotFittedError, msg % 'VotingClassifier',
                          eclf.transform, X)
-    assert_raise_message(NotFittedError, msg % 'AveragingRegressor',
+    assert_raise_message(NotFittedError, msg % 'VotingRegressor',
                          ereg.predict, X_r)
-    assert_raise_message(NotFittedError, msg % 'AveragingRegressor',
+    assert_raise_message(NotFittedError, msg % 'VotingRegressor',
                          ereg.transform, X_r)
 
 
@@ -144,8 +144,8 @@ def test_weights_regressor():
     reg1 = DummyRegressor(strategy='mean')
     reg2 = DummyRegressor(strategy='median')
     reg3 = DummyRegressor(strategy='quantile', quantile=.2)
-    ereg = AveragingRegressor([('mean', reg1), ('median', reg2),
-                               ('quantile', reg3)], weights=[1, 2, 10])
+    ereg = VotingRegressor([('mean', reg1), ('median', reg2),
+                            ('quantile', reg3)], weights=[1, 2, 10])
 
     X_r_train, X_r_test, y_r_train, y_r_test = \
         train_test_split(X_r, y_r, test_size=.25)
@@ -159,10 +159,10 @@ def test_weights_regressor():
                      weights=[1, 2, 10])
     assert_almost_equal(ereg_y, avg, decimal=2)
 
-    ereg_n = AveragingRegressor([('mean', reg1), ('median', reg2),
-                                ('quantile', reg3)], weights=None)
-    ereg_o = AveragingRegressor([('mean', reg1), ('median', reg2),
-                                 ('quantile', reg3)], weights=[1, 1, 1])
+    ereg_n = VotingRegressor([('mean', reg1), ('median', reg2),
+                              ('quantile', reg3)], weights=None)
+    ereg_o = VotingRegressor([('mean', reg1), ('median', reg2),
+                              ('quantile', reg3)], weights=[1, 1, 1])
     ereg_n_y = ereg_n.fit(X_r_train, y_r_train).predict(X_r_test)
     ereg_o_y = ereg_o.fit(X_r_train, y_r_train).predict(X_r_test)
     assert_almost_equal(ereg_n_y, ereg_o_y, decimal=2)
@@ -350,7 +350,7 @@ def test_sample_weight_kwargs():
     class MockClassifier(BaseEstimator, ClassifierMixin):
         """Mock Classifier to check that sample_weight is received as kwargs"""
         def fit(self, X, y, *args, **sample_weight):
-            assert_true('sample_weight' in sample_weight)
+            assert 'sample_weight' in sample_weight
 
     clf = MockClassifier()
     eclf = VotingClassifier(estimators=[('mock', clf)], voting='soft')
@@ -369,18 +369,18 @@ def test_set_params():
     clf3 = GaussianNB()
     eclf1 = VotingClassifier([('lr', clf1), ('rf', clf2)], voting='soft',
                              weights=[1, 2])
-    assert_true('lr' in eclf1.named_estimators)
-    assert_true(eclf1.named_estimators.lr is eclf1.estimators[0][1])
-    assert_true(eclf1.named_estimators.lr is eclf1.named_estimators['lr'])
+    assert 'lr' in eclf1.named_estimators
+    assert eclf1.named_estimators.lr is eclf1.estimators[0][1]
+    assert eclf1.named_estimators.lr is eclf1.named_estimators['lr']
     eclf1.fit(X, y)
-    assert_true('lr' in eclf1.named_estimators_)
-    assert_true(eclf1.named_estimators_.lr is eclf1.estimators_[0])
-    assert_true(eclf1.named_estimators_.lr is eclf1.named_estimators_['lr'])
+    assert 'lr' in eclf1.named_estimators_
+    assert eclf1.named_estimators_.lr is eclf1.estimators_[0]
+    assert eclf1.named_estimators_.lr is eclf1.named_estimators_['lr']
 
     eclf2 = VotingClassifier([('lr', clf1), ('nb', clf3)], voting='soft',
                              weights=[1, 2])
     eclf2.set_params(nb=clf2).fit(X, y)
-    assert_false(hasattr(eclf2, 'nb'))
+    assert not hasattr(eclf2, 'nb')
 
     assert_array_equal(eclf1.predict(X), eclf2.predict(X))
     assert_array_almost_equal(eclf1.predict_proba(X), eclf2.predict_proba(X))
@@ -390,8 +390,8 @@ def test_set_params():
     eclf1.set_params(lr__C=10.0)
     eclf2.set_params(nb__max_depth=5)
 
-    assert_true(eclf1.estimators[0][1].get_params()['C'] == 10.0)
-    assert_true(eclf2.estimators[1][1].get_params()['max_depth'] == 5)
+    assert eclf1.estimators[0][1].get_params()['C'] == 10.0
+    assert eclf2.estimators[1][1].get_params()['max_depth'] == 5
     assert_equal(eclf1.get_params()["lr__C"],
                  eclf1.get_params()["lr"].get_params()['C'])
 
@@ -415,11 +415,11 @@ def test_set_estimator_none():
     eclf2.set_params(rf=None).fit(X, y)
     assert_array_equal(eclf1.predict(X), eclf2.predict(X))
 
-    assert_true(dict(eclf2.estimators)["rf"] is None)
-    assert_true(len(eclf2.estimators_) == 2)
-    assert_true(all([not isinstance(est, RandomForestClassifier) for est in
-                     eclf2.estimators_]))
-    assert_true(eclf2.get_params()["rf"] is None)
+    assert dict(eclf2.estimators)["rf"] is None
+    assert len(eclf2.estimators_) == 2
+    assert all(isinstance(est, (LogisticRegression, GaussianNB))
+               for est in eclf2.estimators_)
+    assert eclf2.get_params()["rf"] is None
 
     eclf1.set_params(voting='soft').fit(X, y)
     eclf2.set_params(voting='soft').fit(X, y)
