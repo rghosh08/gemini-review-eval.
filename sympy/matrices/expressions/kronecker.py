@@ -126,7 +126,7 @@ class KroneckerProduct(MatrixExpr):
             cols *= mat.cols
         return (rows, cols)
 
-    def _entry(self, i, j, **kwargs):
+    def _entry(self, i, j):
         result = 1
         for mat in reversed(self.args):
             i, m = divmod(i, mat.rows)

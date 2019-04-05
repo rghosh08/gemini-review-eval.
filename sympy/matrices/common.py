@@ -523,12 +523,8 @@ class MatrixShaping(MatrixRequired):
         k = as_int(k)
         r = 0 if k > 0 else -k
         c = 0 if r else k
-        while True:
-            if r == self.rows or c == self.cols:
-                break
-            rv.append(self[r, c])
-            r += 1
-            c += 1
+        for i in range(min(self.shape) - max(r, c)):
+            rv.append(self[r + i, c + i])
         if not rv:
             raise ValueError(filldedent('''
             The %s diagonal is out of range [%s, %s]''' % (
@@ -758,9 +754,8 @@ class MatrixSpecial(MatrixRequired):
         [3, 0, 0],
         [0, 4, 5]])
 
-        When `unpack` is False, elements within a list need not all be
-        of the same length. Setting `strict` to True would raise a
-        ValueError for the following:
+        Elements within a list need not all be of the same length unless
+        `strict` is set to True:
 
         >>> Matrix.diag([[1, 2, 3], [4, 5], [6]], unpack=False)
         Matrix([
@@ -795,7 +790,6 @@ class MatrixSpecial(MatrixRequired):
        """
         from sympy.matrices.matrices import MatrixBase
         from sympy.matrices.dense import Matrix
-        from sympy.matrices.sparse import SparseMatrix
         klass = kwargs.get('cls', kls)
         strict = kwargs.get('strict', False) # lists -> Matrices
         unpack = kwargs.get('unpack', True)  # unpack single sequence
@@ -805,47 +799,49 @@ class MatrixSpecial(MatrixRequired):
 
         # fill a default dict with the diagonal entries
         diag_entries = defaultdict(int)
-        rmax = cmax = 0  # keep track of the biggest index seen
+        R = C = 0  # keep track of the biggest index seen
         for m in args:
-            if isinstance(m, list):
-                if strict:
-                    # if malformed, Matrix will raise an error
-                    _ = Matrix(m)
-                    r, c = _.shape
-                    m = _.tolist()
-                else:
-                    m = SparseMatrix(m)
-                    for (i, j), _ in m._smat.items():
-                        diag_entries[(i + rmax, j + cmax)] = _
+            if hasattr(m, 'rows') or isinstance(m, list):
+                # in this case, we're a matrix or list
+                if hasattr(m, 'rows'):
+                    # convert to list of lists
                     r, c = m.shape
-                    m = []  # to skip process below
-            elif hasattr(m, 'shape'):  # a Matrix
-                # convert to list of lists
-                r, c = m.shape
-                m = m.tolist()
-            else:  # in this case, we're a single value
-                diag_entries[(rmax, cmax)] = m
-                rmax += 1
-                cmax += 1
-                continue
-            # process list of lists
-            for i in range(len(m)):
-                for j, _ in enumerate(m[i]):
-                    diag_entries[(i + rmax, j + cmax)] = _
-            rmax += r
-            cmax += c
+                    m = m.tolist()
+                else:
+                    # make sure all list elements are lists
+                    r = len(m)
+                    if strict:
+                        # let Matrix raise the error
+                        m = Matrix(m)
+                        c = m.cols
+                        m = m.tolist()
+                    else:
+                        m = [mi if isinstance(mi, list) else [mi]
+                            for mi in m]
+                        c = max(map(len, m))
+                # process list of lists
+                for i in range(len(m)):
+                    for j, mij in enumerate(m[i]):
+                        diag_entries[(i + R, j + C)] = mij
+                R += r
+                C += c
+            else:
+                # in this case, we're a single value
+                diag_entries[(R, C)] = m
+                R += 1
+                C += 1
         rows = kwargs.get('rows', None)
         cols = kwargs.get('cols', None)
         if rows is None:
             rows, cols = cols, rows
         if rows is None:
-            rows, cols = rmax, cmax
+            rows, cols = R, C
         else:
             cols = rows if cols is None else cols
-        if rows < rmax or cols < cmax:
+        if rows < R or cols < C:
             raise ValueError(filldedent('''
                 The constructed matrix is {} x {} but a size of {} x {}
-                was specified.'''.format(rmax, cmax, rows, cols)))
+                was specified.'''.format(R, C, rows, cols)))
         return klass._eval_diag(rows, cols, diag_entries)
 
     @classmethod

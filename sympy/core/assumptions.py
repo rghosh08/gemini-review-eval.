@@ -163,9 +163,9 @@ from random import shuffle
 _assume_rules = FactRules([
 
     'integer        ->  rational',
-    'rational       ->  real & finite',
+    'rational       ->  real',
     'rational       ->  algebraic',
-    'algebraic      ->  complex & finite',
+    'algebraic      ->  complex',
     'real           ->  complex',
     'real           ->  hermitian',
     'imaginary      ->  complex',
@@ -176,8 +176,7 @@ _assume_rules = FactRules([
     'even           ==  integer & !odd',
 
     'real           ==  negative | zero | positive',
-    'complex        ->  infinite | finite',
-    'transcendental ==  complex & !algebraic & finite',
+    'transcendental ==  complex & !algebraic',
 
     'negative       ==  nonpositive & nonzero',
     'positive       ==  nonnegative & nonzero',
@@ -192,7 +191,7 @@ _assume_rules = FactRules([
     'composite      ->  integer & positive & !prime',
     '!composite     ->  !positive | !even | prime',
 
-    'irrational     ==  real & !rational & finite',
+    'irrational     ==  real & !rational',
 
     'imaginary      ->  !real',
 

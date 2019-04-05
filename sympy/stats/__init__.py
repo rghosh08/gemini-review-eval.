@@ -13,7 +13,6 @@ Queries on random expressions can be made using the functions
 ------------------------- -----------------------------
  ``P(condition)``          Probability
  ``E(expression)``         Expected value
- ``H(expression)``         Entropy
  ``variance(expression)``  Variance
  ``density(expression)``   Probability Density Function
  ``sample(expression)``    Produce a realization
@@ -43,7 +42,7 @@ from . import rv_interface
 from .rv_interface import (
     cdf, characteristic_function, covariance, density, dependent, E, given, independent, P, pspace,
     random_symbols, sample, sample_iter, skewness, std, variance, where,
-    correlation, moment, cmoment, smoment, sampling_density, moment_generating_function, entropy, H
+    correlation, moment, cmoment, smoment, sampling_density, moment_generating_function,
 )
 __all__.extend(rv_interface.__all__)
 
