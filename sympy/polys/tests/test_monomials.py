@@ -61,8 +61,8 @@ def test_monomials():
                         x**2 * i, x**2 * j,
                         x * i**2, j * i**2, i**2 * j, i*j*i,
                         x * j**2, i * j**2, j**2 * i, j*i*j,
-                        x * i * j, x * j * i,
-                    }
+                        x * i * j, x * j * i
+            }
 
 def test_monomial_count():
     assert monomial_count(2, 2) == 6
