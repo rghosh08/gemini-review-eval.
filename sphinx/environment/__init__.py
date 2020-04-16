@@ -331,10 +331,10 @@ class BuildEnvironment:
         """
         if suffix:
             warnings.warn('The suffix argument for doc2path() is deprecated.',
-                          RemovedInSphinx40Warning, stacklevel=2)
+                          RemovedInSphinx40Warning)
         if base not in (True, False, None):
             warnings.warn('The string style base argument for doc2path() is deprecated.',
-                          RemovedInSphinx40Warning, stacklevel=2)
+                          RemovedInSphinx40Warning)
 
         pathname = self.project.doc2path(docname, base is True)
         if suffix:

@@ -412,13 +412,9 @@ class WarningIsErrorFilter(logging.Filter):
                 message = record.msg  # use record.msg itself
 
             if location:
-                exc = SphinxWarning(location + ":" + str(message))
+                raise SphinxWarning(location + ":" + str(message))
             else:
-                exc = SphinxWarning(message)
-            if record.exc_info is not None:
-                raise exc from record.exc_info[1]
-            else:
-                raise exc
+                raise SphinxWarning(message)
         else:
             return True
 

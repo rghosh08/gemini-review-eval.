@@ -29,7 +29,7 @@ class IndexEntriesCollector(EnvironmentCollector):
 
     def __init__(self) -> None:
         warnings.warn('IndexEntriesCollector is deprecated.',
-                      RemovedInSphinx40Warning, stacklevel=2)
+                      RemovedInSphinx40Warning)
 
     def clear_doc(self, app: Sphinx, env: BuildEnvironment, docname: str) -> None:
         env.indexentries.pop(docname, None)
