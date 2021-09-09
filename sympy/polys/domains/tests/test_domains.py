@@ -3,6 +3,7 @@
 from sympy import I, S, sqrt, sin, oo, Poly, Float, Integer, Rational, pi, exp, E
 from sympy.abc import x, y, z
 
+from sympy.utilities.iterables import cartes
 from sympy.core.compatibility import HAS_GMPY
 
 from sympy.polys.domains import (ZZ, QQ, RR, CC, FF, GF, EX, EXRAW, ZZ_gmpy,
@@ -26,9 +27,6 @@ from sympy.polys.polyerrors import (
 from sympy.polys.polyutils import illegal
 
 from sympy.testing.pytest import raises
-
-from itertools import product
-
 
 ALG = QQ.algebraic_field(sqrt(2), sqrt(3))
 
@@ -618,7 +616,7 @@ def test_Domain_convert():
     K3 = QQ[x]
     K4 = ZZ[x]
     Ks = [K1, K2, K3, K4]
-    for Ka, Kb in product(Ks, Ks):
+    for Ka, Kb in cartes(Ks, Ks):
         assert Ka.convert_from(Kb.from_sympy(x), Kb) == Ka.from_sympy(x)
 
     assert K2.convert_from(QQ(1, 2), QQ) == K2(QQ(1, 2))
