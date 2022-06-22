@@ -662,6 +662,12 @@ Plotting
    inspection.DecisionBoundaryDisplay
    inspection.PartialDependenceDisplay
 
+.. autosummary::
+   :toctree: generated/
+   :template: function.rst
+
+   inspection.plot_partial_dependence
+
 .. _isotonic_ref:
 
 :mod:`sklearn.isotonic`: Isotonic regression
@@ -1117,6 +1123,15 @@ Plotting
 See the :ref:`visualizations` section of the user guide for further details.
 
 .. currentmodule:: sklearn
+
+.. autosummary::
+   :toctree: generated/
+   :template: function.rst
+
+   metrics.plot_confusion_matrix
+   metrics.plot_det_curve
+   metrics.plot_precision_recall_curve
+   metrics.plot_roc_curve
 
 .. autosummary::
    :toctree: generated/
@@ -1621,6 +1636,11 @@ Plotting
    utils.safe_mask
    utils.safe_sqr
    utils.shuffle
+   utils.set_output.get_output_config
+   utils.set_output.make_named_container
+   utils.set_output.OutputTypeMixin
+   utils.set_output.safe_set_output
+   utils.set_output.set_output_helper
    utils.sparsefuncs.incr_mean_variance_axis
    utils.sparsefuncs.inplace_column_scale
    utils.sparsefuncs.inplace_row_scale
@@ -1636,16 +1656,7 @@ Plotting
    utils.validation.check_symmetric
    utils.validation.column_or_1d
    utils.validation.has_fit_parameter
-
-Specific utilities to list scikit-learn components:
-
-.. autosummary::
-   :toctree: generated/
-   :template: function.rst
-
-   utils.discovery.all_estimators
-   utils.discovery.all_displays
-   utils.discovery.all_functions
+   utils.all_estimators
 
 Utilities from joblib:
 

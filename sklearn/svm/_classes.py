@@ -1,14 +1,13 @@
-from numbers import Integral, Real
-
 import numpy as np
+import warnings
+
+from sklearn.utils import deprecated
 
 from ._base import _fit_liblinear, BaseSVC, BaseLibSVM
 from ..base import BaseEstimator, RegressorMixin, OutlierMixin
 from ..linear_model._base import LinearClassifierMixin, SparseCoefMixin, LinearModel
-from ..utils import deprecated
 from ..utils.validation import _num_samples
 from ..utils.multiclass import check_classification_targets
-from ..utils._param_validation import Interval, StrOptions
 
 
 class LinearSVC(LinearClassifierMixin, SparseCoefMixin, BaseEstimator):
@@ -64,7 +63,7 @@ class LinearSVC(LinearClassifierMixin, SparseCoefMixin, BaseEstimator):
         to false, no intercept will be used in calculations
         (i.e. data is expected to be already centered).
 
-    intercept_scaling : float, default=1.0
+    intercept_scaling : float, default=1
         When self.fit_intercept is True, instance vector x becomes
         ``[x, self.intercept_scaling]``,
         i.e. a "synthetic" feature with constant value equals to
@@ -190,21 +189,6 @@ class LinearSVC(LinearClassifierMixin, SparseCoefMixin, BaseEstimator):
     [1]
     """
 
-    _parameter_constraints: dict = {
-        "penalty": [StrOptions({"l1", "l2"})],
-        "loss": [StrOptions({"hinge", "squared_hinge"})],
-        "dual": ["boolean"],
-        "tol": [Interval(Real, 0.0, None, closed="neither")],
-        "C": [Interval(Real, 0.0, None, closed="neither")],
-        "multi_class": [StrOptions({"ovr", "crammer_singer"})],
-        "fit_intercept": ["boolean"],
-        "intercept_scaling": [Interval(Real, 0, None, closed="neither")],
-        "class_weight": [None, dict, StrOptions({"balanced"})],
-        "verbose": ["verbose"],
-        "random_state": ["random_state"],
-        "max_iter": [Interval(Integral, 0, None, closed="left")],
-    }
-
     def __init__(
         self,
         penalty="l2",
@@ -258,7 +242,8 @@ class LinearSVC(LinearClassifierMixin, SparseCoefMixin, BaseEstimator):
         self : object
             An instance of the estimator.
         """
-        self._validate_params()
+        if self.C < 0:
+            raise ValueError("Penalty term must be positive; got (C=%r)" % self.C)
 
         X, y = self._validate_data(
             X,
@@ -442,19 +427,6 @@ class LinearSVR(RegressorMixin, LinearModel):
     [-2.384...]
     """
 
-    _parameter_constraints: dict = {
-        "epsilon": [Real],
-        "tol": [Interval(Real, 0.0, None, closed="neither")],
-        "C": [Interval(Real, 0.0, None, closed="neither")],
-        "loss": [StrOptions({"epsilon_insensitive", "squared_epsilon_insensitive"})],
-        "fit_intercept": ["boolean"],
-        "intercept_scaling": [Interval(Real, 0, None, closed="neither")],
-        "dual": ["boolean"],
-        "verbose": ["verbose"],
-        "random_state": ["random_state"],
-        "max_iter": [Interval(Integral, 0, None, closed="left")],
-    }
-
     def __init__(
         self,
         *,
@@ -504,7 +476,8 @@ class LinearSVR(RegressorMixin, LinearModel):
         self : object
             An instance of the estimator.
         """
-        self._validate_params()
+        if self.C < 0:
+            raise ValueError("Penalty term must be positive; got (C=%r)" % self.C)
 
         X, y = self._validate_data(
             X,
@@ -586,15 +559,14 @@ class SVC(BaseSVC):
 
     degree : int, default=3
         Degree of the polynomial kernel function ('poly').
-        Must be non-negative. Ignored by all other kernels.
+        Ignored by all other kernels.
 
     gamma : {'scale', 'auto'} or float, default='scale'
         Kernel coefficient for 'rbf', 'poly' and 'sigmoid'.
 
         - if ``gamma='scale'`` (default) is passed then it uses
           1 / (n_features * X.var()) as value of gamma,
-        - if 'auto', uses 1 / n_features
-        - if float, must be non-negative.
+        - if 'auto', uses 1 / n_features.
 
         .. versionchanged:: 0.22
            The default value of ``gamma`` changed from 'auto' to 'scale'.
@@ -850,15 +822,14 @@ class NuSVC(BaseSVC):
 
     degree : int, default=3
         Degree of the polynomial kernel function ('poly').
-        Must be non-negative. Ignored by all other kernels.
+        Ignored by all other kernels.
 
     gamma : {'scale', 'auto'} or float, default='scale'
         Kernel coefficient for 'rbf', 'poly' and 'sigmoid'.
 
         - if ``gamma='scale'`` (default) is passed then it uses
           1 / (n_features * X.var()) as value of gamma,
-        - if 'auto', uses 1 / n_features
-        - if float, must be non-negative.
+        - if 'auto', uses 1 / n_features.
 
         .. versionchanged:: 0.22
            The default value of ``gamma`` changed from 'auto' to 'scale'.
@@ -1038,12 +1009,6 @@ class NuSVC(BaseSVC):
 
     _impl = "nu_svc"
 
-    _parameter_constraints: dict = {
-        **BaseSVC._parameter_constraints,
-        "nu": [Interval(Real, 0.0, 1.0, closed="right")],
-    }
-    _parameter_constraints.pop("C")
-
     def __init__(
         self,
         *,
@@ -1121,15 +1086,14 @@ class SVR(RegressorMixin, BaseLibSVM):
 
     degree : int, default=3
         Degree of the polynomial kernel function ('poly').
-        Must be non-negative. Ignored by all other kernels.
+        Ignored by all other kernels.
 
     gamma : {'scale', 'auto'} or float, default='scale'
         Kernel coefficient for 'rbf', 'poly' and 'sigmoid'.
 
         - if ``gamma='scale'`` (default) is passed then it uses
           1 / (n_features * X.var()) as value of gamma,
-        - if 'auto', uses 1 / n_features
-        - if float, must be non-negative.
+        - if 'auto', uses 1 / n_features.
 
         .. versionchanged:: 0.22
            The default value of ``gamma`` changed from 'auto' to 'scale'.
@@ -1150,7 +1114,7 @@ class SVR(RegressorMixin, BaseLibSVM):
          Epsilon in the epsilon-SVR model. It specifies the epsilon-tube
          within which no penalty is associated in the training loss function
          with points predicted within a distance epsilon from the actual
-         value. Must be non-negative.
+         value.
 
     shrinking : bool, default=True
         Whether to use the shrinking heuristic.
@@ -1255,10 +1219,6 @@ class SVR(RegressorMixin, BaseLibSVM):
 
     _impl = "epsilon_svr"
 
-    _parameter_constraints: dict = {**BaseLibSVM._parameter_constraints}
-    for unused_param in ["class_weight", "nu", "probability", "random_state"]:
-        _parameter_constraints.pop(unused_param)
-
     def __init__(
         self,
         *,
@@ -1341,15 +1301,14 @@ class NuSVR(RegressorMixin, BaseLibSVM):
 
     degree : int, default=3
         Degree of the polynomial kernel function ('poly').
-        Must be non-negative. Ignored by all other kernels.
+        Ignored by all other kernels.
 
     gamma : {'scale', 'auto'} or float, default='scale'
         Kernel coefficient for 'rbf', 'poly' and 'sigmoid'.
 
         - if ``gamma='scale'`` (default) is passed then it uses
           1 / (n_features * X.var()) as value of gamma,
-        - if 'auto', uses 1 / n_features
-        - if float, must be non-negative.
+        - if 'auto', uses 1 / n_features.
 
         .. versionchanged:: 0.22
            The default value of ``gamma`` changed from 'auto' to 'scale'.
@@ -1464,10 +1423,6 @@ class NuSVR(RegressorMixin, BaseLibSVM):
 
     _impl = "nu_svr"
 
-    _parameter_constraints: dict = {**BaseLibSVM._parameter_constraints}
-    for unused_param in ["class_weight", "epsilon", "probability", "random_state"]:
-        _parameter_constraints.pop(unused_param)
-
     def __init__(
         self,
         *,
@@ -1540,15 +1495,14 @@ class OneClassSVM(OutlierMixin, BaseLibSVM):
 
     degree : int, default=3
         Degree of the polynomial kernel function ('poly').
-        Must be non-negative. Ignored by all other kernels.
+        Ignored by all other kernels.
 
     gamma : {'scale', 'auto'} or float, default='scale'
         Kernel coefficient for 'rbf', 'poly' and 'sigmoid'.
 
         - if ``gamma='scale'`` (default) is passed then it uses
           1 / (n_features * X.var()) as value of gamma,
-        - if 'auto', uses 1 / n_features
-        - if float, must be non-negative.
+        - if 'auto', uses 1 / n_features.
 
         .. versionchanged:: 0.22
            The default value of ``gamma`` changed from 'auto' to 'scale'.
@@ -1663,10 +1617,6 @@ class OneClassSVM(OutlierMixin, BaseLibSVM):
 
     _impl = "one_class"
 
-    _parameter_constraints: dict = {**BaseLibSVM._parameter_constraints}
-    for unused_param in ["C", "class_weight", "epsilon", "probability", "random_state"]:
-        _parameter_constraints.pop(unused_param)
-
     def __init__(
         self,
         *,
@@ -1709,7 +1659,7 @@ class OneClassSVM(OutlierMixin, BaseLibSVM):
     def class_weight_(self):
         return np.empty(0)
 
-    def fit(self, X, y=None, sample_weight=None):
+    def fit(self, X, y=None, sample_weight=None, **params):
         """Detect the soft boundary of the set of samples X.
 
         Parameters
@@ -1725,6 +1675,14 @@ class OneClassSVM(OutlierMixin, BaseLibSVM):
             Per-sample weights. Rescale C per sample. Higher weights
             force the classifier to put more emphasis on these points.
 
+        **params : dict
+            Additional fit parameters.
+
+            .. deprecated:: 1.0
+                The `fit` method will not longer accept extra keyword
+                parameters in 1.2. These keyword parameters were
+                already discarded.
+
         Returns
         -------
         self : object
@@ -1734,6 +1692,15 @@ class OneClassSVM(OutlierMixin, BaseLibSVM):
         -----
         If X is not a C-ordered contiguous array it is copied.
         """
+        # TODO: Remove in v1.2
+        if len(params) > 0:
+            warnings.warn(
+                "Passing additional keyword parameters has no effect and is "
+                "deprecated in 1.0. An error will be raised from 1.2 and "
+                "beyond. The ignored keyword parameter(s) are: "
+                f"{params.keys()}.",
+                FutureWarning,
+            )
         super().fit(X, np.ones(_num_samples(X)), sample_weight=sample_weight)
         self.offset_ = -self._intercept_
         return self

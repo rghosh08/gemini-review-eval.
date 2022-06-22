@@ -196,19 +196,13 @@ linear_baseline.fit(X_train, y_train).score(X_test, y_test)
 
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.datasets import fetch_california_housing
-
-# from sklearn.inspection import plot_partial_dependence
-from sklearn.inspection import PartialDependenceDisplay
+from sklearn.inspection import plot_partial_dependence
 
 X, y = fetch_california_housing(return_X_y=True, as_frame=True)
 features = ["MedInc", "AveOccup", "HouseAge", "AveRooms"]
 est = RandomForestRegressor(n_estimators=10)
 est.fit(X, y)
-
-# plot_partial_dependence has been removed in version 1.2. From 1.2, use
-# PartialDependenceDisplay instead.
-# display = plot_partial_dependence(
-display = PartialDependenceDisplay.from_estimator(
+display = plot_partial_dependence(
     est,
     X,
     features,

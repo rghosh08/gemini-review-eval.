@@ -37,7 +37,7 @@ class KMeansBenchmark(Predictor, Transformer, Estimator, Benchmark):
             init=init,
             n_init=1,
             max_iter=max_iter,
-            tol=0,
+            tol=-1,
             random_state=0,
         )
 

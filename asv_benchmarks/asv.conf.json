@@ -76,8 +76,7 @@
         "scipy": [],
         "cython": [],
         "joblib": [],
-        "threadpoolctl": [],
-        "pandas": []
+        "threadpoolctl": []
     },
 
     // Combinations of libraries/python versions can be excluded/included

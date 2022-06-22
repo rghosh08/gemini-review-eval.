@@ -19,7 +19,7 @@ dependencies:
   - pillow
   - codecov
   - pytest-cov
-  - coverage
+  - coverage=6.2
   - ccache
   - compilers
   - llvm-openmp

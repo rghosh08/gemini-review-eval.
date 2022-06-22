@@ -87,7 +87,7 @@ These objects take as input a scoring function that returns univariate scores
 and p-values (or only scores for :class:`SelectKBest` and
 :class:`SelectPercentile`):
 
- * For regression: :func:`r_regression`, :func:`f_regression`, :func:`mutual_info_regression`
+ * For regression: :func:`f_regression`, :func:`mutual_info_regression`
 
  * For classification: :func:`chi2`, :func:`f_classif`, :func:`mutual_info_classif`
 
@@ -196,7 +196,9 @@ alpha parameter, the fewer features selected.
 
 .. topic:: Examples:
 
-    * :ref:`sphx_glr_auto_examples_linear_model_plot_lasso_dense_vs_sparse_data.py`.
+    * :ref:`sphx_glr_auto_examples_text_plot_document_classification_20newsgroups.py`: Comparison
+      of different algorithms for document classification including L1-based
+      feature selection.
 
 .. _compressive_sensing:
 

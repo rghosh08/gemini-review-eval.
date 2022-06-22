@@ -13,8 +13,7 @@ dependencies:
     - pytest-xdist
     - codecov
     - pytest-cov
-    - coverage
-    - pooch
+    - coverage==6.2
     - sphinx
     - numpydoc
     - python-dateutil
