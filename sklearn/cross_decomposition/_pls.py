@@ -516,7 +516,7 @@ class _PLS(
         return {"poor_score": True, "requires_y": False}
 
 
-class PLSRegression(_PLS):
+class PLSRegression(_PLS, auto_wrap_output=False):
     """PLS regression.
 
     PLSRegression is also known as PLS2 or PLS1, depending on the number of
@@ -664,7 +664,7 @@ class PLSRegression(_PLS):
         return self
 
 
-class PLSCanonical(_PLS):
+class PLSCanonical(_PLS, auto_wrap_output=False):
     """Partial Least Squares transformer and regressor.
 
     Read more in the :ref:`User Guide <cross_decomposition>`.
@@ -794,7 +794,7 @@ class PLSCanonical(_PLS):
         )
 
 
-class CCA(_PLS):
+class CCA(_PLS, auto_wrap_output=False):
     """Canonical Correlation Analysis, also known as "Mode B" PLS.
 
     Read more in the :ref:`User Guide <cross_decomposition>`.
@@ -901,7 +901,12 @@ class CCA(_PLS):
         )
 
 
-class PLSSVD(_ClassNamePrefixFeaturesOutMixin, TransformerMixin, BaseEstimator):
+class PLSSVD(
+    _ClassNamePrefixFeaturesOutMixin,
+    TransformerMixin,
+    BaseEstimator,
+    auto_wrap_output=False,
+):
     """Partial Least Square SVD.
 
     This transformer simply performs a SVD on the cross-covariance matrix
@@ -1052,7 +1057,7 @@ class PLSSVD(_ClassNamePrefixFeaturesOutMixin, TransformerMixin, BaseEstimator):
         Returns
         -------
         x_scores : array-like or tuple of array-like
-            The transformed data `X_tranformed` if `Y is not None`,
+            The transformed data `X_transformed` if `Y is not None`,
             `(X_transformed, Y_transformed)` otherwise.
         """
         check_is_fitted(self)
@@ -1083,7 +1088,7 @@ class PLSSVD(_ClassNamePrefixFeaturesOutMixin, TransformerMixin, BaseEstimator):
         Returns
         -------
         out : array-like or tuple of array-like
-            The transformed data `X_tranformed` if `Y is not None`,
+            The transformed data `X_transformed` if `Y is not None`,
             `(X_transformed, Y_transformed)` otherwise.
         """
         return self.fit(X, y).transform(X, y)

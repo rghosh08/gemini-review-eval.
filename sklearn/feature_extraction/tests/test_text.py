@@ -856,30 +856,6 @@ def test_vectorizer_min_df():
     assert len(vect.stop_words_) == 5
 
 
-@pytest.mark.parametrize(
-    "params, err_type, message",
-    (
-        ({"max_df": 2.0}, ValueError, "max_df == 2.0, must be <= 1.0."),
-        ({"min_df": 1.5}, ValueError, "min_df == 1.5, must be <= 1.0."),
-        ({"max_df": -2}, ValueError, "max_df == -2, must be >= 0."),
-        ({"min_df": -10}, ValueError, "min_df == -10, must be >= 0."),
-        ({"min_df": 3, "max_df": 2.0}, ValueError, "max_df == 2.0, must be <= 1.0."),
-        ({"min_df": 1.5, "max_df": 50}, ValueError, "min_df == 1.5, must be <= 1.0."),
-        ({"max_features": -10}, ValueError, "max_features == -10, must be >= 0."),
-        (
-            {"max_features": 3.5},
-            TypeError,
-            "max_features must be an instance of int, not float",
-        ),
-    ),
-)
-def test_vectorizer_params_validation(params, err_type, message):
-    with pytest.raises(err_type, match=message):
-        test_data = ["abc", "dea", "eat"]
-        vect = CountVectorizer(**params, analyzer="char")
-        vect.fit(test_data)
-
-
 # TODO: Remove in 1.2 when get_feature_names is removed.
 @pytest.mark.filterwarnings("ignore::FutureWarning:sklearn")
 @pytest.mark.parametrize("get_names", ["get_feature_names", "get_feature_names_out"])
@@ -1627,7 +1603,6 @@ def test_unused_parameters_warn(
     ovrd_name,
     ovrd_msg,
 ):
-
     train_data = JUNK_FOOD_DOCS
     # setting parameter and checking for corresponding warning messages
     vect = Vectorizer()
@@ -1686,3 +1661,12 @@ def test_nonnegative_hashing_vectorizer_result_indices():
     hashing = HashingVectorizer(n_features=1000000, ngram_range=(2, 3))
     indices = hashing.transform(["22pcs efuture"]).indices
     assert indices[0] >= 0
+
+
+@pytest.mark.parametrize(
+    "Estimator", [CountVectorizer, TfidfVectorizer, TfidfTransformer, HashingVectorizer]
+)
+def test_vectorizers_do_not_have_set_output(Estimator):
+    """Check that vectorizers do not define set_output."""
+    est = Estimator()
+    assert not hasattr(est, "set_output")
