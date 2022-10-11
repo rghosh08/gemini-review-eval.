@@ -14,9 +14,10 @@ def test_config_context():
         "working_memory": 1024,
         "print_changed_only": True,
         "display": "diagram",
+        "array_api_dispatch": False,
         "pairwise_dist_chunk_size": 256,
         "enable_cython_pairwise_dist": True,
-        "transform_output": "default",
+        "transform_output": "native",
     }
 
     # Not using as a context manager affects nothing
@@ -29,9 +30,10 @@ def test_config_context():
             "working_memory": 1024,
             "print_changed_only": True,
             "display": "diagram",
+            "array_api_dispatch": False,
             "pairwise_dist_chunk_size": 256,
             "enable_cython_pairwise_dist": True,
-            "transform_output": "default",
+            "transform_output": "native",
         }
     assert get_config()["assume_finite"] is False
 
@@ -61,9 +63,10 @@ def test_config_context():
         "working_memory": 1024,
         "print_changed_only": True,
         "display": "diagram",
+        "array_api_dispatch": False,
         "pairwise_dist_chunk_size": 256,
         "enable_cython_pairwise_dist": True,
-        "transform_output": "default",
+        "transform_output": "native",
     }
 
     # No positional arguments
