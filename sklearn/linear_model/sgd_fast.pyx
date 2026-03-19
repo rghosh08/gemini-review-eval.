@@ -1,20 +1,32 @@
-# encoding: utf-8
 # cython: cdivision=True
 # cython: boundscheck=False
 # cython: wraparound=False
 #
 # Author: Peter Prettenhofer <peter.prettenhofer@gmail.com>
+#         Mathieu Blondel (partial_fit support)
+#         Rob Zinkov (passive-aggressive)
+#         Lars Buitinck
 #
-# License: BSD Style.
+# License: BSD 3 clause
+
 
 import numpy as np
 import sys
 from time import time
 
-cimport numpy as np
 cimport cython
+from libc.math cimport exp, log, sqrt, pow, fabs
+cimport numpy as np
+from numpy.math cimport INFINITY
+cdef extern from "sgd_fast_helpers.h":
+    bint skl_isfinite(double) nogil
 
-# Penalty constans
+from sklearn.utils.weight_vector cimport WeightVector
+from sklearn.utils.seq_dataset cimport SequentialDataset
+
+np.import_array()
+
+# Penalty constants
 DEF NO_PENALTY = 0
 DEF L1 = 1
 DEF L2 = 2
@@ -24,6 +36,9 @@ DEF ELASTICNET = 3
 DEF CONSTANT = 1
 DEF OPTIMAL = 2
 DEF INVSCALING = 3
+DEF PA1 = 4
+DEF PA2 = 5
+
 
 # ----------------------------------------
 # Extension Types for Loss Functions
@@ -32,7 +47,7 @@ DEF INVSCALING = 3
 cdef class LossFunction:
     """Base class for convex loss functions"""
 
-    cpdef double loss(self, double p, double y):
+    cdef double loss(self, double p, double y) nogil:
         """Evaluate the loss function.
 
         Parameters
@@ -47,9 +62,9 @@ cdef class LossFunction:
         double
             The loss evaluated at `p` and `y`.
         """
-        raise NotImplementedError()
+        return 0.
 
-    cpdef double dloss(self, double p, double y):
+    def dloss(self, double p, double y):
         """Evaluate the derivative of the loss function with respect to
         the prediction `p`.
 
@@ -62,29 +77,34 @@ cdef class LossFunction:
         Returns
         -------
         double
-            The derivative of the loss function w.r.t. `p`.
+            The derivative of the loss function with regards to `p`.
         """
-        raise NotImplementedError()
+        return self._dloss(p, y)
+
+    cdef double _dloss(self, double p, double y) nogil:
+        # Implementation of dloss; separate function because cpdef and nogil
+        # can't be combined.
+        return 0.
 
 
 cdef class Regression(LossFunction):
     """Base class for loss functions for regression"""
 
-    cpdef double loss(self, double p, double y):
-        raise NotImplementedError()
+    cdef double loss(self, double p, double y) nogil:
+        return 0.
 
-    cpdef double dloss(self, double p, double y):
-        raise NotImplementedError()
+    cdef double _dloss(self, double p, double y) nogil:
+        return 0.
 
 
 cdef class Classification(LossFunction):
     """Base class for loss functions for classification"""
 
-    cpdef double loss(self, double p, double y):
-        raise NotImplementedError()
+    cdef double loss(self, double p, double y) nogil:
+        return 0.
 
-    cpdef double dloss(self, double p, double y):
-        raise NotImplementedError()
+    cdef double _dloss(self, double p, double y) nogil:
+        return 0.
 
 
 cdef class ModifiedHuber(Classification):
@@ -95,7 +115,7 @@ cdef class ModifiedHuber(Classification):
     See T. Zhang 'Solving Large Scale Linear Prediction Problems Using
     Stochastic Gradient Descent', ICML'04.
     """
-    cpdef double loss(self, double p, double y):
+    cdef double loss(self, double p, double y) nogil:
         cdef double z = p * y
         if z >= 1.0:
             return 0.0
@@ -104,7 +124,7 @@ cdef class ModifiedHuber(Classification):
         else:
             return -4.0 * z
 
-    cpdef double dloss(self, double p, double y):
+    cdef double _dloss(self, double p, double y) nogil:
         cdef double z = p * y
         if z >= 1.0:
             return 0.0
@@ -128,16 +148,18 @@ cdef class Hinge(Classification):
         When threshold=0.0, one gets the loss used by the Perceptron.
     """
 
-    def __init__(self, double threshold):
+    cdef double threshold
+
+    def __init__(self, double threshold=1.0):
         self.threshold = threshold
 
-    cpdef double loss(self, double p, double y):
+    cdef double loss(self, double p, double y) nogil:
         cdef double z = p * y
         if z <= self.threshold:
             return (self.threshold - z)
         return 0.0
 
-    cpdef double dloss(self, double p, double y):
+    cdef double _dloss(self, double p, double y) nogil:
         cdef double z = p * y
         if z <= self.threshold:
             return -y
@@ -147,10 +169,42 @@ cdef class Hinge(Classification):
         return Hinge, (self.threshold,)
 
 
+cdef class SquaredHinge(Classification):
+    """Squared Hinge loss for binary classification tasks with y in {-1,1}
+
+    Parameters
+    ----------
+
+    threshold : float > 0.0
+        Margin threshold. When threshold=1.0, one gets the loss used by
+        (quadratically penalized) SVM.
+    """
+
+    cdef double threshold
+
+    def __init__(self, double threshold=1.0):
+        self.threshold = threshold
+
+    cdef double loss(self, double p, double y) nogil:
+        cdef double z = self.threshold - p * y
+        if z > 0:
+            return z * z
+        return 0.0
+
+    cdef double _dloss(self, double p, double y) nogil:
+        cdef double z = self.threshold - p * y
+        if z > 0:
+            return -2 * y * z
+        return 0.0
+
+    def __reduce__(self):
+        return SquaredHinge, (self.threshold,)
+
+
 cdef class Log(Classification):
     """Logistic regression loss for binary classification with y in {-1, 1}"""
 
-    cpdef double loss(self, double p, double y):
+    cdef double loss(self, double p, double y) nogil:
         cdef double z = p * y
         # approximately equal and saves the computation of the log
         if z > 18:
@@ -159,7 +213,7 @@ cdef class Log(Classification):
             return -z
         return log(1.0 + exp(-z))
 
-    cpdef double dloss(self, double p, double y):
+    cdef double _dloss(self, double p, double y) nogil:
         cdef double z = p * y
         # approximately equal and saves the computation of the log
         if z > 18.0:
@@ -174,10 +228,10 @@ cdef class Log(Classification):
 
 cdef class SquaredLoss(Regression):
     """Squared loss traditional used in linear regression."""
-    cpdef double loss(self, double p, double y):
+    cdef double loss(self, double p, double y) nogil:
         return 0.5 * (p - y) * (p - y)
 
-    cpdef double dloss(self, double p, double y):
+    cdef double _dloss(self, double p, double y) nogil:
         return p - y
 
     def __reduce__(self):
@@ -190,23 +244,25 @@ cdef class Huber(Regression):
     Variant of the SquaredLoss that is robust to outliers (quadratic near zero,
     linear in for large errors).
 
-    http://en.wikipedia.org/wiki/Huber_Loss_Function
+    https://en.wikipedia.org/wiki/Huber_Loss_Function
     """
+
+    cdef double c
 
     def __init__(self, double c):
         self.c = c
 
-    cpdef double loss(self, double p, double y):
+    cdef double loss(self, double p, double y) nogil:
         cdef double r = p - y
-        cdef double abs_r = abs(r)
+        cdef double abs_r = fabs(r)
         if abs_r <= self.c:
             return 0.5 * r * r
         else:
             return self.c * abs_r - (0.5 * self.c * self.c)
 
-    cpdef double dloss(self, double p, double y):
+    cdef double _dloss(self, double p, double y) nogil:
         cdef double r = p - y
-        cdef double abs_r = abs(r)
+        cdef double abs_r = fabs(r)
         if abs_r <= self.c:
             return r
         elif r > 0.0:
@@ -218,285 +274,71 @@ cdef class Huber(Regression):
         return Huber, (self.c,)
 
 
-cdef class WeightVector:
-    """Dense vector represented by a scalar and a numpy array.
+cdef class EpsilonInsensitive(Regression):
+    """Epsilon-Insensitive loss (used by SVR).
 
-    The class provides methods to ``add`` a sparse vector
-    and scale the vector.
-    Representing a vector explicitly as a scalar times a
-    vector allows for efficient scaling operations.
-
-    Attributes
-    ----------
-    w : ndarray, dtype=np.float64, order='C'
-        The numpy array which backs the weight vector.
-    w_data_ptr : np.float64*
-        A pointer to the data of the numpy array.
-    wscale : double
-        The scale of the vector.
-    n_features : int
-        The number of features (= dimensionality of ``w``).
+    loss = max(0, |y - p| - epsilon)
     """
 
-    def __init__(self, np.ndarray[DOUBLE, ndim=1, mode='c'] w):
-        self.w = w
-        self.w_data_ptr = <DOUBLE *>w.data
-        self.wscale = 1.0
-        self.n_features = w.shape[0]
+    cdef double epsilon
 
-    cdef double add(self, DOUBLE *x_data_ptr, INTEGER *x_ind_ptr,
-                    int xnnz, double c):
-        """Scales example x by constant c and adds it to the weight vector.
+    def __init__(self, double epsilon):
+        self.epsilon = epsilon
 
-        Parameters
-        ----------
-        x_data_ptr : double*
-            The array which holds the feature values of ``x``.
-        x_ind_ptr : np.int32*
-            The array which holds the feature indices of ``x``.
-        xnnz : int
-            The number of non-zero features of ``x``.
-        c : double
-            The scaling constant for the example.
-        Returns
-        -------
-        sq_norm : double
-            The squared norm of the weight vector after the update.
-        """
-        cdef int j
-        cdef int idx
-        cdef double val
-        cdef double innerprod = 0.0
-        cdef double xsqnorm = 0.0
+    cdef double loss(self, double p, double y) nogil:
+        cdef double ret = fabs(y - p) - self.epsilon
+        return ret if ret > 0 else 0
 
-        # the next two lines save a factor of 2!
-        cdef double wscale = self.wscale
-        cdef DOUBLE* w_data_ptr = self.w_data_ptr
+    cdef double _dloss(self, double p, double y) nogil:
+        if y - p > self.epsilon:
+            return -1
+        elif p - y > self.epsilon:
+            return 1
+        else:
+            return 0
 
-        for j in range(xnnz):
-            idx = x_ind_ptr[j]
-            val = x_data_ptr[j]
-            innerprod += (w_data_ptr[idx] * val)
-            xsqnorm += (val * val)
-            self.w_data_ptr[idx] += val * (c / wscale)
-
-        # this is needed for PEGASOS only
-        return (xsqnorm * c * c) + (2.0 * innerprod * wscale * c)
-
-    cdef double dot(self, DOUBLE *x_data_ptr, INTEGER *x_ind_ptr, int xnnz):
-        """Computes the dot product of a sample x and the weight vector.
-
-        Parameters
-        ----------
-        x_data_ptr : double*
-            The array which holds the feature values of ``x``.
-        x_ind_ptr : np.int32*
-            The array which holds the feature indices of ``x``.
-        xnnz : int
-            The number of non-zero features of ``x``.
-
-        Returns
-        -------
-        innerprod : double
-            The inner product of ``x`` and ``w``.
-        """
-        cdef int j
-        cdef int idx
-        cdef double innerprod = 0.0
-        cdef DOUBLE* w_data_ptr = self.w_data_ptr
-        for j in range(xnnz):
-            idx = x_ind_ptr[j]
-            innerprod += w_data_ptr[idx] * x_data_ptr[j]
-        innerprod *= self.wscale
-        return innerprod
-
-    cdef void scale(self, double c):
-        """Scales the weight vector by a constant ``c``. """
-        self.wscale *= c
-        if self.wscale < 1e-9:
-            self.reset_wscale()
-
-    cdef void reset_wscale(self):
-        """Scales each coef by ``wscale`` and sets it to one. """
-        self.w *= self.wscale
-        self.wscale = 1.0
-
-    cdef double norm(self):
-        """Computes the L2 norm of the weight vector. """
-        return np.dot(self.w, self.w) * self.wscale * self.wscale
+    def __reduce__(self):
+        return EpsilonInsensitive, (self.epsilon,)
 
 
-cdef class Dataset:
-    """Base class for dataset abstraction. """
+cdef class SquaredEpsilonInsensitive(Regression):
+    """Epsilon-Insensitive loss.
 
-    cdef void next(self, DOUBLE **x_data_ptr, INTEGER **x_ind_ptr,
-                   int *nnz, DOUBLE *y, DOUBLE *sample_weight):
-        """Get the next example ``x`` from the dataset.
-
-        The feature indices of ``x`` are given by x_ind_ptr[0:nnz].
-        The corresponding feature values are given by
-        x_data_ptr[0:nnz].
-
-        Parameters
-        ----------
-        x_data_ptr : np.float64**
-            A pointer to the double array which holds the feature
-            values of the next example.
-        x_ind_ptr : np.int32**
-            A pointer to the int32 array which holds the feature
-            indices of the next example.
-        nnz : int*
-            A pointer to an int holding the number of non-zero
-            values of the next example.
-        y : np.float64*
-            The target value of the next example.
-        sample_weight : np.float64*
-            The weight of the next example.
-        """
-        raise NotImplementedError()
-
-    cdef void shuffle(self, seed):
-        """Permutes the ordering of examples.  """
-        raise NotImplementedError()
-
-
-cdef class ArrayDataset(Dataset):
-    """Dataset backed by a two-dimensional numpy array.
-
-    The dtype of the numpy array is expected to be ``np.float64``
-    and C-style memory layout.
+    loss = max(0, |y - p| - epsilon)^2
     """
 
-    def __init__(self, np.ndarray[DOUBLE, ndim=2, mode='c'] X,
-                 np.ndarray[DOUBLE, ndim=1, mode='c'] Y,
-                 np.ndarray[DOUBLE, ndim=1, mode='c'] sample_weights):
-        """Dataset backed by a two-dimensional numpy array.
+    cdef double epsilon
 
-        Paramters
-        ---------
-        X : ndarray, dtype=np.float64, ndim=2, mode='c'
-            The samples; a two-dimensional c-continuous numpy array of
-            dtype np.float64.
-        Y : ndarray, dtype=np.float64, ndim=1, mode='c'
-            The target values; a one-dimensional c-continuous numpy array of
-            dtype np.float64.
-        sample_weights : ndarray, dtype=np.float64, ndim=1, mode='c'
-            The weight of each sample; a one-dimensional c-continuous numpy
-            array of dtype np.float64.
-        """
-        self.n_samples = X.shape[0]
-        self.n_features = X.shape[1]
-        cdef np.ndarray[INTEGER, ndim=1,
-                        mode='c'] feature_indices = np.arange(0, self.n_features,
-                                                              dtype=np.int32)
-        self.feature_indices = feature_indices
-        self.feature_indices_ptr = <INTEGER *> feature_indices.data
-        self.current_index = -1
-        self.stride = X.strides[0] / X.strides[1]
-        self.X_data_ptr = <DOUBLE *>X.data
-        self.Y_data_ptr = <DOUBLE *>Y.data
-        self.sample_weight_data = <DOUBLE *>sample_weights.data
+    def __init__(self, double epsilon):
+        self.epsilon = epsilon
 
-        # Use index array for fast shuffling
-        cdef np.ndarray[INTEGER, ndim=1,
-                        mode='c'] index = np.arange(0, self.n_samples,
-                                                    dtype=np.int32)
-        self.index = index
-        self.index_data_ptr = <INTEGER *> index.data
+    cdef double loss(self, double p, double y) nogil:
+        cdef double ret = fabs(y - p) - self.epsilon
+        return ret * ret if ret > 0 else 0
 
-    cdef void next(self, DOUBLE **x_data_ptr, INTEGER **x_ind_ptr,
-                   int *nnz, DOUBLE *y, DOUBLE *sample_weight):
-        cdef int current_index = self.current_index
-        if current_index >= (self.n_samples - 1):
-            current_index = -1
+    cdef double _dloss(self, double p, double y) nogil:
+        cdef double z
+        z = y - p
+        if z > self.epsilon:
+            return -2 * (z - self.epsilon)
+        elif z < -self.epsilon:
+            return 2 * (-z - self.epsilon)
+        else:
+            return 0
 
-        current_index += 1
-        cdef int sample_idx = self.index_data_ptr[current_index]
-        cdef int offset = sample_idx * self.stride
-
-        y[0] = self.Y_data_ptr[sample_idx]
-        x_data_ptr[0] = self.X_data_ptr + offset
-        x_ind_ptr[0] = self.feature_indices_ptr
-        nnz[0] = self.n_features
-        sample_weight[0] = self.sample_weight_data[sample_idx]
-
-        self.current_index = current_index
-
-    cdef void shuffle(self, seed):
-        np.random.RandomState(seed).shuffle(self.index)
+    def __reduce__(self):
+        return SquaredEpsilonInsensitive, (self.epsilon,)
 
 
-cdef class CSRDataset(Dataset):
-    """A Dataset backed by a scipy sparse CSR matrix. """
-
-    def __init__(self, np.ndarray[DOUBLE, ndim=1, mode='c'] X_data,
-                 np.ndarray[INTEGER, ndim=1, mode='c'] X_indptr,
-                 np.ndarray[INTEGER, ndim=1, mode='c'] X_indices,
-                 np.ndarray[DOUBLE, ndim=1, mode='c'] Y,
-                 np.ndarray[DOUBLE, ndim=1, mode='c'] sample_weight):
-        """Dataset backed by a scipy sparse CSR matrix.
-
-        Parameters
-        ----------
-        X_data : ndarray, dtype=np.float64, ndim=1, mode='c'
-            The data array of the CSR matrix; a one-dimensional c-continuous
-            numpy array of dtype np.float64.
-        X_indptr : ndarray, dtype=np.int32, ndim=1, mode='c'
-            The index pointer array of the CSR matrix; a one-dimensional
-            c-continuous numpy array of dtype np.int32.
-        X_indices : ndarray, dtype=np.int32, ndim=1, mode='c'
-            The column indices array of the CSR matrix; a one-dimensional
-            c-continuous numpy array of dtype np.int32.
-        Y : ndarray, dtype=np.float64, ndim=1, mode='c'
-            The target values; a one-dimensional c-continuous numpy array of
-            dtype np.float64.
-        sample_weights : ndarray, dtype=np.float64, ndim=1, mode='c'
-            The weight of each sample; a one-dimensional c-continuous numpy
-            array of dtype np.float64.
-        """
-        self.n_samples = Y.shape[0]
-        self.current_index = -1
-        self.X_data_ptr = <DOUBLE *>X_data.data
-        self.X_indptr_ptr = <INTEGER *>X_indptr.data
-        self.X_indices_ptr = <INTEGER *>X_indices.data
-        self.Y_data_ptr = <DOUBLE *>Y.data
-        self.sample_weight_data = <DOUBLE *> sample_weight.data
-        # Use index array for fast shuffling
-        cdef np.ndarray[INTEGER, ndim=1,
-                        mode='c'] index = np.arange(0, self.n_samples,
-                                                    dtype=np.int32)
-        self.index = index
-        self.index_data_ptr = <INTEGER *> index.data
-
-    cdef void next(self, DOUBLE **x_data_ptr, INTEGER **x_ind_ptr,
-                   int *nnz, DOUBLE *y, DOUBLE *sample_weight):
-        cdef int current_index = self.current_index
-        if current_index >= (self.n_samples - 1):
-            current_index = -1
-
-        current_index += 1
-        cdef int sample_idx = self.index_data_ptr[current_index]
-        cdef int offset = self.X_indptr_ptr[sample_idx]
-        y[0] = self.Y_data_ptr[sample_idx]
-        x_data_ptr[0] = self.X_data_ptr + offset
-        x_ind_ptr[0] = self.X_indices_ptr + offset
-        nnz[0] = self.X_indptr_ptr[sample_idx + 1] - offset
-        sample_weight[0] = self.sample_weight_data[sample_idx]
-
-        self.current_index = current_index
-
-    cdef void shuffle(self, seed):
-        np.random.RandomState(seed).shuffle(self.index)
-
-
-def plain_sgd(np.ndarray[DOUBLE, ndim=1, mode='c'] weights,
+def plain_sgd(np.ndarray[double, ndim=1, mode='c'] weights,
               double intercept,
               LossFunction loss,
               int penalty_type,
-              double alpha, double rho,
-              Dataset dataset,
-              int n_iter, int fit_intercept,
-              int verbose, int shuffle, int seed,
+              double alpha, double C,
+              double l1_ratio,
+              SequentialDataset dataset,
+              int max_iter, double tol, int fit_intercept,
+              int verbose, bint shuffle, np.uint32_t seed,
               double weight_pos, double weight_neg,
               int learning_rate, double eta0,
               double power_t,
@@ -516,30 +358,36 @@ def plain_sgd(np.ndarray[DOUBLE, ndim=1, mode='c'] weights,
         The penalty 2 for L2, 1 for L1, and 3 for Elastic-Net.
     alpha : float
         The regularization parameter.
-    rho : float
-        The elastic net hyperparameter.
-    dataset : Dataset
-        A concrete ``Dataset`` object.
-    n_iter : int
-        The number of iterations (epochs).
+    C : float
+        Maximum step size for passive aggressive.
+    l1_ratio : float
+        The Elastic Net mixing parameter, with 0 <= l1_ratio <= 1.
+        l1_ratio=0 corresponds to L2 penalty, l1_ratio=1 to L1.
+    dataset : SequentialDataset
+        A concrete ``SequentialDataset`` object.
+    max_iter : int
+        The maximum number of iterations (epochs).
+    tol: double
+        The tolerance for the stopping criterion
     fit_intercept : int
         Whether or not to fit the intercept (1 or 0).
     verbose : int
         Print verbose output; 0 for quite.
-    shuffle : int
+    shuffle : boolean
         Whether to shuffle the training data before each epoch.
     weight_pos : float
         The weight of the positive class.
     weight_neg : float
         The weight of the negative class.
-    seed : int
-        The seed of the pseudo random number generator to use when
-        shuffling the data
+    seed : np.uint32_t
+        Seed of the pseudorandom number generator used to shuffle the data.
     learning_rate : int
         The learning rate:
         (1) constant, eta = eta0
-        (2) optimal, eta = 1.0/(t+t0)
+        (2) optimal, eta = 1.0/(alpha * t).
         (3) inverse scaling, eta = eta0 / pow(t, power_t)
+        (4) Passive Agressive-I, eta = min(alpha, loss/norm(x))
+        (5) Passive Agressive-II, eta = 1.0 / (norm(x) + 0.5*alpha)
     eta0 : double
         The initial learning rate.
     power_t : double
@@ -555,115 +403,343 @@ def plain_sgd(np.ndarray[DOUBLE, ndim=1, mode='c'] weights,
         The fitted weight vector.
     intercept : float
         The fitted intercept term.
-
+    n_iter_ : int
+        The actual number of iter (epochs).
     """
+    standard_weights, standard_intercept,\
+        _, _, n_iter_ = _plain_sgd(weights,
+                                   intercept,
+                                   None,
+                                   0,
+                                   loss,
+                                   penalty_type,
+                                   alpha, C,
+                                   l1_ratio,
+                                   dataset,
+                                   max_iter, tol, fit_intercept,
+                                   verbose, shuffle, seed,
+                                   weight_pos, weight_neg,
+                                   learning_rate, eta0,
+                                   power_t,
+                                   t,
+                                   intercept_decay,
+                                   0)
+    return standard_weights, standard_intercept, n_iter_
+
+
+def average_sgd(np.ndarray[double, ndim=1, mode='c'] weights,
+                double intercept,
+                np.ndarray[double, ndim=1, mode='c'] average_weights,
+                double average_intercept,
+                LossFunction loss,
+                int penalty_type,
+                double alpha, double C,
+                double l1_ratio,
+                SequentialDataset dataset,
+                int max_iter, double tol, int fit_intercept,
+                int verbose, bint shuffle, np.uint32_t seed,
+                double weight_pos, double weight_neg,
+                int learning_rate, double eta0,
+                double power_t,
+                double t=1.0,
+                double intercept_decay=1.0,
+                int average=1):
+    """Average SGD for generic loss functions and penalties.
+
+    Parameters
+    ----------
+    weights : ndarray[double, ndim=1]
+        The allocated coef_ vector.
+    intercept : double
+        The initial intercept.
+    average_weights : ndarray[double, ndim=1]
+        The average weights as computed for ASGD
+    average_intercept : double
+        The average intercept for ASGD
+    loss : LossFunction
+        A concrete ``LossFunction`` object.
+    penalty_type : int
+        The penalty 2 for L2, 1 for L1, and 3 for Elastic-Net.
+    alpha : float
+        The regularization parameter.
+    C : float
+        Maximum step size for passive aggressive.
+    l1_ratio : float
+        The Elastic Net mixing parameter, with 0 <= l1_ratio <= 1.
+        l1_ratio=0 corresponds to L2 penalty, l1_ratio=1 to L1.
+    dataset : SequentialDataset
+        A concrete ``SequentialDataset`` object.
+    max_iter : int
+        The maximum number of iterations (epochs).
+    tol: double
+        The tolerance for the stopping criterion.
+    fit_intercept : int
+        Whether or not to fit the intercept (1 or 0).
+    verbose : int
+        Print verbose output; 0 for quite.
+    shuffle : boolean
+        Whether to shuffle the training data before each epoch.
+    weight_pos : float
+        The weight of the positive class.
+    weight_neg : float
+        The weight of the negative class.
+    seed : np.uint32_t
+        Seed of the pseudorandom number generator used to shuffle the data.
+    learning_rate : int
+        The learning rate:
+        (1) constant, eta = eta0
+        (2) optimal, eta = 1.0/(alpha * t).
+        (3) inverse scaling, eta = eta0 / pow(t, power_t)
+        (4) Passive Aggressive-I, eta = min(alpha, loss/norm(x))
+        (5) Passive Aggressive-II, eta = 1.0 / (norm(x) + 0.5*alpha)
+    eta0 : double
+        The initial learning rate.
+    power_t : double
+        The exponent for inverse scaling learning rate.
+    t : double
+        Initial state of the learning rate. This value is equal to the
+        iteration count except when the learning rate is set to `optimal`.
+        Default: 1.0.
+    average : int
+        The number of iterations before averaging starts. average=1 is
+        equivalent to averaging for all iterations.
+
+    Returns
+    -------
+    weights : array, shape=[n_features]
+        The fitted weight vector.
+    intercept : float
+        The fitted intercept term.
+    average_weights : array shape=[n_features]
+        The averaged weights across iterations
+    average_intercept : float
+        The averaged intercept across iterations
+    n_iter_ : int
+        The actual number of iter (epochs).
+    """
+    return _plain_sgd(weights,
+                      intercept,
+                      average_weights,
+                      average_intercept,
+                      loss,
+                      penalty_type,
+                      alpha, C,
+                      l1_ratio,
+                      dataset,
+                      max_iter, tol, fit_intercept,
+                      verbose, shuffle, seed,
+                      weight_pos, weight_neg,
+                      learning_rate, eta0,
+                      power_t,
+                      t,
+                      intercept_decay,
+                      average)
+
+
+def _plain_sgd(np.ndarray[double, ndim=1, mode='c'] weights,
+               double intercept,
+               np.ndarray[double, ndim=1, mode='c'] average_weights,
+               double average_intercept,
+               LossFunction loss,
+               int penalty_type,
+               double alpha, double C,
+               double l1_ratio,
+               SequentialDataset dataset,
+               int max_iter, double tol, int fit_intercept,
+               int verbose, bint shuffle, np.uint32_t seed,
+               double weight_pos, double weight_neg,
+               int learning_rate, double eta0,
+               double power_t,
+               double t=1.0,
+               double intercept_decay=1.0,
+               int average=0):
 
     # get the data information into easy vars
     cdef Py_ssize_t n_samples = dataset.n_samples
     cdef Py_ssize_t n_features = weights.shape[0]
 
-    cdef WeightVector w = WeightVector(weights)
+    cdef WeightVector w = WeightVector(weights, average_weights)
+    cdef double* w_ptr = &weights[0]
+    cdef double *x_data_ptr = NULL
+    cdef int *x_ind_ptr = NULL
+    cdef double* ps_ptr = NULL
 
-    cdef DOUBLE *x_data_ptr = NULL
-    cdef INTEGER *x_ind_ptr = NULL
-
-    # helper variable
+    # helper variables
+    cdef bint infinity = False
     cdef int xnnz
     cdef double eta = 0.0
     cdef double p = 0.0
     cdef double update = 0.0
     cdef double sumloss = 0.0
-    cdef double wnorm = 0.0
-    cdef DOUBLE y = 0.0
-    cdef DOUBLE sample_weight
+    cdef double previous_loss = np.inf
+    cdef double y = 0.0
+    cdef double sample_weight
     cdef double class_weight = 1.0
     cdef unsigned int count = 0
     cdef unsigned int epoch = 0
     cdef unsigned int i = 0
+    cdef int is_hinge = isinstance(loss, Hinge)
+    cdef double optimal_init = 0.0
+    cdef double dloss = 0.0
+    cdef double MAX_DLOSS = 1e12
+    cdef double max_change = 0.0
+    cdef double max_weight = 0.0
 
     # q vector is only used for L1 regularization
-    cdef np.ndarray[DOUBLE, ndim=1, mode="c"] q = None
-    cdef DOUBLE *q_data_ptr = NULL
+    cdef np.ndarray[double, ndim = 1, mode = "c"] q = None
+    cdef double * q_data_ptr = NULL
     if penalty_type == L1 or penalty_type == ELASTICNET:
         q = np.zeros((n_features,), dtype=np.float64, order="c")
-        q_data_ptr = <DOUBLE *> q.data
+        q_data_ptr = <double * > q.data
     cdef double u = 0.0
 
     if penalty_type == L2:
-        rho = 1.0
+        l1_ratio = 0.0
     elif penalty_type == L1:
-        rho = 0.0
+        l1_ratio = 1.0
 
     eta = eta0
 
+    if learning_rate == OPTIMAL:
+        typw = np.sqrt(1.0 / np.sqrt(alpha))
+        # computing eta0, the initial learning rate
+        initial_eta0 = typw / max(1.0, loss.dloss(-typw, 1.0))
+        # initialize t such that eta at first sample equals eta0
+        optimal_init = 1.0 / (initial_eta0 * alpha)
+
     t_start = time()
-    for epoch in range(n_iter):
-        if verbose > 0:
-            print("-- Epoch %d" % (epoch + 1))
-        if shuffle:
-            dataset.shuffle(seed)
-        for i in range(n_samples):
-            dataset.next(&x_data_ptr, &x_ind_ptr, &xnnz, &y,
-                         &sample_weight)
-
-            if learning_rate == OPTIMAL:
-                eta = 1.0 / (alpha * t)
-            elif learning_rate == INVSCALING:
-                eta = eta0 / pow(t, power_t)
-            p = w.dot(x_data_ptr, x_ind_ptr, xnnz) + intercept
-
+    with nogil:
+        for epoch in range(max_iter):
+            sumloss = 0
             if verbose > 0:
+                with gil:
+                    print("-- Epoch %d" % (epoch + 1))
+            if shuffle:
+                dataset.shuffle(seed)
+            for i in range(n_samples):
+                dataset.next(&x_data_ptr, &x_ind_ptr, &xnnz,
+                             &y, &sample_weight)
+
+                p = w.dot(x_data_ptr, x_ind_ptr, xnnz) + intercept
+                if learning_rate == OPTIMAL:
+                    eta = 1.0 / (alpha * (optimal_init + t - 1))
+                elif learning_rate == INVSCALING:
+                    eta = eta0 / pow(t, power_t)
+
                 sumloss += loss.loss(p, y)
 
-            if y > 0.0:
-                class_weight = weight_pos
-            else:
-                class_weight = weight_neg
+                if y > 0.0:
+                    class_weight = weight_pos
+                else:
+                    class_weight = weight_neg
 
-            update = eta * loss.dloss(p, y) * class_weight * sample_weight
-            if update != 0.0:
-                w.add(x_data_ptr, x_ind_ptr, xnnz, -update)
-                if fit_intercept == 1:
-                    intercept -= update * intercept_decay
-            if penalty_type >= L2:
-                w.scale(1.0 - (rho * eta * alpha))
+                if learning_rate == PA1:
+                    update = sqnorm(x_data_ptr, x_ind_ptr, xnnz)
+                    if update == 0:
+                        continue
+                    update = min(C, loss.loss(p, y) / update)
+                elif learning_rate == PA2:
+                    update = sqnorm(x_data_ptr, x_ind_ptr, xnnz)
+                    update = loss.loss(p, y) / (update + 0.5 / C)
+                else:
+                    dloss = loss._dloss(p, y)
+                    # clip dloss with large values to avoid numerical
+                    # instabilities
+                    if dloss < -MAX_DLOSS:
+                        dloss = -MAX_DLOSS
+                    elif dloss > MAX_DLOSS:
+                        dloss = MAX_DLOSS
+                    update = -eta * dloss
 
-            if penalty_type == L1 or penalty_type == ELASTICNET:
-                u += ((1.0 - rho) * eta * alpha)
-                l1penalty(w, q_data_ptr, x_ind_ptr, xnnz, u)
-            t += 1
-            count += 1
+                if learning_rate >= PA1:
+                    if is_hinge:
+                        # classification
+                        update *= y
+                    elif y - p < 0:
+                        # regression
+                        update *= -1
 
-        # report epoch information
-        if verbose > 0:
-            wnorm = w.norm()
-            print("Norm: %.2f, NNZs: %d, "\
-            "Bias: %.6f, T: %d, Avg. loss: %.6f" % (wnorm,
-                                                    weights.nonzero()[0].shape[0],
-                                                    intercept, count,
-                                                    sumloss / count))
-            print("Total training time: %.2f seconds." % (time() - t_start))
+                update *= class_weight * sample_weight
 
-        # floating-point under-/overflow check.
-        if np.any(np.isinf(weights)) or np.any(np.isnan(weights)) \
-           or np.isnan(intercept) or np.isinf(intercept):
-            raise ValueError("floating-point under-/overflow occured.")
+                if penalty_type >= L2:
+                    # do not scale to negative values when eta or alpha are too
+                    # big: instead set the weights to zero
+                    w.scale(max(0, 1.0 - ((1.0 - l1_ratio) * eta * alpha)))
+                if update != 0.0:
+                    w.add(x_data_ptr, x_ind_ptr, xnnz, update)
+                    if fit_intercept == 1:
+                        intercept += update * intercept_decay
+
+                if 0 < average <= t:
+                    # compute the average for the intercept and update the
+                    # average weights, this is done regardless as to whether
+                    # the update is 0
+
+                    w.add_average(x_data_ptr, x_ind_ptr, xnnz,
+                                  update, (t - average + 1))
+                    average_intercept += ((intercept - average_intercept) /
+                                          (t - average + 1))
+
+                if penalty_type == L1 or penalty_type == ELASTICNET:
+                    u += (l1_ratio * eta * alpha)
+                    l1penalty(w, q_data_ptr, x_ind_ptr, xnnz, u)
+
+                t += 1
+                count += 1
+
+            # report epoch information
+            if verbose > 0:
+                with gil:
+                    print("Norm: %.2f, NNZs: %d, Bias: %.6f, T: %d, "
+                          "Avg. loss: %f"
+                          % (w.norm(), weights.nonzero()[0].shape[0],
+                             intercept, count, sumloss / n_samples))
+                    print("Total training time: %.2f seconds."
+                          % (time() - t_start))
+
+            # floating-point under-/overflow check.
+            if (not skl_isfinite(intercept)
+                or any_nonfinite(<double *>weights.data, n_features)):
+                infinity = True
+                break
+
+            if tol > -INFINITY and sumloss > previous_loss - tol * n_samples:
+                if verbose:
+                    with gil:
+                        print("Convergence after %d epochs took %.2f seconds"
+                              % (epoch + 1, time() - t_start))
+                break
+            previous_loss = sumloss
+
+    if infinity:
+        raise ValueError(("Floating-point under-/overflow occurred at epoch"
+                          " #%d. Scaling input data with StandardScaler or"
+                          " MinMaxScaler might help.") % (epoch + 1))
 
     w.reset_wscale()
 
-    return weights, intercept
+    return weights, intercept, average_weights, average_intercept, epoch + 1
 
 
-cdef inline double max(double a, double b):
-    return a if a >= b else b
+cdef bint any_nonfinite(double *w, int n) nogil:
+    for i in range(n):
+        if not skl_isfinite(w[i]):
+            return True
+    return 0
 
 
-cdef inline double min(double a, double b):
-    return a if a <= b else b
+cdef double sqnorm(double * x_data_ptr, int * x_ind_ptr, int xnnz) nogil:
+    cdef double x_norm = 0.0
+    cdef int j
+    cdef double z
+    for j in range(xnnz):
+        z = x_data_ptr[j]
+        x_norm += z * z
+    return x_norm
 
 
-cdef void l1penalty(WeightVector w, DOUBLE *q_data_ptr,
-                    INTEGER *x_ind_ptr, int xnnz, double u):
+cdef void l1penalty(WeightVector w, double * q_data_ptr,
+                    int *x_ind_ptr, int xnnz, double u) nogil:
     """Apply the L1 penalty to each updated feature
 
     This implements the truncated gradient approach by
@@ -673,16 +749,16 @@ cdef void l1penalty(WeightVector w, DOUBLE *q_data_ptr,
     cdef int j = 0
     cdef int idx = 0
     cdef double wscale = w.wscale
-    cdef double* w_data_ptr = w.w_data_ptr
+    cdef double *w_data_ptr = w.w_data_ptr
     for j in range(xnnz):
         idx = x_ind_ptr[j]
         z = w_data_ptr[idx]
-        if (wscale * w_data_ptr[idx]) > 0.0:
+        if wscale * w_data_ptr[idx] > 0.0:
             w_data_ptr[idx] = max(
                 0.0, w_data_ptr[idx] - ((u + q_data_ptr[idx]) / wscale))
 
-        elif (wscale * w_data_ptr[idx]) < 0.0:
+        elif wscale * w_data_ptr[idx] < 0.0:
             w_data_ptr[idx] = min(
                 0.0, w_data_ptr[idx] + ((u - q_data_ptr[idx]) / wscale))
 
-        q_data_ptr[idx] += (wscale * (w_data_ptr[idx] - z))
+        q_data_ptr[idx] += wscale * (w_data_ptr[idx] - z)

@@ -1,5 +1,7 @@
+import os
 from os.path import join
-from numpy.distutils.system_info import get_info
+
+from sklearn._build_utils import get_blas_info
 
 
 def configuration(parent_package='', top_path=None):
@@ -7,43 +9,72 @@ def configuration(parent_package='', top_path=None):
     from numpy.distutils.misc_util import Configuration
 
     config = Configuration('utils', parent_package, top_path)
-
     config.add_subpackage('sparsetools')
 
-    # cd fast needs CBLAS
-    blas_info = get_info('blas_opt', 0)
-    if (not blas_info) or (
-        ('NO_ATLAS_INFO', 1) in blas_info.get('define_macros', [])):
-        cblas_libs = ['cblas']
-        blas_info.pop('libraries', None)
-    else:
-        cblas_libs = blas_info.pop('libraries', [])
+    cblas_libs, blas_info = get_blas_info()
+    cblas_compile_args = blas_info.pop('extra_compile_args', [])
+    cblas_includes = [join('..', 'src', 'cblas'),
+                      numpy.get_include(),
+                      blas_info.pop('include_dirs', [])]
 
-    config.add_extension('arraybuilder',
-         sources=['arraybuilder.c'])
+    libraries = []
+    if os.name == 'posix':
+        libraries.append('m')
+        cblas_libs.append('m')
 
-    config.add_extension('sparsefuncs',
-         sources=['sparsefuncs.c'])
+    config.add_extension('sparsefuncs_fast', sources=['sparsefuncs_fast.pyx'],
+                         libraries=libraries)
 
     config.add_extension('arrayfuncs',
-         sources=['arrayfuncs.c'],
-         depends=[join('src', 'cholesky_delete.c')],
-         libraries=cblas_libs,
-         include_dirs=[join('..', 'src', 'cblas'),
-                       numpy.get_include(),
-                       blas_info.pop('include_dirs', [])],
-         extra_compile_args=blas_info.pop('extra_compile_args', []),
-         **blas_info
-         )
+                         sources=['arrayfuncs.pyx'],
+                         depends=[join('src', 'cholesky_delete.h')],
+                         libraries=cblas_libs,
+                         include_dirs=cblas_includes,
+                         extra_compile_args=cblas_compile_args,
+                         **blas_info
+                         )
 
-    config.add_extension(
-        'murmurhash',
-        sources=['murmurhash.c', join('src', 'MurmurHash3.cpp')],
-        include_dirs=['src'])
+    config.add_extension('murmurhash',
+                         sources=['murmurhash.pyx', join(
+                             'src', 'MurmurHash3.cpp')],
+                         include_dirs=['src'])
+
+    config.add_extension('lgamma',
+                         sources=['lgamma.pyx', join('src', 'gamma.c')],
+                         include_dirs=['src'],
+                         libraries=libraries)
 
     config.add_extension('graph_shortest_path',
-         sources=['graph_shortest_path.c'],
-         include_dirs=[numpy.get_include()])
+                         sources=['graph_shortest_path.pyx'],
+                         include_dirs=[numpy.get_include()])
+
+    config.add_extension('fast_dict',
+                         sources=['fast_dict.pyx'],
+                         language="c++",
+                         include_dirs=[numpy.get_include()],
+                         libraries=libraries)
+
+    config.add_extension('seq_dataset',
+                         sources=['seq_dataset.pyx'],
+                         include_dirs=[numpy.get_include()])
+
+    config.add_extension('weight_vector',
+                         sources=['weight_vector.pyx'],
+                         include_dirs=cblas_includes,
+                         libraries=cblas_libs,
+                         **blas_info)
+
+    config.add_extension("_random",
+                         sources=["_random.pyx"],
+                         include_dirs=[numpy.get_include()],
+                         libraries=libraries)
+
+    config.add_extension("_logistic_sigmoid",
+                         sources=["_logistic_sigmoid.pyx"],
+                         include_dirs=[numpy.get_include()],
+                         libraries=libraries)
+
+    config.add_subpackage('tests')
 
     return config
 

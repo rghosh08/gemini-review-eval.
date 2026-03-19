@@ -1,244 +1,97 @@
-=========================
-Installing `scikit-learn`
-=========================
+.. _installation-instructions:
 
-There are different ways to get scikit-learn installed:
-
-  * Install the version of scikit-learn provided by your
-    :ref:`operating system distribution <install_by_distribution>` . This
-    is the quickest option for those who have operating systems that
-    distribute scikit-learn.
-
-  * :ref:`Install an official release <install_official_release>`. This
-    is the best approach for users who want a stable version number
-    and aren't concerned about running a slightly older version of
-    scikit-learn.
-
-  * :ref:`Install the latest development version
-    <install_bleeding_edge>`.  This is best for users who want the
-    latest-and-greatest features and aren't afraid of running
-    brand-new code.
+=======================
+Installing scikit-learn
+=======================
 
 .. note::
 
     If you wish to contribute to the project, it's recommended you
     :ref:`install the latest development version<install_bleeding_edge>`.
 
-.. _install_official_release:
 
-Installing an official release
-==============================
+Installing the latest release
+=============================
 
+Scikit-learn requires:
 
-Installing from source
-----------------------
+- Python (>= 2.7 or >= 3.4),
+- NumPy (>= 1.8.2),
+- SciPy (>= 0.13.3).
 
-Installing from source requires you to have installed python (>= 2.6), numpy
-(>= 1.3), scipy (>= 0.7), setuptools, python development headers and a working
-C++ compiler. Under Debian-based systems you can get all this by executing with
-root privileges::
-
-    sudo apt-get install python-dev python-numpy python-numpy-dev python-setuptools python-numpy-dev python-scipy libatlas-dev g++
-
-.. note::
-
-    In Order to build the documentation and run the example code contains in
-    this documentation you will need matplotlib::
-
-        sudo apt-get install python-matplotlib
-
-.. note::
-
-    On Ubuntu LTS (10.04) the package `libatlas-dev` is called `libatlas-headers`
-
-Easy install
-~~~~~~~~~~~~
-
-This is usually the fastest way to install the latest stable
-release. If you have pip or easy_install, you can install or update
-with the command::
+If you already have a working installation of numpy and scipy,
+the easiest way to install scikit-learn is using ``pip`` ::
 
     pip install -U scikit-learn
 
-or::
+or ``conda``::
 
-    easy_install -U scikit-learn
+    conda install scikit-learn
 
-for easy_install. Note that you might need root privileges to run
-these commands.
+If you have not installed NumPy or SciPy yet, you can also install these using
+conda or pip. When using pip, please ensure that *binary wheels* are used,
+and NumPy and SciPy are not recompiled from source, which can happen when using
+particular configurations of operating system and hardware (such as Linux on
+a Raspberry Pi). 
+Building numpy and scipy from source can be complex (especially on Windows) and
+requires careful configuration to ensure that they link against an optimized
+implementation of linear algebra routines.
+Instead, use a third-party distribution as described below.
 
+If you must install scikit-learn and its dependencies with pip, you can install
+it as ``scikit-learn[alldeps]``. The most common use case for this is in a
+``requirements.txt`` file used as part of an automated build process for a PaaS
+application or a Docker image. This option is not intended for manual
+installation from the command line.
 
-From source package
-~~~~~~~~~~~~~~~~~~~
+Third-party Distributions
+==========================
+If you don't already have a python installation with numpy and scipy, we
+recommend to install either via your package manager or via a python bundle.
+These come with numpy, scipy, scikit-learn, matplotlib and many other helpful
+scientific and data processing libraries.
 
-Download the package from http://pypi.python.org/pypi/scikit-learn/
-, unpack the sources and cd into archive.
+Available options are:
 
-This packages uses distutils, which is the default way of installing
-python modules. The install command is::
+Canopy and Anaconda for all supported platforms
+-----------------------------------------------
 
-  python setup.py install
+`Canopy
+<https://www.enthought.com/products/canopy>`_ and `Anaconda
+<https://www.continuum.io/downloads>`_ both ship a recent
+version of scikit-learn, in addition to a large set of scientific python
+library for Windows, Mac OSX and Linux.
 
+Anaconda offers scikit-learn as part of its free distribution.
 
-Windows installer
------------------
-
-You can download a windows installer from `downloads
-<https://sourceforge.net/projects/scikit-learn/files/>`_ in the
-project's web page. Note that must also have installed the packages
-numpy and setuptools.
-
-This package is also expected to work with python(x,y) as of 2.6.5.5.
-
-.. topic:: **Installing on Windows 64bit**
-
-   To install a 64bit version of the scikit, you can download the
-   binaries from http://www.lfd.uci.edu/~gohlke/pythonlibs/#scikit-learn
-   Note that this will require a compatible version of numpy, scipy and
-   matplotlib. The easiest option is to also download them from the same
-   URL.
-
-Building on windows
--------------------
-
-To build scikit-learn on windows you will need a C/C++ compiler in
-addition to numpy, scipy and setuptools. At least
-`MinGW <http://www.mingw.org>`_ (a port of GCC to Windows OS) and the
-Microsoft Visual C++ 2008 should work out of the box. To force the use
-of a particular compiler, write a file named ``setup.cfg`` in the
-source directory with the content::
-
-    [build_ext]
-    compiler=my_compiler
-
-    [build]
-    compiler=my_compiler
-
-where ``my_compiler`` should be one of ``mingw32`` or ``msvc``.
-
-When the appropriate compiler has been set, and assuming Python is
-in your PATH (see
-`Python FAQ for windows <http://docs.python.org/faq/windows.html>`_
-for more details), installation is done by
-executing the command::
-
-    python setup.py install
-
-
-To build a precompiled package like the ones distributed at
-`the downloads section <https://sourceforge.net/projects/scikit-learn/files/>`_,
-the command to execute is::
-
-    python setup.py bdist_wininst -b doc/logos/scikit-learn-logo.bmp
-
-This will create an installable binary under directory ``dist/``.
-
-
-.. _install_by_distribution:
-
-Third party distributions of scikit-learn
-=========================================
-
-Some third-party distributions are now providing versions of
-scikit-learn integrated with their package-management systems.
-
-These can make installation and upgrading much easier for users since
-the integration includes the ability to automatically install
-dependencies (numpy, scipy) that scikit-learn requires.
-
-The following is a list of Linux distributions that provide their own
-version of scikit-learn:
-
-
-Debian and derivatives (Ubuntu)
--------------------------------
-
-The Debian package is named python-sklearn (formerly
-python-scikits-learn) and can be installed using the following
-commands with root privileges::
-
-      apt-get install python-sklearn
-
-Additionally, backport builds of the most recent release of
-scikit-learn for existing releases of Debian and Ubuntu are available
-from `NeuroDebian repository
-<http://neuro.debian.net/pkgs/python-scikits-learn.html>`__ .
-
-Python(x, y)
-------------
-
-The `Python(x, y) <http://pythonxy.com>`_ distributes scikit-learn as an additional plugin, which can
-be found in the `Additional plugins <http://code.google.com/p/pythonxy/wiki/AdditionalPlugins>`_
-page.
-
-
-Enthought Python distribution
------------------------------
-
-The `Enthought Python Distribution
-<http://www.enthought.com/products/epd.php>`_ already ships a recent
-version.
-
-
-Macports
---------
-
-The macport's package is named py26-sklearn and can be installed
-by typing the following command::
-
-    sudo port install py26-scikits-learn
-
-NetBSD
-------
-
-scikit-learn is available via `pkgsrc-wip <http://pkgsrc-wip.sourceforge.net/>`_:
-
-    http://pkgsrc.se/wip/py-scikit_learn
-
-.. _install_bleeding_edge:
-
-Bleeding Edge
-=============
-
-See section :ref:`git_repo` on how to get the development version.
-
-
-.. _testing:
-
-Testing
-=======
-
-Testing requires having the `nose
-<http://somethingaboutorange.com/mrl/projects/nose/>`_ library. After
-installation, the package can be tested by executing *from outside* the
-source directory::
-
-    python -c "import sklearn; sklearn.test()"
-
-This should give you a lot of output (and some warnings) but
-eventually should finish with the a text similar to::
-
-           Ran 601 tests in 27.920s
-           OK (SKIP=2)
-
-otherwise please consider posting an issue into the `bug tracker
-<https://github.com/scikit-learn/scikit-learn/issues>`_ or to the
-:ref:`mailing_lists`.
-
-scikit-learn can also be tested without having the package
-installed. For this you must compile the sources inplace from the
-source directory::
-
-    python setup.py build_ext --inplace
-
-Test can now be run using nosetest::
-
-    nosetests sklearn/
-
-If you are running the development version, this is automated in the
-commands `make in` and `make test`.
 
 .. warning::
 
-   Because nosetest does not play well with multiprocessing on
-   windows, this last approach is not recommended on such system.
+    To upgrade or uninstall scikit-learn installed with Anaconda
+    or ``conda`` you **should not use the pip command**. Instead:
+
+    To upgrade ``scikit-learn``::
+
+        conda update scikit-learn
+
+    To uninstall ``scikit-learn``::
+
+        conda remove scikit-learn
+
+    Upgrading with ``pip install -U scikit-learn`` or uninstalling
+    ``pip uninstall scikit-learn`` is likely fail to properly remove files
+    installed by the ``conda`` command.
+
+    pip upgrade and uninstall operations only work on packages installed
+    via ``pip install``.
+
+
+WinPython for Windows
+-----------------------
+
+The `WinPython <https://winpython.github.io/>`_ project distributes
+scikit-learn as an additional plugin.
+
+
+For installation instructions for particular operating systems or for compiling
+the bleeding edge version, see the :ref:`advanced-installation`.

@@ -21,10 +21,9 @@ The tomography projection operation is a linear transformation. In
 addition to the data-fidelity term corresponding to a linear regression,
 we penalize the L1 norm of the image to account for its sparsity. The
 resulting optimization problem is called the :ref:`lasso`. We use the
-class :class:`sklearn.linear_model.sparse.Lasso`, that uses the
-coordinate descent algorithm. Importantly, this implementation is more
-computationally efficient on a sparse matrix, as the projection operator
-used here.
+class :class:`sklearn.linear_model.Lasso`, that uses the coordinate descent
+algorithm. Importantly, this implementation is more computationally efficient
+on a sparse matrix, than the projection operator used here.
 
 The reconstruction with L1 penalization gives a result with zero error
 (all pixels are successfully labeled with 0 or 1), even if noise was
@@ -36,15 +35,15 @@ the circular artifact separating the pixels in the corners, that have
 contributed to fewer projections than the central disk.
 """
 
-print __doc__
+print(__doc__)
 
 # Author: Emmanuelle Gouillart <emmanuelle.gouillart@nsup.org>
-# License: Simplified BSD
+# License: BSD 3 clause
 
 import numpy as np
 from scipy import sparse
 from scipy import ndimage
-from sklearn.linear_model.sparse import Lasso
+from sklearn.linear_model import Lasso
 from sklearn.linear_model import Ridge
 import matplotlib.pyplot as plt
 
@@ -57,8 +56,7 @@ def _weights(x, dx=1, orig=0):
 
 
 def _generate_center_coordinates(l_x):
-    l_x = float(l_x)
-    X, Y = np.mgrid[:l_x, :l_x]
+    X, Y = np.mgrid[:l_x, :l_x].astype(np.float64)
     center = l_x / 2.
     X += 0.5 - center
     Y += 0.5 - center
@@ -101,15 +99,15 @@ def build_projection_operator(l_x, n_dir):
 def generate_synthetic_data():
     """ Synthetic binary data """
     rs = np.random.RandomState(0)
-    n_pts = 36.
+    n_pts = 36
     x, y = np.ogrid[0:l, 0:l]
-    mask_outer = (x - l / 2) ** 2 + (y - l / 2) ** 2 < (l / 2) ** 2
+    mask_outer = (x - l / 2.) ** 2 + (y - l / 2.) ** 2 < (l / 2.) ** 2
     mask = np.zeros((l, l))
     points = l * rs.rand(2, n_pts)
     mask[(points[0]).astype(np.int), (points[1]).astype(np.int)] = 1
     mask = ndimage.gaussian_filter(mask, sigma=l / n_pts)
     res = np.logical_and(mask > mask.mean(), mask_outer)
-    return res - ndimage.binary_erosion(res)
+    return np.logical_xor(res, ndimage.binary_erosion(res))
 
 
 # Generate synthetic images, and projections

@@ -1,751 +1,1128 @@
-# encoding: utf-8
 # cython: cdivision=True
 # cython: boundscheck=False
 # cython: wraparound=False
-#
-# Author: Peter Prettenhofer, Brian Holt, Gilles Louppe
-#
-# License: BSD Style.
 
-cimport cython
+# Authors: Gilles Louppe <g.louppe@gmail.com>
+#          Peter Prettenhofer <peter.prettenhofer@gmail.com>
+#          Brian Holt <bdholt1@gmail.com>
+#          Noel Dawe <noel@dawe.me>
+#          Satrajit Gosh <satrajit.ghosh@gmail.com>
+#          Lars Buitinck
+#          Arnaud Joly <arnaud.v.joly@gmail.com>
+#          Joel Nothman <joel.nothman@gmail.com>
+#          Fares Hedayati <fares.hedayati@gmail.com>
+#          Jacob Schreiber <jmschreiber91@gmail.com>
+#          Nelson Liu <nelson@nelsonliu.me>
+#
+# License: BSD 3 clause
+
+from cpython cimport Py_INCREF, PyObject
+
+from libc.stdlib cimport free
+from libc.math cimport fabs
+from libc.string cimport memcpy
+from libc.string cimport memset
 
 import numpy as np
 cimport numpy as np
+np.import_array()
 
-# Define a datatype for the data array
-DTYPE = np.float32
-ctypedef np.float32_t DTYPE_t
-ctypedef np.int8_t BOOL_t
+from scipy.sparse import issparse
+from scipy.sparse import csc_matrix
+from scipy.sparse import csr_matrix
 
-cdef extern from "math.h":
-    cdef extern double log(double x)
-    cdef extern double pow(double base, double exponent)
+from ._utils cimport Stack
+from ._utils cimport StackRecord
+from ._utils cimport PriorityHeap
+from ._utils cimport PriorityHeapRecord
+from ._utils cimport safe_realloc
+from ._utils cimport sizet_ptr_to_ndarray
 
-cdef extern from "float.h":
-    cdef extern double DBL_MAX
+cdef extern from "numpy/arrayobject.h":
+    object PyArray_NewFromDescr(object subtype, np.dtype descr,
+                                int nd, np.npy_intp* dims,
+                                np.npy_intp* strides,
+                                void* data, int flags, object obj)
 
+# =============================================================================
+# Types and constants
+# =============================================================================
 
-################################################################################
-# Classification entropy measures
-#
-#    From Hastie et al. Elements of Statistical Learning, 2009.
-#
-#    If a target is a classification outcome taking on values 0,1,...,K-1
-#    In node m, representing a region Rm with Nm observations, let
-#
-#       pmk = 1/ Nm \sum_{x_i in Rm} I(yi = k)
-#
-#    be the proportion of class k observations in node m
+from numpy import float32 as DTYPE
+from numpy import float64 as DOUBLE
 
-cdef class Criterion:
-    """Interface for splitting criteria (regression and classification)"""
+cdef double INFINITY = np.inf
+cdef double EPSILON = np.finfo('double').eps
 
-    cdef void init(self, DTYPE_t *y, BOOL_t *sample_mask, int n_samples,
-                   int n_total_samples):
-        """Initialise the criterion class for new split point."""
+# Some handy constants (BestFirstTreeBuilder)
+cdef int IS_FIRST = 1
+cdef int IS_NOT_FIRST = 0
+cdef int IS_LEFT = 1
+cdef int IS_NOT_LEFT = 0
+
+TREE_LEAF = -1
+TREE_UNDEFINED = -2
+cdef SIZE_t _TREE_LEAF = TREE_LEAF
+cdef SIZE_t _TREE_UNDEFINED = TREE_UNDEFINED
+cdef SIZE_t INITIAL_STACK_SIZE = 10
+
+# Repeat struct definition for numpy
+NODE_DTYPE = np.dtype({
+    'names': ['left_child', 'right_child', 'feature', 'threshold', 'impurity',
+              'n_node_samples', 'weighted_n_node_samples'],
+    'formats': [np.intp, np.intp, np.intp, np.float64, np.float64, np.intp,
+                np.float64],
+    'offsets': [
+        <Py_ssize_t> &(<Node*> NULL).left_child,
+        <Py_ssize_t> &(<Node*> NULL).right_child,
+        <Py_ssize_t> &(<Node*> NULL).feature,
+        <Py_ssize_t> &(<Node*> NULL).threshold,
+        <Py_ssize_t> &(<Node*> NULL).impurity,
+        <Py_ssize_t> &(<Node*> NULL).n_node_samples,
+        <Py_ssize_t> &(<Node*> NULL).weighted_n_node_samples
+    ]
+})
+
+# =============================================================================
+# TreeBuilder
+# =============================================================================
+
+cdef class TreeBuilder:
+    """Interface for different tree building strategies."""
+
+    cpdef build(self, Tree tree, object X, np.ndarray y,
+                np.ndarray sample_weight=None,
+                np.ndarray X_idx_sorted=None):
+        """Build a decision tree from the training set (X, y)."""
         pass
 
-    cdef void reset(self):
-        """Reset the criterion for a new feature index."""
-        pass
+    cdef inline _check_input(self, object X, np.ndarray y,
+                             np.ndarray sample_weight):
+        """Check input dtype, layout and format"""
+        if issparse(X):
+            X = X.tocsc()
+            X.sort_indices()
 
-    cdef int update(self, int a, int b, DTYPE_t *y, int *X_argsorted_i,
-                    BOOL_t *sample_mask):
-        """Update the criteria for each value in interval [a,b) (where a and b
-           are indices in `X_argsorted_i`)."""
-        pass
+            if X.data.dtype != DTYPE:
+                X.data = np.ascontiguousarray(X.data, dtype=DTYPE)
 
-    cdef double eval(self):
-        """Evaluate the criteria (aka the split error)."""
-        pass
+            if X.indices.dtype != np.int32 or X.indptr.dtype != np.int32:
+                raise ValueError("No support for np.int64 index based "
+                                 "sparse matrices")
 
+        elif X.dtype != DTYPE:
+            # since we have to copy we will make it fortran for efficiency
+            X = np.asfortranarray(X, dtype=DTYPE)
 
-cdef class ClassificationCriterion(Criterion):
-    """Abstract criterion for classification.
+        if y.dtype != DOUBLE or not y.flags.contiguous:
+            y = np.ascontiguousarray(y, dtype=DOUBLE)
 
-    Attributes
-    ----------
-    n_classes : int
-        The number of classes.
+        if (sample_weight is not None and
+            (sample_weight.dtype != DOUBLE or
+            not sample_weight.flags.contiguous)):
+                sample_weight = np.asarray(sample_weight, dtype=DOUBLE,
+                                           order="C")
 
-    n_samples : int
-        The number of samples.
+        return X, y, sample_weight
 
-    label_count_left : int*
-        The label counts for samples left of splitting point.
+# Depth first builder ---------------------------------------------------------
 
-    label_count_right : int*
-        The label counts for samples right of splitting point.
+cdef class DepthFirstTreeBuilder(TreeBuilder):
+    """Build a decision tree in depth-first fashion."""
 
-    label_count_init : int*
-        The initial label counts for samples right of splitting point.
-        Used to reset `label_count_right` for each feature.
+    def __cinit__(self, Splitter splitter, SIZE_t min_samples_split,
+                  SIZE_t min_samples_leaf, double min_weight_leaf,
+                  SIZE_t max_depth, double min_impurity_decrease,
+                  double min_impurity_split):
+        self.splitter = splitter
+        self.min_samples_split = min_samples_split
+        self.min_samples_leaf = min_samples_leaf
+        self.min_weight_leaf = min_weight_leaf
+        self.max_depth = max_depth
+        self.min_impurity_decrease = min_impurity_decrease
+        self.min_impurity_split = min_impurity_split
 
-    n_left : int
-        The number of samples left of splitting point.
+    cpdef build(self, Tree tree, object X, np.ndarray y,
+                np.ndarray sample_weight=None,
+                np.ndarray X_idx_sorted=None):
+        """Build a decision tree from the training set (X, y)."""
 
-    n_right : int
-        The number of samples right of splitting point.
-    """
-    cdef int n_classes
-    cdef int n_samples
-    cdef int* label_count_left
-    cdef int* label_count_right
-    cdef int* label_count_init
-    cdef int n_left
-    cdef int n_right
+        # check input
+        X, y, sample_weight = self._check_input(X, y, sample_weight)
 
-    # need to store ref to arrays to prevent GC
-    cdef ndarray_label_count_left
-    cdef ndarray_label_count_right
-    cdef ndarray_label_count_init
+        cdef DOUBLE_t* sample_weight_ptr = NULL
+        if sample_weight is not None:
+            sample_weight_ptr = <DOUBLE_t*> sample_weight.data
 
-    def __init__(self, int n_classes):
-        cdef np.ndarray[np.int32_t, ndim=1] ndarray_label_count_left \
-            = np.zeros((n_classes,), dtype=np.int32, order='C')
-        cdef np.ndarray[np.int32_t, ndim=1] ndarray_label_count_right \
-            = np.zeros((n_classes,), dtype=np.int32, order='C')
-        cdef np.ndarray[np.int32_t, ndim=1] ndarray_label_count_init \
-            = np.zeros((n_classes,), dtype=np.int32, order='C')
+        # Initial capacity
+        cdef int init_capacity
 
-        self.n_classes = n_classes
-        self.n_samples = 0
-        self.n_left = 0
-        self.n_right = 0
-        self.label_count_left = <int*>ndarray_label_count_left.data
-        self.label_count_right = <int*>ndarray_label_count_right.data
-        self.label_count_init = <int*>ndarray_label_count_init.data
-        self.ndarray_label_count_left = ndarray_label_count_left
-        self.ndarray_label_count_right = ndarray_label_count_right
-        self.ndarray_label_count_init = ndarray_label_count_init
-
-    cdef void init(self, DTYPE_t *y, BOOL_t *sample_mask, int n_samples,
-                   int n_total_samples):
-        """Initialise the criterion class."""
-        cdef int c = 0
-        cdef int j = 0
-
-        self.n_samples = n_samples
-
-        for c from 0 <= c < self.n_classes:
-            self.label_count_init[c] = 0
-
-        for j from 0 <= j < n_total_samples:
-            if sample_mask[j] == 0:
-                continue
-            c = <int>(y[j])
-            self.label_count_init[c] += 1
-
-        self.reset()
-
-    cdef void reset(self):
-        """Reset label_counts by setting `label_count_left to zero
-        and copying the init array into the right."""
-        cdef int c = 0
-        self.n_left = 0
-        self.n_right = self.n_samples
-
-        for c from 0 <= c < self.n_classes:
-            self.label_count_left[c] = 0
-            self.label_count_right[c] = self.label_count_init[c]
-
-    cdef int update(self, int a, int b, DTYPE_t *y, int *X_argsorted_i,
-                    BOOL_t *sample_mask):
-        """Update the criteria for each value in interval [a,b) (where a and b
-           are indices in `X_argsorted_i`)."""
-        cdef int c
-        # post condition: all samples from [0:b) are on the left side
-        for idx from a <= idx < b:
-            s = X_argsorted_i[idx]
-            if sample_mask[s] == 0:
-                continue
-            c = <int>(y[s])
-            self.label_count_right[c] -= 1
-            self.label_count_left[c] += 1
-            self.n_right -= 1
-            self.n_left += 1
-
-        return self.n_left
-
-    cdef double eval(self):
-        pass
-
-
-cdef class Gini(ClassificationCriterion):
-    """Gini Index splitting criteria.
-
-    Gini index = \sum_{k=0}^{K-1} pmk (1 - pmk)
-               = 1 - \sum_{k=0}^{K-1} pmk ** 2
-    """
-
-    cdef double eval(self):
-        """Returns Gini index of left branch + Gini index of right branch. """
-        cdef double n_left = <double> self.n_left
-        cdef double n_right = <double> self.n_right
-        cdef double H_left = n_left * n_left
-        cdef double H_right = n_right * n_right
-        cdef int k, count_left, count_right
-
-        for k from 0 <= k < self.n_classes:
-            count_left = self.label_count_left[k]
-            if count_left > 0:
-                H_left -= (count_left * count_left)
-            count_right = self.label_count_right[k]
-            if count_right > 0:
-                H_right -= (count_right * count_right)
-
-        if n_left == 0:
-            H_left = 0
+        if tree.max_depth <= 10:
+            init_capacity = (2 ** (tree.max_depth + 1)) - 1
         else:
-            H_left /= n_left
-
-        if n_right == 0:
-            H_right = 0
-        else:
-            H_right /= n_right
-
-        return (H_left + H_right) / self.n_samples
-
-
-cdef class Entropy(ClassificationCriterion):
-    """Entropy splitting criteria.
-
-    Cross Entropy = - \sum_{k=0}^{K-1} pmk log(pmk)
-    """
-
-    cdef double eval(self):
-        """Returns Entropy of left branch + Entropy index of right branch. """
-        cdef double H_left = 0.0
-        cdef double H_right = 0.0
-        cdef int k
-        cdef double e1, e2
-        cdef double n_left = <double> self.n_left
-        cdef double n_right = <double> self.n_right
-
-        for k from 0 <= k < self.n_classes:
-            if self.label_count_left[k] > 0:
-                H_left -= ((self.label_count_left[k] / n_left)
-                           * log(self.label_count_left[k] / n_left))
-            if self.label_count_right[k] > 0:
-                H_right -= ((self.label_count_right[k] / n_right)
-                            * log(self.label_count_right[k] / n_right))
-
-        e1 = (n_left / self.n_samples) * H_left
-        e2 = (n_right / self.n_samples) * H_right
-        return e1 + e2
-
-
-cdef class RegressionCriterion(Criterion):
-    """Abstract criterion for regression. Computes variance of the
-       target values left and right of the split point.
-
-    Computation is linear in `n_samples` by using ::
-
-        var = \sum_i^n (y_i - y_bar) ** 2
-            = (\sum_i^n y_i ** 2) - n_samples y_bar ** 2
-
-    Attributes
-    ----------
-    n_samples : int
-        The number of samples
-
-    mean_left : double
-        The mean target value of the samples left of the split point.
-
-    mean_right : double
-        The mean target value of the samples right of the split.
-
-    sq_sum_left : double
-        The sum of squared target values left of the split point.
-
-    sq_sum_right : double
-        The sum of squared target values right of the split point.
-
-    var_left : double
-        The variance of the target values left of the split point.
-
-    var_right : double
-        The variance of the target values left of the split point.
-
-    n_left : int
-        number of samples left of split point.
-
-    n_right : int
-        number of samples right of split point.
-    """
-
-    cdef int n_samples
-    cdef int n_right
-    cdef int n_left
-
-    cdef double mean_left
-    cdef double mean_right
-    cdef double mean_init
-
-    cdef double sq_sum_right
-    cdef double sq_sum_left
-    cdef double sq_sum_init
-
-    cdef double var_left
-    cdef double var_right
-
-    def __init__(self):
-        self.n_samples = 0
-        self.n_left = 0
-        self.n_right = 0
-        self.mean_left = 0.0
-        self.mean_right = 0.0
-        self.mean_init = 0.0
-        self.sq_sum_right = 0.0
-        self.sq_sum_left = 0.0
-        self.sq_sum_init = 0.0
-        self.var_left = 0.0
-        self.var_right = 0.0
-
-    cdef void init(self, DTYPE_t *y, BOOL_t *sample_mask, int n_samples,
-                   int n_total_samples):
-        """Initialise the criterion class; assume all samples
-           are in the right branch and store the mean and squared
-           sum in `self.mean_init` and `self.sq_sum_init`. """
-        self.mean_left = 0.0
-        self.mean_right = 0.0
-        self.mean_init = 0.0
-        self.sq_sum_right = 0.0
-        self.sq_sum_left = 0.0
-        self.sq_sum_init = 0.0
-        self.var_left = 0.0
-        self.var_right = 0.0
-        self.n_samples = n_samples
-
-        cdef int j = 0
-        for j from 0 <= j < n_total_samples:
-            if sample_mask[j] == 0:
-                continue
-            self.sq_sum_init += (y[j] * y[j])
-            self.mean_init += y[j]
-
-        self.mean_init = self.mean_init / self.n_samples
-
-        self.reset()
-
-    cdef void reset(self):
-        """Reset criterion for new feature.
-
-        Assume all data in right branch and copy statistics of the
-        whole dataset into the auxiliary variables of the
-        right branch.
-        """
-        self.n_right = self.n_samples
-        self.n_left = 0
-        self.mean_right = self.mean_init
-        self.mean_left = 0.0
-        self.sq_sum_right = self.sq_sum_init
-        self.sq_sum_left = 0.0
-        self.var_left = 0.0
-        self.var_right = self.sq_sum_right - \
-            self.n_samples * (self.mean_right * self.mean_right)
-
-    cdef int update(self, int a, int b, DTYPE_t *y, int *X_argsorted_i,
-                    BOOL_t *sample_mask):
-        """Update the criteria for each value in interval [a,b) (where a and b
-           are indices in `X_argsorted_i`)."""
-        cdef double y_idx = 0.0
-        cdef int idx, j
-        # post condition: all samples from [0:b) are on the left side
-        for idx from a <= idx < b:
-            j = X_argsorted_i[idx]
-            if sample_mask[j] == 0:
-                continue
-            y_idx = y[j]
-            self.sq_sum_left = self.sq_sum_left + (y_idx * y_idx)
-            self.sq_sum_right = self.sq_sum_right - (y_idx * y_idx)
-
-            self.mean_left = (self.n_left * self.mean_left + y_idx) / \
-                <double>(self.n_left + 1)
-            self.mean_right = ((self.n_samples - self.n_left) * \
-                self.mean_right - y_idx) / \
-                <double>(self.n_samples - self.n_left - 1)
-
-            self.n_right -= 1
-            self.n_left += 1
-
-            self.var_left = self.sq_sum_left - \
-                self.n_left * (self.mean_left * self.mean_left)
-            self.var_right = self.sq_sum_right - \
-                self.n_right * (self.mean_right * self.mean_right)
-
-        return self.n_left
-
-    cdef double eval(self):
-        pass
-
-
-cdef class MSE(RegressionCriterion):
-    """Mean squared error impurity criterion.
-
-    MSE = var_left + var_right
-    """
-
-    cdef double eval(self):
-        assert (self.n_left + self.n_right) == self.n_samples
-        return self.var_left + self.var_right
-
-################################################################################
-# Tree functions
-#
-
-
-def _apply_tree(np.ndarray[DTYPE_t, ndim=2] X,
-                np.ndarray[np.int32_t, ndim=2] children,
-                np.ndarray[np.int32_t, ndim=1] feature,
-                np.ndarray[np.float64_t, ndim=1] threshold,
-                np.ndarray[np.int32_t, ndim=1] out):
-    """Finds the terminal region (=leaf node) for each sample in
-    `X` and sets the corresponding element in `out` to its node id."""
-    cdef int i = 0
-    cdef int n = X.shape[0]
-    cdef int node_id = 0
-    for i in xrange(n):
-        node_id = 0
-        # While node_id not a leaf
-        while children[node_id, 0] != -1 and children[node_id, 1] != -1:
-            if X[i, feature[node_id]] <= threshold[node_id]:
-                node_id = children[node_id, 0]
-            else:
-                node_id = children[node_id, 1]
-        out[i] = node_id
-
-
-def _error_at_leaf(np.ndarray[DTYPE_t, ndim=1, mode="c"] y,
-                   np.ndarray sample_mask, Criterion criterion,
-                   int n_samples):
-    """Compute criterion error at leaf with terminal region defined
-    by `sample_mask`. """
-    cdef int n_total_samples = y.shape[0]
-    cdef DTYPE_t *y_ptr = <DTYPE_t *>y.data
-    cdef BOOL_t *sample_mask_ptr = <BOOL_t *>sample_mask.data
-    criterion.init(y_ptr, sample_mask_ptr, n_samples, n_total_samples)
-    return criterion.eval()
-
-
-
-
-cdef int smallest_sample_larger_than(int sample_idx, DTYPE_t *X_i,
-                                     int *X_argsorted_i, BOOL_t *sample_mask,
-                                     int n_total_samples):
-    """Find the largest next sample.
-
-    Find the index in the `X_i` array for sample who's feature
-    `i` value is just about greater than those of the sample
-    `X_argsorted_i[sample_idx]`.
-
-    Returns
-    -------
-    next_sample_idx : int
-        The index of the next smallest sample in `X_argsorted`
-        with different feature value than `sample_idx` .
-        I.e. `X_argsorted_i[sample_idx] < X_argsorted_i[next_sample_idx]`
-        -1 if no such element exists.
-    """
-    cdef int idx = 0, j
-    cdef DTYPE_t threshold = -DBL_MAX
-
-    if sample_idx > -1:
-        threshold = X_i[X_argsorted_i[sample_idx]]
-
-    for idx from sample_idx < idx < n_total_samples:
-        j = X_argsorted_i[idx]
-
-        if sample_mask[j] == 0:
-            continue
-
-        if X_i[j] > threshold + 1.e-7:
-            return idx
-
-    return -1
-
-
-def _find_best_split(np.ndarray[DTYPE_t, ndim=2, mode="fortran"] X,
-                     np.ndarray[DTYPE_t, ndim=1, mode="c"] y,
-                     np.ndarray[np.int32_t, ndim=2, mode="fortran"] X_argsorted,
-                     np.ndarray sample_mask,
-                     int n_samples,
-                     int min_leaf,
-                     int max_features,
-                     Criterion criterion,
-                     object random_state):
-    """Find the best dimension and threshold that minimises the error.
-
-    Parameters
-    ----------
-    X : ndarray, shape (n_total_samples, n_features), dtype=DTYPE_t
-        The feature values.
-
-    y : ndarray, shape (n_total_samples,), dtype=float
-        The label to predict for each sample.
-
-    X_argsorted : ndarray, shape (n_samples, n_features)
-        Argsort of cols of `X`. `X_argsorted[0,j]` gives the example
-        index of the smallest value of feature `j`.
-
-    sample_mask : ndarray, shape (n_samples,), dtype=np.bool
-        A mask for the samples to be considered. Only samples `j` for which
-        sample_mask[j] != 0 are considered.
-
-    n_samples : int
-        The number of samples in the current sample_mask
-        (i.e. `sample_mask.sum()`).
-
-    min_leaf : int
-        The minimum number of samples required to be at a leaf node.
-
-    max_features : int
-        The number of features to consider when looking for the best split.
-
-    criterion : Criterion
-        The criterion function to be minimized.
-
-    random_state : RandomState
-        The numpy random state to use.
-
-    Returns
-    -------
-    best_i : int
-        The split feature or -1 if criterion not smaller than
-        `parent_split_error`.
-
-    best_t : DTYPE_t
-        The split threshold
-
-    best_error : DTYPE_t
-        The split error
-
-    initial_error : DTYPE_t
-        The initial error contained in the node.
-    """
-    # Variables declarations
-    cdef int n_total_samples = X.shape[0]
-    cdef int n_features = X.shape[1]
-    cdef int i, a, b, best_i = -1
-    cdef int n_left = 0
-    cdef DTYPE_t t, initial_error, error
-    cdef DTYPE_t best_error = np.inf, best_t = np.inf
-    cdef DTYPE_t *y_ptr = <DTYPE_t *>y.data
-    cdef DTYPE_t *X_i = NULL
-    cdef int *X_argsorted_i = NULL
-    cdef BOOL_t *sample_mask_ptr = <BOOL_t *>sample_mask.data
-
-    # Compute the column strides (increment in pointer elements to get
-    # from column i to i + 1) for `X` and `X_argsorted`
-    cdef int X_elem_stride = X.strides[0]
-    cdef int X_col_stride = X.strides[1]
-    cdef int X_stride = X_col_stride / X_elem_stride
-    cdef int X_argsorted_elem_stride = X_argsorted.strides[0]
-    cdef int X_argsorted_col_stride = X_argsorted.strides[1]
-    cdef int X_argsorted_stride = X_argsorted_col_stride / X_argsorted_elem_stride
-
-    # Compute the initial criterion value in the node
-    X_argsorted_i = <int *>X_argsorted.data
-    criterion.init(y_ptr, sample_mask_ptr, n_samples, n_total_samples)
-    initial_error = criterion.eval()
-
-    if initial_error == 0:  # break early if the node is pure
-        return best_i, best_t, initial_error, initial_error
-
-    best_error = initial_error
-
-    # Features to consider
-    if max_features == n_features:
-        features = np.arange(n_features)
-    else:
-        features = random_state.permutation(n_features)[:max_features]
-
-    # Look for the best split
-    for i in features:
-        # Get i-th col of X and X_sorted
-        X_i = (<DTYPE_t *>X.data) + X_stride * i
-        X_argsorted_i = (<int *>X_argsorted.data) + X_argsorted_stride * i
-
-        # Reset the criterion for this feature
-        criterion.reset()
-
-        # Index of smallest sample in X_argsorted_i that is in the sample mask
-        a = 0
-        while sample_mask_ptr[X_argsorted_i[a]] == 0:
-            a = a + 1
-
-        # Consider splits between two consecutive samples
-        while True:
-            # Find the following larger sample
-            b = smallest_sample_larger_than(a, X_i, X_argsorted_i,
-                                            sample_mask_ptr, n_total_samples)
-            if b == -1:
-                break
-
-            # Better split than the best so far?
-            n_left = criterion.update(a, b, y_ptr, X_argsorted_i, sample_mask_ptr)
-            
-            # Only consider splits that respect min_leaf
-            if n_left < min_leaf or (n_samples - n_left) < min_leaf:
-                a = b
-                continue
-            
-            error = criterion.eval()
-
-            if error < best_error:
-                t = X_i[X_argsorted_i[a]] + \
-                    ((X_i[X_argsorted_i[b]] - X_i[X_argsorted_i[a]]) / 2.0)
-                if t == X_i[X_argsorted_i[b]]:
-                    t = X_i[X_argsorted_i[a]]
-                best_i = i
-                best_t = t
-                best_error = error
-
-            # Proceed to the next interval
-            a = b
-
-    return best_i, best_t, best_error, initial_error
-
-def _find_best_random_split(np.ndarray[DTYPE_t, ndim=2, mode="fortran"] X,
-                            np.ndarray[DTYPE_t, ndim=1, mode="c"] y,
-                            np.ndarray[np.int32_t, ndim=2, mode="fortran"] X_argsorted,
-                            np.ndarray sample_mask,
-                            int n_samples,
-                            int min_leaf,
-                            int max_features,
-                            Criterion criterion,
-                            object random_state):
-    """Find the best dimension and threshold that minimises the error.
-
-    Parameters
-    ----------
-    X : ndarray, shape (n_total_samples, n_features), dtype=DTYPE_t
-        The feature values.
-
-    y : ndarray, shape (n_total_samples,), dtype=float
-        The label to predict for each sample.
-
-    X_argsorted : ndarray, shape (n_samples, n_features)
-        Argsort of cols of `X`. `X_argsorted[0,j]` gives the example
-        index of the smallest value of feature `j`.
-
-    sample_mask : ndarray, shape (n_samples,), dtype=np.bool
-        A mask for the samples to be considered. Only samples `j` for which
-        sample_mask[j] != 0 are considered.
-
-    n_samples : int
-        The number of samples in the current sample_mask
-        (i.e. `sample_mask.sum()`).
-
-    min_leaf : int
-        The minimum number of samples required to be at a leaf node.
-
-    max_features : int
-        The number of features to consider when looking for the best split.
-
-    criterion : Criterion
-        The criterion function to be minimized.
-
-    random_state : RandomState
-        The numpy random state to use.
-
-    Returns
-    -------
-    best_i : int
-        The split feature or -1 if criterion not smaller than
-        `parent_split_error`.
-
-    best_t : DTYPE_t
-        The split threshold
-
-    best_error : DTYPE_t
-        The split error
-
-    initial_error : DTYPE_t
-        The initial error contained in the node.
-    """
-    # Variables
-    cdef int n_total_samples = X.shape[0]
-    cdef int n_features = X.shape[1]
-    cdef int i, a, b, best_i = -1
-    cdef DTYPE_t t, initial_error, error
-    cdef DTYPE_t best_error = np.inf, best_t = np.inf
-    cdef DTYPE_t *y_ptr = <DTYPE_t *>y.data
-    cdef DTYPE_t *X_i = NULL
-    cdef int *X_argsorted_i = NULL
-    cdef BOOL_t *sample_mask_ptr = <BOOL_t *>sample_mask.data
-
-    # Compute the column strides (increment in pointer elements to get
-    # from column i to i + 1) for `X` and `X_argsorted`
-    cdef int X_elem_stride = X.strides[0]
-    cdef int X_col_stride = X.strides[1]
-    cdef int X_stride = X_col_stride / X_elem_stride
-    cdef int X_argsorted_elem_stride = X_argsorted.strides[0]
-    cdef int X_argsorted_col_stride = X_argsorted.strides[1]
-    cdef int X_argsorted_stride = X_argsorted_col_stride / X_argsorted_elem_stride
-
-    # Compute the initial criterion value
-    X_argsorted_i = <int *>X_argsorted.data
-    criterion.init(y_ptr, sample_mask_ptr, n_samples, n_total_samples)
-    initial_error = criterion.eval()
-
-    if initial_error == 0:  # break early if the node is pure
-        return best_i, best_t, best_error, initial_error
-
-    best_error = initial_error
-
-    # Features to consider
-    if max_features == n_features:
-        features = np.arange(n_features)
-    else:
-        features = random_state.permutation(n_features)[:max_features]
-
-    # Look for the best random split
-    for i in features:
-        # Get i-th col of X and X_sorted
-        X_i = (<DTYPE_t *>X.data) + X_stride * i
-        X_argsorted_i = (<int *>X_argsorted.data) + X_argsorted_stride * i
-
-        # Reset the criterion for this feature
-        criterion.reset()
-
-        # Find min and max
-        a = 0
-        while sample_mask_ptr[X_argsorted_i[a]] == 0:
-            a = a + 1
-
-        b = n_total_samples - 1
-        while sample_mask_ptr[X_argsorted_i[b]] == 0:
-            b = b - 1
-
-        if b <= a or X_i[X_argsorted_i[a]] == X_i[X_argsorted_i[b]]:
-            continue
-
-        # Draw a random threshold in [a, b)
-        t = X_i[X_argsorted_i[a]] + random_state.rand() * (X_i[X_argsorted_i[b]] - X_i[X_argsorted_i[a]])
-        if t == X_i[X_argsorted_i[b]]:
-            t = X_i[X_argsorted_i[a]]
-
-        # Find the sample just greater than t
-        c = a + 1
-
-        while True:
-            if sample_mask_ptr[X_argsorted_i[c]] != 0:
-                if X_i[X_argsorted_i[c]] > t or c == b:
+            init_capacity = 2047
+
+        tree._resize(init_capacity)
+
+        # Parameters
+        cdef Splitter splitter = self.splitter
+        cdef SIZE_t max_depth = self.max_depth
+        cdef SIZE_t min_samples_leaf = self.min_samples_leaf
+        cdef double min_weight_leaf = self.min_weight_leaf
+        cdef SIZE_t min_samples_split = self.min_samples_split
+        cdef double min_impurity_decrease = self.min_impurity_decrease
+        cdef double min_impurity_split = self.min_impurity_split
+
+        # Recursive partition (without actual recursion)
+        splitter.init(X, y, sample_weight_ptr, X_idx_sorted)
+
+        cdef SIZE_t start
+        cdef SIZE_t end
+        cdef SIZE_t depth
+        cdef SIZE_t parent
+        cdef bint is_left
+        cdef SIZE_t n_node_samples = splitter.n_samples
+        cdef double weighted_n_samples = splitter.weighted_n_samples
+        cdef double weighted_n_node_samples
+        cdef SplitRecord split
+        cdef SIZE_t node_id
+
+        cdef double threshold
+        cdef double impurity = INFINITY
+        cdef SIZE_t n_constant_features
+        cdef bint is_leaf
+        cdef bint first = 1
+        cdef SIZE_t max_depth_seen = -1
+        cdef int rc = 0
+
+        cdef Stack stack = Stack(INITIAL_STACK_SIZE)
+        cdef StackRecord stack_record
+
+        with nogil:
+            # push root node onto stack
+            rc = stack.push(0, n_node_samples, 0, _TREE_UNDEFINED, 0, INFINITY, 0)
+            if rc == -1:
+                # got return code -1 - out-of-memory
+                with gil:
+                    raise MemoryError()
+
+            while not stack.is_empty():
+                stack.pop(&stack_record)
+
+                start = stack_record.start
+                end = stack_record.end
+                depth = stack_record.depth
+                parent = stack_record.parent
+                is_left = stack_record.is_left
+                impurity = stack_record.impurity
+                n_constant_features = stack_record.n_constant_features
+
+                n_node_samples = end - start
+                splitter.node_reset(start, end, &weighted_n_node_samples)
+
+                is_leaf = (depth >= max_depth or
+                           n_node_samples < min_samples_split or
+                           n_node_samples < 2 * min_samples_leaf or
+                           weighted_n_node_samples < 2 * min_weight_leaf)
+
+                if first:
+                    impurity = splitter.node_impurity()
+                    first = 0
+
+                is_leaf = (is_leaf or
+                           (impurity <= min_impurity_split))
+
+                if not is_leaf:
+                    splitter.node_split(impurity, &split, &n_constant_features)
+                    # If EPSILON=0 in the below comparison, float precision
+                    # issues stop splitting, producing trees that are
+                    # dissimilar to v0.18
+                    is_leaf = (is_leaf or split.pos >= end or
+                               (split.improvement + EPSILON <
+                                min_impurity_decrease))
+
+                node_id = tree._add_node(parent, is_left, is_leaf, split.feature,
+                                         split.threshold, impurity, n_node_samples,
+                                         weighted_n_node_samples)
+
+                if node_id == <SIZE_t>(-1):
+                    rc = -1
                     break
 
-            c += 1
+                # Store value for all nodes, to facilitate tree/model
+                # inspection and interpretation
+                splitter.node_value(tree.value + node_id * tree.value_stride)
 
-        # Better than the best so far?
-        n_left = criterion.update(0, c, y_ptr, X_argsorted_i, sample_mask_ptr)
-        error = criterion.eval()
-        
-        if n_left < min_leaf or (n_samples - n_left) < min_leaf:
-            continue
+                if not is_leaf:
+                    # Push right child on stack
+                    rc = stack.push(split.pos, end, depth + 1, node_id, 0,
+                                    split.impurity_right, n_constant_features)
+                    if rc == -1:
+                        break
 
-        if error < best_error:
-            best_i = i
-            best_t = t
-            best_error = error
+                    # Push left child on stack
+                    rc = stack.push(start, split.pos, depth + 1, node_id, 1,
+                                    split.impurity_left, n_constant_features)
+                    if rc == -1:
+                        break
 
-    return best_i, best_t, best_error, initial_error
+                if depth > max_depth_seen:
+                    max_depth_seen = depth
+
+            if rc >= 0:
+                rc = tree._resize_c(tree.node_count)
+
+            if rc >= 0:
+                tree.max_depth = max_depth_seen
+        if rc == -1:
+            raise MemoryError()
+
+
+# Best first builder ----------------------------------------------------------
+
+cdef inline int _add_to_frontier(PriorityHeapRecord* rec,
+                                 PriorityHeap frontier) nogil except -1:
+    """Adds record ``rec`` to the priority queue ``frontier``
+
+    Returns -1 in case of failure to allocate memory (and raise MemoryError)
+    or 0 otherwise.
+    """
+    return frontier.push(rec.node_id, rec.start, rec.end, rec.pos, rec.depth,
+                         rec.is_leaf, rec.improvement, rec.impurity,
+                         rec.impurity_left, rec.impurity_right)
+
+
+cdef class BestFirstTreeBuilder(TreeBuilder):
+    """Build a decision tree in best-first fashion.
+
+    The best node to expand is given by the node at the frontier that has the
+    highest impurity improvement.
+    """
+    cdef SIZE_t max_leaf_nodes
+
+    def __cinit__(self, Splitter splitter, SIZE_t min_samples_split,
+                  SIZE_t min_samples_leaf,  min_weight_leaf,
+                  SIZE_t max_depth, SIZE_t max_leaf_nodes,
+                  double min_impurity_decrease, double min_impurity_split):
+        self.splitter = splitter
+        self.min_samples_split = min_samples_split
+        self.min_samples_leaf = min_samples_leaf
+        self.min_weight_leaf = min_weight_leaf
+        self.max_depth = max_depth
+        self.max_leaf_nodes = max_leaf_nodes
+        self.min_impurity_decrease = min_impurity_decrease
+        self.min_impurity_split = min_impurity_split
+
+    cpdef build(self, Tree tree, object X, np.ndarray y,
+                np.ndarray sample_weight=None,
+                np.ndarray X_idx_sorted=None):
+        """Build a decision tree from the training set (X, y)."""
+
+        # check input
+        X, y, sample_weight = self._check_input(X, y, sample_weight)
+
+        cdef DOUBLE_t* sample_weight_ptr = NULL
+        if sample_weight is not None:
+            sample_weight_ptr = <DOUBLE_t*> sample_weight.data
+
+        # Parameters
+        cdef Splitter splitter = self.splitter
+        cdef SIZE_t max_leaf_nodes = self.max_leaf_nodes
+        cdef SIZE_t min_samples_leaf = self.min_samples_leaf
+        cdef double min_weight_leaf = self.min_weight_leaf
+        cdef SIZE_t min_samples_split = self.min_samples_split
+
+        # Recursive partition (without actual recursion)
+        splitter.init(X, y, sample_weight_ptr, X_idx_sorted)
+
+        cdef PriorityHeap frontier = PriorityHeap(INITIAL_STACK_SIZE)
+        cdef PriorityHeapRecord record
+        cdef PriorityHeapRecord split_node_left
+        cdef PriorityHeapRecord split_node_right
+
+        cdef SIZE_t n_node_samples = splitter.n_samples
+        cdef SIZE_t max_split_nodes = max_leaf_nodes - 1
+        cdef bint is_leaf
+        cdef SIZE_t max_depth_seen = -1
+        cdef int rc = 0
+        cdef Node* node
+
+        # Initial capacity
+        cdef SIZE_t init_capacity = max_split_nodes + max_leaf_nodes
+        tree._resize(init_capacity)
+
+        with nogil:
+            # add root to frontier
+            rc = self._add_split_node(splitter, tree, 0, n_node_samples,
+                                      INFINITY, IS_FIRST, IS_LEFT, NULL, 0,
+                                      &split_node_left)
+            if rc >= 0:
+                rc = _add_to_frontier(&split_node_left, frontier)
+
+            if rc == -1:
+                with gil:
+                    raise MemoryError()
+
+            while not frontier.is_empty():
+                frontier.pop(&record)
+
+                node = &tree.nodes[record.node_id]
+                is_leaf = (record.is_leaf or max_split_nodes <= 0)
+
+                if is_leaf:
+                    # Node is not expandable; set node as leaf
+                    node.left_child = _TREE_LEAF
+                    node.right_child = _TREE_LEAF
+                    node.feature = _TREE_UNDEFINED
+                    node.threshold = _TREE_UNDEFINED
+
+                else:
+                    # Node is expandable
+
+                    # Decrement number of split nodes available
+                    max_split_nodes -= 1
+
+                    # Compute left split node
+                    rc = self._add_split_node(splitter, tree,
+                                              record.start, record.pos,
+                                              record.impurity_left,
+                                              IS_NOT_FIRST, IS_LEFT, node,
+                                              record.depth + 1,
+                                              &split_node_left)
+                    if rc == -1:
+                        break
+
+                    # tree.nodes may have changed
+                    node = &tree.nodes[record.node_id]
+
+                    # Compute right split node
+                    rc = self._add_split_node(splitter, tree, record.pos,
+                                              record.end,
+                                              record.impurity_right,
+                                              IS_NOT_FIRST, IS_NOT_LEFT, node,
+                                              record.depth + 1,
+                                              &split_node_right)
+                    if rc == -1:
+                        break
+
+                    # Add nodes to queue
+                    rc = _add_to_frontier(&split_node_left, frontier)
+                    if rc == -1:
+                        break
+
+                    rc = _add_to_frontier(&split_node_right, frontier)
+                    if rc == -1:
+                        break
+
+                if record.depth > max_depth_seen:
+                    max_depth_seen = record.depth
+
+            if rc >= 0:
+                rc = tree._resize_c(tree.node_count)
+
+            if rc >= 0:
+                tree.max_depth = max_depth_seen
+
+        if rc == -1:
+            raise MemoryError()
+
+    cdef inline int _add_split_node(self, Splitter splitter, Tree tree,
+                                    SIZE_t start, SIZE_t end, double impurity,
+                                    bint is_first, bint is_left, Node* parent,
+                                    SIZE_t depth,
+                                    PriorityHeapRecord* res) nogil except -1:
+        """Adds node w/ partition ``[start, end)`` to the frontier. """
+        cdef SplitRecord split
+        cdef SIZE_t node_id
+        cdef SIZE_t n_node_samples
+        cdef SIZE_t n_constant_features = 0
+        cdef double weighted_n_samples = splitter.weighted_n_samples
+        cdef double min_impurity_decrease = self.min_impurity_decrease
+        cdef double min_impurity_split = self.min_impurity_split
+        cdef double weighted_n_node_samples
+        cdef bint is_leaf
+        cdef SIZE_t n_left, n_right
+        cdef double imp_diff
+
+        splitter.node_reset(start, end, &weighted_n_node_samples)
+
+        if is_first:
+            impurity = splitter.node_impurity()
+
+        n_node_samples = end - start
+        is_leaf = (depth > self.max_depth or
+                   n_node_samples < self.min_samples_split or
+                   n_node_samples < 2 * self.min_samples_leaf or
+                   weighted_n_node_samples < 2 * self.min_weight_leaf or
+                   impurity <= min_impurity_split)
+
+        if not is_leaf:
+            splitter.node_split(impurity, &split, &n_constant_features)
+            # If EPSILON=0 in the below comparison, float precision issues stop
+            # splitting early, producing trees that are dissimilar to v0.18
+            is_leaf = (is_leaf or split.pos >= end or
+                       split.improvement + EPSILON < min_impurity_decrease)
+
+        node_id = tree._add_node(parent - tree.nodes
+                                 if parent != NULL
+                                 else _TREE_UNDEFINED,
+                                 is_left, is_leaf,
+                                 split.feature, split.threshold, impurity, n_node_samples,
+                                 weighted_n_node_samples)
+        if node_id == <SIZE_t>(-1):
+            return -1
+
+        # compute values also for split nodes (might become leafs later).
+        splitter.node_value(tree.value + node_id * tree.value_stride)
+
+        res.node_id = node_id
+        res.start = start
+        res.end = end
+        res.depth = depth
+        res.impurity = impurity
+
+        if not is_leaf:
+            # is split node
+            res.pos = split.pos
+            res.is_leaf = 0
+            res.improvement = split.improvement
+            res.impurity_left = split.impurity_left
+            res.impurity_right = split.impurity_right
+
+        else:
+            # is leaf => 0 improvement
+            res.pos = end
+            res.is_leaf = 1
+            res.improvement = 0.0
+            res.impurity_left = impurity
+            res.impurity_right = impurity
+
+        return 0
+
+
+# =============================================================================
+# Tree
+# =============================================================================
+
+cdef class Tree:
+    """Array-based representation of a binary decision tree.
+
+    The binary tree is represented as a number of parallel arrays. The i-th
+    element of each array holds information about the node `i`. Node 0 is the
+    tree's root. You can find a detailed description of all arrays in
+    `_tree.pxd`. NOTE: Some of the arrays only apply to either leaves or split
+    nodes, resp. In this case the values of nodes of the other type are
+    arbitrary!
+
+    Attributes
+    ----------
+    node_count : int
+        The number of nodes (internal nodes + leaves) in the tree.
+
+    capacity : int
+        The current capacity (i.e., size) of the arrays, which is at least as
+        great as `node_count`.
+
+    max_depth : int
+        The maximal depth of the tree.
+
+    children_left : array of int, shape [node_count]
+        children_left[i] holds the node id of the left child of node i.
+        For leaves, children_left[i] == TREE_LEAF. Otherwise,
+        children_left[i] > i. This child handles the case where
+        X[:, feature[i]] <= threshold[i].
+
+    children_right : array of int, shape [node_count]
+        children_right[i] holds the node id of the right child of node i.
+        For leaves, children_right[i] == TREE_LEAF. Otherwise,
+        children_right[i] > i. This child handles the case where
+        X[:, feature[i]] > threshold[i].
+
+    feature : array of int, shape [node_count]
+        feature[i] holds the feature to split on, for the internal node i.
+
+    threshold : array of double, shape [node_count]
+        threshold[i] holds the threshold for the internal node i.
+
+    value : array of double, shape [node_count, n_outputs, max_n_classes]
+        Contains the constant prediction value of each node.
+
+    impurity : array of double, shape [node_count]
+        impurity[i] holds the impurity (i.e., the value of the splitting
+        criterion) at node i.
+
+    n_node_samples : array of int, shape [node_count]
+        n_node_samples[i] holds the number of training samples reaching node i.
+
+    weighted_n_node_samples : array of int, shape [node_count]
+        weighted_n_node_samples[i] holds the weighted number of training samples
+        reaching node i.
+    """
+    # Wrap for outside world.
+    # WARNING: these reference the current `nodes` and `value` buffers, which
+    # must not be freed by a subsequent memory allocation.
+    # (i.e. through `_resize` or `__setstate__`)
+    property n_classes:
+        def __get__(self):
+            return sizet_ptr_to_ndarray(self.n_classes, self.n_outputs)
+
+    property children_left:
+        def __get__(self):
+            return self._get_node_ndarray()['left_child'][:self.node_count]
+
+    property children_right:
+        def __get__(self):
+            return self._get_node_ndarray()['right_child'][:self.node_count]
+
+    property feature:
+        def __get__(self):
+            return self._get_node_ndarray()['feature'][:self.node_count]
+
+    property threshold:
+        def __get__(self):
+            return self._get_node_ndarray()['threshold'][:self.node_count]
+
+    property impurity:
+        def __get__(self):
+            return self._get_node_ndarray()['impurity'][:self.node_count]
+
+    property n_node_samples:
+        def __get__(self):
+            return self._get_node_ndarray()['n_node_samples'][:self.node_count]
+
+    property weighted_n_node_samples:
+        def __get__(self):
+            return self._get_node_ndarray()['weighted_n_node_samples'][:self.node_count]
+
+    property value:
+        def __get__(self):
+            return self._get_value_ndarray()[:self.node_count]
+
+    def __cinit__(self, int n_features, np.ndarray[SIZE_t, ndim=1] n_classes,
+                  int n_outputs):
+        """Constructor."""
+        # Input/Output layout
+        self.n_features = n_features
+        self.n_outputs = n_outputs
+        self.n_classes = NULL
+        safe_realloc(&self.n_classes, n_outputs)
+
+        self.max_n_classes = np.max(n_classes)
+        self.value_stride = n_outputs * self.max_n_classes
+
+        cdef SIZE_t k
+        for k in range(n_outputs):
+            self.n_classes[k] = n_classes[k]
+
+        # Inner structures
+        self.max_depth = 0
+        self.node_count = 0
+        self.capacity = 0
+        self.value = NULL
+        self.nodes = NULL
+
+    def __dealloc__(self):
+        """Destructor."""
+        # Free all inner structures
+        free(self.n_classes)
+        free(self.value)
+        free(self.nodes)
+
+    def __reduce__(self):
+        """Reduce re-implementation, for pickling."""
+        return (Tree, (self.n_features,
+                       sizet_ptr_to_ndarray(self.n_classes, self.n_outputs),
+                       self.n_outputs), self.__getstate__())
+
+    def __getstate__(self):
+        """Getstate re-implementation, for pickling."""
+        d = {}
+        # capacity is inferred during the __setstate__ using nodes
+        d["max_depth"] = self.max_depth
+        d["node_count"] = self.node_count
+        d["nodes"] = self._get_node_ndarray()
+        d["values"] = self._get_value_ndarray()
+        return d
+
+    def __setstate__(self, d):
+        """Setstate re-implementation, for unpickling."""
+        self.max_depth = d["max_depth"]
+        self.node_count = d["node_count"]
+
+        if 'nodes' not in d:
+            raise ValueError('You have loaded Tree version which '
+                             'cannot be imported')
+
+        node_ndarray = d['nodes']
+        value_ndarray = d['values']
+
+        value_shape = (node_ndarray.shape[0], self.n_outputs,
+                       self.max_n_classes)
+        if (node_ndarray.ndim != 1 or
+                node_ndarray.dtype != NODE_DTYPE or
+                not node_ndarray.flags.c_contiguous or
+                value_ndarray.shape != value_shape or
+                not value_ndarray.flags.c_contiguous or
+                value_ndarray.dtype != np.float64):
+            raise ValueError('Did not recognise loaded array layout')
+
+        self.capacity = node_ndarray.shape[0]
+        if self._resize_c(self.capacity) != 0:
+            raise MemoryError("resizing tree to %d" % self.capacity)
+        nodes = memcpy(self.nodes, (<np.ndarray> node_ndarray).data,
+                       self.capacity * sizeof(Node))
+        value = memcpy(self.value, (<np.ndarray> value_ndarray).data,
+                       self.capacity * self.value_stride * sizeof(double))
+
+    cdef int _resize(self, SIZE_t capacity) nogil except -1:
+        """Resize all inner arrays to `capacity`, if `capacity` == -1, then
+           double the size of the inner arrays.
+
+        Returns -1 in case of failure to allocate memory (and raise MemoryError)
+        or 0 otherwise.
+        """
+        if self._resize_c(capacity) != 0:
+            # Acquire gil only if we need to raise
+            with gil:
+                raise MemoryError()
+
+    # XXX using (size_t)(-1) is ugly, but SIZE_MAX is not available in C89
+    # (i.e., older MSVC).
+    cdef int _resize_c(self, SIZE_t capacity=<SIZE_t>(-1)) nogil except -1:
+        """Guts of _resize
+
+        Returns -1 in case of failure to allocate memory (and raise MemoryError)
+        or 0 otherwise.
+        """
+        if capacity == self.capacity and self.nodes != NULL:
+            return 0
+
+        if capacity == <SIZE_t>(-1):
+            if self.capacity == 0:
+                capacity = 3  # default initial value
+            else:
+                capacity = 2 * self.capacity
+
+        safe_realloc(&self.nodes, capacity)
+        safe_realloc(&self.value, capacity * self.value_stride)
+
+        # value memory is initialised to 0 to enable classifier argmax
+        if capacity > self.capacity:
+            memset(<void*>(self.value + self.capacity * self.value_stride), 0,
+                   (capacity - self.capacity) * self.value_stride *
+                   sizeof(double))
+
+        # if capacity smaller than node_count, adjust the counter
+        if capacity < self.node_count:
+            self.node_count = capacity
+
+        self.capacity = capacity
+        return 0
+
+    cdef SIZE_t _add_node(self, SIZE_t parent, bint is_left, bint is_leaf,
+                          SIZE_t feature, double threshold, double impurity,
+                          SIZE_t n_node_samples,
+                          double weighted_n_node_samples) nogil except -1:
+        """Add a node to the tree.
+
+        The new node registers itself as the child of its parent.
+
+        Returns (size_t)(-1) on error.
+        """
+        cdef SIZE_t node_id = self.node_count
+
+        if node_id >= self.capacity:
+            if self._resize_c() != 0:
+                return <SIZE_t>(-1)
+
+        cdef Node* node = &self.nodes[node_id]
+        node.impurity = impurity
+        node.n_node_samples = n_node_samples
+        node.weighted_n_node_samples = weighted_n_node_samples
+
+        if parent != _TREE_UNDEFINED:
+            if is_left:
+                self.nodes[parent].left_child = node_id
+            else:
+                self.nodes[parent].right_child = node_id
+
+        if is_leaf:
+            node.left_child = _TREE_LEAF
+            node.right_child = _TREE_LEAF
+            node.feature = _TREE_UNDEFINED
+            node.threshold = _TREE_UNDEFINED
+
+        else:
+            # left_child and right_child will be set later
+            node.feature = feature
+            node.threshold = threshold
+
+        self.node_count += 1
+
+        return node_id
+
+    cpdef np.ndarray predict(self, object X):
+        """Predict target for X."""
+        out = self._get_value_ndarray().take(self.apply(X), axis=0,
+                                             mode='clip')
+        if self.n_outputs == 1:
+            out = out.reshape(X.shape[0], self.max_n_classes)
+        return out
+
+    cpdef np.ndarray apply(self, object X):
+        """Finds the terminal region (=leaf node) for each sample in X."""
+        if issparse(X):
+            return self._apply_sparse_csr(X)
+        else:
+            return self._apply_dense(X)
+
+    cdef inline np.ndarray _apply_dense(self, object X):
+        """Finds the terminal region (=leaf node) for each sample in X."""
+
+        # Check input
+        if not isinstance(X, np.ndarray):
+            raise ValueError("X should be in np.ndarray format, got %s"
+                             % type(X))
+
+        if X.dtype != DTYPE:
+            raise ValueError("X.dtype should be np.float32, got %s" % X.dtype)
+
+        # Extract input
+        cdef np.ndarray X_ndarray = X
+        cdef DTYPE_t* X_ptr = <DTYPE_t*> X_ndarray.data
+        cdef SIZE_t X_sample_stride = <SIZE_t> X.strides[0] / <SIZE_t> X.itemsize
+        cdef SIZE_t X_fx_stride = <SIZE_t> X.strides[1] / <SIZE_t> X.itemsize
+        cdef SIZE_t n_samples = X.shape[0]
+
+        # Initialize output
+        cdef np.ndarray[SIZE_t] out = np.zeros((n_samples,), dtype=np.intp)
+        cdef SIZE_t* out_ptr = <SIZE_t*> out.data
+
+        # Initialize auxiliary data-structure
+        cdef Node* node = NULL
+        cdef SIZE_t i = 0
+
+        with nogil:
+            for i in range(n_samples):
+                node = self.nodes
+                # While node not a leaf
+                while node.left_child != _TREE_LEAF:
+                    # ... and node.right_child != _TREE_LEAF:
+                    if X_ptr[X_sample_stride * i +
+                             X_fx_stride * node.feature] <= node.threshold:
+                        node = &self.nodes[node.left_child]
+                    else:
+                        node = &self.nodes[node.right_child]
+
+                out_ptr[i] = <SIZE_t>(node - self.nodes)  # node offset
+
+        return out
+
+    cdef inline np.ndarray _apply_sparse_csr(self, object X):
+        """Finds the terminal region (=leaf node) for each sample in sparse X.
+        """
+        # Check input
+        if not isinstance(X, csr_matrix):
+            raise ValueError("X should be in csr_matrix format, got %s"
+                             % type(X))
+
+        if X.dtype != DTYPE:
+            raise ValueError("X.dtype should be np.float32, got %s" % X.dtype)
+
+        # Extract input
+        cdef np.ndarray[ndim=1, dtype=DTYPE_t] X_data_ndarray = X.data
+        cdef np.ndarray[ndim=1, dtype=INT32_t] X_indices_ndarray  = X.indices
+        cdef np.ndarray[ndim=1, dtype=INT32_t] X_indptr_ndarray  = X.indptr
+
+        cdef DTYPE_t* X_data = <DTYPE_t*>X_data_ndarray.data
+        cdef INT32_t* X_indices = <INT32_t*>X_indices_ndarray.data
+        cdef INT32_t* X_indptr = <INT32_t*>X_indptr_ndarray.data
+
+        cdef SIZE_t n_samples = X.shape[0]
+        cdef SIZE_t n_features = X.shape[1]
+
+        # Initialize output
+        cdef np.ndarray[SIZE_t, ndim=1] out = np.zeros((n_samples,),
+                                                       dtype=np.intp)
+        cdef SIZE_t* out_ptr = <SIZE_t*> out.data
+
+        # Initialize auxiliary data-structure
+        cdef DTYPE_t feature_value = 0.
+        cdef Node* node = NULL
+        cdef DTYPE_t* X_sample = NULL
+        cdef SIZE_t i = 0
+        cdef INT32_t k = 0
+
+        # feature_to_sample as a data structure records the last seen sample
+        # for each feature; functionally, it is an efficient way to identify
+        # which features are nonzero in the present sample.
+        cdef SIZE_t* feature_to_sample = NULL
+
+        safe_realloc(&X_sample, n_features)
+        safe_realloc(&feature_to_sample, n_features)
+
+        with nogil:
+            memset(feature_to_sample, -1, n_features * sizeof(SIZE_t))
+
+            for i in range(n_samples):
+                node = self.nodes
+
+                for k in range(X_indptr[i], X_indptr[i + 1]):
+                    feature_to_sample[X_indices[k]] = i
+                    X_sample[X_indices[k]] = X_data[k]
+
+                # While node not a leaf
+                while node.left_child != _TREE_LEAF:
+                    # ... and node.right_child != _TREE_LEAF:
+                    if feature_to_sample[node.feature] == i:
+                        feature_value = X_sample[node.feature]
+
+                    else:
+                        feature_value = 0.
+
+                    if feature_value <= node.threshold:
+                        node = &self.nodes[node.left_child]
+                    else:
+                        node = &self.nodes[node.right_child]
+
+                out_ptr[i] = <SIZE_t>(node - self.nodes)  # node offset
+
+            # Free auxiliary arrays
+            free(X_sample)
+            free(feature_to_sample)
+
+        return out
+
+    cpdef object decision_path(self, object X):
+        """Finds the decision path (=node) for each sample in X."""
+        if issparse(X):
+            return self._decision_path_sparse_csr(X)
+        else:
+            return self._decision_path_dense(X)
+
+    cdef inline object _decision_path_dense(self, object X):
+        """Finds the decision path (=node) for each sample in X."""
+
+        # Check input
+        if not isinstance(X, np.ndarray):
+            raise ValueError("X should be in np.ndarray format, got %s"
+                             % type(X))
+
+        if X.dtype != DTYPE:
+            raise ValueError("X.dtype should be np.float32, got %s" % X.dtype)
+
+        # Extract input
+        cdef np.ndarray X_ndarray = X
+        cdef DTYPE_t* X_ptr = <DTYPE_t*> X_ndarray.data
+        cdef SIZE_t X_sample_stride = <SIZE_t> X.strides[0] / <SIZE_t> X.itemsize
+        cdef SIZE_t X_fx_stride = <SIZE_t> X.strides[1] / <SIZE_t> X.itemsize
+        cdef SIZE_t n_samples = X.shape[0]
+
+        # Initialize output
+        cdef np.ndarray[SIZE_t] indptr = np.zeros(n_samples + 1, dtype=np.intp)
+        cdef SIZE_t* indptr_ptr = <SIZE_t*> indptr.data
+
+        cdef np.ndarray[SIZE_t] indices = np.zeros(n_samples *
+                                                   (1 + self.max_depth),
+                                                   dtype=np.intp)
+        cdef SIZE_t* indices_ptr = <SIZE_t*> indices.data
+
+        # Initialize auxiliary data-structure
+        cdef Node* node = NULL
+        cdef SIZE_t i = 0
+
+        with nogil:
+            for i in range(n_samples):
+                node = self.nodes
+                indptr_ptr[i + 1] = indptr_ptr[i]
+
+                # Add all external nodes
+                while node.left_child != _TREE_LEAF:
+                    # ... and node.right_child != _TREE_LEAF:
+                    indices_ptr[indptr_ptr[i + 1]] = <SIZE_t>(node - self.nodes)
+                    indptr_ptr[i + 1] += 1
+
+                    if X_ptr[X_sample_stride * i +
+                             X_fx_stride * node.feature] <= node.threshold:
+                        node = &self.nodes[node.left_child]
+                    else:
+                        node = &self.nodes[node.right_child]
+
+                # Add the leave node
+                indices_ptr[indptr_ptr[i + 1]] = <SIZE_t>(node - self.nodes)
+                indptr_ptr[i + 1] += 1
+
+        indices = indices[:indptr[n_samples]]
+        cdef np.ndarray[SIZE_t] data = np.ones(shape=len(indices),
+                                               dtype=np.intp)
+        out = csr_matrix((data, indices, indptr),
+                         shape=(n_samples, self.node_count))
+
+        return out
+
+    cdef inline object _decision_path_sparse_csr(self, object X):
+        """Finds the decision path (=node) for each sample in X."""
+
+        # Check input
+        if not isinstance(X, csr_matrix):
+            raise ValueError("X should be in csr_matrix format, got %s"
+                             % type(X))
+
+        if X.dtype != DTYPE:
+            raise ValueError("X.dtype should be np.float32, got %s" % X.dtype)
+
+        # Extract input
+        cdef np.ndarray[ndim=1, dtype=DTYPE_t] X_data_ndarray = X.data
+        cdef np.ndarray[ndim=1, dtype=INT32_t] X_indices_ndarray  = X.indices
+        cdef np.ndarray[ndim=1, dtype=INT32_t] X_indptr_ndarray  = X.indptr
+
+        cdef DTYPE_t* X_data = <DTYPE_t*>X_data_ndarray.data
+        cdef INT32_t* X_indices = <INT32_t*>X_indices_ndarray.data
+        cdef INT32_t* X_indptr = <INT32_t*>X_indptr_ndarray.data
+
+        cdef SIZE_t n_samples = X.shape[0]
+        cdef SIZE_t n_features = X.shape[1]
+
+        # Initialize output
+        cdef np.ndarray[SIZE_t] indptr = np.zeros(n_samples + 1, dtype=np.intp)
+        cdef SIZE_t* indptr_ptr = <SIZE_t*> indptr.data
+
+        cdef np.ndarray[SIZE_t] indices = np.zeros(n_samples *
+                                                   (1 + self.max_depth),
+                                                   dtype=np.intp)
+        cdef SIZE_t* indices_ptr = <SIZE_t*> indices.data
+
+        # Initialize auxiliary data-structure
+        cdef DTYPE_t feature_value = 0.
+        cdef Node* node = NULL
+        cdef DTYPE_t* X_sample = NULL
+        cdef SIZE_t i = 0
+        cdef INT32_t k = 0
+
+        # feature_to_sample as a data structure records the last seen sample
+        # for each feature; functionally, it is an efficient way to identify
+        # which features are nonzero in the present sample.
+        cdef SIZE_t* feature_to_sample = NULL
+
+        safe_realloc(&X_sample, n_features)
+        safe_realloc(&feature_to_sample, n_features)
+
+        with nogil:
+            memset(feature_to_sample, -1, n_features * sizeof(SIZE_t))
+
+            for i in range(n_samples):
+                node = self.nodes
+                indptr_ptr[i + 1] = indptr_ptr[i]
+
+                for k in range(X_indptr[i], X_indptr[i + 1]):
+                    feature_to_sample[X_indices[k]] = i
+                    X_sample[X_indices[k]] = X_data[k]
+
+                # While node not a leaf
+                while node.left_child != _TREE_LEAF:
+                    # ... and node.right_child != _TREE_LEAF:
+
+                    indices_ptr[indptr_ptr[i + 1]] = <SIZE_t>(node - self.nodes)
+                    indptr_ptr[i + 1] += 1
+
+                    if feature_to_sample[node.feature] == i:
+                        feature_value = X_sample[node.feature]
+
+                    else:
+                        feature_value = 0.
+
+                    if feature_value <= node.threshold:
+                        node = &self.nodes[node.left_child]
+                    else:
+                        node = &self.nodes[node.right_child]
+
+                # Add the leave node
+                indices_ptr[indptr_ptr[i + 1]] = <SIZE_t>(node - self.nodes)
+                indptr_ptr[i + 1] += 1
+
+            # Free auxiliary arrays
+            free(X_sample)
+            free(feature_to_sample)
+
+        indices = indices[:indptr[n_samples]]
+        cdef np.ndarray[SIZE_t] data = np.ones(shape=len(indices),
+                                               dtype=np.intp)
+        out = csr_matrix((data, indices, indptr),
+                         shape=(n_samples, self.node_count))
+
+        return out
+
+
+    cpdef compute_feature_importances(self, normalize=True):
+        """Computes the importance of each feature (aka variable)."""
+        cdef Node* left
+        cdef Node* right
+        cdef Node* nodes = self.nodes
+        cdef Node* node = nodes
+        cdef Node* end_node = node + self.node_count
+
+        cdef double normalizer = 0.
+
+        cdef np.ndarray[np.float64_t, ndim=1] importances
+        importances = np.zeros((self.n_features,))
+        cdef DOUBLE_t* importance_data = <DOUBLE_t*>importances.data
+
+        with nogil:
+            while node != end_node:
+                if node.left_child != _TREE_LEAF:
+                    # ... and node.right_child != _TREE_LEAF:
+                    left = &nodes[node.left_child]
+                    right = &nodes[node.right_child]
+
+                    importance_data[node.feature] += (
+                        node.weighted_n_node_samples * node.impurity -
+                        left.weighted_n_node_samples * left.impurity -
+                        right.weighted_n_node_samples * right.impurity)
+                node += 1
+
+        importances /= nodes[0].weighted_n_node_samples
+
+        if normalize:
+            normalizer = np.sum(importances)
+
+            if normalizer > 0.0:
+                # Avoid dividing by zero (e.g., when root is pure)
+                importances /= normalizer
+
+        return importances
+
+    cdef np.ndarray _get_value_ndarray(self):
+        """Wraps value as a 3-d NumPy array.
+
+        The array keeps a reference to this Tree, which manages the underlying
+        memory.
+        """
+        cdef np.npy_intp shape[3]
+        shape[0] = <np.npy_intp> self.node_count
+        shape[1] = <np.npy_intp> self.n_outputs
+        shape[2] = <np.npy_intp> self.max_n_classes
+        cdef np.ndarray arr
+        arr = np.PyArray_SimpleNewFromData(3, shape, np.NPY_DOUBLE, self.value)
+        Py_INCREF(self)
+        arr.base = <PyObject*> self
+        return arr
+
+    cdef np.ndarray _get_node_ndarray(self):
+        """Wraps nodes as a NumPy struct array.
+
+        The array keeps a reference to this Tree, which manages the underlying
+        memory. Individual fields are publicly accessible as properties of the
+        Tree.
+        """
+        cdef np.npy_intp shape[1]
+        shape[0] = <np.npy_intp> self.node_count
+        cdef np.npy_intp strides[1]
+        strides[0] = sizeof(Node)
+        cdef np.ndarray arr
+        Py_INCREF(NODE_DTYPE)
+        arr = PyArray_NewFromDescr(np.ndarray, <np.dtype> NODE_DTYPE, 1, shape,
+                                   strides, <void*> self.nodes,
+                                   np.NPY_DEFAULT, None)
+        Py_INCREF(self)
+        arr.base = <PyObject*> self
+        return arr

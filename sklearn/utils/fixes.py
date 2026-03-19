@@ -6,166 +6,292 @@ at which the fixe is no longer needed.
 # Authors: Emmanuelle Gouillart <emmanuelle.gouillart@normalesup.org>
 #          Gael Varoquaux <gael.varoquaux@normalesup.org>
 #          Fabian Pedregosa <fpedregosa@acm.org>
-#          Lars Buitinck <L.J.Buitinck@uva.nl>
-# License: BSD
+#          Lars Buitinck
+#
+# License: BSD 3 clause
 
-import collections
+import warnings
+import os
+import errno
+
 import numpy as np
-from operator import itemgetter
-
-
-try:
-    Counter = collections.Counter
-except AttributeError:
-# Partial replacement for Python 2.7 collections.Counter
-    class Counter(collections.defaultdict):
-        def __init__(self, iterable=(), **kwargs):
-            super(Counter, self).__init__(int, **kwargs)
-            self.update(iterable)
-
-        def most_common(self):
-            return sorted(self.iteritems(), key=itemgetter(1), reverse=True)
-
-        def update(self, other):
-            """Adds counts for elements in other"""
-            if isinstance(other, self.__class__):
-                for x, n in other.iteritems():
-                    self[x] += n
-            else:
-                for x in other:
-                    self[x] += 1
-
-
-def _unique(ar, return_index=False, return_inverse=False):
-    """A replacement for the np.unique that appeared in numpy 1.4.
-
-    While np.unique existed long before, keyword return_inverse was
-    only added in 1.4.
-    """
-    try:
-        ar = ar.flatten()
-    except AttributeError:
-        if not return_inverse and not return_index:
-            items = sorted(set(ar))
-            return np.asarray(items)
-        else:
-            ar = np.asarray(ar).flatten()
-
-    if ar.size == 0:
-        if return_inverse and return_index:
-            return ar, np.empty(0, np.bool), np.empty(0, np.bool)
-        elif return_inverse or return_index:
-            return ar, np.empty(0, np.bool)
-        else:
-            return ar
-
-    if return_inverse or return_index:
-        perm = ar.argsort()
-        aux = ar[perm]
-        flag = np.concatenate(([True], aux[1:] != aux[:-1]))
-        if return_inverse:
-            iflag = np.cumsum(flag) - 1
-            iperm = perm.argsort()
-            if return_index:
-                return aux[flag], perm[flag], iflag[iperm]
-            else:
-                return aux[flag], iflag[iperm]
-        else:
-            return aux[flag], perm[flag]
-
-    else:
-        ar.sort()
-        flag = np.concatenate(([True], ar[1:] != ar[:-1]))
-        return ar[flag]
-
-np_version = np.__version__.split('.')
-if int(np_version[0]) < 2 and int(np_version[1]) < 5:
-    unique = _unique
-else:
-    unique = np.unique
-
-
-def _copysign(x1, x2):
-    """Slow replacement for np.copysign, which was introduced in numpy 1.4"""
-    return np.abs(x1) * np.sign(x2)
-
-if not hasattr(np, 'copysign'):
-    copysign = _copysign
-else:
-    copysign = np.copysign
-
-
-def _in1d(ar1, ar2, assume_unique=False):
-    """Replacement for in1d that is provided for numpy >= 1.4"""
-    if not assume_unique:
-        ar1, rev_idx = unique(ar1, return_inverse=True)
-        ar2 = np.unique(ar2)
-    ar = np.concatenate((ar1, ar2))
-    # We need this to be a stable sort, so always use 'mergesort'
-    # here. The values from the first array should always come before
-    # the values from the second array.
-    order = ar.argsort(kind='mergesort')
-    sar = ar[order]
-    equal_adj = (sar[1:] == sar[:-1])
-    flag = np.concatenate((equal_adj, [False]))
-    indx = order.argsort(kind='mergesort')[:len(ar1)]
-
-    if assume_unique:
-        return flag[indx]
-    else:
-        return flag[indx][rev_idx]
-
-if not hasattr(np, 'in1d'):
-    in1d = _in1d
-else:
-    in1d = np.in1d
-
-
-def qr_economic(A, **kwargs):
-    """Compat function for the QR-decomposition in economic mode
-
-    Scipy 0.9 changed the keyword econ=True to mode='economic'
-    """
-    import scipy.linalg
-    # trick: triangular solve has introduced in 0.9
-    if hasattr(scipy.linalg, 'solve_triangular'):
-        return scipy.linalg.qr(A, mode='economic', **kwargs)
-    else:
-        return scipy.linalg.qr(A, econ=True, **kwargs)
-
-
-def savemat(file_name, mdict, oned_as="column", **kwargs):
-    """MATLAB-format output routine that is compatible with SciPy 0.7's.
-
-    0.7.2 (or .1?) added the oned_as keyword arg with 'column' as the default
-    value. It issues a warning if this is not provided, stating that "This will
-    change to 'row' in future versions."
-    """
-    import scipy.io
-    try:
-        return scipy.io.savemat(file_name, mdict, oned_as=oned_as, **kwargs)
-    except TypeError:
-        return scipy.io.savemat(file_name, mdict, **kwargs)
+import scipy.sparse as sp
+import scipy
 
 try:
-    from numpy import count_nonzero
+    from inspect import signature
 except ImportError:
-    def count_nonzero(X):
-        return len(np.flatnonzero(X))
+    from ..externals.funcsigs import signature
+
+
+def _parse_version(version_string):
+    version = []
+    for x in version_string.split('.'):
+        try:
+            version.append(int(x))
+        except ValueError:
+            # x may be of the form dev-1ea1592
+            version.append(x)
+    return tuple(version)
+
+
+euler_gamma = getattr(np, 'euler_gamma',
+                      0.577215664901532860606512090082402431)
+
+np_version = _parse_version(np.__version__)
+sp_version = _parse_version(scipy.__version__)
+
+
+# Remove when minimum required NumPy >= 1.10
+try:
+    if (not np.allclose(np.divide(.4, 1, casting="unsafe"),
+                        np.divide(.4, 1, casting="unsafe", dtype=np.float64))
+            or not np.allclose(np.divide(.4, 1), .4)):
+        raise TypeError('Divide not working with dtype: '
+                        'https://github.com/numpy/numpy/issues/3484')
+    divide = np.divide
+
+except TypeError:
+    # Compat for old versions of np.divide that do not provide support for
+    # the dtype args
+    def divide(x1, x2, out=None, dtype=None):
+        out_orig = out
+        if out is None:
+            out = np.asarray(x1, dtype=dtype)
+            if out is x1:
+                out = x1.copy()
+        else:
+            if out is not x1:
+                out[:] = x1
+        if dtype is not None and out.dtype != dtype:
+            out = out.astype(dtype)
+        out /= x2
+        if out_orig is None and np.isscalar(x1):
+            out = np.asscalar(out)
+        return out
+
 
 try:
-    # check whether np.dot supports the out argument
-    np.dot(np.zeros(1), np.zeros(1), out=np.empty(1))
+    with warnings.catch_warnings(record=True):
+        # Don't raise the numpy deprecation warnings that appear in
+        # 1.9, but avoid Python bug due to simplefilter('ignore')
+        warnings.simplefilter('always')
+        sp.csr_matrix([1.0, 2.0, 3.0]).max(axis=0)
+except (TypeError, AttributeError):
+    # in scipy < 14.0, sparse matrix min/max doesn't accept an `axis` argument
+    # the following code is taken from the scipy 0.14 codebase
 
-    # this is ok, just use the existing implementation
-    dot_out = np.dot
+    def _minor_reduce(X, ufunc):
+        major_index = np.flatnonzero(np.diff(X.indptr))
+        value = ufunc.reduceat(X.data, X.indptr[major_index])
+        return major_index, value
 
-except (TypeError, ValueError):
-    # old version of np.dot that does not accept the third argument, define a
-    # pure python workaround:
-    def dot_out(a, b, out=None):
-        if out is not None:
-            out[:] = np.dot(a, b)
-            return out
+    def _min_or_max_axis(X, axis, min_or_max):
+        N = X.shape[axis]
+        if N == 0:
+            raise ValueError("zero-size array to reduction operation")
+        M = X.shape[1 - axis]
+        mat = X.tocsc() if axis == 0 else X.tocsr()
+        mat.sum_duplicates()
+        major_index, value = _minor_reduce(mat, min_or_max)
+        not_full = np.diff(mat.indptr)[major_index] < N
+        value[not_full] = min_or_max(value[not_full], 0)
+        mask = value != 0
+        major_index = np.compress(mask, major_index)
+        value = np.compress(mask, value)
+
+        from scipy.sparse import coo_matrix
+        if axis == 0:
+            res = coo_matrix((value, (np.zeros(len(value)), major_index)),
+                             dtype=X.dtype, shape=(1, M))
         else:
-            return np.dot(a, b)
+            res = coo_matrix((value, (major_index, np.zeros(len(value)))),
+                             dtype=X.dtype, shape=(M, 1))
+        return res.A.ravel()
+
+    def _sparse_min_or_max(X, axis, min_or_max):
+        if axis is None:
+            if 0 in X.shape:
+                raise ValueError("zero-size array to reduction operation")
+            zero = X.dtype.type(0)
+            if X.nnz == 0:
+                return zero
+            m = min_or_max.reduce(X.data.ravel())
+            if X.nnz != np.product(X.shape):
+                m = min_or_max(zero, m)
+            return m
+        if axis < 0:
+            axis += 2
+        if (axis == 0) or (axis == 1):
+            return _min_or_max_axis(X, axis, min_or_max)
+        else:
+            raise ValueError("invalid axis, use 0 for rows, or 1 for columns")
+
+    def sparse_min_max(X, axis):
+        return (_sparse_min_or_max(X, axis, np.minimum),
+                _sparse_min_or_max(X, axis, np.maximum))
+
+else:
+    def sparse_min_max(X, axis):
+        return (X.min(axis=axis).toarray().ravel(),
+                X.max(axis=axis).toarray().ravel())
+
+
+if sp_version < (0, 15):
+    # Backport fix for scikit-learn/scikit-learn#2986 / scipy/scipy#4142
+    from ._scipy_sparse_lsqr_backport import lsqr as sparse_lsqr
+else:
+    from scipy.sparse.linalg import lsqr as sparse_lsqr  # noqa
+
+
+try:  # SciPy >= 0.19
+    from scipy.special import comb, logsumexp
+except ImportError:
+    from scipy.misc import comb, logsumexp  # noqa
+
+
+if sp_version >= (0, 19):
+    def _argmax(arr_or_spmatrix, axis=None):
+        return arr_or_spmatrix.argmax(axis=axis)
+else:
+    # Backport of argmax functionality from scipy 0.19.1, can be removed
+    # once support for scipy 0.18 and below is dropped
+
+    def _find_missing_index(ind, n):
+        for k, a in enumerate(ind):
+            if k != a:
+                return k
+
+        k += 1
+        if k < n:
+            return k
+        else:
+            return -1
+
+    def _arg_min_or_max_axis(self, axis, op, compare):
+        if self.shape[axis] == 0:
+            raise ValueError("Can't apply the operation along a zero-sized "
+                             "dimension.")
+
+        if axis < 0:
+            axis += 2
+
+        zero = self.dtype.type(0)
+
+        mat = self.tocsc() if axis == 0 else self.tocsr()
+        mat.sum_duplicates()
+
+        ret_size, line_size = mat._swap(mat.shape)
+        ret = np.zeros(ret_size, dtype=int)
+
+        nz_lines, = np.nonzero(np.diff(mat.indptr))
+        for i in nz_lines:
+            p, q = mat.indptr[i:i + 2]
+            data = mat.data[p:q]
+            indices = mat.indices[p:q]
+            am = op(data)
+            m = data[am]
+            if compare(m, zero) or q - p == line_size:
+                ret[i] = indices[am]
+            else:
+                zero_ind = _find_missing_index(indices, line_size)
+                if m == zero:
+                    ret[i] = min(am, zero_ind)
+                else:
+                    ret[i] = zero_ind
+
+        if axis == 1:
+            ret = ret.reshape(-1, 1)
+
+        return np.asmatrix(ret)
+
+    def _arg_min_or_max(self, axis, out, op, compare):
+        if out is not None:
+            raise ValueError("Sparse matrices do not support "
+                             "an 'out' parameter.")
+
+        # validateaxis(axis)
+
+        if axis is None:
+            if 0 in self.shape:
+                raise ValueError("Can't apply the operation to "
+                                 "an empty matrix.")
+
+            if self.nnz == 0:
+                return 0
+            else:
+                zero = self.dtype.type(0)
+                mat = self.tocoo()
+                mat.sum_duplicates()
+                am = op(mat.data)
+                m = mat.data[am]
+
+                if compare(m, zero):
+                    return mat.row[am] * mat.shape[1] + mat.col[am]
+                else:
+                    size = np.product(mat.shape)
+                    if size == mat.nnz:
+                        return am
+                    else:
+                        ind = mat.row * mat.shape[1] + mat.col
+                        zero_ind = _find_missing_index(ind, size)
+                        if m == zero:
+                            return min(zero_ind, am)
+                        else:
+                            return zero_ind
+
+        return _arg_min_or_max_axis(self, axis, op, compare)
+
+    def _sparse_argmax(self, axis=None, out=None):
+        return _arg_min_or_max(self, axis, out, np.argmax, np.greater)
+
+    def _argmax(arr_or_matrix, axis=None):
+        if sp.issparse(arr_or_matrix):
+            return _sparse_argmax(arr_or_matrix, axis=axis)
+        else:
+            return arr_or_matrix.argmax(axis=axis)
+
+
+def parallel_helper(obj, methodname, *args, **kwargs):
+    """Workaround for Python 2 limitations of pickling instance methods"""
+    return getattr(obj, methodname)(*args, **kwargs)
+
+
+if 'exist_ok' in signature(os.makedirs).parameters:
+    makedirs = os.makedirs
+else:
+    def makedirs(name, mode=0o777, exist_ok=False):
+        """makedirs(name [, mode=0o777][, exist_ok=False])
+
+        Super-mkdir; create a leaf directory and all intermediate ones.  Works
+        like mkdir, except that any intermediate path segment (not just the
+        rightmost) will be created if it does not exist. If the target
+        directory already exists, raise an OSError if exist_ok is False.
+        Otherwise no exception is raised.  This is recursive.
+
+        """
+
+        try:
+            os.makedirs(name, mode=mode)
+        except OSError as e:
+            if (not exist_ok or e.errno != errno.EEXIST
+                    or not os.path.isdir(name)):
+                raise
+
+
+if np_version < (1, 12):
+    class MaskedArray(np.ma.MaskedArray):
+        # Before numpy 1.12, np.ma.MaskedArray object is not picklable
+        # This fix is needed to make our model_selection.GridSearchCV
+        # picklable as the ``cv_results_`` param uses MaskedArray
+        def __getstate__(self):
+            """Return the internal state of the masked array, for pickling
+            purposes.
+
+            """
+            cf = 'CF'[self.flags.fnc]
+            data_state = super(np.ma.MaskedArray, self).__reduce__()[2]
+            return data_state + (np.ma.getmaskarray(self).tostring(cf),
+                                 self._fill_value)
+else:
+    from numpy.ma import MaskedArray    # noqa
