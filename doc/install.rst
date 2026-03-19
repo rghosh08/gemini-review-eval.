@@ -24,8 +24,6 @@ There are different ways to get scikit-learn installed:
     If you wish to contribute to the project, it's recommended you
     :ref:`install the latest development version<install_bleeding_edge>`.
 
-.. note::
-
 .. _install_official_release:
 
 Installing an official release
@@ -92,6 +90,13 @@ numpy and setuptools.
 
 This package is also expected to work with python(x,y) as of 2.6.5.5.
 
+.. topic:: **Installing on Windows 64bit**
+
+   To install a 64bit version of the scikit, you can download the
+   binaries from http://www.lfd.uci.edu/~gohlke/pythonlibs/#scikit-learn
+   Note that this will require a compatible version of numpy, scipy and
+   matplotlib. The easiest option is to also download them from the same
+   URL.
 
 Building on windows
 -------------------
