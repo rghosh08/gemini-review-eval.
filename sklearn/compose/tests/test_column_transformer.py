@@ -13,7 +13,6 @@ from sklearn.utils.testing import assert_false
 from sklearn.utils.testing import assert_dict_equal
 from sklearn.utils.testing import assert_array_equal
 from sklearn.utils.testing import assert_allclose_dense_sparse
-from sklearn.utils.testing import assert_almost_equal
 
 from sklearn.base import BaseEstimator
 from sklearn.externals import six
@@ -374,8 +373,8 @@ def test_column_transformer_mixed_cols_sparse():
                   dtype='O')
 
     ct = make_column_transformer(
-        (OneHotEncoder(), [0]),
-        ('passthrough', [1, 2]),
+        ([0], OneHotEncoder()),
+        ([1, 2], 'passthrough'),
         sparse_threshold=1.0
     )
 
@@ -387,8 +386,8 @@ def test_column_transformer_mixed_cols_sparse():
                                                     [0, 1, 2, 0]]))
 
     ct = make_column_transformer(
-        (OneHotEncoder(), [0]),
-        ('passthrough', [0]),
+        ([0], OneHotEncoder()),
+        ([0], 'passthrough'),
         sparse_threshold=1.0
     )
     with pytest.raises(ValueError,
@@ -517,39 +516,21 @@ def test_column_transformer_invalid_transformer():
 def test_make_column_transformer():
     scaler = StandardScaler()
     norm = Normalizer()
-    ct = make_column_transformer((scaler, 'first'), (norm, ['second']))
+    ct = make_column_transformer(('first', scaler), (['second'], norm))
     names, transformers, columns = zip(*ct.transformers)
     assert_equal(names, ("standardscaler", "normalizer"))
     assert_equal(transformers, (scaler, norm))
     assert_equal(columns, ('first', ['second']))
 
-    # XXX remove in v0.22
-    with pytest.warns(DeprecationWarning,
-                      match='`make_column_transformer` now expects'):
-        ct1 = make_column_transformer(([0], norm))
-    ct2 = make_column_transformer((norm, [0]))
-    X_array = np.array([[0, 1, 2], [2, 4, 6]]).T
-    assert_almost_equal(ct1.fit_transform(X_array),
-                        ct2.fit_transform(X_array))
-
-    with pytest.warns(DeprecationWarning,
-                      match='`make_column_transformer` now expects'):
-        make_column_transformer(('first', 'drop'))
-
-    with pytest.warns(DeprecationWarning,
-                      match='`make_column_transformer` now expects'):
-        make_column_transformer(('passthrough', 'passthrough'),
-                                ('first', 'drop'))
-
 
 def test_make_column_transformer_kwargs():
     scaler = StandardScaler()
     norm = Normalizer()
-    ct = make_column_transformer((scaler, 'first'), (norm, ['second']),
+    ct = make_column_transformer(('first', scaler), (['second'], norm),
                                  n_jobs=3, remainder='drop',
                                  sparse_threshold=0.5)
     assert_equal(ct.transformers, make_column_transformer(
-        (scaler, 'first'), (norm, ['second'])).transformers)
+        ('first', scaler), (['second'], norm)).transformers)
     assert_equal(ct.n_jobs, 3)
     assert_equal(ct.remainder, 'drop')
     assert_equal(ct.sparse_threshold, 0.5)
@@ -557,7 +538,7 @@ def test_make_column_transformer_kwargs():
     assert_raise_message(
         TypeError,
         'Unknown keyword arguments: "transformer_weights"',
-        make_column_transformer, (scaler, 'first'), (norm, ['second']),
+        make_column_transformer, ('first', scaler), (['second'], norm),
         transformer_weights={'pca': 10, 'Transf': 1}
     )
 
@@ -566,7 +547,7 @@ def test_make_column_transformer_remainder_transformer():
     scaler = StandardScaler()
     norm = Normalizer()
     remainder = StandardScaler()
-    ct = make_column_transformer((scaler, 'first'), (norm, ['second']),
+    ct = make_column_transformer(('first', scaler), (['second'], norm),
                                  remainder=remainder)
     assert ct.remainder == remainder
 
@@ -776,7 +757,7 @@ def test_column_transformer_remainder():
         "or estimator.", ct.fit_transform, X_array)
 
     # check default for make_column_transformer
-    ct = make_column_transformer((Trans(), [0]))
+    ct = make_column_transformer(([0], Trans()))
     assert ct.remainder == 'drop'
 
 

@@ -1,6 +1,8 @@
 #!/bin/bash
 
 set -e
-set -x
 
-make test-doc
+if [[ "$SKIP_TESTS" != "true" ]]; then
+    set -x
+    make test-doc
+fi
