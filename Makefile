@@ -1,70 +1,95 @@
-# simple makefile to simplify repetitive build env management tasks under posix
-
-# caution: testing won't work on windows, see README
-
 PYTHON ?= python
-CYTHON ?= cython
-NOSETESTS ?= nosetests
-CTAGS ?= ctags
 
-# skip doctests on 32bit python
-BITS := $(shell python -c 'import struct; print(8 * struct.calcsize("P"))')
+.PHONY: all style-check type-check clean clean-pyc clean-patchfiles clean-backupfiles \
+        clean-generated pylint reindent test covertest build
 
-ifeq ($(BITS),32)
-  NOSETESTS:=$(NOSETESTS) -c setup32.cfg
-endif
+DONT_CHECK = -i build -i dist -i sphinx/style/jquery.js \
+             -i sphinx/pycode/pgen2 -i sphinx/util/smartypants.py \
+             -i .ropeproject -i doc/_build -i tests/path.py \
+             -i utils/convert.py \
+             -i tests/typing_test_data.py \
+             -i tests/test_autodoc_py35.py \
+             -i tests/roots/test-warnings/undecodable.rst \
+             -i tests/build \
+             -i tests/roots/test-warnings/undecodable.rst \
+             -i sphinx/search/da.py \
+             -i sphinx/search/de.py \
+             -i sphinx/search/en.py \
+             -i sphinx/search/es.py \
+             -i sphinx/search/fi.py \
+             -i sphinx/search/fr.py \
+             -i sphinx/search/hu.py \
+             -i sphinx/search/it.py \
+             -i sphinx/search/ja.py \
+             -i sphinx/search/nl.py \
+             -i sphinx/search/no.py \
+             -i sphinx/search/pt.py \
+             -i sphinx/search/ro.py \
+             -i sphinx/search/ru.py \
+             -i sphinx/search/sv.py \
+             -i sphinx/search/tr.py \
+             -i .tox
 
+all: clean-pyc clean-backupfiles style-check type-check test
 
-all: clean inplace test
+style-check:
+	@PYTHONWARNINGS=all $(PYTHON) utils/check_sources.py $(DONT_CHECK) .
 
-clean-ctags:
-	rm -f tags
+type-check:
+	mypy sphinx/
 
-clean: clean-ctags
-	$(PYTHON) setup.py clean
-	rm -rf dist
+clean: clean-pyc clean-pycache clean-patchfiles clean-backupfiles clean-generated clean-testfiles clean-buildfiles clean-mypyfiles
 
-in: inplace # just a shortcut
-inplace:
-	# to avoid errors in 0.15 upgrade
-	rm -f sklearn/utils/sparsefuncs*.so
-	rm -f sklearn/utils/random*.so
-	$(PYTHON) setup.py build_ext -i
+clean-pyc:
+	find . -name '*.pyc' -exec rm -f {} +
+	find . -name '*.pyo' -exec rm -f {} +
 
-test-code: in
-	$(NOSETESTS) -s -v sklearn
-test-sphinxext:
-	$(NOSETESTS) -s -v doc/sphinxext/
-test-doc:
-ifeq ($(BITS),64)
-	$(NOSETESTS) -s -v doc/*.rst doc/modules/ doc/datasets/ \
-	doc/developers doc/tutorial/basic doc/tutorial/statistical_inference \
-	doc/tutorial/text_analytics
-endif
+clean-pycache:
+	find . -name __pycache__ -exec rm -rf {} +
 
-test-coverage:
-	rm -rf coverage .coverage
-	$(NOSETESTS) -s -v --with-coverage sklearn
+clean-patchfiles:
+	find . -name '*.orig' -exec rm -f {} +
+	find . -name '*.rej' -exec rm -f {} +
 
-test: test-code test-sphinxext test-doc
+clean-backupfiles:
+	find . -name '*~' -exec rm -f {} +
+	find . -name '*.bak' -exec rm -f {} +
+	find . -name '*.swp' -exec rm -f {} +
+	find . -name '*.swo' -exec rm -f {} +
 
-trailing-spaces:
-	find sklearn -name "*.py" -exec perl -pi -e 's/[ \t]*$$//' {} \;
+clean-generated:
+	find . -name '.DS_Store' -exec rm -f {} +
+	rm -f doc/_build/
+	rm -f sphinx/pycode/*.pickle
+	rm -f utils/*3.py*
+	rm -f utils/regression_test.js
 
-cython:
-	python build_tools/cythonize.py sklearn
+clean-testfiles:
+	rm -rf tests/.coverage
+	rm -rf tests/build
+	rm -rf .tox/
+	rm -rf .cache/
 
-ctags:
-	# make tags for symbol based navigation in emacs and vim
-	# Install with: sudo apt-get install exuberant-ctags
-	$(CTAGS) --python-kinds=-i -R sklearn
+clean-buildfiles:
+	rm -rf build
 
-doc: inplace
-	$(MAKE) -C doc html
+clean-mypyfiles:
+	rm -rf .mypy_cache/
 
-doc-noplot: inplace
-	$(MAKE) -C doc html-noplot
+pylint:
+	@pylint --rcfile utils/pylintrc sphinx
 
-code-analysis:
-	flake8 sklearn | grep -v __init__ | grep -v external
-	pylint -E -i y sklearn/ -d E1103,E0611,E1101
+reindent:
+	@$(PYTHON) utils/reindent.py -r -n .
+
+test:
+	@cd tests; $(PYTHON) run.py --ignore py35 -v $(TEST)
+
+test-async:
+	@cd tests; $(PYTHON) run.py -v $(TEST)
+
+covertest:
+	@cd tests; $(PYTHON) run.py -v --cov=sphinx --junitxml=.junit.xml $(TEST)
+
+build:
+	@$(PYTHON) setup.py build

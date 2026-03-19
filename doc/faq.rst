@@ -1,277 +1,299 @@
 .. _faq:
 
-===========================
-Frequently Asked Questions
-===========================
+Sphinx FAQ
+==========
 
-Here we try to give some answers to questions that regularly pop up on the mailing list.
+This is a list of Frequently Asked Questions about Sphinx.  Feel free to
+suggest new entries!
 
-What is the project name (a lot of people get it wrong)?
---------------------------------------------------------
-scikit-learn, but not scikit or SciKit nor sci-kit learn. Also not scikits.learn or scikits-learn, which where previously used.
+How do I...
+-----------
 
-How do you pronounce the project name?
-------------------------------------------
-sy-kit learn. sci stands for science!
+... create PDF files without LaTeX?
+   You can use `rst2pdf <https://github.com/rst2pdf/rst2pdf>`_ version 0.12 or
+   greater which comes with built-in Sphinx integration.  See the
+   :ref:`builders` section for details.
 
-Why scikit?
-------------
-There are multiple scikits, which are scientific toolboxes build around SciPy.
-You can find a list at `<https://scikits.appspot.com/scikits>`_.
-Apart from scikit-learn, another popular one is `scikit-image <http://scikit-image.org/>`_.
+... get section numbers?
+   They are automatic in LaTeX output; for HTML, give a ``:numbered:`` option to
+   the :rst:dir:`toctree` directive where you want to start numbering.
 
-How can I contribute to scikit-learn?
------------------------------------------
-See :ref:`contributing`. Before wanting to add a new algorithm, which is
-usually a major and lengthy undertaking, it is recommended to start with :ref:`known
-issues <easy_issues>`.
+... customize the look of the built HTML files?
+   Use themes, see :doc:`theming`.
 
+... add global substitutions or includes?
+   Add them in the :confval:`rst_epilog` config value.
 
-How can I create a bunch object?
-------------------------------------------------
+... display the whole TOC tree in the sidebar?
+   Use the :data:`toctree` callable in a custom layout template, probably in the
+   ``sidebartoc`` block.
 
-Don't make a bunch object! They are not part of the scikit-learn API. Bunch
-objects are just a way to package some numpy arrays. As a scikit-learn user you
-only ever need numpy arrays to feed your model with data.
+... write my own extension?
+   See the :ref:`extension tutorial <exttut>`.
 
-For instance to train a classifier, all you need is a 2D array ``X`` for the
-input variables and a 1D array ``y`` for the target variables. The array ``X``
-holds the features as columns and samples as rows . The array ``y`` contains
-integer values to encode the class membership of each sample in ``X``.
+... convert from my existing docs using MoinMoin markup?
+   The easiest way is to convert to xhtml, then convert `xhtml to reST`_.
+   You'll still need to mark up classes and such, but the headings and code
+   examples come through cleanly.
 
-To load data as numpy arrays you can use different libraries depending on the
-original data format:
+... create HTML slides from Sphinx documents?
+   See the "Hieroglyph" package at https://github.com/nyergler/hieroglyph.
 
-* `numpy.loadtxt
-  <http://docs.scipy.org/doc/numpy/reference/generated/numpy.loadtxt.html>`_ to
-  load text files (such as CSV) assuming that all the columns have an
-  homogeneous data type (e.g. all numeric values).
+For many more extensions and other contributed stuff, see the sphinx-contrib_
+repository.
 
-* `scipy.io <http://docs.scipy.org/doc/scipy/reference/io.html>`_ for common
-  binary formats often used in scientific computing context.
+.. _sphinx-contrib: https://bitbucket.org/birkenfeld/sphinx-contrib/
 
-* `scipy.misc.imread <http://docs.scipy.org/doc/scipy/reference/generated/scipy.
-  misc.imread.html#scipy.misc.imread>`_ (requires the `Pillow
-  <https://pypi.python.org/pypi/Pillow>`_ package) to load pixel intensities
-  data from various image file formats.
+.. _usingwith:
 
-* `pandas.io <http://pandas.pydata.org/pandas-docs/stable/io.html>`_ to load
-  heterogeneously typed data from various file formats and database protocols
-  that can slice and dice before conversion to numerical features in a numpy
-  array.
-
-Note: if you manage your own numerical data it is recommended to use an
-optimized file format such as HDF5 to reduce data load times. Various libraries
-such as H5Py, PyTables and pandas provides a Python interface for reading and
-writing data in that format.
-
-What are the inclusion criteria for new algorithms ?
-----------------------------------------------------
-
-We only consider well-established algorithms for inclusion. A rule of thumb is
-at least 3 years since publication, 200+ citations and wide use and
-usefulness. A technique that provides a clear-cut improvement (e.g. an
-enhanced data structure or a more efficient approximation technique) on
-a widely-used method will also be considered for inclusion.
-
-From the algorithms or techniques that meet the above criteria, only those
-which fit well within the current API of scikit-learn, that is a ``fit``,
-``predict/transform`` interface and ordinarily having input/output that is a
-numpy array or sparse matrix, are accepted.
-
-The contributor should support the importance of the proposed addition with
-research papers and/or implementations in other similar packages, demonstrate
-its usefulness via common use-cases/applications and corroborate performance
-improvements, if any, with benchmarks and/or plots. It is expected that the 
-proposed algorithm should outperform the methods that are already implemented
-in scikit-learn at least in some areas.
-
-Also note that your implementation need not be in scikit-learn to be used
-together with scikit-learn tools. You can implement your favorite algorithm in
-a scikit-learn compatible way, upload it to github and let us know. We will
-list it under :ref:`related_projects`.
-
-
-Why are you so selective on what algorithms you include in scikit-learn?
-------------------------------------------------------------------------
-Code is maintenance cost, and we need to balance the amount of
-code we have with the size of the team (and add to this the fact that
-complexity scales non linearly with the number of features).
-The package relies on core developers using their free time to
-fix bugs, maintain code and review contributions.
-Any algorithm that is added needs future attention by the developers,
-at which point the original author might long have lost interest.
-Also see `this thread on the mailing list
-<http://sourceforge.net/p/scikit-learn/mailman/scikit-learn-general/thread/CAAkaFLWcBG%2BgtsFQzpTLfZoCsHMDv9UG5WaqT0LwUApte0TVzg%40mail.gmail.com/#msg33104380>`_.
-
-Why did you remove HMMs from scikit-learn?
---------------------------------------------
-See :ref:`adding_graphical_models`.
-
-.. _adding_graphical_models:
-
-Will you add graphical models or sequence prediction to scikit-learn?
----------------------------------------------------------------------
-
-Not in the foreseeable future.
-scikit-learn tries to provide a unified API for the basic tasks in machine
-learning, with pipelines and meta-algorithms like grid search to tie
-everything together. The required concepts, APIs, algorithms and
-expertise required for structured learning are different from what
-scikit-learn has to offer. If we started doing arbitrary structured
-learning, we'd need to redesign the whole package and the project
-would likely collapse under its own weight.
-
-There are two project with API similar to scikit-learn that
-do structured prediction:
-
-* `pystruct <http://pystruct.github.io/>`_ handles general structured
-  learning (focuses on SSVMs on arbitrary graph structures with
-  approximate inference; defines the notion of sample as an instance of
-  the graph structure)
-
-* `seqlearn <http://larsmans.github.io/seqlearn/>`_ handles sequences only
-  (focuses on exact inference; has HMMs, but mostly for the sake of
-  completeness; treats a feature vector as a sample and uses an offset encoding
-  for the dependencies between feature vectors)
-
-Will you add GPU support?
--------------------------
-
-No, or at least not in the near future. The main reason is that GPU support
-will introduce many software dependencies and introduce platform specific
-issues. scikit-learn is designed to be easy to install on a wide variety of
-platforms. Outside of neural networks, GPUs don't play a large role in machine
-learning today, and much larger gains in speed can often be achieved by a
-careful choice of algorithms.
-
-Do you support PyPy?
+Using Sphinx with...
 --------------------
 
-In case you didn't know, `PyPy <http://pypy.org/>`_ is the new, fast,
-just-in-time compiling Python implementation. We don't support it.
-When the `NumPy support <http://buildbot.pypy.org/numpy-status/latest.html>`_
-in PyPy is complete or near-complete, and SciPy is ported over as well,
-we can start thinking of a port.
-We use too much of NumPy to work with a partial implementation.
+Read the Docs
+    https://readthedocs.org is a documentation hosting service based around
+    Sphinx. They will host sphinx documentation, along with supporting a number
+    of other features including version support, PDF generation, and more. The
+    `Getting Started
+    <http://read-the-docs.readthedocs.org/en/latest/getting_started.html>`_
+    guide is a good place to start.
 
-How do I deal with string data (or trees, graphs...)?
------------------------------------------------------
+Epydoc
+   There's a third-party extension providing an `api role`_ which refers to
+   Epydoc's API docs for a given identifier.
 
-scikit-learn estimators assume you'll feed them real-valued feature vectors.
-This assumption is hard-coded in pretty much all of the library.
-However, you can feed non-numerical inputs to estimators in several ways.
+Doxygen
+   Michael Jones is developing a reST/Sphinx bridge to doxygen called `breathe
+   <https://github.com/michaeljones/breathe/tree/master>`_.
 
-If you have text documents, you can use a term frequency features; see
-:ref:`text_feature_extraction` for the built-in *text vectorizers*.
-For more general feature extraction from any kind of data, see
-:ref:`dict_feature_extraction` and :ref:`feature_hashing`.
+SCons
+   Glenn Hutchings has written a SCons build script to build Sphinx
+   documentation; it is hosted here: https://bitbucket.org/zondo/sphinx-scons
 
-Another common case is when you have non-numerical data and a custom distance
-(or similarity) metric on these data. Examples include strings with edit
-distance (aka. Levenshtein distance; e.g., DNA or RNA sequences). These can be
-encoded as numbers, but doing so is painful and error-prone. Working with
-distance metrics on arbitrary data can be done in two ways.
+PyPI
+   Jannis Leidel wrote a `setuptools command
+   <https://pypi.python.org/pypi/Sphinx-PyPI-upload>`_ that automatically
+   uploads Sphinx documentation to the PyPI package documentation area at
+   http://pythonhosted.org/.
 
-Firstly, many estimators take precomputed distance/similarity matrices, so if
-the dataset is not too large, you can compute distances for all pairs of inputs.
-If the dataset is large, you can use feature vectors with only one "feature",
-which is an index into a separate data structure, and supply a custom metric
-function that looks up the actual data in this data structure. E.g., to use
-DBSCAN with Levenshtein distances::
+GitHub Pages
+   Directories starting with underscores are ignored by default which breaks
+   static files in Sphinx.  GitHub's preprocessor can be `disabled
+   <https://github.com/blog/572-bypassing-jekyll-on-github-pages>`_ to support
+   Sphinx HTML output properly.
 
-    >>> from leven import levenshtein       # doctest: +SKIP
-    >>> import numpy as np
-    >>> from sklearn.cluster import dbscan
-    >>> data = ["ACCTCCTAGAAG", "ACCTACTAGAAGTT", "GAATATTAGGCCGA"]
-    >>> def lev_metric(x, y):
-    ...     i, j = int(x[0]), int(y[0])     # extract indices
-    ...     return levenshtein(data[i], data[j])
-    ...
-    >>> X = np.arange(len(data)).reshape(-1, 1)
-    >>> X
-    array([[0],
-           [1],
-           [2]])
-    >>> dbscan(X, metric=lev_metric, eps=5, min_samples=2)  # doctest: +SKIP
-    ([0, 1], array([ 0,  0, -1]))
+MediaWiki
+   See https://bitbucket.org/kevindunn/sphinx-wiki/wiki/Home, a project by Kevin Dunn.
 
-(This uses the third-party edit distance package ``leven``.)
+Google Analytics
+   You can use a custom ``layout.html`` template, like this:
 
-Similar tricks can be used, with some care, for tree kernels, graph kernels,
-etc.
+   .. code-block:: html+django
 
+      {% extends "!layout.html" %}
 
-Why do I sometime get a crash/freeze with n_jobs > 1 under OSX or Linux?
-------------------------------------------------------------------------
+      {%- block extrahead %}
+      {{ super() }}
+      <script type="text/javascript">
+        var _gaq = _gaq || [];
+        _gaq.push(['_setAccount', 'XXX account number XXX']);
+        _gaq.push(['_trackPageview']);
+      </script>
+      {% endblock %}
 
-Several scikit-learn tools such as ``GridSearchCV`` and ``cross_val_score``
-rely internally on Python's `multiprocessing` module to parallelize execution
-onto several Python processes by passing ``n_jobs > 1`` as argument.
-
-The problem is that Python ``multiprocessing`` does a ``fork`` system call
-without following it with an ``exec`` system call for performance reasons. Many
-libraries like (some versions of) Accelerate / vecLib under OSX, (some versions
-of) MKL, the OpenMP runtime of GCC, nvidia's Cuda (and probably many others),
-manage their own internal thread pool. Upon a call to `fork`, the thread pool
-state in the child process is corrupted: the thread pool believes it has many
-threads while only the main thread state has been forked. It is possible to
-change the libraries to make them detect when a fork happens and reinitialize
-the thread pool in that case: we did that for OpenBLAS (merged upstream in
-master since 0.2.10) and we contributed a `patch
-<https://gcc.gnu.org/bugzilla/show_bug.cgi?id=60035>`_ to GCC's OpenMP runtime
-(not yet reviewed).
-
-But in the end the real culprit is Python's ``multiprocessing`` that does
-``fork`` without ``exec`` to reduce the overhead of starting and using new
-Python processes for parallel computing. Unfortunately this is a violation of
-the POSIX standard and therefore some software editors like Apple refuse to
-consider the lack of fork-safety in Accelerate / vecLib as a bug.
-
-In Python 3.4+ it is now possible to configure ``multiprocessing`` to use the
-'forkserver' or 'spawn' start methods (instead of the default 'fork') to manage
-the process pools. This makes it possible to not be subject to this issue
-anymore. The version of joblib shipped with scikit-learn automatically uses
-that setting by default (under Python 3.4 and later).
-
-If you have custom code that uses ``multiprocessing`` directly instead of using
-it via joblib you can enable the 'forkserver' mode globally for your
-program: Insert the following instructions in your main script::
-
-    import multiprocessing
-
-    # other imports, custom code, load data, define model...
-
-    if __name__ == '__main__':
-        multiprocessing.set_start_method('forkserver')
-
-        # call scikit-learn utils with n_jobs > 1 here
-
-You can find more default on the new start methods in the `multiprocessing
-documentation <https://docs.python.org/3/library/multiprocessing.html#contexts-and-start-methods>`_.
+      {% block footer %}
+      {{ super() }}
+      <div class="footer">This page uses <a href="http://analytics.google.com/">
+      Google Analytics</a> to collect statistics. You can disable it by blocking
+      the JavaScript coming from www.google-analytics.com.
+      <script type="text/javascript">
+        (function() {
+          var ga = document.createElement('script');
+          ga.src = ('https:' == document.location.protocol ?
+                    'https://ssl' : 'http://www') + '.google-analytics.com/ga.js';
+          ga.setAttribute('async', 'true');
+          document.documentElement.firstChild.appendChild(ga);
+        })();
+      </script>
+      </div>
+      {% endblock %}
 
 
-Why is there no support for deep learning / Will there be support for deep learning in scikit-learn?
-----------------------------------------------------------------------------------------------------
-Deep learning requires a rich vocabulary to define an architecture and the
-use of GPUs for efficient computing. However, neither of these fit within
-the design constraints of scikit-learn. As a result, deep learning is
-currently out of scope for what scikit-learn seeks to achieve.
+.. _api role: http://git.savannah.gnu.org/cgit/kenozooid.git/tree/doc/extapi.py
+.. _xhtml to reST: http://docutils.sourceforge.net/sandbox/xhtml2rest/xhtml2rest.py
 
 
-Why is my pull request not getting any attention?
--------------------------------------------------
-The scikit-learn review process takes a significant amount of time, and
-contributors should not be discouraged by a lack of activity or review on
-their pull request. We care a lot about getting things right
-the first time, as maintenance and later change comes at a high cost.
-We rarely release any "experimental" code, so all of our contributions
-will be subject to high use immediately and should be of the highest
-quality possible initially.
+.. _epub-faq:
 
-Beyond that, scikit-learn is limited in its reviewing bandwidth; many of the
-reviewers and core developers are working on scikit-learn on their own time.
-If a review of your pull request comes slowly, it is likely because the
-reviewers are busy. We ask for your understanding and request that you
-not close your pull request or discontinue your work solely because of
-this reason.
+Epub info
+---------
+
+The following list gives some hints for the creation of epub files:
+
+* Split the text into several files. The longer the individual HTML files are,
+  the longer it takes the ebook reader to render them.  In extreme cases, the
+  rendering can take up to one minute.
+
+* Try to minimize the markup.  This also pays in rendering time.
+
+* For some readers you can use embedded or external fonts using the CSS
+  ``@font-face`` directive.  This is *extremely* useful for code listings which
+  are often cut at the right margin.  The default Courier font (or variant) is
+  quite wide and you can only display up to 60 characters on a line.  If you
+  replace it with a narrower font, you can get more characters on a line.  You
+  may even use `FontForge <http://fontforge.github.io/>`_ and create
+  narrow variants of some free font.  In my case I get up to 70 characters on a
+  line.
+
+  You may have to experiment a little until you get reasonable results.
+
+* Test the created epubs. You can use several alternatives.  The ones I am aware
+  of are Epubcheck_, Calibre_, FBreader_ (although it does not render the CSS),
+  and Bookworm_.  For bookworm you can download the source from
+  https://code.google.com/archive/p/threepress and run your own local server.
+
+* Large floating divs are not displayed properly.
+  If they cover more than one page, the div is only shown on the first page.
+  In that case you can copy the :file:`epub.css` from the
+  ``sphinx/themes/epub/static/`` directory to your local ``_static/``
+  directory and remove the float settings.
+
+* Files that are inserted outside of the ``toctree`` directive must be manually
+  included. This sometimes applies to appendixes, e.g. the glossary or
+  the indices.  You can add them with the :confval:`epub_post_files` option.
+
+* The handling of the epub cover page differs from the reStructuredText
+  procedure which automatically resolves image paths and puts the images
+  into the ``_images`` directory.  For the epub cover page put the image in the
+  :confval:`html_static_path` directory and reference it with its full path in
+  the :confval:`epub_cover` config option.
+
+* kindlegen_ command can convert from epub3 resulting file to ``.mobi`` file
+  for Kindle. You can get ``yourdoc.mobi`` under ``_build/epub`` after the
+  following command:
+
+  .. code-block:: bash
+
+     $ make epub
+     $ kindlegen _build/epub/yourdoc.epub
+
+  kindlegen commands doesn't accept documents that have section
+  titles surrounding ``toctree`` directive:
+
+  .. code-block:: rst
+
+     Section Title
+     =============
+
+     .. toctree::
+
+        subdocument
+
+     Section After Toc Tree
+     ======================
+
+  kindlegen assumes all documents order in line, but resulting document
+  has complecated order for kindlegen::
+
+     ``parent.xhtml`` -> ``child.xhtml`` -> ``parent.xhtml``
+
+  If you got the following error, fix document structure::
+
+     Error(prcgen):E24011: TOC section scope is not included in the parent chapter:(title)
+     Error(prcgen):E24001: The table of content could not be built.
+
+.. _Epubcheck: https://github.com/IDPF/epubcheck
+.. _Calibre: http://calibre-ebook.com/
+.. _FBreader: https://fbreader.org/
+.. _Bookworm: http://www.oreilly.com/bookworm/index.html
+.. _kindlegen: https://www.amazon.com/gp/feature.html?docId=1000765211
+
+.. _texinfo-faq:
+
+Texinfo info
+------------
+
+There are two main programs for reading Info files, ``info`` and GNU Emacs.  The
+``info`` program has less features but is available in most Unix environments
+and can be quickly accessed from the terminal.  Emacs provides better font and
+color display and supports extensive customization (of course).
+
+.. _texinfo-links:
+
+Displaying Links
+~~~~~~~~~~~~~~~~
+
+One noticeable problem you may encounter with the generated Info files is how
+references are displayed.  If you read the source of an Info file, a reference
+to this section would look like::
+
+    * note Displaying Links: target-id
+
+In the stand-alone reader, ``info``, references are displayed just as they
+appear in the source.  Emacs, on the other-hand, will by default replace
+``*note:`` with ``see`` and hide the ``target-id``.  For example:
+
+    :ref:`texinfo-links`
+
+The exact behavior of how Emacs displays references is dependent on the variable
+``Info-hide-note-references``.  If set to the value of ``hide``, Emacs will hide
+both the ``*note:`` part and the ``target-id``.  This is generally the best way
+to view Sphinx-based documents since they often make frequent use of links and
+do not take this limitation into account.  However, changing this variable
+affects how all Info documents are displayed and most due take this behavior
+into account.
+
+If you want Emacs to display Info files produced by Sphinx using the value
+``hide`` for ``Info-hide-note-references`` and the default value for all other
+Info files, try adding the following Emacs Lisp code to your start-up file,
+``~/.emacs.d/init.el``.
+
+.. code-block:: elisp
+
+   (defadvice info-insert-file-contents (after
+                                         sphinx-info-insert-file-contents
+                                         activate)
+     "Hack to make `Info-hide-note-references' buffer-local and
+   automatically set to `hide' iff it can be determined that this file
+   was created from a Texinfo file generated by Docutils or Sphinx."
+     (set (make-local-variable 'Info-hide-note-references)
+          (default-value 'Info-hide-note-references))
+     (save-excursion
+       (save-restriction
+         (widen) (goto-char (point-min))
+         (when (re-search-forward
+                "^Generated by \\(Sphinx\\|Docutils\\)"
+                (save-excursion (search-forward "\x1f" nil t)) t)
+           (set (make-local-variable 'Info-hide-note-references)
+                'hide)))))
+
+
+Notes
+~~~~~
+
+The following notes may be helpful if you want to create Texinfo files:
+
+- Each section corresponds to a different ``node`` in the Info file.
+
+- Colons (``:``) cannot be properly escaped in menu entries and xrefs.
+  They will be replaced with semicolons (``;``).
+
+- Links to external Info files can be created using the somewhat official URI
+  scheme ``info``.  For example::
+
+     info:Texinfo#makeinfo_options
+
+- Inline markup
+
+  The standard formatting for ``*strong*`` and ``_emphasis_`` can
+  result in ambiguous output when used to markup parameter names and
+  other values.  Since this is a fairly common practice, the default
+  formatting has been changed so that ``emphasis`` and ``strong`` are
+  now displayed like ```literal'``\s.
+
+  The standard formatting can be re-enabled by adding the following to
+  your :file:`conf.py`::
+
+     texinfo_elements = {'preamble': """
+     @definfoenclose strong,*,*
+     @definfoenclose emph,_,_
+     """}
