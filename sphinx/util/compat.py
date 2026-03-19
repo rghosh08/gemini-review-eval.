@@ -1,48 +1,33 @@
-# -*- coding: utf-8 -*-
-"""
-    sphinx.util.compat
-    ~~~~~~~~~~~~~~~~~~
-
-    Stuff for docutils compatibility.
-
-    :copyright: Copyright 2007-2016 by the Sphinx team, see AUTHORS.
-    :license: BSD, see LICENSE for details.
-"""
-from __future__ import absolute_import
+"""modules for backward compatibility"""
 
 import sys
-import warnings
+from typing import TYPE_CHECKING, Any, Dict
 
-from docutils.parsers.rst import Directive  # noqa
-from docutils import __version__ as _du_version
-
-from sphinx.deprecation import RemovedInSphinx17Warning
-
-docutils_version = tuple(int(x) for x in _du_version.split('.')[:2])
-
-if False:
-    # For type annotation
-    from typing import Any  # NOQA
+if TYPE_CHECKING:
+    from sphinx.application import Sphinx
 
 
-class _DeprecationWrapper(object):
-    def __init__(self, mod, deprecated):
-        # type: (Any, Dict) -> None
-        self._mod = mod
-        self._deprecated = deprecated
+def register_application_for_autosummary(app: "Sphinx") -> None:
+    """Register application object to autosummary module.
 
-    def __getattr__(self, attr):
-        # type: (str) -> Any
-        if attr in self._deprecated:
-            warnings.warn("sphinx.util.compat.%s is deprecated and will be "
-                          "removed in Sphinx 1.7, please use the standard "
-                          "library version instead." % attr,
-                          RemovedInSphinx17Warning, stacklevel=2)
-            return self._deprecated[attr]
-        return getattr(self._mod, attr)
+    Since Sphinx-1.7, documenters and attrgetters are registered into
+    application object.  As a result, the arguments of
+    ``get_documenter()`` has been changed.  To keep compatibility,
+    this handler registers application object to the module.
+    """
+    if 'sphinx.ext.autosummary' in sys.modules:
+        from sphinx.ext import autosummary
+        if hasattr(autosummary, '_objects'):
+            autosummary._objects['_app'] = app  # type: ignore
+        else:
+            autosummary._app = app  # type: ignore
 
 
-sys.modules[__name__] = _DeprecationWrapper(sys.modules[__name__], dict(  # type: ignore
-    docutils_version = docutils_version,
-    Directive = Directive,
-))
+def setup(app: "Sphinx") -> Dict[str, Any]:
+    app.connect('builder-inited', register_application_for_autosummary, priority=100)
+
+    return {
+        'version': 'builtin',
+        'parallel_read_safe': True,
+        'parallel_write_safe': True,
+    }

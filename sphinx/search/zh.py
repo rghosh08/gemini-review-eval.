@@ -1,16 +1,8 @@
-# -*- coding: utf-8 -*-
-"""
-    sphinx.search.zh
-    ~~~~~~~~~~~~~~~~
-
-    Chinese search language: includes routine to split words.
-
-    :copyright: Copyright 2007-2016 by the Sphinx team, see AUTHORS.
-    :license: BSD, see LICENSE for details.
-"""
+"""Chinese search language: includes routine to split words."""
 
 import os
 import re
+from typing import Dict, List
 
 from sphinx.search import SearchLanguage
 from sphinx.util.stemmer import get_stemmer
@@ -229,30 +221,39 @@ class SearchChinese(SearchLanguage):
     language_name = 'Chinese'
     js_stemmer_code = js_porter_stemmer
     stopwords = english_stopwords
-    latin1_letters = re.compile(r'\w+(?u)[\u0000-\u00ff]')
+    latin1_letters = re.compile(r'[a-zA-Z0-9_]+')
+    latin_terms: List[str] = []
 
-    def init(self, options):
-        # type: (Dict) -> None
+    def init(self, options: Dict) -> None:
         if JIEBA:
             dict_path = options.get('dict')
             if dict_path and os.path.isfile(dict_path):
-                jieba.set_dictionary(dict_path)
+                jieba.load_userdict(dict_path)
 
         self.stemmer = get_stemmer()
 
-    def split(self, input):
-        # type: (unicode) -> List[unicode]
-        chinese = []  # type: List[unicode]
+    def split(self, input: str) -> List[str]:
+        chinese: List[str] = []
         if JIEBA:
             chinese = list(jieba.cut_for_search(input))
 
-        latin1 = self.latin1_letters.findall(input)  # type: ignore
+        latin1 = \
+            [term.strip() for term in self.latin1_letters.findall(input)]
+        self.latin_terms.extend(latin1)
         return chinese + latin1
 
-    def word_filter(self, stemmed_word):
-        # type: (unicode) -> bool
+    def word_filter(self, stemmed_word: str) -> bool:
         return len(stemmed_word) > 1
 
-    def stem(self, word):
-        # type: (unicode) -> unicode
-        return self.stemmer.stem(word)
+    def stem(self, word: str) -> str:
+        # Don't stem Latin words that are long enough to be relevant for search
+        # if not stemmed, but would be too short after being stemmed
+        # avoids some issues with acronyms
+        should_not_be_stemmed = (
+            word in self.latin_terms and
+            len(word) >= 3 and
+            len(self.stemmer.stem(word.lower())) < 3
+        )
+        if should_not_be_stemmed:
+            return word.lower()
+        return self.stemmer.stem(word.lower())

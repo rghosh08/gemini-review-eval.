@@ -1,13 +1,6 @@
-# -*- coding: utf-8 -*-
-"""
-    sphinx.search.en
-    ~~~~~~~~~~~~~~~~
+"""English search language: includes the JS porter stemmer."""
 
-    English search language: includes the JS porter stemmer.
-
-    :copyright: Copyright 2007-2016 by the Sphinx team, see AUTHORS.
-    :license: BSD, see LICENSE for details.
-"""
+from typing import Dict
 
 from sphinx.search import SearchLanguage
 from sphinx.util.stemmer import get_stemmer
@@ -217,10 +210,8 @@ class SearchEnglish(SearchLanguage):
     js_stemmer_code = js_porter_stemmer
     stopwords = english_stopwords
 
-    def init(self, options):
-        # type: (Dict) -> None
+    def init(self, options: Dict) -> None:
         self.stemmer = get_stemmer()
 
-    def stem(self, word):
-        # type: (unicode) -> unicode
+    def stem(self, word: str) -> str:
         return self.stemmer.stem(word.lower())

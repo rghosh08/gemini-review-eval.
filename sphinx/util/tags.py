@@ -1,22 +1,11 @@
-# -*- coding: utf-8 -*-
-"""
-    sphinx.util.tags
-    ~~~~~~~~~~~~~~~~
+from typing import Iterator, List
 
-    :copyright: Copyright 2007-2016 by the Sphinx team, see AUTHORS.
-    :license: BSD, see LICENSE for details.
-"""
-
-# (ab)use the Jinja parser for parsing our boolean expressions
 from jinja2 import nodes
-from jinja2.parser import Parser
 from jinja2.environment import Environment
+from jinja2.nodes import Node
+from jinja2.parser import Parser
 
 env = Environment()
-
-if False:
-    # For type annotation
-    from typing import Iterator  # NOQA
 
 
 class BooleanParser(Parser):
@@ -24,8 +13,8 @@ class BooleanParser(Parser):
     Only allow condition exprs and/or/not operations.
     """
 
-    def parse_compare(self):
-        # type: () -> None
+    def parse_compare(self) -> Node:
+        node: Node
         token = self.stream.current
         if token.type == 'name':
             if token.value in ('true', 'false', 'True', 'False'):
@@ -45,39 +34,32 @@ class BooleanParser(Parser):
         return node
 
 
-class Tags(object):
-    def __init__(self, tags=None):
-        # type: (List[unicode]) -> None
+class Tags:
+    def __init__(self, tags: List[str] = None) -> None:
         self.tags = dict.fromkeys(tags or [], True)
 
-    def has(self, tag):
-        # type: (unicode) -> bool
+    def has(self, tag: str) -> bool:
         return tag in self.tags
 
     __contains__ = has
 
-    def __iter__(self):
-        # type: () -> Iterator[unicode]
+    def __iter__(self) -> Iterator[str]:
         return iter(self.tags)
 
-    def add(self, tag):
-        # type: (unicode) -> None
+    def add(self, tag: str) -> None:
         self.tags[tag] = True
 
-    def remove(self, tag):
-        # type: (unicode) -> None
+    def remove(self, tag: str) -> None:
         self.tags.pop(tag, None)
 
-    def eval_condition(self, condition):
-        # type: (unicode) -> bool
+    def eval_condition(self, condition: str) -> bool:
         # exceptions are handled by the caller
         parser = BooleanParser(env, condition, state='variable')
         expr = parser.parse_expression()
         if not parser.stream.eos:
             raise ValueError('chunk after expression')
 
-        def eval_node(node):
-            # type: (nodes.Node) -> bool
+        def eval_node(node: Node) -> bool:
             if isinstance(node, nodes.CondExpr):
                 if eval_node(node.test):
                     return eval_node(node.expr1)

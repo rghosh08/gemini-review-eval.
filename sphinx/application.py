@@ -1,100 +1,78 @@
-# -*- coding: utf-8 -*-
+"""Sphinx application class and extensibility interface.
+
+Gracefully adapted from the TextPress system by Armin.
 """
-    sphinx.application
-    ~~~~~~~~~~~~~~~~~~
-
-    Sphinx application object.
-
-    Gracefully adapted from the TextPress system by Armin.
-
-    :copyright: Copyright 2007-2016 by the Sphinx team, see AUTHORS.
-    :license: BSD, see LICENSE for details.
-"""
-from __future__ import print_function
 
 import os
+import pickle
 import sys
-import types
 import warnings
-import posixpath
-import traceback
-from os import path
 from collections import deque
-
-from six import iteritems, itervalues
-from six.moves import cStringIO
+from io import StringIO
+from os import path
+from typing import IO, TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple, Type, Union
 
 from docutils import nodes
-from docutils.parsers.rst import convert_directive_function, \
-    directives, roles
+from docutils.nodes import Element, TextElement
+from docutils.parsers import Parser
+from docutils.parsers.rst import Directive, roles
+from docutils.transforms import Transform
+from pygments.lexer import Lexer
 
 import sphinx
-from sphinx import package_dir, locale
+from sphinx import locale, package_dir
 from sphinx.config import Config
-from sphinx.errors import SphinxError, ExtensionError, VersionRequirementError, \
-    ConfigError
-from sphinx.domains import ObjType
-from sphinx.domains.std import GenericObject, Target, StandardDomain
-from sphinx.deprecation import RemovedInSphinx17Warning, RemovedInSphinx20Warning
+from sphinx.deprecation import RemovedInSphinx60Warning
+from sphinx.domains import Domain, Index
 from sphinx.environment import BuildEnvironment
-from sphinx.io import SphinxStandaloneReader
+from sphinx.environment.collectors import EnvironmentCollector
+from sphinx.errors import ApplicationError, ConfigError, VersionRequirementError
+from sphinx.events import EventManager
+from sphinx.extension import Extension
+from sphinx.highlighting import lexer_classes
+from sphinx.locale import __
+from sphinx.project import Project
+from sphinx.registry import SphinxComponentRegistry
 from sphinx.roles import XRefRole
-from sphinx.util import pycompat  # noqa: F401
-from sphinx.util import import_object
-from sphinx.util import logging
-from sphinx.util import status_iterator, old_status_iterator, display_chunk
+from sphinx.theming import Theme
+from sphinx.util import docutils, logging, progress_message
+from sphinx.util.build_phase import BuildPhase
+from sphinx.util.console import bold  # type: ignore
+from sphinx.util.i18n import CatalogRepository
+from sphinx.util.logging import prefixed_warnings
+from sphinx.util.osutil import abspath, ensuredir, relpath
 from sphinx.util.tags import Tags
-from sphinx.util.osutil import ENOENT
-from sphinx.util.console import bold, darkgreen  # type: ignore
-from sphinx.util.i18n import find_catalog_source_files
+from sphinx.util.typing import RoleFunction, TitleGetter
 
-if False:
-    # For type annotation
-    from typing import Any, Callable, IO, Iterable, Iterator, Tuple, Type, Union  # NOQA
-    from docutils.parsers import Parser  # NOQA
-    from docutils.transform import Transform  # NOQA
-    from sphinx.builders import Builder  # NOQA
-    from sphinx.domains import Domain, Index  # NOQA
-    from sphinx.environment.collectors import EnvironmentCollector  # NOQA
+if TYPE_CHECKING:
+    from docutils.nodes import Node  # NOQA
 
-# List of all known core events. Maps name to arguments description.
-events = {
-    'builder-inited': '',
-    'env-get-outdated': 'env, added, changed, removed',
-    'env-get-updated': 'env',
-    'env-purge-doc': 'env, docname',
-    'env-before-read-docs': 'env, docnames',
-    'source-read': 'docname, source text',
-    'doctree-read': 'the doctree before being pickled',
-    'env-merge-info': 'env, read docnames, other env instance',
-    'missing-reference': 'env, node, contnode',
-    'doctree-resolved': 'doctree, docname',
-    'env-updated': 'env',
-    'html-collect-pages': 'builder',
-    'html-page-context': 'pagename, context, doctree or None',
-    'build-finished': 'exception',
-}  # type: Dict[unicode, unicode]
+    from sphinx.builders import Builder
+
+
 builtin_extensions = (
-    'sphinx.builders.applehelp',
+    'sphinx.addnodes',
     'sphinx.builders.changes',
-    'sphinx.builders.epub',
     'sphinx.builders.epub3',
-    'sphinx.builders.devhelp',
+    'sphinx.builders.dirhtml',
     'sphinx.builders.dummy',
     'sphinx.builders.gettext',
     'sphinx.builders.html',
-    'sphinx.builders.htmlhelp',
     'sphinx.builders.latex',
     'sphinx.builders.linkcheck',
     'sphinx.builders.manpage',
-    'sphinx.builders.qthelp',
+    'sphinx.builders.singlehtml',
     'sphinx.builders.texinfo',
     'sphinx.builders.text',
-    'sphinx.builders.websupport',
     'sphinx.builders.xml',
+    'sphinx.config',
     'sphinx.domains.c',
+    'sphinx.domains.changeset',
+    'sphinx.domains.citation',
     'sphinx.domains.cpp',
+    'sphinx.domains.index',
     'sphinx.domains.javascript',
+    'sphinx.domains.math',
     'sphinx.domains.python',
     'sphinx.domains.rst',
     'sphinx.domains.std',
@@ -102,246 +80,244 @@ builtin_extensions = (
     'sphinx.directives.code',
     'sphinx.directives.other',
     'sphinx.directives.patches',
+    'sphinx.extension',
+    'sphinx.parsers',
+    'sphinx.registry',
     'sphinx.roles',
+    'sphinx.transforms',
+    'sphinx.transforms.compact_bullet_list',
+    'sphinx.transforms.i18n',
+    'sphinx.transforms.references',
+    'sphinx.transforms.post_transforms',
+    'sphinx.transforms.post_transforms.code',
+    'sphinx.transforms.post_transforms.images',
+    'sphinx.util.compat',
+    'sphinx.versioning',
     # collectors should be loaded by specific order
     'sphinx.environment.collectors.dependencies',
     'sphinx.environment.collectors.asset',
     'sphinx.environment.collectors.metadata',
     'sphinx.environment.collectors.title',
     'sphinx.environment.collectors.toctree',
-    'sphinx.environment.collectors.indexentries',
-)  # type: Tuple[unicode, ...]
+    # 1st party extensions
+    'sphinxcontrib.applehelp',
+    'sphinxcontrib.devhelp',
+    'sphinxcontrib.htmlhelp',
+    'sphinxcontrib.serializinghtml',
+    'sphinxcontrib.qthelp',
+    # Strictly, alabaster theme is not a builtin extension,
+    # but it is loaded automatically to use it as default theme.
+    'alabaster',
+)
 
-CONFIG_FILENAME = 'conf.py'
 ENV_PICKLE_FILENAME = 'environment.pickle'
-
-# list of deprecated extensions. Keys are extension name.
-# Values are Sphinx version that merge the extension.
-EXTENSION_BLACKLIST = {"sphinxjp.themecore": "1.2"}  # type: Dict[unicode, unicode]
 
 logger = logging.getLogger(__name__)
 
 
-class Sphinx(object):
+class Sphinx:
+    """The main application class and extensibility interface.
 
-    def __init__(self, srcdir, confdir, outdir, doctreedir, buildername,
-                 confoverrides=None, status=sys.stdout, warning=sys.stderr,
-                 freshenv=False, warningiserror=False, tags=None, verbosity=0,
-                 parallel=0):
-        # type: (unicode, unicode, unicode, unicode, unicode, Dict, IO, IO, bool, bool, List[unicode], int, int) -> None  # NOQA
+    :ivar srcdir: Directory containing source.
+    :ivar confdir: Directory containing ``conf.py``.
+    :ivar doctreedir: Directory for storing pickled doctrees.
+    :ivar outdir: Directory for storing build documents.
+    """
+
+    warningiserror: bool
+    _warncount: int
+
+    def __init__(self, srcdir: str, confdir: Optional[str], outdir: str, doctreedir: str,
+                 buildername: str, confoverrides: Dict = None,
+                 status: IO = sys.stdout, warning: IO = sys.stderr,
+                 freshenv: bool = False, warningiserror: bool = False, tags: List[str] = None,
+                 verbosity: int = 0, parallel: int = 0, keep_going: bool = False) -> None:
+        self.phase = BuildPhase.INITIALIZATION
         self.verbosity = verbosity
-        self.next_listener_id = 0
-        self._extensions = {}                   # type: Dict[unicode, Any]
-        self._extension_metadata = {}           # type: Dict[unicode, Dict[unicode, Any]]
-        self._additional_source_parsers = {}    # type: Dict[unicode, Parser]
-        self._listeners = {}                    # type: Dict[unicode, Dict[int, Callable]]
-        self._setting_up_extension = ['?']      # type: List[unicode]
-        self.domains = {}                       # type: Dict[unicode, Type[Domain]]
-        self.buildername = buildername
-        self.builderclasses = {}                # type: Dict[unicode, Type[Builder]]
-        self.builder = None                     # type: Builder
-        self.env = None                         # type: BuildEnvironment
-        self.enumerable_nodes = {}              # type: Dict[nodes.Node, Tuple[unicode, Callable]]  # NOQA
+        self.extensions: Dict[str, Extension] = {}
+        self.builder: Optional[Builder] = None
+        self.env: Optional[BuildEnvironment] = None
+        self.project: Optional[Project] = None
+        self.registry = SphinxComponentRegistry()
 
-        self.srcdir = srcdir
-        self.confdir = confdir
-        self.outdir = outdir
-        self.doctreedir = doctreedir
+        # validate provided directories
+        self.srcdir = abspath(srcdir)
+        self.outdir = abspath(outdir)
+        self.doctreedir = abspath(doctreedir)
+
+        if not path.isdir(self.srcdir):
+            raise ApplicationError(__('Cannot find source directory (%s)') %
+                                   self.srcdir)
+
+        if path.exists(self.outdir) and not path.isdir(self.outdir):
+            raise ApplicationError(__('Output directory (%s) is not a directory') %
+                                   self.outdir)
+
+        if self.srcdir == self.outdir:
+            raise ApplicationError(__('Source directory and destination '
+                                      'directory cannot be identical'))
 
         self.parallel = parallel
 
         if status is None:
-            self._status = cStringIO()      # type: IO
-            self.quiet = True
+            self._status: IO = StringIO()
+            self.quiet: bool = True
         else:
             self._status = status
             self.quiet = False
 
         if warning is None:
-            self._warning = cStringIO()     # type: IO
+            self._warning: IO = StringIO()
         else:
             self._warning = warning
         self._warncount = 0
-        self.warningiserror = warningiserror
+        self.keep_going = warningiserror and keep_going
+        if self.keep_going:
+            self.warningiserror = False
+        else:
+            self.warningiserror = warningiserror
         logging.setup(self, self._status, self._warning)
 
-        self._events = events.copy()
-        self._translators = {}              # type: Dict[unicode, nodes.GenericNodeVisitor]
+        self.events = EventManager(self)
 
         # keep last few messages for traceback
-        self.messagelog = deque(maxlen=10)  # type: deque
+        # This will be filled by sphinx.util.logging.LastMessagesWriter
+        self.messagelog: deque = deque(maxlen=10)
 
         # say hello to the world
-        logger.info(bold('Running Sphinx v%s' % sphinx.__display_version__))
+        logger.info(bold(__('Running Sphinx v%s') % sphinx.__display_version__))
 
         # status code for command-line application
         self.statuscode = 0
 
-        if not path.isdir(outdir):
-            logger.info('making output directory...')
-            os.makedirs(outdir)
-
         # read config
         self.tags = Tags(tags)
-        self.config = Config(confdir, CONFIG_FILENAME,
-                             confoverrides or {}, self.tags)
-        self.config.check_unicode()
-        # defer checking types until i18n has been initialized
+        if confdir is None:
+            # set confdir to srcdir if -C given (!= no confdir); a few pieces
+            # of code expect a confdir to be set
+            self.confdir = self.srcdir
+            self.config = Config({}, confoverrides or {})
+        else:
+            self.confdir = abspath(confdir)
+            self.config = Config.read(self.confdir, confoverrides or {}, self.tags)
 
-        # initialize some limited config variables before loading extensions
+        # initialize some limited config variables before initialize i18n and loading
+        # extensions
         self.config.pre_init_values()
+
+        # set up translation infrastructure
+        self._init_i18n()
 
         # check the Sphinx version if requested
         if self.config.needs_sphinx and self.config.needs_sphinx > sphinx.__display_version__:
             raise VersionRequirementError(
-                'This project needs at least Sphinx v%s and therefore cannot '
-                'be built with this version.' % self.config.needs_sphinx)
-
-        # set confdir to srcdir if -C given (!= no confdir); a few pieces
-        # of code expect a confdir to be set
-        if self.confdir is None:
-            self.confdir = self.srcdir
+                __('This project needs at least Sphinx v%s and therefore cannot '
+                   'be built with this version.') % self.config.needs_sphinx)
 
         # load all built-in extension modules
         for extension in builtin_extensions:
             self.setup_extension(extension)
 
-        # extension loading support for alabaster theme
-        # self.config.html_theme is not set from conf.py at here
-        # for now, sphinx always load a 'alabaster' extension.
-        if 'alabaster' not in self.config.extensions:
-            self.config.extensions.append('alabaster')
-
         # load all user-given extension modules
         for extension in self.config.extensions:
             self.setup_extension(extension)
+
+        # preload builder module (before init config values)
+        self.preload_builder(buildername)
+
+        if not path.isdir(outdir):
+            with progress_message(__('making output directory')):
+                ensuredir(outdir)
+
         # the config file itself can be an extension
         if self.config.setup:
-            self._setting_up_extension = ['conf.py']
-            # py31 doesn't have 'callable' function for below check
-            if hasattr(self.config.setup, '__call__'):
-                self.config.setup(self)
-            else:
-                raise ConfigError(
-                    "'setup' that is specified in the conf.py has not been " +
-                    "callable. Please provide a callable `setup` function " +
-                    "in order to behave as a sphinx extension conf.py itself."
-                )
+            prefix = __('while setting up extension %s:') % "conf.py"
+            with prefixed_warnings(prefix):
+                if callable(self.config.setup):
+                    self.config.setup(self)
+                else:
+                    raise ConfigError(
+                        __("'setup' as currently defined in conf.py isn't a Python callable. "
+                           "Please modify its definition to make it a callable function. "
+                           "This is needed for conf.py to behave as a Sphinx extension.")
+                    )
 
         # now that we know all config values, collect them from conf.py
         self.config.init_values()
+        self.events.emit('config-inited', self.config)
 
-        # check extension versions if requested
-        if self.config.needs_extensions:
-            for extname, needs_ver in self.config.needs_extensions.items():
-                if extname not in self._extensions:
-                    logger.warning('needs_extensions config value specifies a '
-                                   'version requirement for extension %s, but it is '
-                                   'not loaded', extname)
-                    continue
-                has_ver = self._extension_metadata[extname]['version']
-                if has_ver == 'unknown version' or needs_ver > has_ver:
-                    raise VersionRequirementError(
-                        'This project needs the extension %s at least in '
-                        'version %s and therefore cannot be built with the '
-                        'loaded version (%s).' % (extname, needs_ver, has_ver))
-
-        # check primary_domain if requested
-        if self.config.primary_domain and self.config.primary_domain not in self.domains:
-            logger.warning('primary_domain %r not found, ignored.', self.config.primary_domain)
-
-        # set up translation infrastructure
-        self._init_i18n()
-        # check all configuration values for permissible types
-        self.config.check_types()
-        # set up source_parsers
-        self._init_source_parsers()
+        # create the project
+        self.project = Project(self.srcdir, self.config.source_suffix)
+        # create the builder
+        self.builder = self.create_builder(buildername)
         # set up the build environment
         self._init_env(freshenv)
         # set up the builder
-        self._init_builder(self.buildername)
-        # set up the enumerable nodes
-        self._init_enumerable_nodes()
+        self._init_builder()
 
-    def _init_i18n(self):
-        # type: () -> None
+    def _init_i18n(self) -> None:
         """Load translated strings from the configured localedirs if enabled in
         the configuration.
         """
-        if self.config.language is not None:
-            logger.info(bold('loading translations [%s]... ' % self.config.language),
-                        nonl=True)
-            user_locale_dirs = [
-                path.join(self.srcdir, x) for x in self.config.locale_dirs]
-            # compile mo files if sphinx.po file in user locale directories are updated
-            for catinfo in find_catalog_source_files(
-                    user_locale_dirs, self.config.language, domains=['sphinx'],
-                    charset=self.config.source_encoding):
-                catinfo.write_mo(self.config.language)
-            locale_dirs = [None, path.join(package_dir, 'locale')] + user_locale_dirs
+        if self.config.language is None:
+            self.translator, has_translation = locale.init([], None)
         else:
-            locale_dirs = []
-        self.translator, has_translation = locale.init(locale_dirs, self.config.language)
-        if self.config.language is not None:
+            logger.info(bold(__('loading translations [%s]... ') % self.config.language),
+                        nonl=True)
+
+            # compile mo files if sphinx.po file in user locale directories are updated
+            repo = CatalogRepository(self.srcdir, self.config.locale_dirs,
+                                     self.config.language, self.config.source_encoding)
+            for catalog in repo.catalogs:
+                if catalog.domain == 'sphinx' and catalog.is_outdated():
+                    catalog.write_mo(self.config.language,
+                                     self.config.gettext_allow_fuzzy_translations)
+
+            locale_dirs: List[Optional[str]] = list(repo.locale_dirs)
+            locale_dirs += [None]
+            locale_dirs += [path.join(package_dir, 'locale')]
+
+            self.translator, has_translation = locale.init(locale_dirs, self.config.language)
             if has_translation or self.config.language == 'en':
                 # "en" never needs to be translated
-                logger.info('done')
+                logger.info(__('done'))
             else:
-                logger.info('not available for built-in messages')
+                logger.info(__('not available for built-in messages'))
 
-    def _init_source_parsers(self):
-        # type: () -> None
-        for suffix, parser in iteritems(self._additional_source_parsers):
-            if suffix not in self.config.source_suffix:
-                self.config.source_suffix.append(suffix)
-            if suffix not in self.config.source_parsers:
-                self.config.source_parsers[suffix] = parser
-
-    def _init_env(self, freshenv):
-        # type: (bool) -> None
-        if freshenv:
-            self.env = BuildEnvironment(self.srcdir, self.doctreedir, self.config)
-            self.env.find_files(self.config, self.buildername)
-            for domain in self.domains.keys():
-                self.env.domains[domain] = self.domains[domain](self.env)
+    def _init_env(self, freshenv: bool) -> None:
+        filename = path.join(self.doctreedir, ENV_PICKLE_FILENAME)
+        if freshenv or not os.path.exists(filename):
+            self.env = BuildEnvironment(self)
+            self.env.find_files(self.config, self.builder)
         else:
             try:
-                logger.info(bold('loading pickled environment... '), nonl=True)
-                self.env = BuildEnvironment.frompickle(
-                    self.srcdir, self.config, path.join(self.doctreedir, ENV_PICKLE_FILENAME))
-                self.env.domains = {}
-                for domain in self.domains.keys():
-                    # this can raise if the data version doesn't fit
-                    self.env.domains[domain] = self.domains[domain](self.env)
-                logger.info('done')
+                with progress_message(__('loading pickled environment')):
+                    with open(filename, 'rb') as f:
+                        self.env = pickle.load(f)
+                        self.env.setup(self)
             except Exception as err:
-                if isinstance(err, IOError) and err.errno == ENOENT:
-                    logger.info('not yet created')
-                else:
-                    logger.info('failed: %s', err)
+                logger.info(__('failed: %s'), err)
                 self._init_env(freshenv=True)
 
-    def _init_builder(self, buildername):
-        # type: (unicode) -> None
-        if buildername is None:
-            print('No builder selected, using default: html', file=self._status)
-            buildername = 'html'
-        if buildername not in self.builderclasses:
-            raise SphinxError('Builder name %s not registered' % buildername)
+    def preload_builder(self, name: str) -> None:
+        self.registry.preload_builder(self, name)
 
-        builderclass = self.builderclasses[buildername]
-        self.builder = builderclass(self)
-        self.emit('builder-inited')
+    def create_builder(self, name: str) -> "Builder":
+        if name is None:
+            logger.info(__('No builder selected, using default: html'))
+            name = 'html'
 
-    def _init_enumerable_nodes(self):
-        # type: () -> None
-        for node, settings in iteritems(self.enumerable_nodes):
-            self.env.get_domain('std').enumerable_nodes[node] = settings  # type: ignore
+        return self.registry.create_builder(self, name)
+
+    def _init_builder(self) -> None:
+        self.builder.set_environment(self.env)
+        self.builder.init()
+        self.events.emit('builder-inited')
 
     # ---- main "build" method -------------------------------------------------
 
-    def build(self, force_all=False, filenames=None):
-        # type: (bool, List[unicode]) -> None
+    def build(self, force_all: bool = False, filenames: List[str] = None) -> None:
+        self.phase = BuildPhase.READING
         try:
             if force_all:
                 self.builder.compile_all_catalogs()
@@ -353,508 +329,977 @@ class Sphinx(object):
                 self.builder.compile_update_catalogs()
                 self.builder.build_update()
 
-            status = (self.statuscode == 0 and
-                      'succeeded' or 'finished with problems')
+            if self._warncount and self.keep_going:
+                self.statuscode = 1
+
+            status = (__('succeeded') if self.statuscode == 0
+                      else __('finished with problems'))
             if self._warncount:
-                logger.info(bold('build %s, %s warning%s.' %
-                                 (status, self._warncount,
-                                  self._warncount != 1 and 's' or '')))
+                if self.warningiserror:
+                    if self._warncount == 1:
+                        msg = __('build %s, %s warning (with warnings treated as errors).')
+                    else:
+                        msg = __('build %s, %s warnings (with warnings treated as errors).')
+                else:
+                    if self._warncount == 1:
+                        msg = __('build %s, %s warning.')
+                    else:
+                        msg = __('build %s, %s warnings.')
+
+                logger.info(bold(msg % (status, self._warncount)))
             else:
-                logger.info(bold('build %s.' % status))
+                logger.info(bold(__('build %s.') % status))
+
+            if self.statuscode == 0 and self.builder.epilog:
+                logger.info('')
+                logger.info(self.builder.epilog % {
+                    'outdir': relpath(self.outdir),
+                    'project': self.config.project
+                })
         except Exception as err:
             # delete the saved env to force a fresh build next time
             envfile = path.join(self.doctreedir, ENV_PICKLE_FILENAME)
             if path.isfile(envfile):
                 os.unlink(envfile)
-            self.emit('build-finished', err)
+            self.events.emit('build-finished', err)
             raise
         else:
-            self.emit('build-finished', None)
+            self.events.emit('build-finished', None)
         self.builder.cleanup()
-
-    # ---- logging handling ----------------------------------------------------
-    def warn(self, message, location=None, prefix=None,
-             type=None, subtype=None, colorfunc=None):
-        # type: (unicode, unicode, unicode, unicode, unicode, Callable) -> None
-        """Emit a warning.
-
-        If *location* is given, it should either be a tuple of (docname, lineno)
-        or a string describing the location of the warning as well as possible.
-
-        *prefix* usually should not be changed.
-
-        *type* and *subtype* are used to suppress warnings with :confval:`suppress_warnings`.
-
-        .. note::
-
-           For warnings emitted during parsing, you should use
-           :meth:`.BuildEnvironment.warn` since that will collect all
-           warnings during parsing for later output.
-        """
-        if prefix:
-            warnings.warn('prefix option of warn() is now deprecated.',
-                          RemovedInSphinx17Warning)
-        if colorfunc:
-            warnings.warn('colorfunc option of warn() is now deprecated.',
-                          RemovedInSphinx17Warning)
-
-        warnings.warn('app.warning() is now deprecated. Use sphinx.util.logging instead.',
-                      RemovedInSphinx20Warning)
-        logger.warning(message, type=type, subtype=subtype, location=location)
-
-    def info(self, message='', nonl=False):
-        # type: (unicode, bool) -> None
-        """Emit an informational message.
-
-        If *nonl* is true, don't emit a newline at the end (which implies that
-        more info output will follow soon.)
-        """
-        warnings.warn('app.info() is now deprecated. Use sphinx.util.logging instead.',
-                      RemovedInSphinx20Warning)
-        logger.info(message, nonl=nonl)
-
-    def verbose(self, message, *args, **kwargs):
-        # type: (unicode, Any, Any) -> None
-        """Emit a verbose informational message."""
-        warnings.warn('app.verbose() is now deprecated. Use sphinx.util.logging instead.',
-                      RemovedInSphinx20Warning)
-        logger.verbose(message, *args, **kwargs)
-
-    def debug(self, message, *args, **kwargs):
-        # type: (unicode, Any, Any) -> None
-        """Emit a debug-level informational message."""
-        warnings.warn('app.debug() is now deprecated. Use sphinx.util.logging instead.',
-                      RemovedInSphinx20Warning)
-        logger.debug(message, *args, **kwargs)
-
-    def debug2(self, message, *args, **kwargs):
-        # type: (unicode, Any, Any) -> None
-        """Emit a lowlevel debug-level informational message."""
-        warnings.warn('app.debug2() is now deprecated. Use debug() instead.',
-                      RemovedInSphinx20Warning)
-        logger.debug(message, *args, **kwargs)
-
-    def _display_chunk(chunk):
-        # type: (Any) -> unicode
-        warnings.warn('app._display_chunk() is now deprecated. '
-                      'Use sphinx.util.display_chunk() instead.',
-                      RemovedInSphinx17Warning)
-        return display_chunk(chunk)
-
-    def old_status_iterator(self, iterable, summary, colorfunc=darkgreen,
-                            stringify_func=display_chunk):
-        # type: (Iterable, unicode, Callable, Callable[[Any], unicode]) -> Iterator
-        warnings.warn('app.old_status_iterator() is now deprecated. '
-                      'Use sphinx.util.status_iterator() instead.',
-                      RemovedInSphinx17Warning)
-        for item in old_status_iterator(iterable, summary,
-                                        color="darkgreen", stringify_func=stringify_func):
-            yield item
-
-    # new version with progress info
-    def status_iterator(self, iterable, summary, colorfunc=darkgreen, length=0,
-                        stringify_func=_display_chunk):
-        # type: (Iterable, unicode, Callable, int, Callable[[Any], unicode]) -> Iterable
-        warnings.warn('app.status_iterator() is now deprecated. '
-                      'Use sphinx.util.status_iterator() instead.',
-                      RemovedInSphinx17Warning)
-        for item in status_iterator(iterable, summary, length=length, verbosity=self.verbosity,
-                                    color="darkgreen", stringify_func=stringify_func):
-            yield item
 
     # ---- general extensibility interface -------------------------------------
 
-    def setup_extension(self, extension):
-        # type: (unicode) -> None
-        """Import and setup a Sphinx extension module. No-op if called twice."""
-        logger.debug('[app] setting up extension: %r', extension)
-        if extension in self._extensions:
-            return
-        if extension in EXTENSION_BLACKLIST:
-            logger.warning('the extension %r was already merged with Sphinx since version %s; '
-                           'this extension is ignored.',
-                           extension, EXTENSION_BLACKLIST[extension])
-            return
-        self._setting_up_extension.append(extension)
-        try:
-            mod = __import__(extension, None, None, ['setup'])
-        except ImportError as err:
-            logger.verbose('Original exception:\n' + traceback.format_exc())
-            raise ExtensionError('Could not import extension %s' % extension,
-                                 err)
-        if not hasattr(mod, 'setup'):
-            logger.warning('extension %r has no setup() function; is it really '
-                           'a Sphinx extension module?', extension)
-            ext_meta = None
-        else:
-            try:
-                ext_meta = mod.setup(self)
-            except VersionRequirementError as err:
-                # add the extension name to the version required
-                raise VersionRequirementError(
-                    'The %s extension used by this project needs at least '
-                    'Sphinx v%s; it therefore cannot be built with this '
-                    'version.' % (extension, err))
-        if ext_meta is None:
-            ext_meta = {}
-            # special-case for compatibility
-            if extension == 'rst2pdf.pdfbuilder':
-                ext_meta = {'parallel_read_safe': True}
-        try:
-            if not ext_meta.get('version'):
-                ext_meta['version'] = 'unknown version'
-        except Exception:
-            logger.warning('extension %r returned an unsupported object from '
-                           'its setup() function; it should return None or a '
-                           'metadata dictionary', extension)
-            ext_meta = {'version': 'unknown version'}
-        self._extensions[extension] = mod
-        self._extension_metadata[extension] = ext_meta
-        self._setting_up_extension.pop()
+    def setup_extension(self, extname: str) -> None:
+        """Import and setup a Sphinx extension module.
 
-    def require_sphinx(self, version):
-        # type: (unicode) -> None
-        # check the Sphinx version if requested
+        Load the extension given by the module *name*.  Use this if your
+        extension needs the features provided by another extension.  No-op if
+        called twice.
+        """
+        logger.debug('[app] setting up extension: %r', extname)
+        self.registry.load_extension(self, extname)
+
+    def require_sphinx(self, version: str) -> None:
+        """Check the Sphinx version if requested.
+
+        Compare *version* with the version of the running Sphinx, and abort the
+        build when it is too old.
+
+        :param version: The required version in the form of ``major.minor``.
+
+        .. versionadded:: 1.0
+        """
         if version > sphinx.__display_version__[:3]:
             raise VersionRequirementError(version)
 
-    def import_object(self, objname, source=None):
-        # type: (str, unicode) -> Any
-        """Import an object from a 'module.name' string."""
-        return import_object(objname, source=None)
-
     # event interface
+    def connect(self, event: str, callback: Callable, priority: int = 500) -> int:
+        """Register *callback* to be called when *event* is emitted.
 
-    def _validate_event(self, event):
-        # type: (unicode) -> None
-        if event not in self._events:
-            raise ExtensionError('Unknown event name: %s' % event)
+        For details on available core events and the arguments of callback
+        functions, please see :ref:`events`.
 
-    def connect(self, event, callback):
-        # type: (unicode, Callable) -> int
-        self._validate_event(event)
-        listener_id = self.next_listener_id
-        if event not in self._listeners:
-            self._listeners[event] = {listener_id: callback}
-        else:
-            self._listeners[event][listener_id] = callback
-        self.next_listener_id += 1
-        logger.debug('[app] connecting event %r: %r [id=%s]',
-                     event, callback, listener_id)
+        :param event: The name of target event
+        :param callback: Callback function for the event
+        :param priority: The priority of the callback.  The callbacks will be invoked
+                         in order of *priority* (ascending).
+        :return: A listener ID.  It can be used for :meth:`disconnect`.
+
+        .. versionchanged:: 3.0
+
+           Support *priority*
+        """
+        listener_id = self.events.connect(event, callback, priority)
+        logger.debug('[app] connecting event %r (%d): %r [id=%s]',
+                     event, priority, callback, listener_id)
         return listener_id
 
-    def disconnect(self, listener_id):
-        # type: (int) -> None
+    def disconnect(self, listener_id: int) -> None:
+        """Unregister callback by *listener_id*.
+
+        :param listener_id: A listener_id that :meth:`connect` returns
+        """
         logger.debug('[app] disconnecting event: [id=%s]', listener_id)
-        for event in itervalues(self._listeners):
-            event.pop(listener_id, None)
+        self.events.disconnect(listener_id)
 
-    def emit(self, event, *args):
-        # type: (unicode, Any) -> List
-        try:
-            logger.debug('[app] emitting event: %r%s', event, repr(args)[:100])
-        except Exception:
-            # not every object likes to be repr()'d (think
-            # random stuff coming via autodoc)
-            pass
-        results = []
-        if event in self._listeners:
-            for _, callback in iteritems(self._listeners[event]):
-                results.append(callback(self, *args))
-        return results
+    def emit(self, event: str, *args: Any,
+             allowed_exceptions: Tuple[Type[Exception], ...] = ()) -> List:
+        """Emit *event* and pass *arguments* to the callback functions.
 
-    def emit_firstresult(self, event, *args):
-        # type: (unicode, Any) -> Any
-        for result in self.emit(event, *args):
-            if result is not None:
-                return result
-        return None
+        Return the return values of all callbacks as a list.  Do not emit core
+        Sphinx events in extensions!
+
+        :param event: The name of event that will be emitted
+        :param args: The arguments for the event
+        :param allowed_exceptions: The list of exceptions that are allowed in the callbacks
+
+        .. versionchanged:: 3.1
+
+           Added *allowed_exceptions* to specify path-through exceptions
+        """
+        return self.events.emit(event, *args, allowed_exceptions=allowed_exceptions)
+
+    def emit_firstresult(self, event: str, *args: Any,
+                         allowed_exceptions: Tuple[Type[Exception], ...] = ()) -> Any:
+        """Emit *event* and pass *arguments* to the callback functions.
+
+        Return the result of the first callback that doesn't return ``None``.
+
+        :param event: The name of event that will be emitted
+        :param args: The arguments for the event
+        :param allowed_exceptions: The list of exceptions that are allowed in the callbacks
+
+        .. versionadded:: 0.5
+        .. versionchanged:: 3.1
+
+           Added *allowed_exceptions* to specify path-through exceptions
+        """
+        return self.events.emit_firstresult(event, *args,
+                                            allowed_exceptions=allowed_exceptions)
 
     # registering addon parts
 
-    def add_builder(self, builder):
-        # type: (Type[Builder]) -> None
-        logger.debug('[app] adding builder: %r', builder)
-        if not hasattr(builder, 'name'):
-            raise ExtensionError('Builder class %s has no "name" attribute'
-                                 % builder)
-        if builder.name in self.builderclasses:
-            raise ExtensionError(
-                'Builder %r already exists (in module %s)' % (
-                    builder.name, self.builderclasses[builder.name].__module__))
-        self.builderclasses[builder.name] = builder
+    def add_builder(self, builder: Type["Builder"], override: bool = False) -> None:
+        """Register a new builder.
 
-    def add_config_value(self, name, default, rebuild, types=()):
-        # type: (unicode, Any, Union[bool, unicode], Any) -> None
-        logger.debug('[app] adding config value: %r',
-                     (name, default, rebuild) + ((types,) if types else ()))  # type: ignore
-        if name in self.config:
-            raise ExtensionError('Config value %r already present' % name)
+        :param builder: A builder class
+        :param override: If true, install the builder forcedly even if another builder
+                         is already installed as the same name
+
+        .. versionchanged:: 1.8
+           Add *override* keyword.
+        """
+        self.registry.add_builder(builder, override=override)
+
+    # TODO(stephenfin): Describe 'types' parameter
+    def add_config_value(self, name: str, default: Any, rebuild: Union[bool, str],
+                         types: Any = ()) -> None:
+        """Register a configuration value.
+
+        This is necessary for Sphinx to recognize new values and set default
+        values accordingly.
+
+
+        :param name: The name of the configuration value.  It is recommended to be prefixed
+                     with the extension name (ex. ``html_logo``, ``epub_title``)
+        :param default: The default value of the configuration.
+        :param rebuild: The condition of rebuild.  It must be one of those values:
+
+                        * ``'env'`` if a change in the setting only takes effect when a
+                          document is parsed -- this means that the whole environment must be
+                          rebuilt.
+                        * ``'html'`` if a change in the setting needs a full rebuild of HTML
+                          documents.
+                        * ``''`` if a change in the setting will not need any special rebuild.
+        :param types: The type of configuration value.  A list of types can be specified.  For
+                      example, ``[str]`` is used to describe a configuration that takes string
+                      value.
+
+        .. versionchanged:: 0.4
+           If the *default* value is a callable, it will be called with the
+           config object as its argument in order to get the default value.
+           This can be used to implement config values whose default depends on
+           other values.
+
+        .. versionchanged:: 0.6
+           Changed *rebuild* from a simple boolean (equivalent to ``''`` or
+           ``'env'``) to a string.  However, booleans are still accepted and
+           converted internally.
+        """
+        logger.debug('[app] adding config value: %r', (name, default, rebuild, types))
         if rebuild in (False, True):
-            rebuild = rebuild and 'env' or ''
+            rebuild = 'env' if rebuild else ''
         self.config.add(name, default, rebuild, types)
 
-    def add_event(self, name):
-        # type: (unicode) -> None
+    def add_event(self, name: str) -> None:
+        """Register an event called *name*.
+
+        This is needed to be able to emit it.
+
+        :param name: The name of the event
+        """
         logger.debug('[app] adding event: %r', name)
-        if name in self._events:
-            raise ExtensionError('Event %r already present' % name)
-        self._events[name] = ''
+        self.events.add(name)
 
-    def set_translator(self, name, translator_class):
-        # type: (unicode, Any) -> None
-        logger.info(bold('A Translator for the %s builder is changed.' % name))
-        self._translators[name] = translator_class
+    def set_translator(self, name: str, translator_class: Type[nodes.NodeVisitor],
+                       override: bool = False) -> None:
+        """Register or override a Docutils translator class.
 
-    def add_node(self, node, **kwds):
-        # type: (nodes.Node, Any) -> None
-        logger.debug('[app] adding node: %r', (node, kwds))
-        if not kwds.pop('override', False) and \
-           hasattr(nodes.GenericNodeVisitor, 'visit_' + node.__name__):
-            logger.warning('while setting up extension %s: node class %r is '
-                           'already registered, its visitors will be overridden',
-                           self._setting_up_extension, node.__name__,
-                           type='app', subtype='add_node')
-        nodes._add_node_class_names([node.__name__])
-        for key, val in iteritems(kwds):
-            try:
-                visit, depart = val
-            except ValueError:
-                raise ExtensionError('Value for key %r must be a '
-                                     '(visit, depart) function tuple' % key)
-            translator = self._translators.get(key)
-            if translator is not None:
-                pass
-            elif key == 'html':
-                from sphinx.writers.html import HTMLTranslator as translator  # type: ignore
-            elif key == 'latex':
-                from sphinx.writers.latex import LaTeXTranslator as translator  # type: ignore
-            elif key == 'text':
-                from sphinx.writers.text import TextTranslator as translator  # type: ignore
-            elif key == 'man':
-                from sphinx.writers.manpage import ManualPageTranslator as translator  # type: ignore  # NOQA
-            elif key == 'texinfo':
-                from sphinx.writers.texinfo import TexinfoTranslator as translator  # type: ignore  # NOQA
-            else:
-                # ignore invalid keys for compatibility
-                continue
-            setattr(translator, 'visit_' + node.__name__, visit)
-            if depart:
-                setattr(translator, 'depart_' + node.__name__, depart)
+        This is used to register a custom output translator or to replace a
+        builtin translator.  This allows extensions to use a custom translator
+        and define custom nodes for the translator (see :meth:`add_node`).
 
-    def add_enumerable_node(self, node, figtype, title_getter=None, **kwds):
-        # type: (nodes.Node, unicode, Callable, Any) -> None
-        self.enumerable_nodes[node] = (figtype, title_getter)
-        self.add_node(node, **kwds)
+        :param name: The name of the builder for the translator
+        :param translator_class: A translator class
+        :param override: If true, install the translator forcedly even if another translator
+                         is already installed as the same name
 
-    def _directive_helper(self, obj, content=None, arguments=None, **options):
-        # type: (Any, unicode, Any, Any) -> Any
-        if isinstance(obj, (types.FunctionType, types.MethodType)):
-            obj.content = content                       # type: ignore
-            obj.arguments = arguments or (0, 0, False)  # type: ignore
-            obj.options = options                       # type: ignore
-            return convert_directive_function(obj)
-        else:
-            if content or arguments or options:
-                raise ExtensionError('when adding directive classes, no '
-                                     'additional arguments may be given')
-            return obj
+        .. versionadded:: 1.3
+        .. versionchanged:: 1.8
+           Add *override* keyword.
+        """
+        self.registry.add_translator(name, translator_class, override=override)
 
-    def add_directive(self, name, obj, content=None, arguments=None, **options):
-        # type: (unicode, Any, unicode, Any, Any) -> None
-        logger.debug('[app] adding directive: %r',
-                     (name, obj, content, arguments, options))
-        if name in directives._directives:
-            logger.warning('while setting up extension %s: directive %r is '
-                           'already registered, it will be overridden',
-                           self._setting_up_extension[-1], name,
-                           type='app', subtype='add_directive')
-        directives.register_directive(
-            name, self._directive_helper(obj, content, arguments, **options))
+    def add_node(self, node: Type[Element], override: bool = False,
+                 **kwargs: Tuple[Callable, Optional[Callable]]) -> None:
+        """Register a Docutils node class.
 
-    def add_role(self, name, role):
-        # type: (unicode, Any) -> None
+        This is necessary for Docutils internals.  It may also be used in the
+        future to validate nodes in the parsed documents.
+
+        :param node: A node class
+        :param kwargs: Visitor functions for each builder (see below)
+        :param override: If true, install the node forcedly even if another node is already
+                         installed as the same name
+
+        Node visitor functions for the Sphinx HTML, LaTeX, text and manpage
+        writers can be given as keyword arguments: the keyword should be one or
+        more of ``'html'``, ``'latex'``, ``'text'``, ``'man'``, ``'texinfo'``
+        or any other supported translators, the value a 2-tuple of ``(visit,
+        depart)`` methods.  ``depart`` can be ``None`` if the ``visit``
+        function raises :exc:`docutils.nodes.SkipNode`.  Example:
+
+        .. code-block:: python
+
+           class math(docutils.nodes.Element): pass
+
+           def visit_math_html(self, node):
+               self.body.append(self.starttag(node, 'math'))
+           def depart_math_html(self, node):
+               self.body.append('</math>')
+
+           app.add_node(math, html=(visit_math_html, depart_math_html))
+
+        Obviously, translators for which you don't specify visitor methods will
+        choke on the node when encountered in a document to translate.
+
+        .. versionchanged:: 0.5
+           Added the support for keyword arguments giving visit functions.
+        """
+        logger.debug('[app] adding node: %r', (node, kwargs))
+        if not override and docutils.is_node_registered(node):
+            logger.warning(__('node class %r is already registered, '
+                              'its visitors will be overridden'),
+                           node.__name__, type='app', subtype='add_node')
+        docutils.register_node(node)
+        self.registry.add_translation_handlers(node, **kwargs)
+
+    def add_enumerable_node(self, node: Type[Element], figtype: str,
+                            title_getter: TitleGetter = None, override: bool = False,
+                            **kwargs: Tuple[Callable, Callable]) -> None:
+        """Register a Docutils node class as a numfig target.
+
+        Sphinx numbers the node automatically. And then the users can refer it
+        using :rst:role:`numref`.
+
+        :param node: A node class
+        :param figtype: The type of enumerable nodes.  Each figtype has individual numbering
+                        sequences.  As system figtypes, ``figure``, ``table`` and
+                        ``code-block`` are defined.  It is possible to add custom nodes to
+                        these default figtypes.  It is also possible to define new custom
+                        figtype if a new figtype is given.
+        :param title_getter: A getter function to obtain the title of node.  It takes an
+                             instance of the enumerable node, and it must return its title as
+                             string.  The title is used to the default title of references for
+                             :rst:role:`ref`.  By default, Sphinx searches
+                             ``docutils.nodes.caption`` or ``docutils.nodes.title`` from the
+                             node as a title.
+        :param kwargs: Visitor functions for each builder (same as :meth:`add_node`)
+        :param override: If true, install the node forcedly even if another node is already
+                         installed as the same name
+
+        .. versionadded:: 1.4
+        """
+        self.registry.add_enumerable_node(node, figtype, title_getter, override=override)
+        self.add_node(node, override=override, **kwargs)
+
+    def add_directive(self, name: str, cls: Type[Directive], override: bool = False) -> None:
+        """Register a Docutils directive.
+
+        :param name: The name of the directive
+        :param cls: A directive class
+        :param override: If true, install the directive forcedly even if another directive
+                         is already installed as the same name
+
+        For example, a custom directive named ``my-directive`` would be added
+        like this:
+
+        .. code-block:: python
+
+           from docutils.parsers.rst import Directive, directives
+
+           class MyDirective(Directive):
+               has_content = True
+               required_arguments = 1
+               optional_arguments = 0
+               final_argument_whitespace = True
+               option_spec = {
+                   'class': directives.class_option,
+                   'name': directives.unchanged,
+               }
+
+               def run(self):
+                   ...
+
+           def setup(app):
+               app.add_directive('my-directive', MyDirective)
+
+        For more details, see `the Docutils docs
+        <https://docutils.sourceforge.io/docs/howto/rst-directives.html>`__ .
+
+        .. versionchanged:: 0.6
+           Docutils 0.5-style directive classes are now supported.
+        .. deprecated:: 1.8
+           Docutils 0.4-style (function based) directives support is deprecated.
+        .. versionchanged:: 1.8
+           Add *override* keyword.
+        """
+        logger.debug('[app] adding directive: %r', (name, cls))
+        if not override and docutils.is_directive_registered(name):
+            logger.warning(__('directive %r is already registered, it will be overridden'),
+                           name, type='app', subtype='add_directive')
+
+        docutils.register_directive(name, cls)
+
+    def add_role(self, name: str, role: Any, override: bool = False) -> None:
+        """Register a Docutils role.
+
+        :param name: The name of role
+        :param role: A role function
+        :param override: If true, install the role forcedly even if another role is already
+                         installed as the same name
+
+        For more details about role functions, see `the Docutils docs
+        <https://docutils.sourceforge.io/docs/howto/rst-roles.html>`__ .
+
+        .. versionchanged:: 1.8
+           Add *override* keyword.
+        """
         logger.debug('[app] adding role: %r', (name, role))
-        if name in roles._roles:
-            logger.warning('while setting up extension %s: role %r is '
-                           'already registered, it will be overridden',
-                           self._setting_up_extension[-1], name,
-                           type='app', subtype='add_role')
-        roles.register_local_role(name, role)
+        if not override and docutils.is_role_registered(name):
+            logger.warning(__('role %r is already registered, it will be overridden'),
+                           name, type='app', subtype='add_role')
+        docutils.register_role(name, role)
 
-    def add_generic_role(self, name, nodeclass):
-        # type: (unicode, Any) -> None
-        # don't use roles.register_generic_role because it uses
-        # register_canonical_role
+    def add_generic_role(self, name: str, nodeclass: Any, override: bool = False) -> None:
+        """Register a generic Docutils role.
+
+        Register a Docutils role that does nothing but wrap its contents in the
+        node given by *nodeclass*.
+
+        If *override* is True, the given *nodeclass* is forcedly installed even if
+        a role named as *name* is already installed.
+
+        .. versionadded:: 0.6
+        .. versionchanged:: 1.8
+           Add *override* keyword.
+        """
+        # Don't use ``roles.register_generic_role`` because it uses
+        # ``register_canonical_role``.
         logger.debug('[app] adding generic role: %r', (name, nodeclass))
-        if name in roles._roles:
-            logger.warning('while setting up extension %s: role %r is '
-                           'already registered, it will be overridden',
-                           self._setting_up_extension[-1], name,
-                           type='app', subtype='add_generic_role')
+        if not override and docutils.is_role_registered(name):
+            logger.warning(__('role %r is already registered, it will be overridden'),
+                           name, type='app', subtype='add_generic_role')
         role = roles.GenericRole(name, nodeclass)
-        roles.register_local_role(name, role)
+        docutils.register_role(name, role)
 
-    def add_domain(self, domain):
-        # type: (Type[Domain]) -> None
-        logger.debug('[app] adding domain: %r', domain)
-        if domain.name in self.domains:
-            raise ExtensionError('domain %s already registered' % domain.name)
-        self.domains[domain.name] = domain
+    def add_domain(self, domain: Type[Domain], override: bool = False) -> None:
+        """Register a domain.
 
-    def override_domain(self, domain):
-        # type: (Type[Domain]) -> None
-        logger.debug('[app] overriding domain: %r', domain)
-        if domain.name not in self.domains:
-            raise ExtensionError('domain %s not yet registered' % domain.name)
-        if not issubclass(domain, self.domains[domain.name]):
-            raise ExtensionError('new domain not a subclass of registered %s '
-                                 'domain' % domain.name)
-        self.domains[domain.name] = domain
+        :param domain: A domain class
+        :param override: If true, install the domain forcedly even if another domain
+                         is already installed as the same name
 
-    def add_directive_to_domain(self, domain, name, obj,
-                                content=None, arguments=None, **options):
-        # type: (unicode, unicode, Any, unicode, Any, Any) -> None
-        logger.debug('[app] adding directive to domain: %r',
-                     (domain, name, obj, content, arguments, options))
-        if domain not in self.domains:
-            raise ExtensionError('domain %s not yet registered' % domain)
-        self.domains[domain].directives[name] = \
-            self._directive_helper(obj, content, arguments, **options)
+        .. versionadded:: 1.0
+        .. versionchanged:: 1.8
+           Add *override* keyword.
+        """
+        self.registry.add_domain(domain, override=override)
 
-    def add_role_to_domain(self, domain, name, role):
-        # type: (unicode, unicode, Any) -> None
-        logger.debug('[app] adding role to domain: %r', (domain, name, role))
-        if domain not in self.domains:
-            raise ExtensionError('domain %s not yet registered' % domain)
-        self.domains[domain].roles[name] = role
+    def add_directive_to_domain(self, domain: str, name: str,
+                                cls: Type[Directive], override: bool = False) -> None:
+        """Register a Docutils directive in a domain.
 
-    def add_index_to_domain(self, domain, index):
-        # type: (unicode, Type[Index]) -> None
-        logger.debug('[app] adding index to domain: %r', (domain, index))
-        if domain not in self.domains:
-            raise ExtensionError('domain %s not yet registered' % domain)
-        self.domains[domain].indices.append(index)
+        Like :meth:`add_directive`, but the directive is added to the domain
+        named *domain*.
 
-    def add_object_type(self, directivename, rolename, indextemplate='',
-                        parse_node=None, ref_nodeclass=None, objname='',
-                        doc_field_types=[]):
-        # type: (unicode, unicode, unicode, Callable, nodes.Node, unicode, List) -> None
-        logger.debug('[app] adding object type: %r',
-                     (directivename, rolename, indextemplate, parse_node,
-                      ref_nodeclass, objname, doc_field_types))
-        StandardDomain.object_types[directivename] = \
-            ObjType(objname or directivename, rolename)
-        # create a subclass of GenericObject as the new directive
-        new_directive = type(directivename, (GenericObject, object),  # type: ignore
-                             {'indextemplate': indextemplate,
-                              'parse_node': staticmethod(parse_node),  # type: ignore
-                              'doc_field_types': doc_field_types})
-        StandardDomain.directives[directivename] = new_directive
-        # XXX support more options?
-        StandardDomain.roles[rolename] = XRefRole(innernodeclass=ref_nodeclass)
+        :param domain: The name of target domain
+        :param name: A name of directive
+        :param cls: A directive class
+        :param override: If true, install the directive forcedly even if another directive
+                         is already installed as the same name
 
-    # backwards compatible alias
-    add_description_unit = add_object_type
+        .. versionadded:: 1.0
+        .. versionchanged:: 1.8
+           Add *override* keyword.
+        """
+        self.registry.add_directive_to_domain(domain, name, cls, override=override)
 
-    def add_crossref_type(self, directivename, rolename, indextemplate='',
-                          ref_nodeclass=None, objname=''):
-        # type: (unicode, unicode, unicode, nodes.Node, unicode) -> None
-        logger.debug('[app] adding crossref type: %r',
-                     (directivename, rolename, indextemplate, ref_nodeclass,
-                      objname))
-        StandardDomain.object_types[directivename] = \
-            ObjType(objname or directivename, rolename)
-        # create a subclass of Target as the new directive
-        new_directive = type(directivename, (Target, object),  # type: ignore
-                             {'indextemplate': indextemplate})
-        StandardDomain.directives[directivename] = new_directive
-        # XXX support more options?
-        StandardDomain.roles[rolename] = XRefRole(innernodeclass=ref_nodeclass)
+    def add_role_to_domain(self, domain: str, name: str, role: Union[RoleFunction, XRefRole],
+                           override: bool = False) -> None:
+        """Register a Docutils role in a domain.
 
-    def add_transform(self, transform):
-        # type: (Transform) -> None
-        logger.debug('[app] adding transform: %r', transform)
-        SphinxStandaloneReader.transforms.append(transform)
+        Like :meth:`add_role`, but the role is added to the domain named
+        *domain*.
 
-    def add_javascript(self, filename):
-        # type: (unicode) -> None
-        logger.debug('[app] adding javascript: %r', filename)
-        from sphinx.builders.html import StandaloneHTMLBuilder
-        if '://' in filename:
-            StandaloneHTMLBuilder.script_files.append(filename)
-        else:
-            StandaloneHTMLBuilder.script_files.append(
-                posixpath.join('_static', filename))
+        :param domain: The name of the target domain
+        :param name: The name of the role
+        :param role: The role function
+        :param override: If true, install the role forcedly even if another role is already
+                         installed as the same name
 
-    def add_stylesheet(self, filename):
-        # type: (unicode) -> None
+        .. versionadded:: 1.0
+        .. versionchanged:: 1.8
+           Add *override* keyword.
+        """
+        self.registry.add_role_to_domain(domain, name, role, override=override)
+
+    def add_index_to_domain(self, domain: str, index: Type[Index], override: bool = False
+                            ) -> None:
+        """Register a custom index for a domain.
+
+        Add a custom *index* class to the domain named *domain*.
+
+        :param domain: The name of the target domain
+        :param index: The index class
+        :param override: If true, install the index forcedly even if another index is
+                         already installed as the same name
+
+        .. versionadded:: 1.0
+        .. versionchanged:: 1.8
+           Add *override* keyword.
+        """
+        self.registry.add_index_to_domain(domain, index)
+
+    def add_object_type(self, directivename: str, rolename: str, indextemplate: str = '',
+                        parse_node: Callable = None, ref_nodeclass: Type[TextElement] = None,
+                        objname: str = '', doc_field_types: List = [], override: bool = False
+                        ) -> None:
+        """Register a new object type.
+
+        This method is a very convenient way to add a new :term:`object` type
+        that can be cross-referenced.  It will do this:
+
+        - Create a new directive (called *directivename*) for documenting an
+          object.  It will automatically add index entries if *indextemplate*
+          is nonempty; if given, it must contain exactly one instance of
+          ``%s``.  See the example below for how the template will be
+          interpreted.
+        - Create a new role (called *rolename*) to cross-reference to these
+          object descriptions.
+        - If you provide *parse_node*, it must be a function that takes a
+          string and a docutils node, and it must populate the node with
+          children parsed from the string.  It must then return the name of the
+          item to be used in cross-referencing and index entries.  See the
+          :file:`conf.py` file in the source for this documentation for an
+          example.
+        - The *objname* (if not given, will default to *directivename*) names
+          the type of object.  It is used when listing objects, e.g. in search
+          results.
+
+        For example, if you have this call in a custom Sphinx extension::
+
+           app.add_object_type('directive', 'dir', 'pair: %s; directive')
+
+        you can use this markup in your documents::
+
+           .. rst:directive:: function
+
+              Document a function.
+
+           <...>
+
+           See also the :rst:dir:`function` directive.
+
+        For the directive, an index entry will be generated as if you had prepended ::
+
+           .. index:: pair: function; directive
+
+        The reference node will be of class ``literal`` (so it will be rendered
+        in a proportional font, as appropriate for code) unless you give the
+        *ref_nodeclass* argument, which must be a docutils node class.  Most
+        useful are ``docutils.nodes.emphasis`` or ``docutils.nodes.strong`` --
+        you can also use ``docutils.nodes.generated`` if you want no further
+        text decoration.  If the text should be treated as literal (e.g. no
+        smart quote replacement), but not have typewriter styling, use
+        ``sphinx.addnodes.literal_emphasis`` or
+        ``sphinx.addnodes.literal_strong``.
+
+        For the role content, you have the same syntactical possibilities as
+        for standard Sphinx roles (see :ref:`xref-syntax`).
+
+        If *override* is True, the given object_type is forcedly installed even if
+        an object_type having the same name is already installed.
+
+        .. versionchanged:: 1.8
+           Add *override* keyword.
+        """
+        self.registry.add_object_type(directivename, rolename, indextemplate, parse_node,
+                                      ref_nodeclass, objname, doc_field_types,
+                                      override=override)
+
+    def add_crossref_type(self, directivename: str, rolename: str, indextemplate: str = '',
+                          ref_nodeclass: Type[TextElement] = None, objname: str = '',
+                          override: bool = False) -> None:
+        """Register a new crossref object type.
+
+        This method is very similar to :meth:`add_object_type` except that the
+        directive it generates must be empty, and will produce no output.
+
+        That means that you can add semantic targets to your sources, and refer
+        to them using custom roles instead of generic ones (like
+        :rst:role:`ref`).  Example call::
+
+           app.add_crossref_type('topic', 'topic', 'single: %s',
+                                 docutils.nodes.emphasis)
+
+        Example usage::
+
+           .. topic:: application API
+
+           The application API
+           -------------------
+
+           Some random text here.
+
+           See also :topic:`this section <application API>`.
+
+        (Of course, the element following the ``topic`` directive needn't be a
+        section.)
+
+        If *override* is True, the given crossref_type is forcedly installed even if
+        a crossref_type having the same name is already installed.
+
+        .. versionchanged:: 1.8
+           Add *override* keyword.
+        """
+        self.registry.add_crossref_type(directivename, rolename,
+                                        indextemplate, ref_nodeclass, objname,
+                                        override=override)
+
+    def add_transform(self, transform: Type[Transform]) -> None:
+        """Register a Docutils transform to be applied after parsing.
+
+        Add the standard docutils :class:`Transform` subclass *transform* to
+        the list of transforms that are applied after Sphinx parses a reST
+        document.
+
+        :param transform: A transform class
+
+        .. list-table:: priority range categories for Sphinx transforms
+           :widths: 20,80
+
+           * - Priority
+             - Main purpose in Sphinx
+           * - 0-99
+             - Fix invalid nodes by docutils. Translate a doctree.
+           * - 100-299
+             - Preparation
+           * - 300-399
+             - early
+           * - 400-699
+             - main
+           * - 700-799
+             - Post processing. Deadline to modify text and referencing.
+           * - 800-899
+             - Collect referencing and referenced nodes. Domain processing.
+           * - 900-999
+             - Finalize and clean up.
+
+        refs: `Transform Priority Range Categories`__
+
+        __ https://docutils.sourceforge.io/docs/ref/transforms.html#transform-priority-range-categories
+        """  # NOQA
+        self.registry.add_transform(transform)
+
+    def add_post_transform(self, transform: Type[Transform]) -> None:
+        """Register a Docutils transform to be applied before writing.
+
+        Add the standard docutils :class:`Transform` subclass *transform* to
+        the list of transforms that are applied before Sphinx writes a
+        document.
+
+        :param transform: A transform class
+        """
+        self.registry.add_post_transform(transform)
+
+    def add_js_file(self, filename: str, priority: int = 500,
+                    loading_method: Optional[str] = None, **kwargs: Any) -> None:
+        """Register a JavaScript file to include in the HTML output.
+
+        :param filename: The filename of the JavaScript file.  It must be relative to the HTML
+                         static path, a full URI with scheme, or ``None`` value.  The ``None``
+                         value is used to create inline ``<script>`` tag.  See the description
+                         of *kwargs* below.
+        :param priority: The priority to determine the order of ``<script>`` tag for
+                         JavaScript files.  See list of "prority range for JavaScript
+                         files" below.  If the priority of the JavaScript files it the same
+                         as others, the JavaScript files will be loaded in order of
+                         registration.
+        :param loading_method: The loading method of the JavaScript file.  ``'async'`` or
+                               ``'defer'`` is allowed.
+        :param kwargs: Extra keyword arguments are included as attributes of the ``<script>``
+                       tag.  A special keyword argument ``body`` is given, its value will be
+                       added between the ``<script>`` tag.
+
+        Example::
+
+            app.add_js_file('example.js')
+            # => <script src="_static/example.js"></script>
+
+            app.add_js_file('example.js', loading_method="async")
+            # => <script src="_static/example.js" async="async"></script>
+
+            app.add_js_file(None, body="var myVariable = 'foo';")
+            # => <script>var myVariable = 'foo';</script>
+
+        .. list-table:: priority range for JavaScript files
+           :widths: 20,80
+
+           * - Priority
+             - Main purpose in Sphinx
+           * - 200
+             - default priority for built-in JavaScript files
+           * - 500
+             - default priority for extensions
+           * - 800
+             - default priority for :confval:`html_js_files`
+
+        A JavaScript file can be added to the specific HTML page when an extension
+        calls this method on :event:`html-page-context` event.
+
+        .. versionadded:: 0.5
+
+        .. versionchanged:: 1.8
+           Renamed from ``app.add_javascript()``.
+           And it allows keyword arguments as attributes of script tag.
+
+        .. versionchanged:: 3.5
+           Take priority argument.  Allow to add a JavaScript file to the specific page.
+        .. versionchanged:: 4.4
+           Take loading_method argument.  Allow to change the loading method of the
+           JavaScript file.
+        """
+        if loading_method == 'async':
+            kwargs['async'] = 'async'
+        elif loading_method == 'defer':
+            kwargs['defer'] = 'defer'
+
+        self.registry.add_js_file(filename, priority=priority, **kwargs)
+        if hasattr(self.builder, 'add_js_file'):
+            self.builder.add_js_file(filename, priority=priority, **kwargs)  # type: ignore
+
+    def add_css_file(self, filename: str, priority: int = 500, **kwargs: Any) -> None:
+        """Register a stylesheet to include in the HTML output.
+
+        :param filename: The filename of the CSS file.  It must be relative to the HTML
+                         static path, or a full URI with scheme.
+        :param priority: The priority to determine the order of ``<link>`` tag for the
+                         CSS files.  See list of "prority range for CSS files" below.
+                         If the priority of the CSS files it the same as others, the
+                         CSS files will be loaded in order of registration.
+        :param kwargs: Extra keyword arguments are included as attributes of the ``<link>``
+                       tag.
+
+        Example::
+
+            app.add_css_file('custom.css')
+            # => <link rel="stylesheet" href="_static/custom.css" type="text/css" />
+
+            app.add_css_file('print.css', media='print')
+            # => <link rel="stylesheet" href="_static/print.css"
+            #          type="text/css" media="print" />
+
+            app.add_css_file('fancy.css', rel='alternate stylesheet', title='fancy')
+            # => <link rel="alternate stylesheet" href="_static/fancy.css"
+            #          type="text/css" title="fancy" />
+
+        .. list-table:: priority range for CSS files
+           :widths: 20,80
+
+           * - Priority
+             - Main purpose in Sphinx
+           * - 200
+             - default priority for built-in CSS files
+           * - 500
+             - default priority for extensions
+           * - 800
+             - default priority for :confval:`html_css_files`
+
+        A CSS file can be added to the specific HTML page when an extension calls
+        this method on :event:`html-page-context` event.
+
+        .. versionadded:: 1.0
+
+        .. versionchanged:: 1.6
+           Optional ``alternate`` and/or ``title`` attributes can be supplied
+           with the arguments *alternate* (a Boolean) and *title* (a string).
+           The default is no title and *alternate* = ``False``. For
+           more information, refer to the `documentation
+           <https://mdn.io/Web/CSS/Alternative_style_sheets>`__.
+
+        .. versionchanged:: 1.8
+           Renamed from ``app.add_stylesheet()``.
+           And it allows keyword arguments as attributes of link tag.
+
+        .. versionchanged:: 3.5
+           Take priority argument.  Allow to add a CSS file to the specific page.
+        """
         logger.debug('[app] adding stylesheet: %r', filename)
-        from sphinx.builders.html import StandaloneHTMLBuilder
-        if '://' in filename:
-            StandaloneHTMLBuilder.css_files.append(filename)
+        self.registry.add_css_files(filename, priority=priority, **kwargs)
+        if hasattr(self.builder, 'add_css_file'):
+            self.builder.add_css_file(filename, priority=priority, **kwargs)  # type: ignore
+
+    def add_stylesheet(self, filename: str, alternate: bool = False, title: str = None
+                       ) -> None:
+        """An alias of :meth:`add_css_file`.
+
+        .. deprecated:: 1.8
+        """
+        logger.warning('The app.add_stylesheet() is deprecated. '
+                       'Please use app.add_css_file() instead.')
+
+        attributes = {}  # type: Dict[str, Any]
+        if alternate:
+            attributes['rel'] = 'alternate stylesheet'
         else:
-            StandaloneHTMLBuilder.css_files.append(
-                posixpath.join('_static', filename))
+            attributes['rel'] = 'stylesheet'
 
-    def add_latex_package(self, packagename, options=None):
-        # type: (unicode, unicode) -> None
-        logger.debug('[app] adding latex package: %r', packagename)
-        if hasattr(self.builder, 'usepackages'):  # only for LaTeX builder
-            self.builder.usepackages.append((packagename, options))  # type: ignore
+        if title:
+            attributes['title'] = title
 
-    def add_lexer(self, alias, lexer):
-        # type: (unicode, Any) -> None
+        self.add_css_file(filename, **attributes)
+
+    def add_latex_package(self, packagename: str, options: str = None,
+                          after_hyperref: bool = False) -> None:
+        r"""Register a package to include in the LaTeX source code.
+
+        Add *packagename* to the list of packages that LaTeX source code will
+        include.  If you provide *options*, it will be taken to the `\usepackage`
+        declaration.  If you set *after_hyperref* truthy, the package will be
+        loaded after ``hyperref`` package.
+
+        .. code-block:: python
+
+           app.add_latex_package('mypackage')
+           # => \usepackage{mypackage}
+           app.add_latex_package('mypackage', 'foo,bar')
+           # => \usepackage[foo,bar]{mypackage}
+
+        .. versionadded:: 1.3
+        .. versionadded:: 3.1
+
+           *after_hyperref* option.
+        """
+        self.registry.add_latex_package(packagename, options, after_hyperref)
+
+    def add_lexer(self, alias: str, lexer: Type[Lexer]) -> None:
+        """Register a new lexer for source code.
+
+        Use *lexer* to highlight code blocks with the given language *alias*.
+
+        .. versionadded:: 0.6
+        .. versionchanged:: 2.1
+           Take a lexer class as an argument.  An instance of lexers are
+           still supported until Sphinx-3.x.
+        """
         logger.debug('[app] adding lexer: %r', (alias, lexer))
-        from sphinx.highlighting import lexers
-        if lexers is None:
-            return
-        lexers[alias] = lexer
+        lexer_classes[alias] = lexer
 
-    def add_autodocumenter(self, cls):
-        # type: (Any) -> None
+    def add_autodocumenter(self, cls: Any, override: bool = False) -> None:
+        """Register a new documenter class for the autodoc extension.
+
+        Add *cls* as a new documenter class for the :mod:`sphinx.ext.autodoc`
+        extension.  It must be a subclass of
+        :class:`sphinx.ext.autodoc.Documenter`.  This allows auto-documenting
+        new types of objects.  See the source of the autodoc module for
+        examples on how to subclass :class:`Documenter`.
+
+        If *override* is True, the given *cls* is forcedly installed even if
+        a documenter having the same name is already installed.
+
+        See :ref:`autodoc_ext_tutorial`.
+
+        .. versionadded:: 0.6
+        .. versionchanged:: 2.2
+           Add *override* keyword.
+        """
         logger.debug('[app] adding autodocumenter: %r', cls)
-        from sphinx.ext import autodoc
-        autodoc.add_documenter(cls)
-        self.add_directive('auto' + cls.objtype, autodoc.AutoDirective)
+        from sphinx.ext.autodoc.directive import AutodocDirective
+        self.registry.add_documenter(cls.objtype, cls)
+        self.add_directive('auto' + cls.objtype, AutodocDirective, override=override)
 
-    def add_autodoc_attrgetter(self, type, getter):
-        # type: (Any, Callable) -> None
-        logger.debug('[app] adding autodoc attrgetter: %r', (type, getter))
-        from sphinx.ext import autodoc
-        autodoc.AutoDirective._special_attrgetters[type] = getter
+    def add_autodoc_attrgetter(self, typ: Type, getter: Callable[[Any, str, Any], Any]
+                               ) -> None:
+        """Register a new ``getattr``-like function for the autodoc extension.
 
-    def add_search_language(self, cls):
-        # type: (Any) -> None
+        Add *getter*, which must be a function with an interface compatible to
+        the :func:`getattr` builtin, as the autodoc attribute getter for
+        objects that are instances of *typ*.  All cases where autodoc needs to
+        get an attribute of a type are then handled by this function instead of
+        :func:`getattr`.
+
+        .. versionadded:: 0.6
+        """
+        logger.debug('[app] adding autodoc attrgetter: %r', (typ, getter))
+        self.registry.add_autodoc_attrgetter(typ, getter)
+
+    def add_search_language(self, cls: Any) -> None:
+        """Register a new language for the HTML search index.
+
+        Add *cls*, which must be a subclass of
+        :class:`sphinx.search.SearchLanguage`, as a support language for
+        building the HTML full-text search index.  The class must have a *lang*
+        attribute that indicates the language it should be used for.  See
+        :confval:`html_search_language`.
+
+        .. versionadded:: 1.1
+        """
         logger.debug('[app] adding search language: %r', cls)
-        from sphinx.search import languages, SearchLanguage
+        from sphinx.search import SearchLanguage, languages
         assert issubclass(cls, SearchLanguage)
         languages[cls.lang] = cls
 
-    def add_source_parser(self, suffix, parser):
-        # type: (unicode, Parser) -> None
-        logger.debug('[app] adding search source_parser: %r, %r', suffix, parser)
-        if suffix in self._additional_source_parsers:
-            logger.warning('while setting up extension %s: source_parser for %r is '
-                           'already registered, it will be overridden',
-                           self._setting_up_extension[-1], suffix,
-                           type='app', subtype='add_source_parser')
-        self._additional_source_parsers[suffix] = parser
+    def add_source_suffix(self, suffix: str, filetype: str, override: bool = False) -> None:
+        """Register a suffix of source files.
 
-    def add_env_collector(self, collector):
-        # type: (Type[EnvironmentCollector]) -> None
+        Same as :confval:`source_suffix`.  The users can override this
+        using the config setting.
+
+        If *override* is True, the given *suffix* is forcedly installed even if
+        the same suffix is already installed.
+
+        .. versionadded:: 1.8
+        """
+        self.registry.add_source_suffix(suffix, filetype, override=override)
+
+    def add_source_parser(self, parser: Type[Parser], override: bool = False) -> None:
+        """Register a parser class.
+
+        If *override* is True, the given *parser* is forcedly installed even if
+        a parser for the same suffix is already installed.
+
+        .. versionadded:: 1.4
+        .. versionchanged:: 1.8
+           *suffix* argument is deprecated.  It only accepts *parser* argument.
+           Use :meth:`add_source_suffix` API to register suffix instead.
+        .. versionchanged:: 1.8
+           Add *override* keyword.
+        """
+        self.registry.add_source_parser(parser, override=override)
+
+    def add_env_collector(self, collector: Type[EnvironmentCollector]) -> None:
+        """Register an environment collector class.
+
+        Refer to :ref:`collector-api`.
+
+        .. versionadded:: 1.6
+        """
         logger.debug('[app] adding environment collector: %r', collector)
         collector().enable(self)
 
+    def add_html_theme(self, name: str, theme_path: str) -> None:
+        """Register a HTML Theme.
 
-class TemplateBridge(object):
+        The *name* is a name of theme, and *theme_path* is a full path to the
+        theme (refs: :ref:`distribute-your-theme`).
+
+        .. versionadded:: 1.6
+        """
+        logger.debug('[app] adding HTML theme: %r, %r', name, theme_path)
+        self.registry.add_html_theme(name, theme_path)
+
+    def add_html_math_renderer(self, name: str,
+                               inline_renderers: Tuple[Callable, Callable] = None,
+                               block_renderers: Tuple[Callable, Callable] = None) -> None:
+        """Register a math renderer for HTML.
+
+        The *name* is a name of math renderer.  Both *inline_renderers* and
+        *block_renderers* are used as visitor functions for the HTML writer:
+        the former for inline math node (``nodes.math``), the latter for
+        block math node (``nodes.math_block``).  Regarding visitor functions,
+        see :meth:`add_node` for details.
+
+        .. versionadded:: 1.8
+
+        """
+        self.registry.add_html_math_renderer(name, inline_renderers, block_renderers)
+
+    def add_message_catalog(self, catalog: str, locale_dir: str) -> None:
+        """Register a message catalog.
+
+        :param catalog: The name of the catalog
+        :param locale_dir: The base path of the message catalog
+
+        For more details, see :func:`sphinx.locale.get_translation()`.
+
+        .. versionadded:: 1.8
+        """
+        locale.init([locale_dir], self.config.language, catalog)
+        locale.init_console(locale_dir, catalog)
+
+    # ---- other methods -------------------------------------------------
+    def is_parallel_allowed(self, typ: str) -> bool:
+        """Check whether parallel processing is allowed or not.
+
+        :param typ: A type of processing; ``'read'`` or ``'write'``.
+        """
+        if typ == 'read':
+            attrname = 'parallel_read_safe'
+            message_not_declared = __("the %s extension does not declare if it "
+                                      "is safe for parallel reading, assuming "
+                                      "it isn't - please ask the extension author "
+                                      "to check and make it explicit")
+            message_not_safe = __("the %s extension is not safe for parallel reading")
+        elif typ == 'write':
+            attrname = 'parallel_write_safe'
+            message_not_declared = __("the %s extension does not declare if it "
+                                      "is safe for parallel writing, assuming "
+                                      "it isn't - please ask the extension author "
+                                      "to check and make it explicit")
+            message_not_safe = __("the %s extension is not safe for parallel writing")
+        else:
+            raise ValueError('parallel type %s is not supported' % typ)
+
+        for ext in self.extensions.values():
+            allowed = getattr(ext, attrname, None)
+            if allowed is None:
+                logger.warning(message_not_declared, ext.name)
+                logger.warning(__('doing serial %s'), typ)
+                return False
+            elif not allowed:
+                logger.warning(message_not_safe, ext.name)
+                logger.warning(__('doing serial %s'), typ)
+                return False
+
+        return True
+
+    def set_html_assets_policy(self, policy):
+        """Set the policy to include assets in HTML pages.
+
+        - always: include the assets in all the pages
+        - per_page: include the assets only in pages where they are used
+
+        .. versionadded: 4.1
+        """
+        if policy not in ('always', 'per_page'):
+            raise ValueError('policy %s is not supported' % policy)
+        self.registry.html_assets_policy = policy
+
+    @property
+    def html_themes(self) -> Dict[str, str]:
+        warnings.warn('app.html_themes is deprecated.',
+                      RemovedInSphinx60Warning)
+        return self.registry.html_themes
+
+
+class TemplateBridge:
     """
     This class defines the interface for a "template bridge", that is, a class
     that renders templates given a template name and a context.
     """
 
-    def init(self, builder, theme=None, dirs=None):
-        # type: (Builder, unicode, List[unicode]) -> None
+    def init(self, builder: "Builder", theme: Theme = None, dirs: List[str] = None) -> None:
         """Called by the builder to initialize the template system.
 
         *builder* is the builder object; you'll probably want to look at the
@@ -865,23 +1310,20 @@ class TemplateBridge(object):
         """
         raise NotImplementedError('must be implemented in subclasses')
 
-    def newest_template_mtime(self):
-        # type: () -> float
+    def newest_template_mtime(self) -> float:
         """Called by the builder to determine if output files are outdated
         because of template changes.  Return the mtime of the newest template
         file that was changed.  The default implementation returns ``0``.
         """
         return 0
 
-    def render(self, template, context):
-        # type: (unicode, Dict) -> None
+    def render(self, template: str, context: Dict) -> None:
         """Called by the builder to render a template given as a filename with
         a specified context (a Python dictionary).
         """
         raise NotImplementedError('must be implemented in subclasses')
 
-    def render_string(self, template, context):
-        # type: (unicode, Dict) -> unicode
+    def render_string(self, template: str, context: Dict) -> str:
         """Called by the builder to render a template given as a string with a
         specified context (a Python dictionary).
         """

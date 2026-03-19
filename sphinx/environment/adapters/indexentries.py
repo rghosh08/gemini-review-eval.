@@ -1,52 +1,36 @@
-# -*- coding: utf-8 -*-
-"""
-    sphinx.environment.adapters.indexentries
-    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+"""Index entries adapters for sphinx.environment."""
 
-    Index entries adapters for sphinx.environment.
-
-    :copyright: Copyright 2007-2016 by the Sphinx team, see AUTHORS.
-    :license: BSD, see LICENSE for details.
-"""
 import re
-import bisect
 import unicodedata
-import string
 from itertools import groupby
+from typing import Any, Dict, List, Pattern, Tuple, cast
 
-from six import text_type
-
-from sphinx.locale import _
-from sphinx.util import iteritems, split_into, logging
-
-if False:
-    # For type annotation
-    from typing import Any, Pattern, Tuple  # NOQA
-    from sphinx.builders import Builder  # NOQA
-    from sphinx.environment import BuildEnvironment  # NOQA
+from sphinx.builders import Builder
+from sphinx.domains.index import IndexDomain
+from sphinx.environment import BuildEnvironment
+from sphinx.errors import NoUri
+from sphinx.locale import _, __
+from sphinx.util import logging, split_into
 
 logger = logging.getLogger(__name__)
 
 
-class IndexEntries(object):
-    def __init__(self, env):
-        # type: (BuildEnvironment) -> None
+class IndexEntries:
+    def __init__(self, env: BuildEnvironment) -> None:
         self.env = env
 
-    def create_index(self, builder, group_entries=True,
-                     _fixre=re.compile(r'(.*) ([(][^()]*[)])')):
-        # type: (Builder, bool, Pattern) -> List[Tuple[unicode, List[Tuple[unicode, Any]]]]  # NOQA
+    def create_index(self, builder: Builder, group_entries: bool = True,
+                     _fixre: Pattern = re.compile(r'(.*) ([(][^()]*[)])')
+                     ) -> List[Tuple[str, List[Tuple[str, Any]]]]:
         """Create the real index from the collected index entries."""
-        from sphinx.environment import NoUri
+        new: Dict[str, List] = {}
 
-        new = {}  # type: Dict[unicode, List]
-
-        def add_entry(word, subword, main, link=True, dic=new, key=None):
-            # type: (unicode, unicode, unicode, bool, Dict, unicode) -> None
+        def add_entry(word: str, subword: str, main: str, link: bool = True,
+                      dic: Dict = new, key: str = None) -> None:
             # Force the word to be unicode if it's a ASCII bytestring.
             # This will solve problems with unicode normalization later.
             # For instance the RFC role will add bytestrings at the moment
-            word = text_type(word)
+            word = str(word)
             entry = dic.get(word)
             if not entry:
                 dic[word] = entry = [[], {}, key]
@@ -58,12 +42,12 @@ class IndexEntries(object):
                 except NoUri:
                     pass
                 else:
-                    # maintain links in sorted/deterministic order
-                    bisect.insort(entry[0], (main, uri))
+                    entry[0].append((main, uri))
 
-        for fn, entries in iteritems(self.env.indexentries):
+        domain = cast(IndexDomain, self.env.get_domain('index'))
+        for fn, entries in domain.entries.items():
             # new entry types must be listed in directives/other.py!
-            for type, value, tid, main, index_key in entries:
+            for type, value, tid, main, index_key in entries:  # noqa: B007
                 try:
                     if type == 'single':
                         try:
@@ -90,24 +74,39 @@ class IndexEntries(object):
                         add_entry(first, _('see also %s') % second, None,
                                   link=False, key=index_key)
                     else:
-                        logger.warning('unknown index entry type %r', type, location=fn)
+                        logger.warning(__('unknown index entry type %r'), type, location=fn)
                 except ValueError as err:
                     logger.warning(str(err), location=fn)
 
-        # sort the index entries; put all symbols at the front, even those
-        # following the letters in ASCII, this is where the chr(127) comes from
-        def keyfunc(entry, lcletters=string.ascii_lowercase + '_'):
-            # type: (Tuple[unicode, List], unicode) -> Tuple[unicode, unicode]
+        # sort the index entries for same keyword.
+        def keyfunc0(entry: Tuple[str, str]) -> Tuple[bool, str]:
+            main, uri = entry
+            return (not main, uri)  # show main entries at first
+
+        for indexentry in new.values():
+            indexentry[0].sort(key=keyfunc0)
+            for subentry in indexentry[1].values():
+                subentry[0].sort(key=keyfunc0)  # type: ignore
+
+        # sort the index entries
+        def keyfunc(entry: Tuple[str, List]) -> Tuple[Tuple[int, str], str]:
             key, (void, void, category_key) = entry
             if category_key:
                 # using specified category key to sort
                 key = category_key
             lckey = unicodedata.normalize('NFD', key.lower())
-            if lckey[0:1] in lcletters:
-                lckey = chr(127) + lckey
-            # ensure a determinstic order *within* letters by also sorting on
+            if lckey.startswith('\N{RIGHT-TO-LEFT MARK}'):
+                lckey = lckey[1:]
+
+            if lckey[0:1].isalpha() or lckey.startswith('_'):
+                # put non-symbol characters at the following group (1)
+                sortkey = (1, lckey)
+            else:
+                # put symbols at the front of the index (0)
+                sortkey = (0, lckey)
+            # ensure a deterministic order *within* letters by also sorting on
             # the entry itself
-            return (lckey, entry[0])
+            return (sortkey, entry[0])
         newlist = sorted(new.items(), key=keyfunc)
 
         if group_entries:
@@ -118,8 +117,8 @@ class IndexEntries(object):
             #   func()
             #     (in module foo)
             #     (in module bar)
-            oldkey = ''  # type: unicode
-            oldsubitems = None  # type: Dict[unicode, List]
+            oldkey = ''
+            oldsubitems: Dict[str, List] = None
             i = 0
             while i < len(newlist):
                 key, (targets, subitems, _key) = newlist[i]
@@ -140,16 +139,27 @@ class IndexEntries(object):
                 oldsubitems = subitems
                 i += 1
 
+        # sort the sub-index entries
+        def keyfunc2(entry: Tuple[str, List]) -> str:
+            key = unicodedata.normalize('NFD', entry[0].lower())
+            if key.startswith('\N{RIGHT-TO-LEFT MARK}'):
+                key = key[1:]
+            if key[0:1].isalpha() or key.startswith('_'):
+                key = chr(127) + key
+            return key
+
         # group the entries by letter
-        def keyfunc2(item, letters=string.ascii_uppercase + '_'):
-            # type: (Tuple[unicode, List], unicode) -> unicode
+        def keyfunc3(item: Tuple[str, List]) -> str:
             # hack: mutating the subitems dicts to a list in the keyfunc
             k, v = item
-            v[1] = sorted((si, se) for (si, (se, void, void)) in iteritems(v[1]))
+            v[1] = sorted(((si, se) for (si, (se, void, void)) in v[1].items()),
+                          key=keyfunc2)
             if v[2] is None:
                 # now calculate the key
+                if k.startswith('\N{RIGHT-TO-LEFT MARK}'):
+                    k = k[1:]
                 letter = unicodedata.normalize('NFD', k[0])[0].upper()
-                if letter in letters:
+                if letter.isalpha() or letter == '_':
                     return letter
                 else:
                     # get all other symbols under one heading
@@ -157,4 +167,4 @@ class IndexEntries(object):
             else:
                 return v[2]
         return [(key_, list(group))
-                for (key_, group) in groupby(newlist, keyfunc2)]
+                for (key_, group) in groupby(newlist, keyfunc3)]
