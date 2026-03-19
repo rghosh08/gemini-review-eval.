@@ -12,6 +12,7 @@
 # serve to show the default value.
 
 import sys
+import sympy
 
 # If your extensions are in another directory, add it here.
 #sys.path.append('some/directory')
@@ -34,15 +35,15 @@ master_doc = 'index'
 
 # General substitutions.
 project = 'SymPy'
-copyright = '2012, SymPy Development Team'
+copyright = '2015, SymPy Development Team'
 
 # The default replacements for |version| and |release|, also used in various
 # other places throughout the built documents.
 #
 # The short X.Y version.
-version = '0.7.1'
+version = sympy.__version__
 # The full version, including alpha/beta/rc tags.
-release = '0.7.1-git'
+release = version
 
 # There are two options for replacing |today|: either, you set today to some
 # non-false value, then it is used:
@@ -121,7 +122,7 @@ htmlhelp_basename = 'SymPydoc'
 # Grouping the document tree into LaTeX files. List of tuples
 # (source start file, target name, title, author, document class [howto/manual]).
 latex_documents = [('index', 'sympy.tex', 'SymPy Documentation',
-                        'SymPy Development Team', 'manual')]
+                    'SymPy Development Team', 'manual')]
 
 # Additional stuff for the LaTeX preamble.
 #latex_preamble = ''

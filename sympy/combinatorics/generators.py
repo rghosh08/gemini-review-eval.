@@ -1,7 +1,11 @@
+from __future__ import print_function, division
+
 from sympy.combinatorics.permutations import Permutation
 from sympy.utilities.iterables import variations, rotate_left
 from sympy.core.symbol import symbols
 from sympy.matrices import Matrix
+from sympy.core.compatibility import range
+
 
 def symmetric(n):
     """
@@ -14,11 +18,11 @@ def symmetric(n):
     >>> Permutation.print_cyclic = True
     >>> from sympy.combinatorics.generators import symmetric
     >>> list(symmetric(3))
-    [Permutation(2), Permutation(1, 2), Permutation(2)(0, 1),
-     Permutation(0, 1, 2), Permutation(0, 2, 1), Permutation(0, 2)]
+    [(2), (1 2), (2)(0 1), (0 1 2), (0 2 1), (0 2)]
     """
-    for perm in variations(range(n), n):
+    for perm in variations(list(range(n)), n):
         yield Permutation(perm)
+
 
 def cyclic(n):
     """
@@ -31,17 +35,18 @@ def cyclic(n):
     >>> Permutation.print_cyclic = True
     >>> from sympy.combinatorics.generators import cyclic
     >>> list(cyclic(5))
-    [Permutation(4), Permutation(0, 1, 2, 3, 4), Permutation(0, 2, 4, 1, 3),
-     Permutation(0, 3, 1, 4, 2), Permutation(0, 4, 3, 2, 1)]
+    [(4), (0 1 2 3 4), (0 2 4 1 3),
+     (0 3 1 4 2), (0 4 3 2 1)]
 
     See Also
     ========
     dihedral
     """
-    gen = range(n)
-    for i in xrange(n):
+    gen = list(range(n))
+    for i in range(n):
         yield Permutation(gen)
         gen = rotate_left(gen, 1)
+
 
 def alternating(n):
     """
@@ -54,12 +59,13 @@ def alternating(n):
     >>> Permutation.print_cyclic = True
     >>> from sympy.combinatorics.generators import alternating
     >>> list(alternating(3))
-    [Permutation(2), Permutation(0, 1, 2), Permutation(0, 2, 1)]
+    [(2), (0 1 2), (0 2 1)]
     """
-    for perm in variations(range(n), n):
+    for perm in variations(list(range(n)), n):
         p = Permutation(perm)
         if p.is_even:
             yield p
+
 
 def dihedral(n):
     """
@@ -76,8 +82,7 @@ def dihedral(n):
     >>> Permutation.print_cyclic = True
     >>> from sympy.combinatorics.generators import dihedral
     >>> list(dihedral(3))
-    [Permutation(2), Permutation(0, 2), Permutation(0, 1, 2), Permutation(1, 2),
-     Permutation(0, 2, 1), Permutation(2)(0, 1)]
+    [(2), (0 2), (0 1 2), (1 2), (0 2 1), (2)(0 1)]
 
     See Also
     ========
@@ -92,8 +97,8 @@ def dihedral(n):
         yield Permutation([2, 3, 0, 1])
         yield Permutation([3, 2, 1, 0])
     else:
-        gen = range(n)
-        for i in xrange(n):
+        gen = list(range(n))
+        for i in range(n):
             yield Permutation(gen)
             yield Permutation(gen[::-1])
             gen = rotate_left(gen, 1)
@@ -103,12 +108,20 @@ def rubik_cube_generators():
     """Return the permutations of the 3x3 Rubik's cube, see
     http://www.gap-system.org/Doc/Examples/rubik.html
     """
-    a = [[(1,3,8,6),(2,5,7,4),(9,33,25,17),(10,34,26,18),(11,35,27,19)],
-      [(9,11,16,14),(10,13,15,12),(1,17,41,40),(4,20,44,37),(6,22,46,35)],
-      [(17,19,24,22),(18,21,23,20),(6,25,43,16),(7,28,42,13),(8,30,41,11)],
-      [(25,27,32,30),(26,29,31,28),(3,38,43,19),(5,36,45,21),(8,33,48,24)],
-      [(33,35,40,38),(34,37,39,36),(3,9,46,32),(2,12,47,29),(1,14,48,27)],
-      [(41,43,48,46),(42,45,47,44),(14,22,30,38),(15,23,31,39),(16,24,32,40)]]
+    a = [
+        [(1, 3, 8, 6), (2, 5, 7, 4), (9, 33, 25, 17), (10, 34, 26, 18),
+         (11, 35, 27, 19)],
+        [(9, 11, 16, 14), (10, 13, 15, 12), (1, 17, 41, 40), (4, 20, 44, 37),
+         (6, 22, 46, 35)],
+        [(17, 19, 24, 22), (18, 21, 23, 20), (6, 25, 43, 16), (7, 28, 42, 13),
+         (8, 30, 41, 11)],
+        [(25, 27, 32, 30), (26, 29, 31, 28), (3, 38, 43, 19), (5, 36, 45, 21),
+         (8, 33, 48, 24)],
+        [(33, 35, 40, 38), (34, 37, 39, 36), (3, 9, 46, 32), (2, 12, 47, 29),
+         (1, 14, 48, 27)],
+        [(41, 43, 48, 46), (42, 45, 47, 44), (14, 22, 30, 38),
+         (15, 23, 31, 39), (16, 24, 32, 40)]
+    ]
     return [Permutation([[i - 1 for i in xi] for xi in x], size=48) for x in a]
 
 
@@ -127,20 +140,27 @@ def rubik(n):
     # 1-based reference to rows and columns in Matrix
     def getr(f, i):
         return faces[f].col(n - i)
+
     def getl(f, i):
         return faces[f].col(i - 1)
+
     def getu(f, i):
         return faces[f].row(i - 1)
+
     def getd(f, i):
         return faces[f].row(n - i)
+
     def setr(f, i, s):
-        faces[f][:,n - i] = Matrix(n, 1, s)
+        faces[f][:, n - i] = Matrix(n, 1, s)
+
     def setl(f, i, s):
-        faces[f][:,i - 1] = Matrix(n, 1, s)
+        faces[f][:, i - 1] = Matrix(n, 1, s)
+
     def setu(f, i, s):
-        faces[f][i - 1,:] = Matrix(1, n, s)
+        faces[f][i - 1, :] = Matrix(1, n, s)
+
     def setd(f, i, s):
-        faces[f][n - i,:] = Matrix(1, n, s)
+        faces[f][n - i, :] = Matrix(1, n, s)
 
     # motion of a single face
     def cw(F, r=1):
@@ -151,6 +171,7 @@ def rubik(n):
                 for r in range(n - 1, -1, -1):
                     rv.append(face[r, c])
             faces[F] = Matrix(n, n, rv)
+
     def ccw(F):
         cw(F, 3)
 
@@ -168,12 +189,12 @@ def rubik(n):
             setl(R, i, list((getd(U, i))))
             setd(U, i, list(reversed(temp)))
             i -= 1
+
     def fccw(i):
         fcw(i, 3)
 
     # motion of the entire cube from the F side
     def FCW(r=1):
-        m = n//2
         for _ in range(r):
             cw(F)
             ccw(B)
@@ -186,12 +207,12 @@ def rubik(n):
             cw(R)
             faces[D] = faces[R]
             faces[R] = t
+
     def FCCW():
         FCW(3)
 
     # motion of the entire cube from the U side
     def UCW(r=1):
-        m = n//2
         for _ in range(r):
             cw(U)
             ccw(D)
@@ -200,6 +221,7 @@ def rubik(n):
             faces[R] = faces[B]
             faces[B] = faces[L]
             faces[L] = t
+
     def UCCW():
         UCW(3)
 
@@ -228,31 +250,31 @@ def rubik(n):
             return p
         g.append(Permutation(p))
 
-    g = [] # container for the group's permutations
-    I = range(6*n**2) # the identity permutation used for checking
+    g = []  # container for the group's permutations
+    I = list(range(6*n**2))  # the identity permutation used for checking
 
-    # define permutations corresonding to cw rotations of the planes
+    # define permutations corresponding to cw rotations of the planes
     # up TO the last plane from that direction; by not including the
     # last plane, the orientation of the cube is maintained.
 
     # F slices
-    for i in range(n-1):
+    for i in range(n - 1):
         fcw(i)
         perm()
-        fccw(i) # restore
+        fccw(i)  # restore
     assert perm(1) == I
 
     # R slices
     # bring R to front
     UCW()
-    for i in range(n-1):
+    for i in range(n - 1):
         fcw(i)
         # put it back in place
         UCCW()
         # record
         perm()
         # restore
-        # bring face to fron
+        # bring face to front
         UCW()
         fccw(i)
     # restore
@@ -264,7 +286,7 @@ def rubik(n):
     FCW()
     UCCW()
     FCCW()
-    for i in range(n-1):
+    for i in range(n - 1):
         # turn strip
         fcw(i)
         # put bottom back on the bottom

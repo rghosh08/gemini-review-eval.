@@ -1,6 +1,10 @@
 """Tools for manipulation of expressions using paths. """
 
+from __future__ import print_function, division
+from sympy.core.compatibility import range
+
 from sympy.core import Basic
+
 
 class EPath(object):
     r"""
@@ -98,7 +102,7 @@ class EPath(object):
 
                         span = slice(*span)
 
-                    selector = selector[i+1:]
+                    selector = selector[i + 1:]
 
                 if selector:
                     raise ValueError("trailing characters in selector")
@@ -199,7 +203,7 @@ class EPath(object):
                     else:
                         indices = [span]
                 else:
-                    indices = xrange(len(args))
+                    indices = range(len(args))
 
                 for i in indices:
                     try:
@@ -275,6 +279,7 @@ class EPath(object):
 
         _select(self._epath, expr)
         return result
+
 
 def epath(path, expr=None, func=None, args=None, kwargs=None):
     r"""

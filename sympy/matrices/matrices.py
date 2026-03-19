@@ -1,245 +1,388 @@
+from __future__ import print_function, division
+
+import collections
 from sympy.core.add import Add
-from sympy.core.basic import Basic, C
+from sympy.core.basic import Basic, Atom
+from sympy.core.expr import Expr
 from sympy.core.function import count_ops
+from sympy.core.logic import fuzzy_and
 from sympy.core.power import Pow
-from sympy.core.symbol import Symbol, Dummy
-from sympy.core.numbers import Integer, ilcm, Rational, Float
+from sympy.core.symbol import Symbol, Dummy, symbols
+from sympy.core.numbers import Integer, ilcm, Float
 from sympy.core.singleton import S
-from sympy.core.sympify import sympify, SympifyError
-from sympy.core.compatibility import is_sequence
+from sympy.core.sympify import sympify
+from sympy.core.compatibility import is_sequence, default_sort_key, range, NotIterable
 
-from sympy.polys import PurePoly, roots, cancel
+from sympy.polys import PurePoly, roots, cancel, gcd
 from sympy.simplify import simplify as _simplify, signsimp, nsimplify
-from sympy.utilities.iterables import flatten
-from sympy.utilities.misc import filldedent, default_sort_key
+from sympy.utilities.iterables import flatten, numbered_symbols
 from sympy.functions.elementary.miscellaneous import sqrt, Max, Min
+from sympy.functions import exp, factorial
 from sympy.printing import sstr
-from sympy.functions.elementary.trigonometric import cos, sin
+from sympy.core.compatibility import reduce, as_int, string_types
 
-from sympy.core.compatibility import callable, reduce
-from sympy.utilities.exceptions import SymPyDeprecationWarning
-from sympy.core.decorators import call_highest_priority
-
-import random
 from types import FunctionType
 
-class MatrixError(Exception):
-    pass
-
-class ShapeError(ValueError, MatrixError):
-    """Wrong matrix shape"""
-    pass
-
-class NonSquareMatrixError(ShapeError):
-    pass
 
 def _iszero(x):
     """Returns True if x is zero."""
     return x.is_zero
 
-class DeferredVector(Symbol):
+
+class MatrixError(Exception):
+    pass
+
+
+class ShapeError(ValueError, MatrixError):
+    """Wrong matrix shape"""
+    pass
+
+
+class NonSquareMatrixError(ShapeError):
+    pass
+
+
+class DeferredVector(Symbol, NotIterable):
     """A vector whose components are deferred (e.g. for use with lambdify)
+
+    Examples
+    ========
 
     >>> from sympy import DeferredVector, lambdify
     >>> X = DeferredVector( 'X' )
     >>> X
     X
     >>> expr = (X[0] + 2, X[2] + 3)
-    >>> func = lambdify( X, expr )
+    >>> func = lambdify( X, expr)
     >>> func( [1, 2, 3] )
     (3, 6)
     """
-    def __getitem__(self,i):
+    def __getitem__(self, i):
         if i == -0:
             i = 0
         if i < 0:
             raise IndexError('DeferredVector index out of range')
-        component_name = '%s[%d]'%(self.name,i)
+        component_name = '%s[%d]' % (self.name, i)
         return Symbol(component_name)
 
     def __str__(self):
         return sstr(self)
 
     def __repr__(self):
-        return "DeferredVector('%s')"%(self.name)
+        return "DeferredVector('%s')" % (self.name)
 
 
 class MatrixBase(object):
 
     # Added just for numpy compatibility
-    # TODO: investigate about __array_priority__
-    __array_priority__ = 10.0
+    __array_priority__ = 11
 
     is_Matrix = True
+    is_Identity = None
     _class_priority = 3
+    _sympify = staticmethod(sympify)
 
-    def _sympy_(self):
-        #return self.as_immutable()
-        raise SympifyError('Matrix cannot be sympified')
+    __hash__ = None # Mutable
 
     @classmethod
     def _handle_creation_inputs(cls, *args, **kwargs):
-        """
-        Matrix can be constructed with values or a rule.
+        """Return the number of rows, cols and flat matrix elements.
+
+        Examples
+        ========
 
         >>> from sympy import Matrix, I
-        >>> Matrix( ((1,2+I), (3,4)) ) #doctest:+NORMALIZE_WHITESPACE
-        [1, 2 + I]
-        [3,     4]
-        >>> Matrix(2, 2, lambda i,j: (i+1)*j ) #doctest:+NORMALIZE_WHITESPACE
-        [0, 1]
-        [0, 2]
+
+        Matrix can be constructed as follows:
+
+        * from a nested list of iterables
+
+        >>> Matrix( ((1, 2+I), (3, 4)) )
+        Matrix([
+        [1, 2 + I],
+        [3,     4]])
+
+        * from un-nested iterable (interpreted as a column)
+
+        >>> Matrix( [1, 2] )
+        Matrix([
+        [1],
+        [2]])
+
+        * from un-nested iterable with dimensions
+
+        >>> Matrix(1, 2, [1, 2] )
+        Matrix([[1, 2]])
+
+        * from no arguments (a 0 x 0 matrix)
+
+        >>> Matrix()
+        Matrix(0, 0, [])
+
+        * from a rule
+
+        >>> Matrix(2, 2, lambda i, j: i/(j + 1) )
+        Matrix([
+        [0,   0],
+        [1, 1/2]])
 
         """
-        # Matrix(Matrix(...))
-        if len(args) == 1 and isinstance(args[0], MatrixBase):
-            return args[0].rows, args[0].cols, args[0].mat
+        from sympy.matrices.sparse import SparseMatrix
 
-        # Matrix(MatrixSymbol('X', 2,2))
-        if len(args) == 1 and isinstance(args[0], Basic) and args[0].is_Matrix:
-            return args[0].rows, args[0].cols, args[0].as_explicit().mat
+        flat_list = None
 
-        # Matrix(2, 2, lambda i,j: i+j)
-        if len(args) == 3 and callable(args[2]):
-            operation = args[2]
-            rows = args[0]
-            cols = args[1]
-            mat = []
-            for i in range(rows):
-                for j in range(cols):
-                    mat.append(sympify(operation(i, j)))
+        if len(args) == 1:
+            # Matrix(SparseMatrix(...))
+            if isinstance(args[0], SparseMatrix):
+                return args[0].rows, args[0].cols, flatten(args[0].tolist())
 
-        # Matrix(2, 2, [1,2,3,4])
-        elif len(args)==3 and is_sequence(args[2]):
-            rows = args[0]
-            cols = args[1]
-            mat  = args[2]
-            if len(mat) != rows*cols:
-                raise ValueError('List length should be equal to rows*columns')
-            mat = map(lambda i: sympify(i), mat)
+            # Matrix(Matrix(...))
+            elif isinstance(args[0], MatrixBase):
+                return args[0].rows, args[0].cols, args[0]._mat
 
-        # Matrix(numpy.ones((2,2)))
-        elif len(args) == 1:
-            in_mat = args[0]
-            if hasattr(in_mat, "__array__"): #pragma: no cover
+            # Matrix(MatrixSymbol('X', 2, 2))
+            elif isinstance(args[0], Basic) and args[0].is_Matrix:
+                return args[0].rows, args[0].cols, args[0].as_explicit()._mat
+
+            # Matrix(numpy.ones((2, 2)))
+            elif hasattr(args[0], "__array__"):
                 # NumPy array or matrix or some other object that implements
                 # __array__. So let's first use this method to get a
                 # numpy.array() and then make a python list out of it.
-                arr = in_mat.__array__()
+                arr = args[0].__array__()
                 if len(arr.shape) == 2:
                     rows, cols = arr.shape[0], arr.shape[1]
-                    mat = map(lambda i: sympify(i), arr.ravel())
-                    return rows, cols, mat
+                    flat_list = [cls._sympify(i) for i in arr.ravel()]
+                    return rows, cols, flat_list
                 elif len(arr.shape) == 1:
-                    rows, cols = 1, arr.shape[0]
-                    mat = [0]*cols
-                    for i in xrange(len(arr)):
-                        mat[i] = sympify(arr[i])
-                    return rows, cols, mat
+                    rows, cols = arr.shape[0], 1
+                    flat_list = [S.Zero]*rows
+                    for i in range(len(arr)):
+                        flat_list[i] = cls._sympify(arr[i])
+                    return rows, cols, flat_list
                 else:
-                    raise NotImplementedError("SymPy supports just 1D and 2D matrices")
-            elif not is_sequence(in_mat, include=MatrixBase):
-                raise TypeError("Matrix constructor doesn't accept %s as input"
-                        % str(type(in_mat)))
-            in_mat = []
-            for row in args[0]:
-                if isinstance(row, MatrixBase):
-                    in_mat.extend(row.tolist())
-                else:
-                    in_mat.append(row)
-            rows = len(in_mat)
-            if len(in_mat):
-                if not is_sequence(in_mat[0]):
-                    cols = 1
-                    mat = map(lambda i: sympify(i), in_mat)
-                    return rows, cols, mat
-                cols = len(in_mat[0])
-            else:
-                cols = 0
-            mat = []
-            for j in xrange(rows):
-                if len(in_mat[j]) != cols:
-                    raise ValueError("Input %s inconsistant to form a Matrix." %
-                        args)
-                for i in xrange(cols):
-                    mat.append(sympify(in_mat[j][i]))
+                    raise NotImplementedError(
+                        "SymPy supports just 1D and 2D matrices")
+
+            # Matrix([1, 2, 3]) or Matrix([[1, 2], [3, 4]])
+            elif is_sequence(args[0])\
+                    and not isinstance(args[0], DeferredVector):
+                in_mat = []
+                ncol = set()
+                for row in args[0]:
+                    if isinstance(row, MatrixBase):
+                        in_mat.extend(row.tolist())
+                        if row.cols or row.rows:  # only pay attention if it's not 0x0
+                            ncol.add(row.cols)
+                    else:
+                        in_mat.append(row)
+                        try:
+                            ncol.add(len(row))
+                        except TypeError:
+                            ncol.add(1)
+                if len(ncol) > 1:
+                    raise ValueError("Got rows of variable lengths: %s" %
+                        sorted(list(ncol)))
+                cols = ncol.pop() if ncol else 0
+                rows = len(in_mat) if cols else 0
+                if rows:
+                    if not is_sequence(in_mat[0]):
+                        cols = 1
+                        flat_list = [cls._sympify(i) for i in in_mat]
+                        return rows, cols, flat_list
+                flat_list = []
+                for j in range(rows):
+                    for i in range(cols):
+                        flat_list.append(cls._sympify(in_mat[j][i]))
+
+        elif len(args) == 3:
+            rows = as_int(args[0])
+            cols = as_int(args[1])
+
+            # Matrix(2, 2, lambda i, j: i+j)
+            if len(args) == 3 and isinstance(args[2], collections.Callable):
+                op = args[2]
+                flat_list = []
+                for i in range(rows):
+                    flat_list.extend(
+                        [cls._sympify(op(cls._sympify(i), cls._sympify(j)))
+                        for j in range(cols)])
+
+            # Matrix(2, 2, [1, 2, 3, 4])
+            elif len(args) == 3 and is_sequence(args[2]):
+                flat_list = args[2]
+                if len(flat_list) != rows*cols:
+                    raise ValueError('List length should be equal to rows*columns')
+                flat_list = [cls._sympify(i) for i in flat_list]
+
 
         # Matrix()
         elif len(args) == 0:
             # Empty Matrix
             rows = cols = 0
-            mat = []
-        else:
+            flat_list = []
+
+        if flat_list is None:
             raise TypeError("Data type not understood")
 
-        return rows, cols, mat
+        return rows, cols, flat_list
 
-    def _eval_transpose(self):
-        return self.transpose()
+    def _setitem(self, key, value):
+        """Helper to set value at location given by key.
 
-    def _eval_trace(self):
-        return self.trace()
+        Examples
+        ========
+
+        >>> from sympy import Matrix, I, zeros, ones
+        >>> m = Matrix(((1, 2+I), (3, 4)))
+        >>> m
+        Matrix([
+        [1, 2 + I],
+        [3,     4]])
+        >>> m[1, 0] = 9
+        >>> m
+        Matrix([
+        [1, 2 + I],
+        [9,     4]])
+        >>> m[1, 0] = [[0, 1]]
+
+        To replace row r you assign to position r*m where m
+        is the number of columns:
+
+        >>> M = zeros(4)
+        >>> m = M.cols
+        >>> M[3*m] = ones(1, m)*2; M
+        Matrix([
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+        [2, 2, 2, 2]])
+
+        And to replace column c you can assign to position c:
+
+        >>> M[2] = ones(m, 1)*4; M
+        Matrix([
+        [0, 0, 4, 0],
+        [0, 0, 4, 0],
+        [0, 0, 4, 0],
+        [2, 2, 4, 2]])
+        """
+        from .dense import Matrix
+
+        is_slice = isinstance(key, slice)
+        i, j = key = self.key2ij(key)
+        is_mat = isinstance(value, MatrixBase)
+        if type(i) is slice or type(j) is slice:
+            if is_mat:
+                self.copyin_matrix(key, value)
+                return
+            if not isinstance(value, Expr) and is_sequence(value):
+                self.copyin_list(key, value)
+                return
+            raise ValueError('unexpected value: %s' % value)
+        else:
+            if (not is_mat and
+                not isinstance(value, Basic) and is_sequence(value)):
+                value = Matrix(value)
+                is_mat = True
+            if is_mat:
+                if is_slice:
+                    key = (slice(*divmod(i, self.cols)),
+                           slice(*divmod(j, self.cols)))
+                else:
+                    key = (slice(i, i + value.rows),
+                           slice(j, j + value.cols))
+                self.copyin_matrix(key, value)
+            else:
+                return i, j, self._sympify(value)
+            return
+
+    def copy(self):
+        return self._new(self.rows, self.cols, self._mat)
+
+    def trace(self):
+        if not self.is_square:
+            raise NonSquareMatrixError()
+        return self._eval_trace()
+
+    def inv(self, method=None, **kwargs):
+        if not self.is_square:
+            raise NonSquareMatrixError()
+        if method is not None:
+            kwargs['method'] = method
+        return self._eval_inverse(**kwargs)
+
+    def inv_mod(self, m):
+        r"""
+        Returns the inverse of the matrix `K` (mod `m`), if it exists.
+
+        Method to find the matrix inverse of `K` (mod `m`) implemented in this function:
+
+        * Compute `\mathrm{adj}(K) = \mathrm{cof}(K)^t`, the adjoint matrix of `K`.
+
+        * Compute `r = 1/\mathrm{det}(K) \pmod m`.
+
+        * `K^{-1} = r\cdot \mathrm{adj}(K) \pmod m`.
+
+        Examples
+        ========
+
+        >>> from sympy import Matrix
+        >>> A = Matrix(2, 2, [1, 2, 3, 4])
+        >>> A.inv_mod(5)
+        Matrix([
+        [3, 1],
+        [4, 2]])
+        >>> A.inv_mod(3)
+        Matrix([
+        [1, 1],
+        [0, 1]])
+
+        """
+        from sympy.ntheory import totient
+        if not self.is_square:
+            raise NonSquareMatrixError()
+        N = self.cols
+        phi = totient(m)
+        det_K = self.det()
+        if gcd(det_K, m) != 1:
+            raise ValueError('Matrix is not invertible (mod %d)' % m)
+        det_inv = pow(int(det_K), int(phi - 1), int(m))
+        K_adj = self.cofactorMatrix().transpose()
+        K_inv = self.__class__(N, N, [det_inv*K_adj[i, j] % m for i in range(N) for j in range(N)])
+        return K_inv
 
     def transpose(self):
-        """
-        Matrix transposition.
+        return self._eval_transpose()
 
-        >>> from sympy import Matrix, I
-        >>> m=Matrix(((1,2+I),(3,4)))
-        >>> m  #doctest: +NORMALIZE_WHITESPACE
-        [1, 2 + I]
-        [3,     4]
-        >>> m.transpose() #doctest: +NORMALIZE_WHITESPACE
-        [    1, 3]
-        [2 + I, 4]
-        >>> m.T == m.transpose()
-        True
-
-        See Also
-        ========
-
-        conjugate: By-element conjugation
-        """
-        a = [0]*len(self)
-        for i in xrange(self.cols):
-            a[i*self.rows:(i+1)*self.rows] = self.mat[i::self.cols]
-        return self._new(self.cols,self.rows,a)
-
-    T = property(transpose,None,None,"Matrix transposition.")
+    T = property(transpose, None, None, "Matrix transposition.")
 
     def conjugate(self):
-        """By-element conjugation.
+        return self._eval_conjugate()
 
-        See Also
-        ========
-
-        transpose: Matrix transposition
-        H: Hermite conjugation
-        D: Dirac conjugation
-        """
-        out = self._new(self.rows,self.cols,
-                lambda i,j: self[i,j].conjugate())
-        return out
-
-    C = property(conjugate,None,None,"By-element conjugation.")
+    C = property(conjugate, None, None, "By-element conjugation.")
 
     def adjoint(self):
         """Conjugate transpose or Hermitian conjugation."""
-        return self.conjugate().transpose()
+        return self.T.C
 
     @property
     def H(self):
-        """
-        Hermite conjugation.
+        """Return Hermite conjugate.
+
+        Examples
+        ========
 
         >>> from sympy import Matrix, I
-        >>> m=Matrix(((1,2+I),(3,4)))
-        >>> m  #doctest: +NORMALIZE_WHITESPACE
-        [1, 2 + I]
-        [3,     4]
-        >>> m.H #doctest: +NORMALIZE_WHITESPACE
-        [    1, 3]
-        [2 - I, 4]
+        >>> m = Matrix((0, 1 + I, 2, 3))
+        >>> m
+        Matrix([
+        [    0],
+        [1 + I],
+        [    2],
+        [    3]])
+        >>> m.H
+        Matrix([[0, 1 - I, 2, 3]])
 
         See Also
         ========
@@ -247,12 +390,35 @@ class MatrixBase(object):
         conjugate: By-element conjugation
         D: Dirac conjugation
         """
-        out = self.T.C
-        return out
+        return self.T.C
 
     @property
     def D(self):
-        """Dirac conjugation.
+        """Return Dirac conjugate (if self.rows == 4).
+
+        Examples
+        ========
+
+        >>> from sympy import Matrix, I, eye
+        >>> m = Matrix((0, 1 + I, 2, 3))
+        >>> m.D
+        Matrix([[0, 1 - I, -2, -3]])
+        >>> m = (eye(4) + I*eye(4))
+        >>> m[0, 3] = 2
+        >>> m.D
+        Matrix([
+        [1 - I,     0,      0,      0],
+        [    0, 1 - I,      0,      0],
+        [    0,     0, -1 + I,      0],
+        [    2,     0,      0, -1 + I]])
+
+        If the matrix does not have 4 rows an AttributeError will be raised
+        because this property is only defined for matrices with 4 rows.
+
+        >>> Matrix(eye(2)).D
+        Traceback (most recent call last):
+        ...
+        AttributeError: Matrix has no attribute D.
 
         See Also
         ========
@@ -261,172 +427,115 @@ class MatrixBase(object):
         H: Hermite conjugation
         """
         from sympy.physics.matrices import mgamma
-        try:
-            out = self.H * mgamma(0)
-            return out
-        # In Python 3.2, properties can only return an AttributeError, so we
-        # have to catch the ShapeError; see also the commit making this change
-        except ShapeError:
-            raise AttributeError("Dirac conjugation not possible.")
-
-    def __getitem__(self,key):
-        """
-        >>> from sympy import Matrix, I
-        >>> m=Matrix(((1,2+I),(3,4)))
-        >>> m  #doctest: +NORMALIZE_WHITESPACE
-        [1, 2 + I]
-        [3,     4]
-        >>> m[1,0]
-        3
-        >>> m.H[1,0]
-        2 - I
-
-        """
-        if type(key) is tuple:
-            i, j = key
-            if type(i) is slice or type(j) is slice:
-                return self.submatrix(key)
-
-            else:
-                # a2idx inlined
-                if type(i) is not int:
-                    try:
-                        i = i.__index__()
-                    except AttributeError:
-                        raise IndexError("Invalid index a[%r]" % (key,))
-                # a2idx inlined
-                if type(j) is not int:
-                    try:
-                        j = j.__index__()
-                    except AttributeError:
-                        raise IndexError("Invalid index a[%r]" % (key,))
-
-                i, j = self.key2ij((i, j))
-                if not (i>=0 and i<self.rows and j>=0 and j < self.cols):
-                    raise IndexError("Index out of range: a[%s]" % (key,))
-                else:
-                    return self.mat[i*self.cols + j]
-
-
-        else:
-            # row-wise decomposition of matrix
-            if type(key) is slice:
-                return self.mat[key]
-            else:
-                k = a2idx(key)
-                if k is not None:
-                    return self.mat[k]
-        raise IndexError("Invalid index: a[%s]" % repr(key))
-
-    def __setitem__(self, key, value):
-        raise NotImplementedError()
-
-    def as_mutable(self):
-        """
-        Returns a Mutable version of this Matrix
-
-        >>> from sympy import ImmutableMatrix
-        >>> X = ImmutableMatrix([[1,2],[3,4]])
-        >>> Y = X.as_mutable()
-        >>> Y[1,1] = 5 # Can set values in Y
-        >>> Y
-        [1, 2]
-        [3, 5]
-        """
-        return MutableMatrix(self.rows, self.cols, self.mat)
-
-    def as_immutable(self):
-        """
-        Returns an Immutable version of this Matrix
-        """
-        from immutable_matrix import ImmutableMatrix
-        return ImmutableMatrix(self.rows, self.cols, self.mat)
+        if self.rows != 4:
+            # In Python 3.2, properties can only return an AttributeError
+            # so we can't raise a ShapeError -- see commit which added the
+            # first line of this inline comment. Also, there is no need
+            # for a message since MatrixBase will raise the AttributeError
+            raise AttributeError
+        return self.H*mgamma(0)
 
     def __array__(self):
+        from .dense import matrix2numpy
         return matrix2numpy(self)
 
     def __len__(self):
-        """
-        Return the number of elements of self.
+        """Return the number of elements of self.
 
         Implemented mainly so bool(Matrix()) == False.
         """
-        return self.rows * self.cols
-
-    def tolist(self):
-        """
-        Return the Matrix converted in a python list.
-
-        >>> from sympy import Matrix
-        >>> m=Matrix(3, 3, range(9))
-        >>> m
-        [0, 1, 2]
-        [3, 4, 5]
-        [6, 7, 8]
-        >>> m.tolist()
-        [[0, 1, 2], [3, 4, 5], [6, 7, 8]]
-
-        """
-        ret = [0]*self.rows
-        for i in xrange(self.rows):
-            ret[i] = self.mat[i*self.cols:(i+1)*self.cols]
-        return ret
-
-    def hash(self):
-        """Compute a hash every time, because the matrix elements
-        could change."""
-        return hash(self.__str__() )
+        return self.rows*self.cols
 
     @property
     def shape(self):
-        """The shape (dimensions) of the matrix as the 2-tuple (rows, cols)."""
+        """The shape (dimensions) of the matrix as the 2-tuple (rows, cols).
+
+        Examples
+        ========
+
+        >>> from sympy.matrices import zeros
+        >>> M = zeros(2, 3)
+        >>> M.shape
+        (2, 3)
+        >>> M.rows
+        2
+        >>> M.cols
+        3
+        """
         return (self.rows, self.cols)
 
-    def __rmul__(self,a):
-        if hasattr(a, "__array__") and a.shape != ():
-            return matrix_multiply(a,self)
-        out = self._new(self.rows, self.cols, map(lambda i: a*i,self.mat))
-        return out
-
-    def expand(self, **hints):
-        """
-        Expand each element of the matrix by calling ``expand()``.
-        """
-        out = self._new(self.rows, self.cols,
-                map(lambda i: i.expand(**hints), self.mat))
-        return out
-
-    def subs(self, *args, **kwargs):
-        """
-        Create substituted expressions for each element with ``Expr.subs``.
-        """
-        out = self._new(self.rows, self.cols,
-                map(lambda i: i.subs(*args, **kwargs), self.mat))
-        return out
-
-    def __sub__(self,a):
+    def __sub__(self, a):
         return self + (-a)
 
-    def __rsub__(self,a):
+    def __rsub__(self, a):
         return (-self) + a
 
-    def __mul__(self,a):
-        if hasattr(a, "__array__") and a.shape != ():
-            return matrix_multiply(self,a)
-        out = self._new(self.rows, self.cols, map(lambda i: i*a,self.mat))
-        return out
+    def __mul__(self, other):
+        """Return self*other where other is either a scalar or a matrix
+        of compatible dimensions.
+
+        Examples
+        ========
+
+        >>> from sympy.matrices import Matrix
+        >>> A = Matrix([[1, 2, 3], [4, 5, 6]])
+        >>> 2*A == A*2 == Matrix([[2, 4, 6], [8, 10, 12]])
+        True
+        >>> B = Matrix([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+        >>> A*B
+        Matrix([
+        [30, 36, 42],
+        [66, 81, 96]])
+        >>> B*A
+        Traceback (most recent call last):
+        ...
+        ShapeError: Matrices size mismatch.
+        >>>
+
+        See Also
+        ========
+
+        matrix_multiply_elementwise
+        """
+        if getattr(other, 'is_Matrix', False):
+            A = self
+            B = other
+            if A.cols != B.rows:
+                raise ShapeError("Matrices size mismatch.")
+            if A.cols == 0:
+                return classof(A, B)._new(A.rows, B.cols, lambda i, j: 0)
+            blst = B.T.tolist()
+            alst = A.tolist()
+            return classof(A, B)._new(A.rows, B.cols, lambda i, j:
+                reduce(lambda k, l: k + l,
+                    [a_ik * b_kj for a_ik, b_kj in zip(alst[i], blst[j])]))
+        else:
+            return self._new(self.rows, self.cols,
+                [i*other for i in self._mat])
+
+    __matmul__ = __mul__
+
+    def __rmul__(self, a):
+        if getattr(a, 'is_Matrix', False):
+            return self._new(a)*self
+        return self._new(self.rows, self.cols, [a*i for i in self._mat])
+
+    __rmatmul__ = __rmul__
 
     def __pow__(self, num):
+        from sympy.matrices import eye, diag, MutableMatrix
+        from sympy import binomial
+
         if not self.is_square:
             raise NonSquareMatrixError()
         if isinstance(num, int) or isinstance(num, Integer):
             n = int(num)
             if n < 0:
-                return self.inv() ** -n   # A**-2 = (A**-1)**2
+                return self.inv()**-n   # A**-2 = (A**-1)**2
             a = eye(self.cols)
             s = self
             while n:
-                if n%2:
+                if n % 2:
                     a *= s
                     n -= 1
                 if not n:
@@ -434,30 +543,59 @@ class MatrixBase(object):
                 s *= s
                 n //= 2
             return self._new(a)
-        elif isinstance(num, Rational):
-            try:
-                P, D = self.diagonalize()
-            except MatrixError:
-                raise NotImplementedError("Implemented only for diagonalizable matrices")
-            for i in range(D.rows):
-                D[i, i] = D[i, i]**num
-            return self._new(P * D * P.inv())
+        elif isinstance(num, (Expr, float)):
+
+            def jordan_cell_power(jc, n):
+                N = jc.shape[0]
+                l = jc[0, 0]
+                for i in range(N):
+                        for j in range(N-i):
+                                bn = binomial(n, i)
+                                if isinstance(bn, binomial):
+                                        bn = bn._eval_expand_func()
+                                jc[j, i+j] = l**(n-i)*bn
+
+            P, jordan_cells = self.jordan_cells()
+            # Make sure jordan_cells matrices are mutable:
+            jordan_cells = [MutableMatrix(j) for j in jordan_cells]
+            for j in jordan_cells:
+                jordan_cell_power(j, num)
+            return self._new(P*diag(*jordan_cells)*P.inv())
         else:
-            raise NotImplementedError("Only integer and rational values are supported")
+            raise TypeError(
+                "Only SymPy expressions or int objects are supported as exponent for matrices")
 
-    def __add__(self,a):
-        return matrix_add(self,a)
+    def __add__(self, other):
+        """Return self + other, raising ShapeError if shapes don't match."""
+        if getattr(other, 'is_Matrix', False):
+            A = self
+            B = other
+            if A.shape != B.shape:
+                raise ShapeError("Matrix size mismatch.")
+            alst = A.tolist()
+            blst = B.tolist()
+            ret = [S.Zero]*A.rows
+            for i in range(A.shape[0]):
+                ret[i] = [j + k for j, k in zip(alst[i], blst[i])]
+            rv = classof(A, B)._new(ret)
+            if 0 in A.shape:
+                rv = rv.reshape(*A.shape)
+            return rv
+        raise TypeError('cannot add matrix and %s' % type(other))
 
-    def __radd__(self,a):
-        return matrix_add(a,self)
+    def __radd__(self, other):
+        return self + other
 
-    def __div__(self,a):
-        return self * (S.One/a)
+    def __div__(self, other):
+        return self*(S.One / other)
 
-    def __truediv__(self,a):
-        return self.__div__(a)
+    def __truediv__(self, other):
+        return self.__div__(other)
 
-    def multiply(self,b):
+    def __neg__(self):
+        return -1*self
+
+    def multiply(self, b):
         """Returns self*b
 
         See Also
@@ -465,37 +603,64 @@ class MatrixBase(object):
 
         dot
         cross
-
         multiply_elementwise
         """
-        return matrix_multiply(self,b)
+        return self*b
 
-    def add(self,b):
-        """Return self+b """
-        return matrix_add(self,b)
+    def add(self, b):
+        """Return self + b """
+        return self + b
 
-    def __neg__(self):
-        return -1*self
+    def table(self, printer, rowstart='[', rowend=']', rowsep='\n',
+              colsep=', ', align='right'):
+        r"""
+        String form of Matrix as a table.
 
-    def equals(self, other):
-        try:
-            return (self.shape == other.shape and
-                    all([self[i,j] == other[i,j]
-                        for i in xrange(self.rows)
-                        for j in xrange(self.cols)]))
-        except AttributeError:
-            return False
+        ``printer`` is the printer to use for on the elements (generally
+        something like StrPrinter())
 
-    def __eq__(self, other):
-        return self.equals(other)
+        ``rowstart`` is the string used to start each row (by default '[').
 
-    def __ne__(self, other):
-        return not self == other
+        ``rowend`` is the string used to end each row (by default ']').
 
-    def __hash__(self):
-        return super(MatrixBase, self).__hash__()
+        ``rowsep`` is the string used to separate rows (by default a newline).
 
-    def _format_str(self, strfunc, rowsep='\n'):
+        ``colsep`` is the string used to separate columns (by default ', ').
+
+        ``align`` defines how the elements are aligned. Must be one of 'left',
+        'right', or 'center'.  You can also use '<', '>', and '^' to mean the
+        same thing, respectively.
+
+        This is used by the string printer for Matrix.
+
+        Examples
+        ========
+
+        >>> from sympy import Matrix
+        >>> from sympy.printing.str import StrPrinter
+        >>> M = Matrix([[1, 2], [-33, 4]])
+        >>> printer = StrPrinter()
+        >>> M.table(printer)
+        '[  1, 2]\n[-33, 4]'
+        >>> print(M.table(printer))
+        [  1, 2]
+        [-33, 4]
+        >>> print(M.table(printer, rowsep=',\n'))
+        [  1, 2],
+        [-33, 4]
+        >>> print('[%s]' % M.table(printer, rowsep=',\n'))
+        [[  1, 2],
+        [-33, 4]]
+        >>> print(M.table(printer, colsep=' '))
+        [  1 2]
+        [-33 4]
+        >>> print(M.table(printer, align='center'))
+        [ 1 , 2]
+        [-33, 4]
+        >>> print(M.table(printer, rowstart='{', rowend='}'))
+        {  1, 2}
+        {-33, 4}
+        """
         # Handle zero dimensions:
         if self.rows == 0 or self.cols == 0:
             return '[]'
@@ -506,41 +671,65 @@ class MatrixBase(object):
         for i in range(self.rows):
             res.append([])
             for j in range(self.cols):
-                string = strfunc(self[i,j])
-                res[-1].append(string)
-                maxlen[j] = max(len(string), maxlen[j])
+                s = printer._print(self[i,j])
+                res[-1].append(s)
+                maxlen[j] = max(len(s), maxlen[j])
         # Patch strings together
+        align = {
+            'left': 'ljust',
+            'right': 'rjust',
+            'center': 'center',
+            '<': 'ljust',
+            '>': 'rjust',
+            '^': 'center',
+            }[align]
         for i, row in enumerate(res):
             for j, elem in enumerate(row):
-                # Pad each element up to maxlen so the columns line up
-                row[j] = elem.rjust(maxlen[j])
-            res[i] = "[" + ", ".join(row) + "]"
+                row[j] = getattr(elem, align)(maxlen[j])
+            res[i] = rowstart + colsep.join(row) + rowend
         return rowsep.join(res)
 
+    def _format_str(self, printer=None):
+        if not printer:
+            from sympy.printing.str import StrPrinter
+            printer = StrPrinter()
+        # Handle zero dimensions:
+        if self.rows == 0 or self.cols == 0:
+            return 'Matrix(%s, %s, [])' % (self.rows, self.cols)
+        if self.rows == 1:
+            return "Matrix([%s])" % self.table(printer, rowsep=',\n')
+        return "Matrix([\n%s])" % self.table(printer, rowsep=',\n')
+
     def __str__(self):
-        return sstr(self)
+        if self.rows == 0 or self.cols == 0:
+            return 'Matrix(%s, %s, [])' % (self.rows, self.cols)
+        return "Matrix(%s)" % str(self.tolist())
 
     def __repr__(self):
         return sstr(self)
 
     def cholesky(self):
-        """
-        Returns the Cholesky Decomposition L of a Matrix A
+        """Returns the Cholesky decomposition L of a matrix A
         such that L * L.T = A
 
         A must be a square, symmetric, positive-definite
-        and non-singular matrix
+        and non-singular matrix.
+
+        Examples
+        ========
 
         >>> from sympy.matrices import Matrix
-        >>> A = Matrix(((25,15,-5),(15,18,0),(-5,0,11)))
+        >>> A = Matrix(((25, 15, -5), (15, 18, 0), (-5, 0, 11)))
         >>> A.cholesky()
-        [ 5, 0, 0]
-        [ 3, 3, 0]
-        [-1, 1, 3]
+        Matrix([
+        [ 5, 0, 0],
+        [ 3, 3, 0],
+        [-1, 1, 3]])
         >>> A.cholesky() * A.cholesky().T
-        [25, 15, -5]
-        [15, 18,  0]
-        [-5,  0, 11]
+        Matrix([
+        [25, 15, -5],
+        [15, 18,  0],
+        [-5,  0, 11]])
 
         See Also
         ========
@@ -556,40 +745,30 @@ class MatrixBase(object):
             raise ValueError("Matrix must be symmetric.")
         return self._cholesky()
 
-    def _cholesky(self):
-        """
-        Helper function of cholesky.
-        Without the error checks.
-        To be used privately. """
-        L = zeros(self.rows, self.rows)
-        for i in xrange(self.rows):
-            for j in xrange(i):
-                L[i, j] = (1 / L[j, j]) * (self[i, j] - sum(L[i, k] * L[j, k]
-                    for k in xrange(j)))
-            L[i, i] = sqrt(self[i, i] - sum(L[i, k] ** 2
-                for k in xrange(i)))
-        return self._new(L)
-
     def LDLdecomposition(self):
-        """
-        Returns the LDL Decomposition (L,D) of matrix A,
+        """Returns the LDL Decomposition (L, D) of matrix A,
         such that L * D * L.T == A
         This method eliminates the use of square root.
         Further this ensures that all the diagonal entries of L are 1.
         A must be a square, symmetric, positive-definite
         and non-singular matrix.
 
+        Examples
+        ========
+
         >>> from sympy.matrices import Matrix, eye
-        >>> A = Matrix(((25,15,-5),(15,18,0),(-5,0,11)))
+        >>> A = Matrix(((25, 15, -5), (15, 18, 0), (-5, 0, 11)))
         >>> L, D = A.LDLdecomposition()
         >>> L
-        [   1,   0, 0]
-        [ 3/5,   1, 0]
-        [-1/5, 1/3, 1]
+        Matrix([
+        [   1,   0, 0],
+        [ 3/5,   1, 0],
+        [-1/5, 1/3, 1]])
         >>> D
-        [25, 0, 0]
-        [ 0, 9, 0]
-        [ 0, 0, 9]
+        Matrix([
+        [25, 0, 0],
+        [ 0, 9, 0],
+        [ 0, 0, 9]])
         >>> L * D * L.T * A.inv() == eye(A.rows)
         True
 
@@ -606,96 +785,55 @@ class MatrixBase(object):
             raise ValueError("Matrix must be symmetric.")
         return self._LDLdecomposition()
 
-    def _LDLdecomposition(self):
-        """
-        Helper function of LDLdecomposition.
-        Without the error checks.
-        To be used privately.
-        """
-        D = zeros(self.rows, self.rows)
-        L = eye(self.rows)
-        for i in xrange(self.rows):
-            for j in xrange(i):
-                L[i, j] = (1 / D[j, j]) * (self[i, j] - sum(
-                    L[i, k] * L[j, k] * D[k, k] for k in xrange(j)))
-            D[i, i] = self[i, i] - sum(L[i, k]**2 * D[k, k]
-                for k in xrange(i))
-        return self._new(L), self._new(D)
-
     def lower_triangular_solve(self, rhs):
-        """
-        Solves Ax = B, where A is a lower triangular matrix.
+        """Solves Ax = B, where A is a lower triangular matrix.
 
         See Also
         ========
 
         upper_triangular_solve
+        gauss_jordan_solve
         cholesky_solve
         diagonal_solve
         LDLsolve
         LUsolve
         QRsolve
+        pinv_solve
         """
 
         if not self.is_square:
             raise NonSquareMatrixError("Matrix must be square.")
         if rhs.rows != self.rows:
             raise ShapeError("Matrices size mismatch.")
-        if not self.is_lower():
+        if not self.is_lower:
             raise ValueError("Matrix must be lower triangular.")
         return self._lower_triangular_solve(rhs)
 
-    def _lower_triangular_solve(self, rhs):
-        """
-        Helper function of function lower_triangular_solve.
-        Without the error checks.
-        To be used privately.
-        """
-        X = zeros(self.rows, 1)
-        for i in xrange(self.rows):
-            if self[i, i] == 0:
-                raise TypeError("Matrix must be non-singular.")
-            X[i, 0] = (rhs[i, 0] - sum(self[i, k] * X[k, 0]
-                for k in xrange(i))) / self[i, i]
-        return self._new(X)
-
     def upper_triangular_solve(self, rhs):
-        """
-        Solves Ax = B, where A is an upper triangular matrix.
+        """Solves Ax = B, where A is an upper triangular matrix.
 
         See Also
         ========
 
         lower_triangular_solve
+        gauss_jordan_solve
         cholesky_solve
         diagonal_solve
         LDLsolve
         LUsolve
         QRsolve
+        pinv_solve
         """
         if not self.is_square:
             raise NonSquareMatrixError("Matrix must be square.")
         if rhs.rows != self.rows:
             raise TypeError("Matrix size mismatch.")
-        if not self.is_upper():
+        if not self.is_upper:
             raise TypeError("Matrix is not upper triangular.")
         return self._upper_triangular_solve(rhs)
 
-    def _upper_triangular_solve(self, rhs):
-        """
-        Helper function of function upper_triangular_solve.
-        Without the error checks, to be used privately. """
-        X = zeros(self.rows, 1)
-        for i in reversed(xrange(self.rows)):
-            if self[i, i] == 0:
-                raise ValueError("Matrix must be non-singular.")
-            X[i, 0] = (rhs[i, 0] - sum(self[i, k] * X[k, 0]
-                for k in xrange(i+1, self.rows))) / self[i, i]
-        return self._new(X)
-
     def cholesky_solve(self, rhs):
-        """
-        Solves Ax = B using Cholesky decomposition,
+        """Solves Ax = B using Cholesky decomposition,
         for a general square non-singular matrix.
         For a non-square matrix with rows > cols,
         the least squares solution is returned.
@@ -705,35 +843,48 @@ class MatrixBase(object):
 
         lower_triangular_solve
         upper_triangular_solve
+        gauss_jordan_solve
         diagonal_solve
         LDLsolve
         LUsolve
         QRsolve
+        pinv_solve
         """
         if self.is_symmetric():
             L = self._cholesky()
         elif self.rows >= self.cols:
-            L = (self.T * self)._cholesky()
-            rhs = self.T * rhs
+            L = (self.T*self)._cholesky()
+            rhs = self.T*rhs
         else:
-            raise NotImplementedError("Under-determined System.")
+            raise NotImplementedError('Under-determined System. '
+                                      'Try M.gauss_jordan_solve(rhs)')
         Y = L._lower_triangular_solve(rhs)
         return (L.T)._upper_triangular_solve(Y)
 
     def diagonal_solve(self, rhs):
-        """
-        Solves Ax = B efficiently, where A is a diagonal Matrix,
+        """Solves Ax = B efficiently, where A is a diagonal Matrix,
         with non-zero diagonal entries.
+
+        Examples
+        ========
+
+        >>> from sympy.matrices import Matrix, eye
+        >>> A = eye(2)*2
+        >>> B = Matrix([[1, 2], [3, 4]])
+        >>> A.diagonal_solve(B) == B/2
+        True
 
         See Also
         ========
 
         lower_triangular_solve
         upper_triangular_solve
+        gauss_jordan_solve
         cholesky_solve
         LDLsolve
         LUsolve
         QRsolve
+        pinv_solve
         """
         if not self.is_diagonal:
             raise TypeError("Matrix should be diagonal")
@@ -741,20 +892,21 @@ class MatrixBase(object):
             raise TypeError("Size mis-match")
         return self._diagonal_solve(rhs)
 
-    def _diagonal_solve(self, rhs):
-        """
-        Helper function of function diagonal_solve,
-        without the error checks, to be used privately.
-        """
-        return self._new(rhs.rows, 1, lambda i, j: rhs[i, 0] / self[i, i])
-
     def LDLsolve(self, rhs):
-        """
-        Solves Ax = B using LDL decomposition,
+        """Solves Ax = B using LDL decomposition,
         for a general square and non-singular matrix.
 
         For a non-square matrix with rows > cols,
         the least squares solution is returned.
+
+        Examples
+        ========
+
+        >>> from sympy.matrices import Matrix, eye
+        >>> A = eye(2)*2
+        >>> B = Matrix([[1, 2], [3, 4]])
+        >>> A.LDLsolve(B) == B/2
+        True
 
         See Also
         ========
@@ -762,275 +914,110 @@ class MatrixBase(object):
         LDLdecomposition
         lower_triangular_solve
         upper_triangular_solve
+        gauss_jordan_solve
         cholesky_solve
         diagonal_solve
         LUsolve
         QRsolve
+        pinv_solve
         """
         if self.is_symmetric():
             L, D = self.LDLdecomposition()
         elif self.rows >= self.cols:
-            L, D = (self.T * self).LDLdecomposition()
-            rhs = self.T * rhs
+            L, D = (self.T*self).LDLdecomposition()
+            rhs = self.T*rhs
         else:
-            raise NotImplementedError("Under-determined System.")
+            raise NotImplementedError('Under-determined System. '
+                                      'Try M.gauss_jordan_solve(rhs)')
         Y = L._lower_triangular_solve(rhs)
         Z = D._diagonal_solve(Y)
         return (L.T)._upper_triangular_solve(Z)
 
-    def inv(self, method="GE", iszerofunc=_iszero, try_block_diag=False):
-        """
-        Calculates the matrix inverse.
+    def solve_least_squares(self, rhs, method='CH'):
+        """Return the least-square fit to the data.
 
-        According to the "method" parameter, it calls the appropriate method:
+        By default the cholesky_solve routine is used (method='CH'); other
+        methods of matrix inversion can be used. To find out which are
+        available, see the docstring of the .inv() method.
 
-          GE .... inverse_GE()
-          LU .... inverse_LU()
-          ADJ ... inverse_ADJ()
-
-        According to the "try_block_diag" parameter, it will try to form block
-        diagonal matrices using the method get_diag_blocks(), invert these
-        individually, and then reconstruct the full inverse matrix.
-
-        Note, the GE and LU methods may require the matrix to be simplified
-        before it is inverted in order to properly detect zeros during
-        pivoting. In difficult cases a custom zero detection function can
-        be provided by setting the iszerosfunc argument to a function that
-        should return True if its argument is zero. The ADJ routine computes
-        the determinant and uses that to detect singular matrices in addition
-        to testing for zeros on the diagonal.
-
-        See Also
+        Examples
         ========
 
-        inverse_LU
-        inverse_GE
-        inverse_ADJ
+        >>> from sympy.matrices import Matrix, ones
+        >>> A = Matrix([1, 2, 3])
+        >>> B = Matrix([2, 3, 4])
+        >>> S = Matrix(A.row_join(B))
+        >>> S
+        Matrix([
+        [1, 2],
+        [2, 3],
+        [3, 4]])
+
+        If each line of S represent coefficients of Ax + By
+        and x and y are [2, 3] then S*xy is:
+
+        >>> r = S*Matrix([2, 3]); r
+        Matrix([
+        [ 8],
+        [13],
+        [18]])
+
+        But let's add 1 to the middle value and then solve for the
+        least-squares value of xy:
+
+        >>> xy = S.solve_least_squares(Matrix([8, 14, 18])); xy
+        Matrix([
+        [ 5/3],
+        [10/3]])
+
+        The error is given by S*xy - r:
+
+        >>> S*xy - r
+        Matrix([
+        [1/3],
+        [1/3],
+        [1/3]])
+        >>> _.norm().n(2)
+        0.58
+
+        If a different xy is used, the norm will be higher:
+
+        >>> xy += ones(2, 1)/10
+        >>> (S*xy - r).norm().n(2)
+        1.5
+
+        """
+        if method == 'CH':
+            return self.cholesky_solve(rhs)
+        t = self.T
+        return (t*self).inv(method=method)*t*rhs
+
+    def solve(self, rhs, method='GE'):
+        """Return solution to self*soln = rhs using given inversion method.
+
+        For a list of possible inversion methods, see the .inv() docstring.
         """
         if not self.is_square:
-            raise NonSquareMatrixError()
-        if try_block_diag:
-            blocks = self.get_diag_blocks()
-            r = []
-            for block in blocks:
-                r.append(block.inv(method=method, iszerofunc=iszerofunc))
-            return diag(*r)
-        if method == "GE":
-            return self.inverse_GE(iszerofunc=iszerofunc)
-        elif method == "LU":
-            return self.inverse_LU(iszerofunc=iszerofunc)
-        elif method == "ADJ":
-            return self.inverse_ADJ(iszerofunc=iszerofunc)
+            if self.rows < self.cols:
+                raise ValueError('Under-determined system. '
+                                 'Try M.gauss_jordan_solve(rhs)')
+            elif self.rows > self.cols:
+                raise ValueError('For over-determined system, M, having '
+                    'more rows than columns, try M.solve_least_squares(rhs).')
         else:
-            # make sure to add an invertibility check (as in inverse_LU)
-            # if a new method is added.
-            raise ValueError("Inversion method unrecognized")
-
-    def _eval_inverse(self):
-        return self.inv()
+            return self.inv(method=method)*rhs
 
     def __mathml__(self):
         mml = ""
         for i in range(self.rows):
             mml += "<matrixrow>"
             for j in range(self.cols):
-                mml += self[i,j].__mathml__()
+                mml += self[i, j].__mathml__()
             mml += "</matrixrow>"
         return "<matrix>" + mml + "</matrix>"
 
-    def row_join(self, rhs):
-        """
-        Concatenates two matrices along self's last and rhs's first column
-
-        >>> from sympy import Matrix
-        >>> M = Matrix(3,3,lambda i,j: i+j)
-        >>> V = Matrix(3,1,lambda i,j: 3+i+j)
-        >>> M.row_join(V)
-        [0, 1, 2, 3]
-        [1, 2, 3, 4]
-        [2, 3, 4, 5]
-
-        See Also
-        ========
-
-        row
-        col_join
-        """
-        if self.rows != rhs.rows:
-            raise ShapeError("`self` and `rhs` must have the same number of rows.")
-
-        newmat = self.zeros(self.rows, self.cols + rhs.cols)
-        newmat[:,:self.cols] = self[:,:]
-        newmat[:,self.cols:] = rhs
-        return newmat
-
-    def col_join(self, bott):
-        """
-        Concatenates two matrices along self's last and bott's first row
-
-        >>> from sympy import Matrix, ones
-        >>> M = ones(3, 3)
-        >>> V = Matrix([[7,7,7]])
-        >>> M.col_join(V)
-        [1, 1, 1]
-        [1, 1, 1]
-        [1, 1, 1]
-        [7, 7, 7]
-
-        See Also
-        ========
-
-        col
-        row_join
-        """
-        if self.cols != bott.cols:
-            raise ShapeError("`self` and `bott` must have the same number of columns.")
-
-        newmat = self.zeros(self.rows+bott.rows, self.cols)
-        newmat[:self.rows,:] = self[:,:]
-        newmat[self.rows:,:] = bott
-        return newmat
-
-    def row_insert(self, pos, mti):
-        """
-        Insert a row at the given position.
-
-        >>> from sympy import Matrix, zeros
-        >>> M = Matrix(3,3,lambda i,j: i+j)
-        >>> M
-        [0, 1, 2]
-        [1, 2, 3]
-        [2, 3, 4]
-        >>> V = zeros(1, 3)
-        >>> V
-        [0, 0, 0]
-        >>> M.row_insert(1,V)
-        [0, 1, 2]
-        [0, 0, 0]
-        [1, 2, 3]
-        [2, 3, 4]
-
-        See Also
-        ========
-
-        row
-        col_insert
-        """
-        if pos == 0:
-            return mti.col_join(self)
-        elif pos < 0:
-            pos = self.rows + pos
-        if pos < 0:
-            pos = 0
-        elif pos > self.rows:
-            pos = self.rows
-
-        if self.cols != mti.cols:
-            raise ShapeError("`self` and `mti` must have the same number of columns.")
-
-        newmat = self.zeros(self.rows + mti.rows, self.cols)
-        newmat[:pos,:] = self[:pos,:]
-        newmat[pos:pos+mti.rows,:] = mti[:,:]
-        newmat[pos+mti.rows:,:] = self[pos:,:]
-        return newmat
-
-    def col_insert(self, pos, mti):
-        """
-        Insert a column at the given position.
-
-        >>> from sympy import Matrix, zeros
-        >>> M = Matrix(3,3,lambda i,j: i+j)
-        >>> M
-        [0, 1, 2]
-        [1, 2, 3]
-        [2, 3, 4]
-        >>> V = zeros(3, 1)
-        >>> V
-        [0]
-        [0]
-        [0]
-        >>> M.col_insert(1,V)
-        [0, 0, 1, 2]
-        [1, 0, 2, 3]
-        [2, 0, 3, 4]
-
-        See Also
-        ========
-
-        col
-        row_insert
-        """
-        if pos == 0:
-            return mti.row_join(self)
-        elif pos < 0:
-            pos = self.cols + pos
-        if pos < 0:
-            pos = 0
-        elif pos > self.cols:
-            pos = self.cols
-
-        if self.rows != mti.rows:
-            raise ShapeError("self and mti must have the same number of rows.")
-
-        newmat = self.zeros(self.rows, self.cols + mti.cols)
-        newmat[:,:pos] = self[:,:pos]
-        newmat[:,pos:pos+mti.cols] = mti[:,:]
-        newmat[:,pos+mti.cols:] = self[:,pos:]
-        return newmat
-
-    def trace(self):
-        """
-        Calculate the trace of a (square) matrix.
-
-        >>> import sympy
-        >>> M = sympy.matrices.eye(3)
-        >>> M.trace()
-        3
-
-        """
-        if not self.is_square:
-            raise NonSquareMatrixError()
-
-        trace = 0
-        for i in range(self.cols):
-            trace += self[i,i]
-        return trace
-
-    def submatrix(self, keys):
-        """
-        Get a slice/submatrix of the matrix using the given slice.
-
-        >>> from sympy import Matrix
-        >>> m = Matrix(4,4,lambda i,j: i+j)
-        >>> m   #doctest: +NORMALIZE_WHITESPACE
-        [0, 1, 2, 3]
-        [1, 2, 3, 4]
-        [2, 3, 4, 5]
-        [3, 4, 5, 6]
-        >>> m[:1, 1]   #doctest: +NORMALIZE_WHITESPACE
-        [1]
-        >>> m[:2, :1] #doctest: +NORMALIZE_WHITESPACE
-        [0]
-        [1]
-        >>> m[2:4, 2:4] #doctest: +NORMALIZE_WHITESPACE
-        [4, 5]
-        [5, 6]
-
-        See Also
-        ========
-
-        extract
-        """
-        rlo, rhi, clo, chi = self.key2bounds(keys)
-        outLines, outCols = rhi-rlo, chi-clo
-        outMat = [0]*outLines*outCols
-        for i in xrange(outLines):
-            outMat[i*outCols:(i+1)*outCols] = self.mat[(i+rlo)*self.cols+clo:(i+rlo)*self.cols+chi]
-        return self._new(outLines,outCols,outMat)
-
     def extract(self, rowsList, colsList):
-        """
-        Extract a submatrix by specifying a list of rows and columns.
+        """Return a submatrix by specifying a list of rows and columns.
         Negative indices can be given. All indices must be in the range
         -n <= i < n where n is the number of rows or columns.
 
@@ -1039,40 +1026,40 @@ class MatrixBase(object):
 
         >>> from sympy import Matrix
         >>> m = Matrix(4, 3, range(12))
-        >>> m   #doctest: +NORMALIZE_WHITESPACE
-        [0,  1,  2]
-        [3,  4,  5]
-        [6,  7,  8]
-        [9, 10, 11]
-        >>> m.extract([0,1,3],[0,1])   #doctest: +NORMALIZE_WHITESPACE
-        [0,  1]
-        [3,  4]
-        [9, 10]
+        >>> m
+        Matrix([
+        [0,  1,  2],
+        [3,  4,  5],
+        [6,  7,  8],
+        [9, 10, 11]])
+        >>> m.extract([0, 1, 3], [0, 1])
+        Matrix([
+        [0,  1],
+        [3,  4],
+        [9, 10]])
 
         Rows or columns can be repeated:
 
-        >>> m.extract([0,0,1], [-1])   #doctest: +NORMALIZE_WHITESPACE
-        [2]
-        [2]
-        [5]
+        >>> m.extract([0, 0, 1], [-1])
+        Matrix([
+        [2],
+        [2],
+        [5]])
 
         Every other row can be taken by using range to provide the indices:
 
-        >>> m.extract(range(0, m.rows, 2),[-1])   #doctest: +NORMALIZE_WHITESPACE
-        [2]
-        [8]
+        >>> m.extract(range(0, m.rows, 2), [-1])
+        Matrix([
+        [2],
+        [8]])
 
-        See Also
-        ========
-
-        submatrix
         """
         cols = self.cols
-        mat = self.mat
-        rowsList = [self.key2ij((k,0))[0] for k in rowsList]
-        colsList = [self.key2ij((0,k))[1] for k in colsList]
+        flat_list = self._mat
+        rowsList = [a2idx(k, self.rows) for k in rowsList]
+        colsList = [a2idx(k, self.cols) for k in colsList]
         return self._new(len(rowsList), len(colsList),
-                lambda i,j: mat[rowsList[i]*cols + colsList[j]])
+                lambda i, j: flat_list[rowsList[i]*cols + colsList[j]])
 
     def key2bounds(self, keys):
         """Converts a key with potentially mixed types of keys (integer and slice)
@@ -1083,133 +1070,182 @@ class MatrixBase(object):
         ========
 
         key2ij
-        slice2bounds
         """
 
         islice, jslice = [isinstance(k, slice) for k in keys]
         if islice:
-            rlo, rhi = self.slice2bounds(keys[0], self.rows)
+            if not self.rows:
+                rlo = rhi = 0
+            else:
+                rlo, rhi = keys[0].indices(self.rows)[:2]
         else:
-            # assuming we don't have a
-            rlo, _ = self.slice2bounds((keys[0], 0), self.rows)
-            rhi  = rlo + 1
+            rlo = a2idx(keys[0], self.rows)
+            rhi = rlo + 1
         if jslice:
-            clo, chi = self.slice2bounds(keys[1], self.cols)
+            if not self.cols:
+                clo = chi = 0
+            else:
+                clo, chi = keys[1].indices(self.cols)[:2]
         else:
-            _, clo = self.slice2bounds((0, keys[1]), self.cols)
+            clo = a2idx(keys[1], self.cols)
             chi = clo + 1
-        if not ( 0<=rlo<=rhi and 0<=clo<=chi ):
-            raise IndexError("Slice indices out of range: a[%s]"%repr(keys))
         return rlo, rhi, clo, chi
 
     def key2ij(self, key):
-        """Converts key=(4,6) to 4,6 and ensures the key is correct. Negative
-        indices are also supported and are remapped to positives provided they
-        are valid indices.
+        """Converts key into canonical form, converting integers or indexable
+        items into valid integers for self's range or returning slices
+        unchanged.
 
         See Also
         ========
 
         key2bounds
-        slice2bounds
         """
-
-        if not (is_sequence(key) and len(key) == 2):
-            raise TypeError("wrong syntax: a[%s]. Use a[i,j] or a[(i,j)]"
-                    %repr(key))
-        i, j = [(k + n) if k < 0 else k for k, n in zip(key, (self.rows, self.cols))]
-        if not (i>=0 and i<self.rows and j>=0 and j < self.cols):
-            raise IndexError("Index out of range: a[%s]"%repr(key))
-        return i,j
-
-    def slice2bounds(self, key, defmax):
-        """
-        Takes slice or number and returns (min,max) for iteration
-        Takes a default maxval to deal with the slice ':' which is (none, none)
-
-        See Also
-        ========
-
-        key2bounds
-        key2ij
-        """
-        if isinstance(key, slice):
-            return key.indices(defmax)[:2]
-        elif isinstance(key, tuple):
-            key = [defmax - 1 if i == -1 else i for i in key]
-            return self.key2ij(key)
+        if is_sequence(key):
+            if not len(key) == 2:
+                raise TypeError('key must be a sequence of length 2')
+            return [a2idx(i, n) if not isinstance(i, slice) else i
+                for i, n in zip(key, self.shape)]
+        elif isinstance(key, slice):
+            return key.indices(len(self))[:2]
         else:
-            raise IndexError("Improper index type")
-
-    def applyfunc(self, f):
-        """
-        Apply a function to each element of the matrix.
-
-        >>> from sympy import Matrix
-        >>> m = Matrix(2,2,lambda i,j: i*2+j)
-        >>> m   #doctest: +NORMALIZE_WHITESPACE
-        [0, 1]
-        [2, 3]
-        >>> m.applyfunc(lambda i: 2*i)  #doctest: +NORMALIZE_WHITESPACE
-        [0, 2]
-        [4, 6]
-
-        """
-        if not callable(f):
-            raise TypeError("`f` must be callable.")
-
-        out = self._new(self.rows, self.cols, map(f,self.mat))
-        return out
+            return divmod(a2idx(key, len(self)), self.cols)
 
     def evalf(self, prec=None, **options):
-        """
-        Evaluate each element of the matrix as a float.
-        """
-        if prec is None:
-            return self.applyfunc(lambda i: i.evalf(**options))
-        else:
-            return self.applyfunc(lambda i: i.evalf(prec, **options))
+        """Apply evalf() to each element of self."""
+        return self.applyfunc(lambda i: i.evalf(prec, **options))
 
     n = evalf
 
-    def reshape(self, _rows, _cols):
-        """
-        Reshape the matrix. Total number of elements must remain the same.
-
-        >>> from sympy import Matrix
-        >>> m = Matrix(2,3,lambda i,j: 1)
-        >>> m   #doctest: +NORMALIZE_WHITESPACE
-        [1, 1, 1]
-        [1, 1, 1]
-        >>> m.reshape(1,6)  #doctest: +NORMALIZE_WHITESPACE
-        [1, 1, 1, 1, 1, 1]
-        >>> m.reshape(3,2)  #doctest: +NORMALIZE_WHITESPACE
-        [1, 1]
-        [1, 1]
-        [1, 1]
-
-        """
-        if len(self) != _rows*_cols:
-            raise ValueError("Invalid reshape parameters %d %d" % (_rows, _cols))
-        return self._new(_rows, _cols, lambda i,j: self.mat[i*_cols + j])
-
-    def print_nonzero (self, symb="X"):
-        """
-        Shows location of non-zero entries for fast shape lookup.
+    def atoms(self, *types):
+        """Returns the atoms that form the current object.
 
         Examples
         ========
 
-        >>> from sympy import Matrix, matrices
-        >>> m = Matrix(2,3,lambda i,j: i*3+j)
-        >>> m           #doctest: +NORMALIZE_WHITESPACE
-        [0, 1, 2]
-        [3, 4, 5]
-        >>> m.print_nonzero()   #doctest: +NORMALIZE_WHITESPACE
+        >>> from sympy.abc import x, y
+        >>> from sympy.matrices import Matrix
+        >>> Matrix([[x]])
+        Matrix([[x]])
+        >>> _.atoms()
+        set([x])
+        """
+
+        if types:
+            types = tuple(
+                [t if isinstance(t, type) else type(t) for t in types])
+        else:
+            types = (Atom,)
+        result = set()
+        for i in self:
+            result.update( i.atoms(*types) )
+        return result
+
+    @property
+    def free_symbols(self):
+        """Returns the free symbols within the matrix.
+
+        Examples
+        ========
+
+        >>> from sympy.abc import x
+        >>> from sympy.matrices import Matrix
+        >>> Matrix([[x], [1]]).free_symbols
+        set([x])
+        """
+
+        return set().union(*[i.free_symbols for i in self])
+
+    def subs(self, *args, **kwargs):  # should mirror core.basic.subs
+        """Return a new matrix with subs applied to each entry.
+
+        Examples
+        ========
+
+        >>> from sympy.abc import x, y
+        >>> from sympy.matrices import SparseMatrix, Matrix
+        >>> SparseMatrix(1, 1, [x])
+        Matrix([[x]])
+        >>> _.subs(x, y)
+        Matrix([[y]])
+        >>> Matrix(_).subs(y, x)
+        Matrix([[x]])
+        """
+        return self.applyfunc(lambda x: x.subs(*args, **kwargs))
+
+    def xreplace(self, rule):  # should mirror core.basic.xreplace
+        """Return a new matrix with xreplace applied to each entry.
+
+        Examples
+        ========
+
+        >>> from sympy.abc import x, y
+        >>> from sympy.matrices import SparseMatrix, Matrix
+        >>> SparseMatrix(1, 1, [x])
+        Matrix([[x]])
+        >>> _.xreplace({x: y})
+        Matrix([[y]])
+        >>> Matrix(_).xreplace({y: x})
+        Matrix([[x]])
+        """
+        return self.applyfunc(lambda x: x.xreplace(rule))
+
+    def expand(self, deep=True, modulus=None, power_base=True, power_exp=True,
+            mul=True, log=True, multinomial=True, basic=True, **hints):
+        """Apply core.function.expand to each entry of the matrix.
+
+        Examples
+        ========
+
+        >>> from sympy.abc import x
+        >>> from sympy.matrices import Matrix
+        >>> Matrix(1, 1, [x*(x+1)])
+        Matrix([[x*(x + 1)]])
+        >>> _.expand()
+        Matrix([[x**2 + x]])
+
+        """
+        return self.applyfunc(lambda x: x.expand(
+                              deep, modulus, power_base, power_exp, mul, log, multinomial, basic,
+        **hints))
+
+    def simplify(self, ratio=1.7, measure=count_ops):
+        """Apply simplify to each element of the matrix.
+
+        Examples
+        ========
+
+        >>> from sympy.abc import x, y
+        >>> from sympy import sin, cos
+        >>> from sympy.matrices import SparseMatrix
+        >>> SparseMatrix(1, 1, [x*sin(y)**2 + x*cos(y)**2])
+        Matrix([[x*sin(y)**2 + x*cos(y)**2]])
+        >>> _.simplify()
+        Matrix([[x]])
+        """
+        return self.applyfunc(lambda x: x.simplify(ratio, measure))
+    _eval_simplify = simplify
+
+    def doit(self, **kwargs):
+        return self._new(self.rows, self.cols, [i.doit() for i in self._mat])
+
+    def print_nonzero(self, symb="X"):
+        """Shows location of non-zero entries for fast shape lookup.
+
+        Examples
+        ========
+
+        >>> from sympy.matrices import Matrix, eye
+        >>> m = Matrix(2, 3, lambda i, j: i*3+j)
+        >>> m
+        Matrix([
+        [0, 1, 2],
+        [3, 4, 5]])
+        >>> m.print_nonzero()
         [ XX]
         [XXX]
-        >>> m = matrices.eye(4)
-        >>> m.print_nonzero("x")    #doctest: +NORMALIZE_WHITESPACE
+        >>> m = eye(4)
+        >>> m.print_nonzero("x")
         [x   ]
         [ x  ]
         [  x ]
@@ -1220,30 +1256,30 @@ class MatrixBase(object):
         for i in range(self.rows):
             line = []
             for j in range(self.cols):
-                if self[i,j] == 0:
+                if self[i, j] == 0:
                     line.append(" ")
                 else:
                     line.append(str(symb))
             s.append("[%s]" % ''.join(line))
-        print '\n'.join(s)
+        print('\n'.join(s))
 
     def LUsolve(self, rhs, iszerofunc=_iszero):
-        """
-        Solve the linear system Ax = b for x.
-        self is the coefficient matrix A and rhs is the right side b.
+        """Solve the linear system Ax = rhs for x where A = self.
 
         This is for symbolic matrices, for real or complex ones use
-        sympy.mpmath.lu_solve or sympy.mpmath.qr_solve.
+        mpmath.lu_solve or mpmath.qr_solve.
 
         See Also
         ========
 
         lower_triangular_solve
         upper_triangular_solve
+        gauss_jordan_solve
         cholesky_solve
         diagonal_solve
         LDLsolve
         QRsolve
+        pinv_solve
         LUdecomposition
         """
         if rhs.rows != self.rows:
@@ -1255,17 +1291,19 @@ class MatrixBase(object):
         # forward substitution, all diag entries are scaled to 1
         for i in range(n):
             for j in range(i):
-                b.row(i, lambda x,k: x - b[j,k]*A[i,j])
+                scale = A[i, j]
+                b.zip_row_op(i, j, lambda x, y: x - y*scale)
         # backward substitution
-        for i in range(n-1,-1,-1):
-            for j in range(i+1, n):
-                b.row(i, lambda x,k: x - b[j,k]*A[i,j])
-            b.row(i, lambda x,k: x / A[i,i])
+        for i in range(n - 1, -1, -1):
+            for j in range(i + 1, n):
+                scale = A[i, j]
+                b.zip_row_op(i, j, lambda x, y: x - y*scale)
+            scale = A[i, i]
+            b.row_op(i, lambda x, _: x/scale)
         return rhs.__class__(b)
 
     def LUdecomposition(self, iszerofunc=_iszero):
-        """
-        Returns the decomposition LU and the row swaps p.
+        """Returns the decomposition LU and the row swaps p.
 
         Examples
         ========
@@ -1274,11 +1312,13 @@ class MatrixBase(object):
         >>> a = Matrix([[4, 3], [6, 3]])
         >>> L, U, _ = a.LUdecomposition()
         >>> L
-        [  1, 0]
-        [3/2, 1]
+        Matrix([
+        [  1, 0],
+        [3/2, 1]])
         >>> U
-        [4,    3]
-        [0, -3/2]
+        Matrix([
+        [4,    3],
+        [0, -3/2]])
 
         See Also
         ========
@@ -1296,16 +1336,15 @@ class MatrixBase(object):
         for i in range(self.rows):
             for j in range(self.rows):
                 if i > j:
-                    L[i,j] = combined[i,j]
+                    L[i, j] = combined[i, j]
                 else:
                     if i == j:
-                        L[i,i] = 1
-                    U[i,j] = combined[i,j]
+                        L[i, i] = 1
+                    U[i, j] = combined[i, j]
         return L, U, p
 
     def LUdecomposition_Simple(self, iszerofunc=_iszero):
-        """
-        Returns A comprised of L,U (L's diag entries are 1) and
+        """Returns A comprised of L, U (L's diag entries are 1) and
         p which is the list of the row swaps (in order).
 
         See Also
@@ -1316,7 +1355,7 @@ class MatrixBase(object):
         LUsolve
         """
         if not self.is_square:
-            raise NonSquareMatrixError()
+            raise NonSquareMatrixError("A Matrix must be square to apply LUdecomposition_Simple().")
         n = self.rows
         A = self.as_mutable()
         p = []
@@ -1324,30 +1363,28 @@ class MatrixBase(object):
         for j in range(n):
             for i in range(j):
                 for k in range(i):
-                    A[i,j] = A[i,j] - A[i,k]*A[k,j]
+                    A[i, j] = A[i, j] - A[i, k]*A[k, j]
             pivot = -1
-            for i in range(j,n):
+            for i in range(j, n):
                 for k in range(j):
-                    A[i,j] = A[i,j] - A[i,k]*A[k,j]
+                    A[i, j] = A[i, j] - A[i, k]*A[k, j]
                 # find the first non-zero pivot, includes any expression
-                if pivot == -1 and not iszerofunc(A[i,j]):
+                if pivot == -1 and not iszerofunc(A[i, j]):
                     pivot = i
             if pivot < 0:
                 # this result is based on iszerofunc's analysis of the possible pivots, so even though
                 # the element may not be strictly zero, the supplied iszerofunc's evaluation gave True
                 raise ValueError("No nonzero pivot found; inversion failed.")
-            if pivot != j: # row must be swapped
-                A.row_swap(pivot,j)
-                p.append([pivot,j])
-            scale = 1 / A[j,j]
-            for i in range(j+1,n):
-                A[i,j] = A[i,j] * scale
+            if pivot != j:  # row must be swapped
+                A.row_swap(pivot, j)
+                p.append([pivot, j])
+            scale = 1 / A[j, j]
+            for i in range(j + 1, n):
+                A[i, j] = A[i, j]*scale
         return A, p
 
-
     def LUdecompositionFF(self):
-        """
-        Compute a fraction-free LU decomposition.
+        """Compute a fraction-free LU decomposition.
 
         Returns 4 matrices P, L, D, U such that PA = L D**-1 U.
         If the elements of the matrix belong to some integral domain I, then all
@@ -1365,14 +1402,18 @@ class MatrixBase(object):
         LUdecomposition_Simple
         LUsolve
         """
+        from sympy.matrices import SparseMatrix
+        zeros = SparseMatrix.zeros
+        eye = SparseMatrix.eye
+
         n, m = self.rows, self.cols
         U, L, P = self.as_mutable(), eye(n), eye(n)
-        DD = zeros(n) # store it smarter since it's just diagonal
+        DD = zeros(n, n)
         oldpivot = 1
 
-        for k in range(n-1):
-            if U[k,k] == 0:
-                for kpivot in range(k+1, n):
+        for k in range(n - 1):
+            if U[k, k] == 0:
+                for kpivot in range(k + 1, n):
                     if U[kpivot, k]:
                         break
                 else:
@@ -1380,20 +1421,19 @@ class MatrixBase(object):
                 U[k, k:], U[kpivot, k:] = U[kpivot, k:], U[k, k:]
                 L[k, :k], L[kpivot, :k] = L[kpivot, :k], L[k, :k]
                 P[k, :], P[kpivot, :] = P[kpivot, :], P[k, :]
-            L[k,k] = Ukk = U[k,k]
-            DD[k,k] = oldpivot * Ukk
-            for i in range(k+1, n):
-                L[i,k] = Uik = U[i,k]
-                for j in range(k+1, m):
-                    U[i,j] = (Ukk * U[i,j] - U[k,j]*Uik) / oldpivot
-                U[i,k] = 0
+            L[k, k] = Ukk = U[k, k]
+            DD[k, k] = oldpivot*Ukk
+            for i in range(k + 1, n):
+                L[i, k] = Uik = U[i, k]
+                for j in range(k + 1, m):
+                    U[i, j] = (Ukk*U[i, j] - U[k, j]*Uik) / oldpivot
+                U[i, k] = 0
             oldpivot = Ukk
-        DD[n-1,n-1] = oldpivot
+        DD[n - 1, n - 1] = oldpivot
         return P, L, DD, U
 
     def cofactorMatrix(self, method="berkowitz"):
-        """
-        Return a matrix containing the cofactor of each element.
+        """Return a matrix containing the cofactor of each element.
 
         See Also
         ========
@@ -1403,13 +1443,12 @@ class MatrixBase(object):
         minorMatrix
         adjugate
         """
-        out = self._new(self.rows, self.cols, lambda i,j:
+        out = self._new(self.rows, self.cols, lambda i, j:
                 self.cofactor(i, j, method))
         return out
 
     def minorEntry(self, i, j, method="berkowitz"):
-        """
-        Calculate the minor of an element.
+        """Calculate the minor of an element.
 
         See Also
         ========
@@ -1421,11 +1460,10 @@ class MatrixBase(object):
         if not 0 <= i < self.rows or not 0 <= j < self.cols:
             raise ValueError("`i` and `j` must satisfy 0 <= i < `self.rows` " +
                 "(%d)" % self.rows + "and 0 <= j < `self.cols` (%d)." % self.cols)
-        return self.minorMatrix(i,j).det(method)
+        return self.minorMatrix(i, j).det(method)
 
     def minorMatrix(self, i, j):
-        """
-        Creates the minor matrix of a given element.
+        """Creates the minor matrix of a given element.
 
         See Also
         ========
@@ -1437,11 +1475,13 @@ class MatrixBase(object):
         if not 0 <= i < self.rows or not 0 <= j < self.cols:
             raise ValueError("`i` and `j` must satisfy 0 <= i < `self.rows` " +
                 "(%d)" % self.rows + "and 0 <= j < `self.cols` (%d)." % self.cols)
-        return self.delRowCol(i,j)
+        M = self.as_mutable()
+        M.row_del(i)
+        M.col_del(j)
+        return self._new(M)
 
     def cofactor(self, i, j, method="berkowitz"):
-        """
-        Calculate the cofactor of an element.
+        """Calculate the cofactor of an element.
 
         See Also
         ========
@@ -1450,38 +1490,40 @@ class MatrixBase(object):
         minorEntry
         minorMatrix
         """
-        if (i+j) % 2 == 0:
+        if (i + j) % 2 == 0:
             return self.minorEntry(i, j, method)
         else:
-            return -1 * self.minorEntry(i, j, method)
+            return -1*self.minorEntry(i, j, method)
 
     def jacobian(self, X):
-        """
-        Calculates the Jacobian matrix (derivative of a vectorial function).
+        """Calculates the Jacobian matrix (derivative of a vectorial function).
 
-        *self*
-            A vector of expressions representing functions f_i(x_1, ..., x_n).
-        *X*
-            The set of x_i's in order, it can be a list or a Matrix
+        Parameters
+        ==========
+
+        self : vector of expressions representing functions f_i(x_1, ..., x_n).
+        X : set of x_i's in order, it can be a list or a Matrix
 
         Both self and X can be a row or a column matrix in any order
-        (jacobian() should always work).
+        (i.e., jacobian() should always work).
 
         Examples
         ========
 
-            >>> from sympy import sin, cos, Matrix
-            >>> from sympy.abc import rho, phi
-            >>> X = Matrix([rho*cos(phi), rho*sin(phi), rho**2])
-            >>> Y = Matrix([rho, phi])
-            >>> X.jacobian(Y)
-            [cos(phi), -rho*sin(phi)]
-            [sin(phi),  rho*cos(phi)]
-            [   2*rho,             0]
-            >>> X = Matrix([rho*cos(phi), rho*sin(phi)])
-            >>> X.jacobian(Y)
-            [cos(phi), -rho*sin(phi)]
-            [sin(phi),  rho*cos(phi)]
+        >>> from sympy import sin, cos, Matrix
+        >>> from sympy.abc import rho, phi
+        >>> X = Matrix([rho*cos(phi), rho*sin(phi), rho**2])
+        >>> Y = Matrix([rho, phi])
+        >>> X.jacobian(Y)
+        Matrix([
+        [cos(phi), -rho*sin(phi)],
+        [sin(phi),  rho*cos(phi)],
+        [   2*rho,             0]])
+        >>> X = Matrix([rho*cos(phi), rho*sin(phi)])
+        >>> X.jacobian(Y)
+        Matrix([
+        [cos(phi), -rho*sin(phi)],
+        [sin(phi),  rho*cos(phi)]])
 
         See Also
         ========
@@ -1511,40 +1553,43 @@ class MatrixBase(object):
         return self._new(m, n, lambda j, i: self[j].diff(X[i]))
 
     def QRdecomposition(self):
-        """
-        Return Q,R where A = Q*R, Q is orthogonal and R is upper triangular.
+        """Return Q, R where A = Q*R, Q is orthogonal and R is upper triangular.
 
         Examples
         ========
 
         This is the example from wikipedia:
 
-        >>> from sympy import Matrix, eye
-        >>> A = Matrix([[12,-51,4],[6,167,-68],[-4,24,-41]])
+        >>> from sympy import Matrix
+        >>> A = Matrix([[12, -51, 4], [6, 167, -68], [-4, 24, -41]])
         >>> Q, R = A.QRdecomposition()
         >>> Q
-        [ 6/7, -69/175, -58/175]
-        [ 3/7, 158/175,   6/175]
-        [-2/7,    6/35,  -33/35]
+        Matrix([
+        [ 6/7, -69/175, -58/175],
+        [ 3/7, 158/175,   6/175],
+        [-2/7,    6/35,  -33/35]])
         >>> R
-        [14,  21, -14]
-        [ 0, 175, -70]
-        [ 0,   0,  35]
+        Matrix([
+        [14,  21, -14],
+        [ 0, 175, -70],
+        [ 0,   0,  35]])
         >>> A == Q*R
         True
 
         QR factorization of an identity matrix:
 
-        >>> A = Matrix([[1,0,0],[0,1,0],[0,0,1]])
+        >>> A = Matrix([[1, 0, 0], [0, 1, 0], [0, 0, 1]])
         >>> Q, R = A.QRdecomposition()
         >>> Q
-        [1, 0, 0]
-        [0, 1, 0]
-        [0, 0, 1]
+        Matrix([
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1]])
         >>> R
-        [1, 0, 0]
-        [0, 1, 0]
-        [0, 0, 1]
+        Matrix([
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1]])
 
         See Also
         ========
@@ -1555,38 +1600,39 @@ class MatrixBase(object):
         QRsolve
         """
         cls = self.__class__
-        self = self.as_mutable()
+        mat = self.as_mutable()
 
-        if not self.rows >= self.cols:
-            raise MatrixError("The number of rows must be greater than columns")
-        n = self.rows
-        m = self.cols
+        if not mat.rows >= mat.cols:
+            raise MatrixError(
+                "The number of rows must be greater than columns")
+        n = mat.rows
+        m = mat.cols
         rank = n
-        row_reduced = self.rref()[0]
+        row_reduced = mat.rref()[0]
         for i in range(row_reduced.rows):
-            if MutableMatrix(row_reduced[i*m:(i+1)*m]).norm() == 0:
+            if row_reduced.row(i).norm() == 0:
                 rank -= 1
-        if not rank == self.cols:
+        if not rank == mat.cols:
             raise MatrixError("The rank of the matrix must match the columns")
-        Q, R = self.zeros(n, m), self.zeros(m)
+        Q, R = mat.zeros(n, m), mat.zeros(m)
         for j in range(m):      # for each column vector
-            tmp = self[:,j]     # take original v
+            tmp = mat[:, j]     # take original v
             for i in range(j):
-                # subtract the project of self on new vector
-                tmp -= Q[:,i] * self[:,j].dot(Q[:,i])
+                # subtract the project of mat on new vector
+                tmp -= Q[:, i]*mat[:, j].dot(Q[:, i])
                 tmp.expand()
             # normalize it
-            R[j,j] = tmp.norm()
-            Q[:,j] = tmp / R[j,j]
-            if Q[:,j].norm() != 1:
-                raise NotImplementedError("Could not normalize the vector %d." % j)
+            R[j, j] = tmp.norm()
+            Q[:, j] = tmp / R[j, j]
+            if Q[:, j].norm() != 1:
+                raise NotImplementedError(
+                    "Could not normalize the vector %d." % j)
             for i in range(j):
-                R[i,j] = Q[:,i].dot(self[:,j])
+                R[i, j] = Q[:, i].dot(mat[:, j])
         return cls(Q), cls(R)
 
     def QRsolve(self, b):
-        """
-        Solve the linear system 'Ax = b'.
+        """Solve the linear system 'Ax = b'.
 
         'self' is the matrix 'A', the method argument is the vector
         'b'.  The method returns the solution vector 'x'.  If 'b' is a
@@ -1599,22 +1645,24 @@ class MatrixBase(object):
         to use QRsolve.
 
         This is mainly for educational purposes and symbolic matrices, for real
-        (or complex) matrices use sympy.mpmath.qr_solve.
+        (or complex) matrices use mpmath.qr_solve.
 
         See Also
         ========
 
         lower_triangular_solve
         upper_triangular_solve
+        gauss_jordan_solve
         cholesky_solve
         diagonal_solve
         LDLsolve
         LUsolve
+        pinv_solve
         QRdecomposition
         """
 
         Q, R = self.as_mutable().QRdecomposition()
-        y = Q.T * b
+        y = Q.T*b
 
         # back substitution to solve R*x = y:
         # We build up the result "backwards" in the vector 'x' and reverse it
@@ -1622,20 +1670,18 @@ class MatrixBase(object):
         x = []
         n = R.rows
         for j in range(n - 1, -1, -1):
-            tmp = y[j,:]
-            for k in range(j+1, n):
-                tmp -= R[j,k] * x[n-1-k]
-            x.append(tmp/R[j,j])
-        return self._new([row.mat for row in reversed(x)])
-
-    #def evaluate(self):    # no more eval() so should be removed
-    #    for i in range(self.rows):
-    #        for j in range(self.cols):
-    #            self[i,j] = self[i,j].eval()
+            tmp = y[j, :]
+            for k in range(j + 1, n):
+                tmp -= R[j, k]*x[n - 1 - k]
+            x.append(tmp / R[j, j])
+        return self._new([row._mat for row in reversed(x)])
 
     def cross(self, b):
-        """
-        Calculate the cross product of ``self`` and ``b``.
+        """Return the cross product of `self` and `b` relaxing the condition
+        of compatible dimensions: if each has 3 elements, a matrix of the
+        same type and shape as `self` will be returned. If `b` has the same
+        shape as `self` then common identities for the cross product (like
+        `a x b = - b x a`) will hold.
 
         See Also
         ========
@@ -1644,18 +1690,16 @@ class MatrixBase(object):
         multiply
         multiply_elementwise
         """
-        if not is_sequence(b, include=MatrixBase):
+        if not is_sequence(b):
             raise TypeError("`b` must be an ordered iterable or Matrix, not %s." %
                 type(b))
-        if not (self.rows == 1 and self.cols == 3 or \
-                self.rows == 3 and self.cols == 1 ) and \
-                (b.rows == 1 and b.cols == 3 or \
-                b.rows == 3 and b.cols == 1):
+        if not (self.rows * self.cols == b.rows * b.cols == 3):
             raise ShapeError("Dimensions incorrect for cross product.")
         else:
-            return self._new(1,3,((self[1]*b[2] - self[2]*b[1]),
-                               (self[2]*b[0] - self[0]*b[2]),
-                               (self[0]*b[1] - self[1]*b[0])))
+            return self._new(self.rows, self.cols, (
+                (self[1]*b[2] - self[2]*b[1]),
+                (self[2]*b[0] - self[0]*b[2]),
+                (self[0]*b[1] - self[1]*b[0])))
 
     def dot(self, b):
         """Return the dot product of Matrix self and b relaxing the condition
@@ -1665,8 +1709,11 @@ class MatrixBase(object):
         of results is returned (and in that case the number of columns in self
         must match the length of b).
 
+        Examples
+        ========
+
         >>> from sympy import Matrix
-        >>> M = Matrix([[1,2,3], [4,5,6], [7,8,9]])
+        >>> M = Matrix([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
         >>> v = [1, 1, 1]
         >>> M.row(0).dot(v)
         6
@@ -1682,38 +1729,46 @@ class MatrixBase(object):
         multiply
         multiply_elementwise
         """
+        from .dense import Matrix
+
         if not isinstance(b, MatrixBase):
             if is_sequence(b):
                 if len(b) != self.cols and len(b) != self.rows:
                     raise ShapeError("Dimensions incorrect for dot product.")
-                return self.dot(MutableMatrix(b))
+                return self.dot(Matrix(b))
             else:
                 raise TypeError("`b` must be an ordered iterable or Matrix, not %s." %
                 type(b))
-        if self.cols == b.rows:
+
+        mat = self
+        if mat.cols == b.rows:
             if b.cols != 1:
-                self = self.T
+                mat = mat.T
                 b = b.T
-            prod = flatten((self*b).tolist())
+            prod = flatten((mat*b).tolist())
             if len(prod) == 1:
                 return prod[0]
             return prod
-        if self.cols == b.cols:
-            return self.dot(b.T)
-        elif self.rows == b.rows:
-            return self.T.dot(b)
+        if mat.cols == b.cols:
+            return mat.dot(b.T)
+        elif mat.rows == b.rows:
+            return mat.T.dot(b)
         else:
             raise ShapeError("Dimensions incorrect for dot product.")
 
     def multiply_elementwise(self, b):
         """Return the Hadamard product (elementwise product) of A and B
 
-        >>> from sympy.matrices.matrices import Matrix
+        Examples
+        ========
+
+        >>> from sympy.matrices import Matrix
         >>> A = Matrix([[0, 1, 2], [3, 4, 5]])
         >>> B = Matrix([[1, 10, 100], [100, 10, 1]])
         >>> A.multiply_elementwise(B)
-        [  0, 10, 200]
-        [300, 40,   5]
+        Matrix([
+        [  0, 10, 200],
+        [300, 40,   5]])
 
         See Also
         ========
@@ -1722,7 +1777,13 @@ class MatrixBase(object):
         dot
         multiply
         """
+        from sympy.matrices import matrix_multiply_elementwise
+
         return matrix_multiply_elementwise(self, b)
+
+    def values(self):
+        """Return non-zero values of self."""
+        return [i for i in flatten(self.tolist()) if not i.is_zero]
 
     def norm(self, ord=None):
         """Return the Norm of a Matrix or Vector.
@@ -1744,20 +1805,27 @@ class MatrixBase(object):
         other  - does not exist              sum(abs(x)**ord)**(1./ord)
         =====  ============================  ==========================
 
-        >>> from sympy import Matrix, Symbol, trigsimp, cos, sin
+        Examples
+        ========
+
+        >>> from sympy import Matrix, Symbol, trigsimp, cos, sin, oo
         >>> x = Symbol('x', real=True)
         >>> v = Matrix([cos(x), sin(x)])
         >>> trigsimp( v.norm() )
         1
         >>> v.norm(10)
         (sin(x)**10 + cos(x)**10)**(1/10)
-        >>> A = Matrix([[1,1], [1,1]])
+        >>> A = Matrix([[1, 1], [1, 1]])
         >>> A.norm(2)# Spectral norm (max of |Ax|/|x| under 2-vector-norm)
         2
         >>> A.norm(-2) # Inverse spectral norm (smallest singular value)
         0
         >>> A.norm() # Frobenius Norm
         2
+        >>> Matrix([1, -2]).norm(oo)
+        2
+        >>> Matrix([-1, 2]).norm(-oo)
+        1
 
         See Also
         ========
@@ -1765,29 +1833,30 @@ class MatrixBase(object):
         normalized
         """
         # Row or Column Vector Norms
+        vals = list(self.values()) or [0]
         if self.rows == 1 or self.cols == 1:
-            if ord == 2 or ord == None: # Common case sqrt(<x,x>)
-                return sqrt(Add(*(abs(i)**2 for i in self.mat)))
+            if ord == 2 or ord is None:  # Common case sqrt(<x, x>)
+                return sqrt(Add(*(abs(i)**2 for i in vals)))
 
-            elif ord == 1: # sum(abs(x))
-                return Add(*(abs(i) for i in self.mat))
+            elif ord == 1:  # sum(abs(x))
+                return Add(*(abs(i) for i in vals))
 
-            elif ord == S.Infinity: # max(abs(x))
-                return Max(*self.applyfunc(abs))
+            elif ord == S.Infinity:  # max(abs(x))
+                return Max(*[abs(i) for i in vals])
 
-            elif ord == S.NegativeInfinity: # min(abs(x))
-                return Min(*self.applyfunc(abs))
+            elif ord == S.NegativeInfinity:  # min(abs(x))
+                return Min(*[abs(i) for i in vals])
 
             # Otherwise generalize the 2-norm, Sum(x_i**ord)**(1/ord)
             # Note that while useful this is not mathematically a norm
             try:
-                return Pow( Add(*(abs(i)**ord for i in self.mat)), S(1)/ord )
-            except TypeError:
+                return Pow(Add(*(abs(i)**ord for i in vals)), S(1) / ord)
+            except (NotImplementedError, TypeError):
                 raise ValueError("Expected order to be Number, Symbol, oo")
 
         # Matrix Norms
         else:
-            if ord == 2: # Spectral Norm
+            if ord == 2:  # Spectral Norm
                 # Maximum singular value
                 return Max(*self.singular_values())
 
@@ -1795,7 +1864,7 @@ class MatrixBase(object):
                 # Minimum singular value
                 return Min(*self.singular_values())
 
-            elif (ord == None or isinstance(ord,str) and ord.lower() in
+            elif (ord is None or isinstance(ord, string_types) and ord.lower() in
                     ['f', 'fro', 'frobenius', 'vector']):
                 # Reshape as vector and send back to norm function
                 return self.vec().norm(ord=2)
@@ -1804,8 +1873,7 @@ class MatrixBase(object):
                 raise NotImplementedError("Matrix Norms under development")
 
     def normalized(self):
-        """
-        Return the normalized version of ``self``.
+        """Return the normalized version of ``self``.
 
         See Also
         ========
@@ -1821,136 +1889,107 @@ class MatrixBase(object):
     def project(self, v):
         """Return the projection of ``self`` onto the line containing ``v``.
 
+        Examples
+        ========
+
         >>> from sympy import Matrix, S, sqrt
-        >>> V = Matrix([sqrt(3)/2,S.Half])
+        >>> V = Matrix([sqrt(3)/2, S.Half])
         >>> x = Matrix([[1, 0]])
         >>> V.project(x)
-        [sqrt(3)/2, 0]
+        Matrix([[sqrt(3)/2, 0]])
         >>> V.project(-x)
-        [sqrt(3)/2, 0]
+        Matrix([[sqrt(3)/2, 0]])
         """
-        return v * (self.dot(v) / v.dot(v))
+        return v*(self.dot(v) / v.dot(v))
 
     def permuteBkwd(self, perm):
-        """
-        Permute the rows of the matrix with the given permutation in reverse.
+        """Permute the rows of the matrix with the given permutation in reverse.
 
-        >>> import sympy
-        >>> M = sympy.matrices.eye(3)
-        >>> M.permuteBkwd([[0,1],[0,2]])
-        [0, 1, 0]
-        [0, 0, 1]
-        [1, 0, 0]
+        Examples
+        ========
+
+        >>> from sympy.matrices import eye
+        >>> M = eye(3)
+        >>> M.permuteBkwd([[0, 1], [0, 2]])
+        Matrix([
+        [0, 1, 0],
+        [0, 0, 1],
+        [1, 0, 0]])
 
         See Also
         ========
 
         permuteFwd
         """
-        copy = self[:,:]
-        for i in range(len(perm)-1, -1, -1):
+        copy = self.copy()
+        for i in range(len(perm) - 1, -1, -1):
             copy.row_swap(perm[i][0], perm[i][1])
         return copy
 
     def permuteFwd(self, perm):
-        """
-        Permute the rows of the matrix with the given permutation.
+        """Permute the rows of the matrix with the given permutation.
 
-        >>> import sympy
-        >>> M = sympy.matrices.eye(3)
-        >>> M.permuteFwd([[0,1],[0,2]])
-        [0, 0, 1]
-        [1, 0, 0]
-        [0, 1, 0]
+        Examples
+        ========
+
+        >>> from sympy.matrices import eye
+        >>> M = eye(3)
+        >>> M.permuteFwd([[0, 1], [0, 2]])
+        Matrix([
+        [0, 0, 1],
+        [1, 0, 0],
+        [0, 1, 0]])
 
         See Also
         ========
 
         permuteBkwd
         """
-        copy = self[:,:]
+        copy = self.copy()
         for i in range(len(perm)):
             copy.row_swap(perm[i][0], perm[i][1])
         return copy
 
-    def delRowCol(self, i, j):
-        """
-        Creates a copy of the matrix with the given row and column deleted.
-
-        Examples
-        ========
-
-        >>> import sympy
-        >>> I = sympy.matrices.eye(4)
-        >>> I.delRowCol(1,2)
-        [1, 0, 0]
-        [0, 0, 0]
-        [0, 0, 1]
-
-        See Also
-        ========
-
-        row_del
-        col_del
-        """
-        # used only for cofactors, makes a copy
-        M = self.as_mutable()
-        M.row_del(i)
-        M.col_del(j)
-        return self._new(M)
-
     def exp(self):
-        """ Returns the exponentiation of a matrix
-
-        See Also
-        ========
-
-        matrix_multiply
-        """
+        """Return the exponentiation of a square matrix."""
         if not self.is_square:
-            raise NonSquareMatrixError("Exponentiation is valid only for square matrices")
+            raise NonSquareMatrixError(
+                "Exponentiation is valid only for square matrices")
         try:
-            U, D = self.diagonalize()
+            P, cells = self.jordan_cells()
         except MatrixError:
-            raise NotImplementedError("Exponentiation is implemented only for diagonalizable matrices")
-        for i in xrange(0, D.rows):
-            D[i, i] = C.exp(D[i, i])
-        return U * D * U.inv()
+            raise NotImplementedError("Exponentiation is implemented only for matrices for which the Jordan normal form can be computed")
 
-    @classmethod
-    def zeros(cls, r, c=None):
-        """Returns a matrix of zeros with ``r`` rows and ``c`` columns;
-        if ``c`` is omitted a square matrix will be returned.
+        def _jblock_exponential(b):
+            # This function computes the matrix exponential for one single Jordan block
+            nr = b.rows
+            l = b[0, 0]
+            if nr == 1:
+                res = exp(l)
+            else:
+                from sympy import eye
+                # extract the diagonal part
+                d = b[0, 0]*eye(nr)
+                #and the nilpotent part
+                n = b-d
+                # compute its exponential
+                nex = eye(nr)
+                for i in range(1, nr):
+                    nex = nex+n**i/factorial(i)
+                # combine the two parts
+                res = exp(b[0, 0])*nex
+            return(res)
 
-        See Also
-        ========
-
-        ones
-        fill
-        """
-        if is_sequence(r):
-            SymPyDeprecationWarning(
-                feature="The syntax zeros([%i, %i])" % tuple(r), useinstead="zeros(%i, %i)." % tuple(r),
-                issue=3381, deprecated_since_version="0.7.2",
-            ).warn()
-            r, c = r
-        else:
-            c = r if c is None else c
-        r, c = [int(i) for i in [r, c]]
-        return MutableMatrix(r, c, [S.Zero]*r*c)
-
-    @classmethod
-    def eye(cls, n):
-        """Returns the identity matrix of size n."""
-        tmp = cls.zeros(n)
-        for i in range(tmp.rows):
-            tmp[i, i] = S.One
-        return tmp
+        blocks = list(map(_jblock_exponential, cells))
+        from sympy.matrices import diag
+        eJ = diag(* blocks)
+        # n = self.rows
+        ret = P*eJ*P.inv()
+        return type(self)(ret)
 
     @property
     def is_square(self):
-        """
-        Checks if a matrix is square.
+        """Checks if a matrix is square.
 
         A matrix is square if the number of rows equals the number of columns.
         The empty matrix is square by definition, since the number of rows and
@@ -1974,21 +2013,23 @@ class MatrixBase(object):
 
     @property
     def is_zero(self):
-        """
-        Checks if a matrix is a zero matrix.
+        """Checks if a matrix is a zero matrix.
 
         A matrix is zero if every element is zero.  A matrix need not be square
         to be considered zero.  The empty matrix is zero by the principle of
-        vacuous truth.
+        vacuous truth.  For a matrix that may or may not be zero (e.g.
+        contains a symbol), this will be None
 
         Examples
         ========
 
         >>> from sympy import Matrix, zeros
+        >>> from sympy.abc import x
         >>> a = Matrix([[0, 0], [0, 0]])
         >>> b = zeros(3, 4)
         >>> c = Matrix([[0, 1], [0, 0]])
         >>> d = Matrix([])
+        >>> e = Matrix([[x, 0], [0, 0]])
         >>> a.is_zero
         True
         >>> b.is_zero
@@ -1997,12 +2038,16 @@ class MatrixBase(object):
         False
         >>> d.is_zero
         True
+        >>> e.is_zero
         """
-        return all(i.is_zero for i in self)
+        if any(i.is_zero == False for i in self):
+            return False
+        if any(i.is_zero == None for i in self):
+            return None
+        return True
 
     def is_nilpotent(self):
-        """
-        Checks if a matrix is nilpotent.
+        """Checks if a matrix is nilpotent.
 
         A matrix B is nilpotent if for some integer k, B**k is
         a zero matrix.
@@ -2011,49 +2056,55 @@ class MatrixBase(object):
         ========
 
         >>> from sympy import Matrix
-        >>> a = Matrix([[0,0,0],[1,0,0],[1,1,0]])
+        >>> a = Matrix([[0, 0, 0], [1, 0, 0], [1, 1, 0]])
         >>> a.is_nilpotent()
         True
 
-        >>> a = Matrix([[1,0,1],[1,0,0],[1,1,0]])
+        >>> a = Matrix([[1, 0, 1], [1, 0, 0], [1, 1, 0]])
         >>> a.is_nilpotent()
         False
         """
         if not self.is_square:
-            raise NonSquareMatrixError("Nilpotency is valid only for square matrices")
+            raise NonSquareMatrixError(
+                "Nilpotency is valid only for square matrices")
         x = Dummy('x')
         if self.charpoly(x).args[0] == x**self.rows:
             return True
         return False
 
+    @property
     def is_upper(self):
-        """
-        Check if matrix is an upper triangular matrix.
+        """Check if matrix is an upper triangular matrix. True can be returned
+        even if the matrix is not square.
 
         Examples
         ========
 
         >>> from sympy import Matrix
-        >>> m = Matrix(2,2,[1, 0, 0, 1])
+        >>> m = Matrix(2, 2, [1, 0, 0, 1])
         >>> m
-        [1, 0]
-        [0, 1]
-        >>> m.is_upper()
+        Matrix([
+        [1, 0],
+        [0, 1]])
+        >>> m.is_upper
         True
 
-        >>> m = Matrix(3,3,[5, 1, 9, 0, 4 , 6, 0, 0, 5])
+        >>> m = Matrix(4, 3, [5, 1, 9, 0, 4 , 6, 0, 0, 5, 0, 0, 0])
         >>> m
-        [5, 1, 9]
-        [0, 4, 6]
-        [0, 0, 5]
-        >>> m.is_upper()
+        Matrix([
+        [5, 1, 9],
+        [0, 4, 6],
+        [0, 0, 5],
+        [0, 0, 0]])
+        >>> m.is_upper
         True
 
-        >>> m = Matrix(2,3,[4, 2, 5, 6, 1, 1])
+        >>> m = Matrix(2, 3, [4, 2, 5, 6, 1, 1])
         >>> m
-        [4, 2, 5]
-        [6, 1, 1]
-        >>> m.is_upper()
+        Matrix([
+        [4, 2, 5],
+        [6, 1, 1]])
+        >>> m.is_upper
         False
 
         See Also
@@ -2063,41 +2114,44 @@ class MatrixBase(object):
         is_diagonal
         is_upper_hessenberg
         """
-        for i in xrange(1, self.rows):
-            for j in xrange(0, i):
-                if self[i,j]:
-                    return False
-        return True
+        return all(self[i, j].is_zero
+            for i in range(1, self.rows)
+            for j in range(i))
 
+    @property
     def is_lower(self):
-        """
-        Check if matrix is a lower triangular matrix.
+        """Check if matrix is a lower triangular matrix. True can be returned
+        even if the matrix is not square.
 
         Examples
         ========
 
         >>> from sympy import Matrix
-        >>> m = Matrix(2,2,[1, 0, 0, 1])
+        >>> m = Matrix(2, 2, [1, 0, 0, 1])
         >>> m
-        [1, 0]
-        [0, 1]
-        >>> m.is_lower()
+        Matrix([
+        [1, 0],
+        [0, 1]])
+        >>> m.is_lower
         True
 
-        >>> m = Matrix(3,3,[2, 0, 0, 1, 4 , 0, 6, 6, 5])
+        >>> m = Matrix(4, 3, [0, 0, 0, 2, 0, 0, 1, 4 , 0, 6, 6, 5])
         >>> m
-        [2, 0, 0]
-        [1, 4, 0]
-        [6, 6, 5]
-        >>> m.is_lower()
+        Matrix([
+        [0, 0, 0],
+        [2, 0, 0],
+        [1, 4, 0],
+        [6, 6, 5]])
+        >>> m.is_lower
         True
 
         >>> from sympy.abc import x, y
-        >>> m = Matrix(2,2,[x**2 + y, y**2 + x, 0, x + y])
+        >>> m = Matrix(2, 2, [x**2 + y, y**2 + x, 0, x + y])
         >>> m
-        [x**2 + y, x + y**2]
-        [       0,    x + y]
-        >>> m.is_lower()
+        Matrix([
+        [x**2 + y, x + y**2],
+        [       0,    x + y]])
+        >>> m.is_lower
         False
 
         See Also
@@ -2107,15 +2161,52 @@ class MatrixBase(object):
         is_diagonal
         is_lower_hessenberg
         """
-        for i in xrange(0, self.rows):
-            for j in xrange(i+1, self.cols):
-                if self[i, j]:
-                    return False
-        return True
+        return all(self[i, j].is_zero
+            for i in range(self.rows)
+            for j in range(i + 1, self.cols))
 
-    def is_upper_hessenberg(self):
+    @property
+    def is_hermitian(self):
+        """Checks if the matrix is Hermitian.
+
+        In a Hermitian matrix element i,j is the complex conjugate of
+        element j,i.
+
+        Examples
+        ========
+
+        >>> from sympy.matrices import Matrix
+        >>> from sympy import I
+        >>> from sympy.abc import x
+        >>> a = Matrix([[1, I], [-I, 1]])
+        >>> a
+        Matrix([
+        [ 1, I],
+        [-I, 1]])
+        >>> a.is_hermitian
+        True
+        >>> a[0, 0] = 2*I
+        >>> a.is_hermitian
+        False
+        >>> a[0, 0] = x
+        >>> a.is_hermitian
+        >>> a[0, 1] = a[1, 0]*I
+        >>> a.is_hermitian
+        False
         """
-        Checks if the matrix is the upper hessenberg form.
+        def cond():
+            yield self.is_square
+            yield fuzzy_and(
+                    self[i, i].is_real for i in range(self.rows))
+            yield fuzzy_and(
+                    (self[i, j] - self[j, i].conjugate()).is_zero
+                    for i in range(self.rows)
+                    for j in range(i + 1, self.cols))
+        return fuzzy_and(i for i in cond())
+
+    @property
+    def is_upper_hessenberg(self):
+        """Checks if the matrix is the upper-Hessenberg form.
 
         The upper hessenberg matrix has zero entries
         below the first subdiagonal.
@@ -2124,13 +2215,14 @@ class MatrixBase(object):
         ========
 
         >>> from sympy.matrices import Matrix
-        >>> a = Matrix([[1,4,2,3],[3,4,1,7],[0,2,3,4],[0,0,1,3]])
+        >>> a = Matrix([[1, 4, 2, 3], [3, 4, 1, 7], [0, 2, 3, 4], [0, 0, 1, 3]])
         >>> a
-        [1, 4, 2, 3]
-        [3, 4, 1, 7]
-        [0, 2, 3, 4]
-        [0, 0, 1, 3]
-        >>> a.is_upper_hessenberg()
+        Matrix([
+        [1, 4, 2, 3],
+        [3, 4, 1, 7],
+        [0, 2, 3, 4],
+        [0, 0, 1, 3]])
+        >>> a.is_upper_hessenberg
         True
 
         See Also
@@ -2139,15 +2231,13 @@ class MatrixBase(object):
         is_lower_hessenberg
         is_upper
         """
-        for i in xrange(2, self.rows):
-            for j in xrange(0, i - 1):
-                if self[i,j]:
-                    return False
-        return True
+        return all(self[i, j].is_zero
+            for i in range(2, self.rows)
+            for j in range(i - 1))
 
+    @property
     def is_lower_hessenberg(self):
-        r"""
-        Checks if the matrix is in the lower hessenberg form.
+        r"""Checks if the matrix is in the lower-Hessenberg form.
 
         The lower hessenberg matrix has zero entries
         above the first superdiagonal.
@@ -2156,13 +2246,14 @@ class MatrixBase(object):
         ========
 
         >>> from sympy.matrices import Matrix
-        >>> a = Matrix([[1,2,0,0],[5,2,3,0],[3,4,3,7],[5,6,1,1]])
+        >>> a = Matrix([[1, 2, 0, 0], [5, 2, 3, 0], [3, 4, 3, 7], [5, 6, 1, 1]])
         >>> a
-        [1, 2, 0, 0]
-        [5, 2, 3, 0]
-        [3, 4, 3, 7]
-        [5, 6, 1, 1]
-        >>> a.is_lower_hessenberg()
+        Matrix([
+        [1, 2, 0, 0],
+        [5, 2, 3, 0],
+        [3, 4, 3, 7],
+        [5, 6, 1, 1]])
+        >>> a.is_lower_hessenberg
         True
 
         See Also
@@ -2171,31 +2262,27 @@ class MatrixBase(object):
         is_upper_hessenberg
         is_lower
         """
-        for i in xrange(0, self.rows):
-            for j in xrange(i + 2, self.cols):
-                if self[i, j]:
-                    return False
-        return True
+        return all(self[i, j].is_zero
+            for i in range(self.rows)
+            for j in range(i + 2, self.cols))
 
     def is_symbolic(self):
-        """
-        Checks if any elements are symbols.
+        """Checks if any elements contain Symbols.
 
         Examples
         ========
 
-        >>> import sympy
+        >>> from sympy.matrices import Matrix
         >>> from sympy.abc import x, y
-        >>> M = sympy.matrices.Matrix([[x, y], [1, 0]])
+        >>> M = Matrix([[x, y], [1, 0]])
         >>> M.is_symbolic()
         True
 
         """
-        return any(element.has(Symbol) for element in self.mat)
+        return any(element.has(Symbol) for element in self.values())
 
     def is_symmetric(self, simplify=True):
-        """
-        Check if matrix is symmetric matrix,
+        """Check if matrix is symmetric matrix,
         that is square matrix and is equal to its transpose.
 
         By default, simplifications occur before testing symmetry.
@@ -2206,33 +2293,37 @@ class MatrixBase(object):
         ========
 
         >>> from sympy import Matrix
-        >>> m = Matrix(2,2,[0, 1, 1, 2])
+        >>> m = Matrix(2, 2, [0, 1, 1, 2])
         >>> m
-        [0, 1]
-        [1, 2]
+        Matrix([
+        [0, 1],
+        [1, 2]])
         >>> m.is_symmetric()
         True
 
-        >>> m = Matrix(2,2,[0, 1, 2, 0])
+        >>> m = Matrix(2, 2, [0, 1, 2, 0])
         >>> m
-        [0, 1]
-        [2, 0]
+        Matrix([
+        [0, 1],
+        [2, 0]])
         >>> m.is_symmetric()
         False
 
-        >>> m = Matrix(2,3,[0, 0, 0, 0, 0, 0])
+        >>> m = Matrix(2, 3, [0, 0, 0, 0, 0, 0])
         >>> m
-        [0, 0, 0]
-        [0, 0, 0]
+        Matrix([
+        [0, 0, 0],
+        [0, 0, 0]])
         >>> m.is_symmetric()
         False
 
         >>> from sympy.abc import x, y
-        >>> m = Matrix(3,3,[1, x**2 + 2*x + 1, y, (x + 1)**2 , 2, 0, y, 0, 3])
+        >>> m = Matrix(3, 3, [1, x**2 + 2*x + 1, y, (x + 1)**2 , 2, 0, y, 0, 3])
         >>> m
-        [         1, x**2 + 2*x + 1, y]
-        [(x + 1)**2,              2, 0]
-        [         y,              0, 3]
+        Matrix([
+        [         1, x**2 + 2*x + 1, y],
+        [(x + 1)**2,              2, 0],
+        [         y,              0, 3]])
         >>> m.is_symmetric()
         True
 
@@ -2255,8 +2346,7 @@ class MatrixBase(object):
             return self == self.transpose()
 
     def is_anti_symmetric(self, simplify=True):
-        """
-        Check if matrix M is an antisymmetric matrix,
+        """Check if matrix M is an antisymmetric matrix,
         that is, M is a square matrix with all M[i, j] == -M[j, i].
 
         When ``simplify=True`` (default), the sum M[i, j] + M[j, i] is
@@ -2271,17 +2361,19 @@ class MatrixBase(object):
         ========
 
         >>> from sympy import Matrix, symbols
-        >>> m = Matrix(2,2,[0, 1, -1, 0])
+        >>> m = Matrix(2, 2, [0, 1, -1, 0])
         >>> m
-        [ 0, 1]
-        [-1, 0]
+        Matrix([
+        [ 0, 1],
+        [-1, 0]])
         >>> m.is_anti_symmetric()
         True
         >>> x, y = symbols('x y')
-        >>> m = Matrix(2,3,[0, 0, x, -y, 0, 0])
+        >>> m = Matrix(2, 3, [0, 0, x, -y, 0, 0])
         >>> m
-        [ 0, 0, x]
-        [-y, 0, 0]
+        Matrix([
+        [ 0, 0, x],
+        [-y, 0, 0]])
         >>> m.is_anti_symmetric()
         False
 
@@ -2317,58 +2409,59 @@ class MatrixBase(object):
         """
         # accept custom simplification
         simpfunc = simplify if isinstance(simplify, FunctionType) else \
-                   _simplify if simplify else False
+            _simplify if simplify else False
 
         if not self.is_square:
             return False
         n = self.rows
         if simplify:
-            for i in xrange(n):
+            for i in range(n):
                 # diagonal
                 if not simpfunc(self[i, i]).is_zero:
                     return False
                 # others
-                for j in xrange(i + 1, n):
+                for j in range(i + 1, n):
                     diff = self[i, j] + self[j, i]
                     if not simpfunc(diff).is_zero:
                         return False
             return True
         else:
-            for i in xrange(n):
-                for j in xrange(i, n):
+            for i in range(n):
+                for j in range(i, n):
                     if self[i, j] != -self[j, i]:
                         return False
             return True
 
-
     def is_diagonal(self):
-        """
-        Check if matrix is diagonal,
+        """Check if matrix is diagonal,
         that is matrix in which the entries outside the main diagonal are all zero.
 
         Examples
         ========
 
         >>> from sympy import Matrix, diag
-        >>> m = Matrix(2,2,[1, 0, 0, 2])
+        >>> m = Matrix(2, 2, [1, 0, 0, 2])
         >>> m
-        [1, 0]
-        [0, 2]
+        Matrix([
+        [1, 0],
+        [0, 2]])
         >>> m.is_diagonal()
         True
 
-        >>> m = Matrix(2,2,[1, 1, 0, 2])
+        >>> m = Matrix(2, 2, [1, 1, 0, 2])
         >>> m
-        [1, 1]
-        [0, 2]
+        Matrix([
+        [1, 1],
+        [0, 2]])
         >>> m.is_diagonal()
         False
 
         >>> m = diag(1, 2, 3)
         >>> m
-        [1, 0, 0]
-        [0, 2, 0]
-        [0, 0, 3]
+        Matrix([
+        [1, 0, 0],
+        [0, 2, 0],
+        [0, 0, 3]])
         >>> m.is_diagonal()
         True
 
@@ -2380,26 +2473,19 @@ class MatrixBase(object):
         is_diagonalizable
         diagonalize
         """
-        for i in xrange(self.rows):
-            for j in xrange(self.cols):
+        for i in range(self.rows):
+            for j in range(self.cols):
                 if i != j and self[i, j]:
                     return False
         return True
 
-    def clone(self):
-        """
-        Create a shallow copy of this matrix.
-        """
-        return self._new(self.rows, self.cols, lambda i, j: self[i, j])
-
     def det(self, method="bareis"):
-        """
-        Computes the matrix determinant using the method "method".
+        """Computes the matrix determinant using the method "method".
 
         Possible values for "method":
           bareis ... det_bareis
           berkowitz ... berkowitz_det
-          lu_decomposition ... det_LU
+          det_LU ... det_LU_decomposition
 
         See Also
         ========
@@ -2423,7 +2509,7 @@ class MatrixBase(object):
         elif method == "det_LU":
             return self.det_LU_decomposition()
         else:
-            raise ValueError("Determinant method unrecognized")
+            raise ValueError("Determinant method '%s' unrecognized" % method)
 
     def det_bareis(self):
         """Compute matrix determinant using Bareis' fraction-free
@@ -2433,7 +2519,8 @@ class MatrixBase(object):
         minimal number of fractions. It means that less term
         rewriting is needed on resulting formulae.
 
-        TODO: Implement algorithm for sparse matrices (SFF).
+        TODO: Implement algorithm for sparse matrices (SFF),
+        http://www.eecis.udel.edu/~saunders/papers/sffge/it5.ps.
 
         See Also
         ========
@@ -2446,20 +2533,23 @@ class MatrixBase(object):
         if not self:
             return S.One
 
-        M, n = self[:,:], self.rows
+        M, n = self.copy().as_mutable(), self.rows
 
         if n == 1:
             det = M[0, 0]
         elif n == 2:
             det = M[0, 0]*M[1, 1] - M[0, 1]*M[1, 0]
+        elif n == 3:
+            det = (M[0, 0]*M[1, 1]*M[2, 2] + M[0, 1]*M[1, 2]*M[2, 0] + M[0, 2]*M[1, 0]*M[2, 1]) - \
+                  (M[0, 2]*M[1, 1]*M[2, 0] + M[0, 0]*M[1, 2]*M[2, 1] + M[0, 1]*M[1, 0]*M[2, 2])
         else:
-            sign = 1 # track current sign in case of column swap
+            sign = 1  # track current sign in case of column swap
 
-            for k in range(n-1):
+            for k in range(n - 1):
                 # look for a pivot in the current column
                 # and assume det == 0 if none is found
                 if M[k, k] == 0:
-                    for i in range(k+1, n):
+                    for i in range(k + 1, n):
                         if M[i, k]:
                             M.row_swap(i, k)
                             sign *= -1
@@ -2469,19 +2559,19 @@ class MatrixBase(object):
 
                 # proceed with Bareis' fraction-free (FF)
                 # form of Gaussian elimination algorithm
-                for i in range(k+1, n):
-                    for j in range(k+1, n):
+                for i in range(k + 1, n):
+                    for j in range(k + 1, n):
                         D = M[k, k]*M[i, j] - M[i, k]*M[k, j]
 
                         if k > 0:
-                            D /= M[k-1, k-1]
+                            D /= M[k - 1, k - 1]
 
                         if D.is_Atom:
                             M[i, j] = D
                         else:
                             M[i, j] = cancel(D)
 
-            det = sign * M[n-1, n-1]
+            det = sign*M[n - 1, n - 1]
 
         return det.expand()
 
@@ -2492,7 +2582,8 @@ class MatrixBase(object):
         fails. In particular, if the matrix has no inverse this method
         will fail.
 
-        TODO: Implement algorithm for sparse matrices (SFF).
+        TODO: Implement algorithm for sparse matrices (SFF),
+        http://www.eecis.udel.edu/~saunders/papers/sffge/it5.ps.
 
         See Also
         ========
@@ -2506,20 +2597,19 @@ class MatrixBase(object):
         if not self:
             return S.One
 
-        M, n = self[:,:], self.rows
-        p, prod = [] , 1
+        M, n = self.copy(), self.rows
+        p, prod = [], 1
         l, u, p = M.LUdecomposition()
-        if  len(p) % 2:
+        if len(p) % 2:
             prod = -1
 
         for k in range(n):
-            prod = prod*u[k,k]*l[k,k]
+            prod = prod*u[k, k]*l[k, k]
 
         return prod.expand()
 
     def adjugate(self, method="berkowitz"):
-        """
-        Returns the adjugate matrix.
+        """Returns the adjugate matrix.
 
         Adjugate matrix is the transpose of the cofactor matrix.
 
@@ -2535,10 +2625,8 @@ class MatrixBase(object):
 
         return self.cofactorMatrix(method).T
 
-
     def inverse_LU(self, iszerofunc=_iszero):
-        """
-        Calculates the inverse using LU decomposition.
+        """Calculates the inverse using LU decomposition.
 
         See Also
         ========
@@ -2557,8 +2645,7 @@ class MatrixBase(object):
         return self.LUsolve(self.eye(self.rows), iszerofunc=_iszero)
 
     def inverse_GE(self, iszerofunc=_iszero):
-        """
-        Calculates the inverse using Gaussian elimination.
+        """Calculates the inverse using Gaussian elimination.
 
         See Also
         ========
@@ -2567,19 +2654,19 @@ class MatrixBase(object):
         inverse_LU
         inverse_ADJ
         """
+        from .dense import Matrix
         if not self.is_square:
-            raise NonSquareMatrixError()
+            raise NonSquareMatrixError("A Matrix must be square to invert.")
 
-        big = self.row_join(self.eye(self.rows))
+        big = Matrix.hstack(self.as_mutable(), Matrix.eye(self.rows))
         red = big.rref(iszerofunc=iszerofunc, simplify=True)[0]
         if any(iszerofunc(red[j, j]) for j in range(red.rows)):
             raise ValueError("Matrix det == 0; not invertible.")
 
-        return red[:,big.rows:]
+        return self._new(red[:, big.rows:])
 
     def inverse_ADJ(self, iszerofunc=_iszero):
-        """
-        Calculates the inverse using the adjugate matrix and a determinant.
+        """Calculates the inverse using the adjugate matrix and a determinant.
 
         See Also
         ========
@@ -2589,7 +2676,7 @@ class MatrixBase(object):
         inverse_GE
         """
         if not self.is_square:
-            raise NonSquareMatrixError()
+            raise NonSquareMatrixError("A Matrix must be square to invert.")
 
         d = self.berkowitz_det()
         zero = d.equals(0)
@@ -2600,73 +2687,102 @@ class MatrixBase(object):
         if zero:
             raise ValueError("Matrix det == 0; not invertible.")
 
-        return self.adjugate()/d
+        return self.adjugate() / d
 
-    def rref(self, simplified=False, iszerofunc=_iszero,
-            simplify=False):
-        """
-        Return reduced row-echelon form of matrix and indices of pivot vars.
+    def rref(self, iszerofunc=_iszero, simplify=False):
+        """Return reduced row-echelon form of matrix and indices of pivot vars.
 
         To simplify elements before finding nonzero pivots set simplify=True
         (to use the default SymPy simplify function) or pass a custom
         simplify function.
 
+        Examples
+        ========
+
         >>> from sympy import Matrix
         >>> from sympy.abc import x
         >>> m = Matrix([[1, 2], [x, 1 - 1/x]])
         >>> m.rref()
-        ([1, 0]
-        [0, 1], [0, 1])
+        (Matrix([
+        [1, 0],
+        [0, 1]]), [0, 1])
         """
-        if simplified is not False:
-            SymPyDeprecationWarning(
-                feature="'simplified' as a keyword to rref",
-                useinstead="simplify=True, or set simplify equal to your "
-                       "own custom simplification function",
-                issue=3382, deprecated_since_version="0.7.2",
-            ).warn()
-            simplify = simplify or True
-        simpfunc = simplify if isinstance(simplify, FunctionType) else _simplify
-        pivot, r = 0, self[:,:].as_mutable()        # pivot: index of next row to contain a pivot
-        pivotlist = []                  # indices of pivot variables (non-free)
+        simpfunc = simplify if isinstance(
+            simplify, FunctionType) else _simplify
+        # pivot: index of next row to contain a pivot
+        pivot, r = 0, self.as_mutable()
+        # pivotlist: indices of pivot variables (non-free)
+        pivotlist = []
         for i in range(r.cols):
             if pivot == r.rows:
                 break
             if simplify:
-                r[pivot,i] = simpfunc(r[pivot,i])
-            if iszerofunc(r[pivot,i]):
+                r[pivot, i] = simpfunc(r[pivot, i])
+            if iszerofunc(r[pivot, i]):
                 for k in range(pivot, r.rows):
                     if simplify and k > pivot:
-                        r[k,i] = simpfunc(r[k,i])
-                    if not iszerofunc(r[k,i]):
+                        r[k, i] = simpfunc(r[k, i])
+                    if not iszerofunc(r[k, i]):
+                        r.row_swap(pivot, k)
                         break
-                if k == r.rows - 1 and iszerofunc(r[k,i]):
+                else:
                     continue
-                r.row_swap(pivot,k)
-            scale = r[pivot,i]
-            r.row(pivot, lambda x, _: x/scale)
+            scale = r[pivot, i]
+            r.row_op(pivot, lambda x, _: x / scale)
             for j in range(r.rows):
                 if j == pivot:
                     continue
-                scale = r[j,i]
-                r.row(j, lambda x, k: x - scale*r[pivot,k])
+                scale = r[j, i]
+                r.zip_row_op(j, pivot, lambda x, y: x - scale*y)
             pivotlist.append(i)
             pivot += 1
         return self._new(r), pivotlist
 
-    def nullspace(self, simplified=False, simplify=False):
+    def rank(self, iszerofunc=_iszero, simplify=False):
         """
-        Returns list of vectors (Matrix objects) that span nullspace of self
+        Returns the rank of a matrix
+
+        >>> from sympy import Matrix
+        >>> from sympy.abc import x
+        >>> m = Matrix([[1, 2], [x, 1 - 1/x]])
+        >>> m.rank()
+        2
+        >>> n = Matrix(3, 3, range(1, 10))
+        >>> n.rank()
+        2
         """
-        if simplified is not False:
-            SymPyDeprecationWarning(
-                feature="'simplified' as a keyword to nullspace",
-                useinstead="simplify=True, or set simplify equal to your "
-                       "own custom simplification function",
-                issue=3382, deprecated_since_version="0.7.2",
-            ).warn()
-            simplify = simplify or True
-        simpfunc = simplify if isinstance(simplify, FunctionType) else _simplify
+        row_reduced = self.rref(iszerofunc=iszerofunc, simplify=simplify)
+        rank = len(row_reduced[-1])
+        return rank
+
+    def nullspace(self, simplify=False):
+        """Returns list of vectors (Matrix objects) that span nullspace of self
+
+        Examples
+        ========
+
+        >>> from sympy.matrices import Matrix
+        >>> m = Matrix(3, 3, [1, 3, 0, -2, -6, 0, 3, 9, 6])
+        >>> m
+        Matrix([
+        [ 1,  3, 0],
+        [-2, -6, 0],
+        [ 3,  9, 6]])
+        >>> m.nullspace()
+        [Matrix([
+        [-3],
+        [ 1],
+        [ 0]])]
+
+        See Also
+        ========
+
+        columnspace
+        """
+        from sympy.matrices import zeros
+
+        simpfunc = simplify if isinstance(
+            simplify, FunctionType) else _simplify
         reduced, pivots = self.rref(simplify=simpfunc)
 
         basis = []
@@ -2680,10 +2796,10 @@ class MatrixBase(object):
                 basiskey[cur] = i
                 cur += 1
         for i in range(self.cols):
-            if i not in pivots: # free var, just set vector's ith place to 1
-                basis[basiskey.index(i)][i,0] = 1
+            if i not in pivots:  # free var, just set vector's ith place to 1
+                basis[basiskey.index(i)][i, 0] = 1
             else:               # add negative of nonpivot entry to corr vector
-                for j in range(i+1, self.cols):
+                for j in range(i + 1, self.cols):
                     line = pivots.index(i)
                     v = reduced[line, j]
                     if simplify:
@@ -2691,8 +2807,47 @@ class MatrixBase(object):
                     if v:
                         if j in pivots:
                             # XXX: Is this the correct error?
-                            raise NotImplementedError("Could not compute the nullspace of `self`.")
-                        basis[basiskey.index(j)][i,0] = -v
+                            raise NotImplementedError(
+                                "Could not compute the nullspace of `self`.")
+                        basis[basiskey.index(j)][i, 0] = -v
+        return [self._new(b) for b in basis]
+
+    def columnspace(self, simplify=False):
+        """Returns list of vectors (Matrix objects) that span columnspace of self
+
+        Examples
+        ========
+
+        >>> from sympy.matrices import Matrix
+        >>> m = Matrix(3, 3, [1, 3, 0, -2, -6, 0, 3, 9, 6])
+        >>> m
+        Matrix([
+        [ 1,  3, 0],
+        [-2, -6, 0],
+        [ 3,  9, 6]])
+        >>> m.columnspace()
+        [Matrix([
+        [ 1],
+        [-2],
+        [ 3]]), Matrix([
+        [0],
+        [0],
+        [6]])]
+
+        See Also
+        ========
+
+        nullspace
+        """
+        simpfunc = simplify if isinstance(
+            simplify, FunctionType) else _simplify
+        reduced, pivots = self.rref(simplify=simpfunc)
+
+        basis = []
+        # create a set of vectors for the basis
+        for i in range(self.cols):
+            if i in pivots:
+                basis.append(self.col(i))
         return [self._new(b) for b in basis]
 
     def berkowitz(self):
@@ -2721,7 +2876,7 @@ class MatrixBase(object):
            >>> from sympy import Matrix
            >>> from sympy.abc import x, y, z
 
-           >>> M = Matrix([[x,y,z], [1,0,0], [y,z,x]])
+           >>> M = Matrix([[x, y, z], [1, 0, 0], [y, z, x]])
 
            >>> p, q, r = M.berkowitz()
 
@@ -2752,37 +2907,39 @@ class MatrixBase(object):
         berkowitz_charpoly
         berkowitz_eigenvals
         """
+        from sympy.matrices import zeros
+
         if not self.is_square:
             raise NonSquareMatrixError()
 
         A, N = self, self.rows
-        transforms = [0] * (N-1)
+        transforms = [0]*(N - 1)
 
-        for n in xrange(N, 1, -1):
-            T, k = zeros(n+1, n), n - 1
+        for n in range(N, 1, -1):
+            T, k = zeros(n + 1, n), n - 1
 
-            R, C = -A[k,:k], A[:k,k]
-            A, a = A[:k,:k], -A[k,k]
+            R, C = -A[k, :k], A[:k, k]
+            A, a = A[:k, :k], -A[k, k]
 
-            items = [ C ]
+            items = [C]
 
-            for i in xrange(0, n-2):
-                items.append(A * items[i])
+            for i in range(0, n - 2):
+                items.append(A*items[i])
 
             for i, B in enumerate(items):
-                items[i] = (R * B)[0,0]
+                items[i] = (R*B)[0, 0]
 
-            items = [ S.One, a ] + items
+            items = [S.One, a] + items
 
-            for i in xrange(n):
-                T[i:,i] = items[:n-i+1]
+            for i in range(n):
+                T[i:, i] = items[:n - i + 1]
 
-            transforms[k-1] = T
+            transforms[k - 1] = T
 
-        polys = [ self._new([S.One, -A[0,0]]) ]
+        polys = [self._new([S.One, -A[0, 0]])]
 
         for i, T in enumerate(transforms):
-            polys.append(T * polys[i])
+            polys.append(T*polys[i])
 
         return tuple(map(tuple, polys))
 
@@ -2800,8 +2957,8 @@ class MatrixBase(object):
         if not self:
             return S.One
         poly = self.berkowitz()[-1]
-        sign = (-1)**(len(poly)-1)
-        return sign * poly[-1]
+        sign = (-1)**(len(poly) - 1)
+        return sign*poly[-1]
 
     def berkowitz_minors(self):
         """Computes principal minors using Berkowitz method.
@@ -2824,6 +2981,9 @@ class MatrixBase(object):
 
         A PurePoly is returned so using different variables for ``x`` does
         not affect the comparison or the polynomials:
+
+        Examples
+        ========
 
         >>> from sympy import Matrix
         >>> from sympy.abc import x, y
@@ -2852,7 +3012,7 @@ class MatrixBase(object):
 
         berkowitz
         """
-        return PurePoly(map(simplify, self.berkowitz()[-1]), x)
+        return PurePoly(list(map(simplify, self.berkowitz()[-1])), x)
 
     charpoly = berkowitz_charpoly
 
@@ -2876,14 +3036,14 @@ class MatrixBase(object):
         # roots doesn't like Floats, so replace them with Rationals
         # unless the nsimplify flag indicates that this has already
         # been done, e.g. in eigenvects
+        mat = self
         if flags.pop('rational', True):
-            float = False
-            if any(v.has(Float) for v in self):
-                float=True
-                self = self._new(self.rows, self.cols, [nsimplify(v, rational=True) for v in self])
+            if any(v.has(Float) for v in mat):
+                mat = mat._new(mat.rows, mat.cols,
+                    [nsimplify(v, rational=True) for v in mat])
 
-        flags.pop('simplify', None) # pop unsupported flag
-        return self.berkowitz_eigenvals(**flags)
+        flags.pop('simplify', None)  # pop unsupported flag
+        return mat.berkowitz_eigenvals(**flags)
 
     def eigenvects(self, **flags):
         """Return list of triples (eigenval, multiplicity, basis).
@@ -2900,27 +3060,30 @@ class MatrixBase(object):
         evaluated with evalf. If it is desired to removed small imaginary
         portions during the evalf step, pass a value for the ``chop`` flag.
         """
+        from sympy.matrices import eye
 
         simplify = flags.get('simplify', True)
         primitive = bool(flags.get('simplify', False))
         chop = flags.pop('chop', False)
 
-        flags.pop('multiple', None) # remove this if it's there
+        flags.pop('multiple', None)  # remove this if it's there
 
         # roots doesn't like Floats, so replace them with Rationals
         float = False
+        mat = self
         if any(v.has(Float) for v in self):
             float = True
-            self = self._new(self.rows, self.cols, [nsimplify(v, rational=True) for v in self])
-            flags['rational'] = False # to tell eigenvals not to do this
+            mat = mat._new(mat.rows, mat.cols, [nsimplify(
+                v, rational=True) for v in mat])
+            flags['rational'] = False  # to tell eigenvals not to do this
 
-        out, vlist = [], self.eigenvals(**flags)
-        vlist = vlist.items()
+        out, vlist = [], mat.eigenvals(**flags)
+        vlist = list(vlist.items())
         vlist.sort(key=default_sort_key)
         flags.pop('rational', None)
 
         for r, k in vlist:
-            tmp = self - eye(self.rows)*r
+            tmp = mat.as_mutable() - eye(mat.rows)*r
             basis = tmp.nullspace()
             # whether tmp.is_symbolic() is True or False, it is possible that
             # the basis will come back as [] in which case simplification is
@@ -2929,7 +3092,8 @@ class MatrixBase(object):
                 # The nullspace routine failed, try it again with simplification
                 basis = tmp.nullspace(simplify=simplify)
                 if not basis:
-                    raise NotImplementedError("Can't evaluate eigenvector for eigenvalue %s" % r)
+                    raise NotImplementedError(
+                        "Can't evaluate eigenvector for eigenvalue %s" % r)
             if primitive:
                 # the relationship A*e = lambda*e will still hold if we change the
                 # eigenvector; so if simplify is True we tidy up any normalization
@@ -2945,16 +3109,57 @@ class MatrixBase(object):
                 if l != 1:
                     basis[0] *= l
             if float:
-                out.append((r.evalf(chop=chop), k, [self._new(b).evalf(chop=chop) for b in basis]))
+                out.append((r.evalf(chop=chop), k, [
+                           mat._new(b).evalf(chop=chop) for b in basis]))
             else:
-                out.append((r, k, [self._new(b) for b in basis]))
+                out.append((r, k, [mat._new(b) for b in basis]))
         return out
 
-    def singular_values(self):
-        """
-        Compute the singular values of a Matrix
+    def left_eigenvects(self, **flags):
+        """Returns left eigenvectors and eigenvalues.
 
-        >>> from sympy import Matrix, Symbol, eye
+        This function returns the list of triples (eigenval, multiplicity,
+        basis) for the left eigenvectors. Options are the same as for
+        eigenvects(), i.e. the ``**flags`` arguments gets passed directly to
+        eigenvects().
+
+        Examples
+        ========
+
+        >>> from sympy import Matrix
+        >>> M = Matrix([[0, 1, 1], [1, 0, 0], [1, 1, 1]])
+        >>> M.eigenvects()
+        [(-1, 1, [Matrix([
+        [-1],
+        [ 1],
+        [ 0]])]), (0, 1, [Matrix([
+        [ 0],
+        [-1],
+        [ 1]])]), (2, 1, [Matrix([
+        [2/3],
+        [1/3],
+        [  1]])])]
+        >>> M.left_eigenvects()
+        [(-1, 1, [Matrix([[-2, 1, 1]])]), (0, 1, [Matrix([[-1, -1, 1]])]), (2,
+        1, [Matrix([[1, 1, 1]])])]
+
+        """
+        mat = self
+        left_transpose = mat.transpose().eigenvects(**flags)
+
+        left = []
+        for (ev, mult, ltmp) in left_transpose:
+            left.append( (ev, mult, [l.transpose() for l in ltmp]) )
+
+        return left
+
+    def singular_values(self):
+        """Compute the singular values of a Matrix
+
+        Examples
+        ========
+
+        >>> from sympy import Matrix, Symbol
         >>> x = Symbol('x', real=True)
         >>> A = Matrix([[0, 1, 0], [0, x, 0], [-1, 0, 0]])
         >>> A.singular_values()
@@ -2965,27 +3170,29 @@ class MatrixBase(object):
 
         condition_number
         """
-        self = self.as_mutable()
+        mat = self.as_mutable()
         # Compute eigenvalues of A.H A
-        valmultpairs = (self.H*self).eigenvals()
+        valmultpairs = (mat.H*mat).eigenvals()
 
         # Expands result from eigenvals into a simple list
         vals = []
-        for k,v in valmultpairs.items():
-            vals += [sqrt(k)]*v # dangerous! same k in several spots!
+        for k, v in valmultpairs.items():
+            vals += [sqrt(k)]*v  # dangerous! same k in several spots!
         # sort them in descending order
         vals.sort(reverse=True, key=default_sort_key)
 
         return vals
 
     def condition_number(self):
-        """
-        Returns the condition number of a matrix.
+        """Returns the condition number of a matrix.
 
         This is the maximum singular value divided by the minimum singular value
 
+        Examples
+        ========
+
         >>> from sympy import Matrix, S
-        >>> A = Matrix([[1, 0, 0], [0, 10, 0], [0,0,S.One/10]])
+        >>> A = Matrix([[1, 0, 0], [0, 10, 0], [0, 0, S.One/10]])
         >>> A.condition_number()
         100
 
@@ -2999,30 +3206,32 @@ class MatrixBase(object):
         return Max(*singularvalues) / Min(*singularvalues)
 
     def __getattr__(self, attr):
-        if attr in ('diff','integrate','limit'):
+        if attr in ('diff', 'integrate', 'limit'):
             def doit(*args):
                 item_doit = lambda item: getattr(item, attr)(*args)
-                return self.applyfunc( item_doit )
+                return self.applyfunc(item_doit)
             return doit
         else:
-            raise AttributeError("Matrix has no attribute %s." % attr)
+            raise AttributeError(
+                "%s has no attribute %s." % (self.__class__.__name__, attr))
 
     def integrate(self, *args):
-        """
-        Integrate each element of the matrix.
+        """Integrate each element of the matrix.
 
         Examples
         ========
 
-        >>> import sympy
+        >>> from sympy.matrices import Matrix
         >>> from sympy.abc import x, y
-        >>> M = sympy.matrices.Matrix([[x, y], [1, 0]])
-        >>> M.integrate((x,))
-        [x**2/2, x*y]
-        [     x,   0]
+        >>> M = Matrix([[x, y], [1, 0]])
+        >>> M.integrate((x, ))
+        Matrix([
+        [x**2/2, x*y],
+        [     x,   0]])
         >>> M.integrate((x, 0, 2))
-        [2, 2*y]
-        [2,   0]
+        Matrix([
+        [2, 2*y],
+        [2,   0]])
 
         See Also
         ========
@@ -3034,18 +3243,18 @@ class MatrixBase(object):
                 lambda i, j: self[i, j].integrate(*args))
 
     def limit(self, *args):
-        """
-        Calculate the limit of each element in the matrix.
+        """Calculate the limit of each element in the matrix.
 
         Examples
         ========
 
-        >>> import sympy
+        >>> from sympy.matrices import Matrix
         >>> from sympy.abc import x, y
-        >>> M = sympy.matrices.Matrix([[x, y], [1, 0]])
+        >>> M = Matrix([[x, y], [1, 0]])
         >>> M.limit(x, 2)
-        [2, y]
-        [1, 0]
+        Matrix([
+        [2, y],
+        [1, 0]])
 
         See Also
         ========
@@ -3057,18 +3266,18 @@ class MatrixBase(object):
                 lambda i, j: self[i, j].limit(*args))
 
     def diff(self, *args):
-        """
-        Calculate the derivative of each element in the matrix.
+        """Calculate the derivative of each element in the matrix.
 
         Examples
         ========
 
-        >>> import sympy
+        >>> from sympy.matrices import Matrix
         >>> from sympy.abc import x, y
-        >>> M = sympy.matrices.Matrix([[x, y], [1, 0]])
+        >>> M = Matrix([[x, y], [1, 0]])
         >>> M.diff(x)
-        [1, 0]
-        [0, 0]
+        Matrix([
+        [1, 0],
+        [0, 0]])
 
         See Also
         ========
@@ -3080,53 +3289,63 @@ class MatrixBase(object):
                 lambda i, j: self[i, j].diff(*args))
 
     def vec(self):
-        """
-        Return the Matrix converted into a one column matrix by stacking columns
+        """Return the Matrix converted into a one column matrix by stacking columns
+
+        Examples
+        ========
 
         >>> from sympy import Matrix
-        >>> m=Matrix([[1,3], [2,4]])
+        >>> m=Matrix([[1, 3], [2, 4]])
         >>> m
-        [1, 3]
-        [2, 4]
+        Matrix([
+        [1, 3],
+        [2, 4]])
         >>> m.vec()
-        [1]
-        [2]
-        [3]
-        [4]
+        Matrix([
+        [1],
+        [2],
+        [3],
+        [4]])
 
         See Also
         ========
 
         vech
         """
-        return self.__class__(len(self), 1, self.transpose().mat)
+        return self.T.reshape(len(self), 1)
 
     def vech(self, diagonal=True, check_symmetry=True):
-        """
-        Return the unique elements of a symmetric Matrix as a one column matrix
+        """Return the unique elements of a symmetric Matrix as a one column matrix
         by stacking the elements in the lower triangle.
 
         Arguments:
         diagonal -- include the diagonal cells of self or not
         check_symmetry -- checks symmetry of self but not completely reliably
 
+        Examples
+        ========
+
         >>> from sympy import Matrix
-        >>> m=Matrix([[1,2], [2,3]])
+        >>> m=Matrix([[1, 2], [2, 3]])
         >>> m
-        [1, 2]
-        [2, 3]
+        Matrix([
+        [1, 2],
+        [2, 3]])
         >>> m.vech()
-        [1]
-        [2]
-        [3]
+        Matrix([
+        [1],
+        [2],
+        [3]])
         >>> m.vech(diagonal=False)
-        [2]
+        Matrix([[2]])
 
         See Also
         ========
 
         vec
         """
+        from sympy.matrices import zeros
+
         c = self.cols
         if c != self.rows:
             raise ShapeError("Matrix must be square")
@@ -3136,16 +3355,16 @@ class MatrixBase(object):
                 raise ValueError("Matrix appears to be asymmetric; consider check_symmetry=False")
         count = 0
         if diagonal:
-            v = zeros(c * (c + 1) // 2, 1)
-            for j in xrange(c):
-                for i in xrange(j,c):
-                    v[count] = self[i,j]
+            v = zeros(c*(c + 1) // 2, 1)
+            for j in range(c):
+                for i in range(j, c):
+                    v[count] = self[i, j]
                     count += 1
         else:
-            v = zeros(c * (c - 1) // 2, 1)
-            for j in xrange(c):
-                for i in xrange(j+1,c):
-                    v[count] = self[i,j]
+            v = zeros(c*(c - 1) // 2, 1)
+            for j in range(c):
+                for i in range(j + 1, c):
+                    v[count] = self[i, j]
                     count += 1
         return v
 
@@ -3159,21 +3378,22 @@ class MatrixBase(object):
         Examples
         ========
 
-        >>> from sympy import Matrix, symbols
+        >>> from sympy import Matrix
         >>> from sympy.abc import x, y, z
         >>> A = Matrix([[1, 3, 0, 0], [y, z*z, 0, 0], [0, 0, x, 0], [0, 0, 0, 0]])
         >>> a1, a2, a3 = A.get_diag_blocks()
         >>> a1
-        [1,    3]
-        [y, z**2]
+        Matrix([
+        [1,    3],
+        [y, z**2]])
         >>> a2
-        [x]
+        Matrix([[x]])
         >>> a3
-        [0]
-        >>>
+        Matrix([[0]])
 
         """
         sub_blocks = []
+
         def recurse_sub_blocks(M):
             i = 1
             while i <= M.shape[0]:
@@ -3196,9 +3416,9 @@ class MatrixBase(object):
         recurse_sub_blocks(self)
         return sub_blocks
 
-    def diagonalize(self, reals_only = False):
+    def diagonalize(self, reals_only=False, sort=False, normalize=False):
         """
-        Return diagonalized matrix D and transformation P such as
+        Return (P, D), where D is diagonal and
 
             D = P^-1 * M * P
 
@@ -3208,31 +3428,38 @@ class MatrixBase(object):
         ========
 
         >>> from sympy import Matrix
-        >>> m = Matrix(3,3,[1, 2, 0, 0, 3, 0, 2, -4, 2])
+        >>> m = Matrix(3, 3, [1, 2, 0, 0, 3, 0, 2, -4, 2])
         >>> m
-        [1,  2, 0]
-        [0,  3, 0]
-        [2, -4, 2]
+        Matrix([
+        [1,  2, 0],
+        [0,  3, 0],
+        [2, -4, 2]])
         >>> (P, D) = m.diagonalize()
         >>> D
-        [1, 0, 0]
-        [0, 2, 0]
-        [0, 0, 3]
+        Matrix([
+        [1, 0, 0],
+        [0, 2, 0],
+        [0, 0, 3]])
         >>> P
-        [-1, 0, -1]
-        [ 0, 0, -1]
-        [ 2, 1,  2]
+        Matrix([
+        [-1, 0, -1],
+        [ 0, 0, -1],
+        [ 2, 1,  2]])
         >>> P.inv() * m * P
-        [1, 0, 0]
-        [0, 2, 0]
-        [0, 0, 3]
+        Matrix([
+        [1, 0, 0],
+        [0, 2, 0],
+        [0, 0, 3]])
 
         See Also
         ========
 
         is_diagonal
         is_diagonalizable
+
         """
+        from sympy.matrices import diag
+
         if not self.is_square:
             raise NonSquareMatrixError()
         if not self.is_diagonalizable(reals_only, False):
@@ -3241,20 +3468,24 @@ class MatrixBase(object):
         else:
             if self._eigenvects is None:
                 self._eigenvects = self.eigenvects(simplify=True)
+            if sort:
+                self._eigenvects.sort(key=default_sort_key)
+                self._eigenvects.reverse()
             diagvals = []
-            P = MutableMatrix(self.rows, 0, [])
+            P = self._new(self.rows, 0, [])
             for eigenval, multiplicity, vects in self._eigenvects:
                 for k in range(multiplicity):
                     diagvals.append(eigenval)
                     vec = vects[k]
+                    if normalize:
+                        vec = vec / vec.norm()
                     P = P.col_insert(P.cols, vec)
             D = diag(*diagvals)
             self._diagonalize_clear_subproducts()
             return (P, D)
 
-    def is_diagonalizable(self, reals_only = False, clear_subproducts=True):
-        """
-        Check if matrix is diagonalizable.
+    def is_diagonalizable(self, reals_only=False, clear_subproducts=True):
+        """Check if matrix is diagonalizable.
 
         If reals_only==True then check that diagonalized matrix consists of the only not complex values.
 
@@ -3265,23 +3496,26 @@ class MatrixBase(object):
         ========
 
         >>> from sympy import Matrix
-        >>> m = Matrix(3,3,[1, 2, 0, 0, 3, 0, 2, -4, 2])
+        >>> m = Matrix(3, 3, [1, 2, 0, 0, 3, 0, 2, -4, 2])
         >>> m
-        [1,  2, 0]
-        [0,  3, 0]
-        [2, -4, 2]
+        Matrix([
+        [1,  2, 0],
+        [0,  3, 0],
+        [2, -4, 2]])
         >>> m.is_diagonalizable()
         True
-        >>> m = Matrix(2,2,[0, 1, 0, 0])
+        >>> m = Matrix(2, 2, [0, 1, 0, 0])
         >>> m
-        [0, 1]
-        [0, 0]
+        Matrix([
+        [0, 1],
+        [0, 0]])
         >>> m.is_diagonalizable()
         False
-        >>> m = Matrix(2,2,[0, 1, -1, 0])
+        >>> m = Matrix(2, 2, [0, 1, -1, 0])
         >>> m
-        [ 0, 1]
-        [-1, 0]
+        Matrix([
+        [ 0, 1],
+        [-1, 0]])
         >>> m.is_diagonalizable()
         True
         >>> m.is_diagonalizable(True)
@@ -3299,9 +3533,6 @@ class MatrixBase(object):
         self._is_symbolic = self.is_symbolic()
         self._is_symmetric = self.is_symmetric()
         self._eigenvects = None
-        #if self._is_symbolic:
-        #    self._diagonalize_clear_subproducts()
-        #    raise NotImplementedError("Symbolic matrices are not implemented for diagonalization yet")
         self._eigenvects = self.eigenvects(simplify=True)
         all_iscorrect = True
         for eigenval, multiplicity, vects in self._eigenvects:
@@ -3321,56 +3552,236 @@ class MatrixBase(object):
         del self._is_symmetric
         del self._eigenvects
 
-    def jordan_form(self, calc_transformation = True):
-        """
-        Return Jordan form J of current matrix.
+    def jordan_cell(self, eigenval, n):
+        n = int(n)
+        from sympy.matrices import MutableMatrix
+        out = MutableMatrix.zeros(n)
+        for i in range(n-1):
+            out[i, i] = eigenval
+            out[i, i+1] = 1
+        out[n-1, n-1] = eigenval
+        return type(self)(out)
 
-        If calc_transformation is specified as False, then transformation P such that
+    def _jordan_block_structure(self):
+        # To every eigenvalue may belong `i` blocks with size s(i)
+        # and a chain of generalized eigenvectors
+        # which will be determined by the following computations:
+        # for every eigenvalue we will add a dictionary
+        # containing, for all blocks, the blocksizes and the attached chain vectors
+        # that will eventually be used to form the transformation P
+        jordan_block_structures = {}
+        _eigenvects = self.eigenvects()
+        ev = self.eigenvals()
+        if len(ev) == 0:
+            raise AttributeError("could not compute the eigenvalues")
+        for eigenval, multiplicity, vects in _eigenvects:
+            l_jordan_chains={}
+            geometrical = len(vects)
+            if geometrical == multiplicity:
+                # The Jordan chains have all length 1 and consist of only one vector
+                # which is the eigenvector of course
+                chains = []
+                for v in vects:
+                    chain=[v]
+                    chains.append(chain)
+                l_jordan_chains[1] = chains
+                jordan_block_structures[eigenval] = l_jordan_chains
+            elif geometrical == 0:
+                raise MatrixError("Matrix has the eigen vector with geometrical multiplicity equal zero.")
+            else:
+                # Up to now we know nothing about the sizes of the blocks of our Jordan matrix.
+                # Note that knowledge of algebraic and geometrical multiplicity
+                # will *NOT* be sufficient to determine this structure.
+                # The blocksize `s` could be defined as the minimal `k` where
+                # `kernel(self-lI)^k = kernel(self-lI)^(k+1)`
+                # The extreme case would be that k = (multiplicity-geometrical+1)
+                # but the blocks could be smaller.
 
-              J = P^-1 * M * P
+                # Consider for instance the following matrix
 
-        will not be calculated.
+                # [2 1 0 0]
+                # [0 2 1 0]
+                # [0 0 2 0]
+                # [0 0 0 2]
 
-        Notes
-        =====
+                # which coincides with it own Jordan canonical form.
+                # It has only one eigenvalue l=2 of (algebraic) multiplicity=4.
+                # It has two eigenvectors, one belonging to the last row (blocksize 1)
+                # and one being the last part of a jordan chain of length 3 (blocksize of the first block).
 
-        Calculation of transformation P is not implemented yet.
+                # Note again that it is not not possible to obtain this from the algebraic and geometrical
+                # multiplicity alone. This only gives us an upper limit for the dimension of one of
+                # the subspaces (blocksize of according jordan block) given by
+                # max=(multiplicity-geometrical+1) which is reached for our matrix
+                # but not for
+
+                # [2 1 0 0]
+                # [0 2 0 0]
+                # [0 0 2 1]
+                # [0 0 0 2]
+
+                # although multiplicity=4 and geometrical=2 are the same for this matrix.
+
+                from sympy.matrices import MutableMatrix
+                I = MutableMatrix.eye(self.rows)
+                l = eigenval
+                M = (self-l*I)
+
+                # We will store the matrices `(self-l*I)^k` for further computations
+                # for convenience only we store `Ms[0]=(sefl-lI)^0=I`
+                # so the index is the same as the power for all further Ms entries
+                # We also store the vectors that span these kernels (Ns[0] = [])
+                # and also their dimensions `a_s`
+                # this is mainly done for debugging since the number of blocks of a given size
+                # can be computed from the a_s, in order to check our result which is obtained simpler
+                # by counting the number of Jordan chains for `a` given `s`
+                # `a_0` is `dim(Kernel(Ms[0]) = dim (Kernel(I)) = 0` since `I` is regular
+
+                l_jordan_chains={}
+                Ms = [I]
+                Ns = [[]]
+                a = [0]
+                smax = 0
+                M_new = Ms[-1]*M
+                Ns_new = M_new.nullspace()
+                a_new = len(Ns_new)
+                Ms.append(M_new)
+                Ns.append(Ns_new)
+                while a_new > a[-1]:  # as long as the nullspaces increase compute further powers
+                    a.append(a_new)
+                    M_new = Ms[-1]*M
+                    Ns_new = M_new.nullspace()
+                    a_new=len(Ns_new)
+                    Ms.append(M_new)
+                    Ns.append(Ns_new)
+                    smax += 1
+
+                # We now have `Ms[-1]=((self-l*I)**s)=Z=0`.
+                # We also know the size of the biggest Jordan block
+                # associated with `l` to be `s`.
+                # Now let us proceed with the computation of the associate part of the transformation matrix `P`.
+                # We already know the kernel (=nullspace)  `K_l` of (self-lI) which consists of the
+                # eigenvectors belonging to eigenvalue `l`.
+                # The dimension of this space is the geometric multiplicity of eigenvalue `l`.
+                # For every eigenvector ev out of `K_l`, there exists a subspace that is
+                # spanned by the Jordan chain of ev. The dimension of this subspace is
+                # represented by the length `s` of the Jordan block.
+                # The chain itself is given by `{e_0,..,e_s-1}` where:
+                # `e_k+1 =(self-lI)e_k (*)`
+                # and
+                # `e_s-1=ev`
+                # So it would be possible to start with the already known `ev` and work backwards until one
+                # reaches `e_0`. Unfortunately this can not be done by simply solving system (*) since its matrix
+                # is singular (by definition of the eigenspaces).
+                # This approach would force us a choose in every step the degree of freedom undetermined
+                # by (*). This is difficult to implement with computer algebra systems and also quite inefficient.
+                # We therefore reformulate the problem in terms of nullspaces.
+                # To do so we start from the other end and choose `e0`'s out of
+                # `E=Kernel(self-lI)^s / Kernel(self-lI)^(s-1)`
+                # Note that `Kernel(self-lI)^s = Kernel(Z) = V` (the whole vector space).
+                # So in the first step `s=smax` this restriction turns out to actually restrict nothing at all
+                # and the only remaining condition is to choose vectors in `Kernel(self-lI)^(s-1)`.
+                # Subsequently we compute `e_1=(self-lI)e_0`, `e_2=(self-lI)*e_1` and so on.
+                # The subspace `E` can have a dimension larger than one.
+                # That means that we have more than one Jordan block of size `s` for the eigenvalue `l`
+                # and as many Jordan chains (this is the case in the second example).
+                # In this case we start as many Jordan chains and have as many blocks of size `s` in the jcf.
+                # We now have all the Jordan blocks of size `s` but there might be others attached to the same
+                # eigenvalue that are smaller.
+                # So we will do the same procedure also for `s-1` and so on until 1 (the lowest possible order
+                # where the Jordan chain is of length 1 and just represented by the eigenvector).
+
+                for s in reversed(range(1, smax+1)):
+                    S = Ms[s]
+                    # We want the vectors in `Kernel((self-lI)^s)`,
+                    # but without those in `Kernel(self-lI)^s-1`
+                    # so we will add their adjoints as additional equations
+                    # to the system formed by `S` to get the orthogonal
+                    # complement.
+                    # (`S` will no longer be quadratic.)
+
+                    exclude_vectors = Ns[s-1]
+                    for k in range(0, a[s-1]):
+                        S = S.col_join((exclude_vectors[k]).adjoint())
+
+                    # We also want to exclude the vectors
+                    # in the chains for the bigger blocks
+                    # that we have already computed (if there are any).
+                    # (That is why we start with the biggest s).
+
+                    # Since Jordan blocks are not orthogonal in general
+                    # (in the original space), only those chain vectors
+                    # that are on level s (index `s-1` in a chain)
+                    # are added.
+
+                    for chain_list in l_jordan_chains.values():
+                        for chain in chain_list:
+                            S = S.col_join(chain[s-1].adjoint())
+
+                    e0s = S.nullspace()
+                    # Determine the number of chain leaders
+                    # for blocks of size `s`.
+                    n_e0 = len(e0s)
+                    s_chains = []
+                    # s_cells=[]
+                    for i in range(0, n_e0):
+                        chain=[e0s[i]]
+                        for k in range(1, s):
+                            v = M*chain[k-1]
+                            chain.append(v)
+
+                        # We want the chain leader appear as the last of the block.
+                        chain.reverse()
+                        s_chains.append(chain)
+                    l_jordan_chains[s] = s_chains
+            jordan_block_structures[eigenval] = l_jordan_chains
+        return jordan_block_structures
+
+    def jordan_form(self, calc_transformation=True):
+        r"""Return Jordan form J of current matrix.
+
+        Also the transformation P such that
+
+            `J = P^{-1} \cdot M \cdot P`
+
+        and the jordan blocks forming J
+        will be calculated.
+
 
         Examples
         ========
 
         >>> from sympy import Matrix
-        >>> m = Matrix(4, 4, [6, 5, -2, -3, -3, -1, 3, 3, 2, 1, -2, -3, -1, 1, 5, 5])
-        >>> m
-        [ 6,  5, -2, -3]
-        [-3, -1,  3,  3]
-        [ 2,  1, -2, -3]
-        [-1,  1,  5,  5]
-
-        >>> (P, J) = m.jordan_form()
+        >>> m = Matrix([
+        ...        [ 6,  5, -2, -3],
+        ...        [-3, -1,  3,  3],
+        ...        [ 2,  1, -2, -3],
+        ...        [-1,  1,  5,  5]])
+        >>> P, J = m.jordan_form()
         >>> J
-        [2, 1, 0, 0]
-        [0, 2, 0, 0]
-        [0, 0, 2, 1]
-        [0, 0, 0, 2]
+        Matrix([
+        [2, 1, 0, 0],
+        [0, 2, 0, 0],
+        [0, 0, 2, 1],
+        [0, 0, 0, 2]])
 
         See Also
         ========
 
         jordan_cells
         """
-        (P, Jcells) = self.jordan_cells(calc_transformation)
+        P, Jcells = self.jordan_cells()
+        from sympy.matrices import diag
         J = diag(*Jcells)
-        return (P, J)
+        return P, type(self)(J)
 
-    def jordan_cells(self, calc_transformation = True):
-        """
-        Return a list of Jordan cells of current matrix.
+    def jordan_cells(self, calc_transformation=True):
+        r"""Return a list of Jordan cells of current matrix.
         This list shape Jordan matrix J.
 
         If calc_transformation is specified as False, then transformation P such that
 
-              J = P^-1 * M * P
+              `J = P^{-1} \cdot M \cdot P`
 
         will not be calculated.
 
@@ -3383,56 +3794,65 @@ class MatrixBase(object):
         ========
 
         >>> from sympy import Matrix
-        >>> m = Matrix(4, 4, [6, 5, -2, -3, -3, -1, 3, 3, 2, 1, -2, -3, -1, 1, 5, 5])
-        >>> m
-        [ 6,  5, -2, -3]
-        [-3, -1,  3,  3]
-        [ 2,  1, -2, -3]
-        [-1,  1,  5,  5]
+        >>> m = Matrix(4, 4, [
+        ...  6,  5, -2, -3,
+        ... -3, -1,  3,  3,
+        ...  2,  1, -2, -3,
+        ... -1,  1,  5,  5])
 
-        >>> (P, Jcells) = m.jordan_cells()
+        >>> P, Jcells = m.jordan_cells()
         >>> Jcells[0]
-        [2, 1]
-        [0, 2]
+        Matrix([
+        [2, 1],
+        [0, 2]])
         >>> Jcells[1]
-        [2, 1]
-        [0, 2]
+        Matrix([
+        [2, 1],
+        [0, 2]])
 
         See Also
         ========
 
         jordan_form
         """
-        if not self.is_square:
-            raise NonSquareMatrixError()
-        _eigenvects = self.eigenvects()
+        n = self.rows
         Jcells = []
-        for eigenval, multiplicity, vects in _eigenvects:
-            geometrical = len(vects)
-            if geometrical == multiplicity:
-                Jcell = diag( *([eigenval] * multiplicity))
-                Jcells.append(Jcell)
-            else:
-                sizes = self._jordan_split(multiplicity, geometrical)
-                cells = []
-                for size in sizes:
-                    cell = jordan_cell(eigenval, size)
-                    cells.append(cell)
-                Jcells += cells
-        return (None, Jcells)
+        Pcols_new = []
+        jordan_block_structures = self._jordan_block_structure()
+        from sympy.matrices import MutableMatrix
+
+        # Order according to default_sort_key, this makes sure the order is the same as in .diagonalize():
+        for eigenval in (sorted(list(jordan_block_structures.keys()), key=default_sort_key)):
+            l_jordan_chains = jordan_block_structures[eigenval]
+            for s in reversed(sorted((l_jordan_chains).keys())):  # Start with the biggest block
+                s_chains = l_jordan_chains[s]
+                block = self.jordan_cell(eigenval, s)
+                number_of_s_chains=len(s_chains)
+                for i in range(0, number_of_s_chains):
+                    Jcells.append(type(self)(block))
+                    chain_vectors = s_chains[i]
+                    lc = len(chain_vectors)
+                    assert lc == s
+                    for j in range(0, lc):
+                        generalized_eigen_vector = chain_vectors[j]
+                        Pcols_new.append(generalized_eigen_vector)
+        P = MutableMatrix.zeros(n)
+        for j in range(0, n):
+            P[:, j] = Pcols_new[j]
+
+        return type(self)(P), Jcells
 
     def _jordan_split(self, algebraical, geometrical):
-        """return a list of integers with sum equal to 'algebraical'
+        """Return a list of integers with sum equal to 'algebraical'
         and length equal to 'geometrical'"""
         n1 = algebraical // geometrical
-        res = [n1] * geometrical
+        res = [n1]*geometrical
         res[len(res) - 1] += algebraical % geometrical
         assert sum(res) == algebraical
         return res
 
     def has(self, *patterns):
-        """
-        Test whether any subexpression matches any of the patterns.
+        """Test whether any subexpression matches any of the patterns.
 
         Examples
         ========
@@ -3447,25 +3867,12 @@ class MatrixBase(object):
         >>> A.has(Float)
         True
         """
-        return any(a.has(*patterns) for a in self.mat)
-
-    @property
-    def is_Identity(self):
-        if not self.is_square:
-            return False
-        for i in xrange(self.rows):
-            for j in xrange(self.cols):
-                if i==j and self[i,j] != 1:
-                    return False
-                if i!=j and self[i,j]:
-                    return False
-        return True
+        return any(a.has(*patterns) for a in self._mat)
 
     def dual(self):
-        """
-        Returns the dual of a matrix, which is:
+        """Returns the dual of a matrix, which is:
 
-        `(1/2)*levicivita(i,j,k,l)*M(k,l)` summed over indices `k` and `l`
+        `(1/2)*levicivita(i, j, k, l)*M(k, l)` summed over indices `k` and `l`
 
         Since the levicivita method is anti_symmetric for any pairwise
         exchange of indices, the dual of a symmetric matrix is the zero
@@ -3475,8 +3882,9 @@ class MatrixBase(object):
 
         """
         from sympy import LeviCivita
+        from sympy.matrices import zeros
 
-        M, n = self[:,:], self.rows
+        M, n = self[:, :], self.rows
         work = zeros(n)
         if self.is_symmetric():
             return work
@@ -3489,10 +3897,10 @@ class MatrixBase(object):
                 work[i, j] = acum
                 work[j, i] = -acum
 
-        for l in range(1,n):
+        for l in range(1, n):
             acum = 0
-            for a in range(1,n):
-                for b in range(1,n):
+            for a in range(1, n):
+                for b in range(1, n):
                     acum += LeviCivita(0, l, a, b)*M[a, b]
             acum /= 2
             work[0, l] = -acum
@@ -3500,1478 +3908,513 @@ class MatrixBase(object):
 
         return work
 
-class MutableMatrix(MatrixBase):
+    @classmethod
+    def hstack(cls, *args):
+        """Return a matrix formed by joining args horizontally (i.e.
+        by repeated application of row_join).
 
-    is_MatrixExpr = False
+        Examples
+        ========
 
-    _op_priority = 12.0
-    _class_priority = 10
+        >>> from sympy.matrices import Matrix, eye
+        >>> Matrix.hstack(eye(2), 2*eye(2))
+        Matrix([
+        [1, 0, 2, 0],
+        [0, 1, 0, 2]])
+        """
+        return reduce(cls.row_join, args)
 
     @classmethod
-    def _new(cls, *args, **kwargs):
-        rows, cols, mat = MatrixBase._handle_creation_inputs(*args, **kwargs)
-        self = object.__new__(cls)
-        self.rows = rows
-        self.cols = cols
-        self.mat = list(mat) # create a shallow copy
-        return self
-    def __new__(cls, *args, **kwargs):
-        return cls._new(*args, **kwargs)
-
-    def __setitem__(self, key, value):
-        """
-        >>> from sympy import Matrix, I
-        >>> m=Matrix(((1,2+I),(3,4)))
-        >>> m  #doctest: +NORMALIZE_WHITESPACE
-        [1, 2 + I]
-        [3,     4]
-        >>> m[1,0]=9
-        >>> m  #doctest: +NORMALIZE_WHITESPACE
-        [1, 2 + I]
-        [9,     4]
-
-        """
-        if type(key) is tuple:
-            i, j = key
-            if type(i) is slice or type(j) is slice:
-                if isinstance(value, MatrixBase):
-                    self.copyin_matrix(key, value)
-                    return
-                if is_sequence(value):
-                    self.copyin_list(key, value)
-                    return
-            else:
-                # a2idx inlined
-                if type(i) is not int:
-                    try:
-                        i = i.__index__()
-                    except AttributeError:
-                        raise IndexError("Invalid index a[%r]" % (key,))
-
-                # a2idx inlined
-                if type(j) is not int:
-                    try:
-                        j = j.__index__()
-                    except AttributeError:
-                        raise IndexError("Invalid index a[%r]" % (key,))
-
-
-                i, j = self.key2ij((i,j))
-                if not (i>=0 and i<self.rows and j>=0 and j < self.cols):
-                    raise IndexError("Index out of range: a[%s]" % (key,))
-                else:
-                    self.mat[i*self.cols + j] = sympify(value)
-                    return
-
-        else:
-            # row-wise decomposition of matrix
-            if type(key) is slice:
-                raise IndexError("Vector slices not implemented yet.")
-            else:
-                k = a2idx(key)
-                if k is not None:
-                    self.mat[k] = sympify(value)
-                    return
-        raise IndexError("Invalid index: a[%s]"%repr(key))
-
-    def copyin_matrix(self, key, value):
-        """
-        Copy in values from a matrix into the given bounds.
-
-        Parameters
-        ==========
-
-        key : slice
-            The section of this matrix to replace.
-        value : Matrix
-            The matrix to copy values from.
+    def vstack(cls, *args):
+        """Return a matrix formed by joining args vertically (i.e.
+        by repeated application of col_join).
 
         Examples
         ========
 
-        >>> import sympy
-        >>> M = sympy.matrices.Matrix([[0,1],[2,3]])
-        >>> I = sympy.matrices.eye(5)
-        >>> I.copyin_matrix((slice(0,2), slice(0,2)),M)
-        >>> I
-        [0, 1, 0, 0, 0]
-        [2, 3, 0, 0, 0]
-        [0, 0, 1, 0, 0]
-        [0, 0, 0, 1, 0]
-        [0, 0, 0, 0, 1]
-
-        See Also
-        ========
-
-        copyin_list
+        >>> from sympy.matrices import Matrix, eye
+        >>> Matrix.vstack(eye(2), 2*eye(2))
+        Matrix([
+        [1, 0],
+        [0, 1],
+        [2, 0],
+        [0, 2]])
         """
-        rlo, rhi, clo, chi = self.key2bounds(key)
+        return reduce(cls.col_join, args)
 
-        if value.rows != rhi - rlo or value.cols != chi - clo:
-            raise ShapeError("The Matrix `value` doesn't have the same dimensions " +
-                "as the in sub-Matrix given by `key`.")
-
-        for i in range(value.rows):
-            for j in range(value.cols):
-                self[i+rlo, j+clo] = sympify(value[i,j])
-
-    def copyin_list(self, key, value):
-        """
-        Copy in elements from a list.
-
-        Parameters
-        ==========
-
-        key : slice
-            The section of this matrix to replace.
-        value : iterable
-            The iterable to copy values from.
+    def row_join(self, rhs):
+        """Concatenates two matrices along self's last and rhs's first column
 
         Examples
         ========
 
-        >>> import sympy
-        >>> I = sympy.matrices.eye(5)
-        >>> I.copyin_list((slice(0,2), slice(0,1)), [1,2])
-        >>> I
-        [1, 0, 0, 0, 0]
-        [2, 1, 0, 0, 0]
-        [0, 0, 1, 0, 0]
-        [0, 0, 0, 1, 0]
-        [0, 0, 0, 0, 1]
-
-        See Also
-        ========
-
-        copyin_matrix
-        """
-        if not is_sequence(value):
-            raise TypeError("`value` must be an ordered iterable, not %s." % type(value))
-        return self.copyin_matrix(key, MutableMatrix(value))
-
-    def row(self, i, f=None):
-        """
-        Elementary row selector (default) or operation using functor
-        which is a function two args interpreted as (self[i, j], j).
-
-        >>> from sympy import ones
-        >>> I = ones(3)
-        >>> I.row(1, lambda v,i: v*3)
-        >>> I
-        [1, 1, 1]
-        [3, 3, 3]
-        [1, 1, 1]
-        >>> I.row(1)
-        [3, 3, 3]
-
-        See Also
-        ========
-
-        col
-        row_swap
-        row_del
-        row_join
-        row_insert
-        delRowCol
-        """
-        if f is None:
-            return self[i, :]
-        for j in range(0, self.cols):
-            self[i, j] = f(self[i, j], j)
-
-    def col(self, j, f=None):
-        """
-        Elementary column selector (default) or operation using functor
-        which is a function two args interpreted as (self[i, j], i).
-
-        >>> from sympy import ones
-        >>> I = ones(3)
-        >>> I.col(0, lambda v, i: v*3)
-        >>> I
-        [3, 1, 1]
-        [3, 1, 1]
-        [3, 1, 1]
-        >>> I.col(0)
-        [3]
-        [3]
-        [3]
+        >>> from sympy import zeros, ones
+        >>> M = zeros(3)
+        >>> V = ones(3, 1)
+        >>> M.row_join(V)
+        Matrix([
+        [0, 0, 0, 1],
+        [0, 0, 0, 1],
+        [0, 0, 0, 1]])
 
         See Also
         ========
 
         row
-        col_swap
-        col_del
         col_join
+        """
+        if self.rows != rhs.rows:
+            raise ShapeError(
+                "`self` and `rhs` must have the same number of rows.")
+
+        from sympy.matrices import MutableMatrix
+        newmat = MutableMatrix.zeros(self.rows, self.cols + rhs.cols)
+        newmat[:, :self.cols] = self
+        newmat[:, self.cols:] = rhs
+        return type(self)(newmat)
+
+    def col_join(self, bott):
+        """Concatenates two matrices along self's last and bott's first row
+
+        Examples
+        ========
+
+        >>> from sympy import zeros, ones
+        >>> M = zeros(3)
+        >>> V = ones(1, 3)
+        >>> M.col_join(V)
+        Matrix([
+        [0, 0, 0],
+        [0, 0, 0],
+        [0, 0, 0],
+        [1, 1, 1]])
+
+        See Also
+        ========
+
+        col
+        row_join
+        """
+        if self.cols != bott.cols:
+            raise ShapeError(
+                "`self` and `bott` must have the same number of columns.")
+
+        from sympy.matrices import MutableMatrix
+        newmat = MutableMatrix.zeros(self.rows + bott.rows, self.cols)
+        newmat[:self.rows, :] = self
+        newmat[self.rows:, :] = bott
+        return type(self)(newmat)
+
+    def row_insert(self, pos, mti):
+        """Insert one or more rows at the given row position.
+
+        Examples
+        ========
+
+        >>> from sympy import zeros, ones
+        >>> M = zeros(3)
+        >>> V = ones(1, 3)
+        >>> M.row_insert(1, V)
+        Matrix([
+        [0, 0, 0],
+        [1, 1, 1],
+        [0, 0, 0],
+        [0, 0, 0]])
+
+        See Also
+        ========
+
+        row
         col_insert
-        delRowCol
         """
-        if f is None:
-            return self[:, j]
-        for i in range(0, self.rows):
-            self[i, j] = f(self[i, j], i)
+        if pos == 0:
+            return mti.col_join(self)
+        elif pos < 0:
+            pos = self.rows + pos
+        if pos < 0:
+            pos = 0
+        elif pos > self.rows:
+            pos = self.rows
 
-    def row_swap(self, i, j):
-        """
-        Swap the two given rows of the matrix in-place.
+        if self.cols != mti.cols:
+            raise ShapeError(
+                "`self` and `mti` must have the same number of columns.")
 
-        >>> from sympy.matrices import Matrix
-        >>> M = Matrix([[0,1],[1,0]])
-        >>> M
-        [0, 1]
-        [1, 0]
-        >>> M.row_swap(0, 1)
-        >>> M
-        [1, 0]
-        [0, 1]
+        newmat = self.zeros(self.rows + mti.rows, self.cols)
+        i, j = pos, pos + mti.rows
+        newmat[:i, :] = self[:i, :]
+        newmat[i: j, :] = mti
+        newmat[j:, :] = self[i:, :]
+        return newmat
 
-        See Also
+    def col_insert(self, pos, mti):
+        """Insert one or more columns at the given column position.
+
+        Examples
         ========
 
-        row
-        col_swap
-        """
-        for k in range(0, self.cols):
-            self[i, k], self[j, k] = self[j, k], self[i, k]
-
-    def col_swap(self, i, j):
-        """
-        Swap the two given columns of the matrix in-place.
-
-        >>> from sympy.matrices import Matrix
-        >>> M = Matrix([[1,0],[1,0]])
-        >>> M
-        [1, 0]
-        [1, 0]
-        >>> M.col_swap(0, 1)
-        >>> M
-        [0, 1]
-        [0, 1]
+        >>> from sympy import zeros, ones
+        >>> M = zeros(3)
+        >>> V = ones(3, 1)
+        >>> M.col_insert(1, V)
+        Matrix([
+        [0, 1, 0, 0],
+        [0, 1, 0, 0],
+        [0, 1, 0, 0]])
 
         See Also
         ========
 
         col
-        row_swap
+        row_insert
         """
-        for k in range(0, self.rows):
-            self[k, i], self[k, j] = self[k, j], self[k, i]
+        if pos == 0:
+            return mti.row_join(self)
+        elif pos < 0:
+            pos = self.cols + pos
+        if pos < 0:
+            pos = 0
+        elif pos > self.cols:
+            pos = self.cols
 
-    def row_del(self, i):
+        if self.rows != mti.rows:
+            raise ShapeError("self and mti must have the same number of rows.")
+
+        from sympy.matrices import MutableMatrix
+        newmat = MutableMatrix.zeros(self.rows, self.cols + mti.cols)
+        i, j = pos, pos + mti.cols
+        newmat[:, :i] = self[:, :i]
+        newmat[:, i:j] = mti
+        newmat[:, j:] = self[:, i:]
+        return type(self)(newmat)
+
+    def replace(self, F, G, map=False):
+        """Replaces Function F in Matrix entries with Function G.
+
+        Examples
+        ========
+
+        >>> from sympy import symbols, Function, Matrix
+        >>> F, G = symbols('F, G', cls=Function)
+        >>> M = Matrix(2, 2, lambda i, j: F(i+j)) ; M
+        Matrix([
+        [F(0), F(1)],
+        [F(1), F(2)]])
+        >>> N = M.replace(F,G)
+        >>> N
+        Matrix([
+        [G(0), G(1)],
+        [G(1), G(2)]])
         """
-        Delete the given row.
+        M = self[:, :]
 
-        >>> import sympy
-        >>> M = sympy.matrices.eye(3)
-        >>> M.row_del(1)
-        >>> M   #doctest: +NORMALIZE_WHITESPACE
-        [1, 0, 0]
-        [0, 0, 1]
+        return M.applyfunc(lambda x: x.replace(F, G, map))
+
+    def pinv(self):
+        """Calculate the Moore-Penrose pseudoinverse of the matrix.
+
+        The Moore-Penrose pseudoinverse exists and is unique for any matrix.
+        If the matrix is invertible, the pseudoinverse is the same as the
+        inverse.
+
+        Examples
+        ========
+
+        >>> from sympy import Matrix
+        >>> Matrix([[1, 2, 3], [4, 5, 6]]).pinv()
+        Matrix([
+        [-17/18,  4/9],
+        [  -1/9,  1/9],
+        [ 13/18, -2/9]])
 
         See Also
         ========
 
-        row
-        col_del
-        """
-        self.mat = self.mat[:i*self.cols] + self.mat[(i+1)*self.cols:]
-        self.rows -= 1
+        inv
+        pinv_solve
 
-    def col_del(self, i):
-        """
-        Delete the given column.
+        References
+        ==========
 
-        >>> import sympy
-        >>> M = sympy.matrices.eye(3)
-        >>> M.col_del(1)
-        >>> M   #doctest: +NORMALIZE_WHITESPACE
-        [1, 0]
-        [0, 0]
-        [0, 1]
+        .. [1] https://en.wikipedia.org/wiki/Moore-Penrose_pseudoinverse
+
+        """
+        A = self
+        AH = self.H
+        # Trivial case: pseudoinverse of all-zero matrix is its transpose.
+        if A.is_zero:
+            return AH
+        try:
+            if self.rows >= self.cols:
+                return (AH * A).inv() * AH
+            else:
+                return AH * (A * AH).inv()
+        except ValueError:
+            # Matrix is not full rank, so A*AH cannot be inverted.
+            raise NotImplementedError('Rank-deficient matrices are not yet '
+                                      'supported.')
+
+    def pinv_solve(self, B, arbitrary_matrix=None):
+        """Solve Ax = B using the Moore-Penrose pseudoinverse.
+
+        There may be zero, one, or infinite solutions.  If one solution
+        exists, it will be returned.  If infinite solutions exist, one will
+        be returned based on the value of arbitrary_matrix.  If no solutions
+        exist, the least-squares solution is returned.
+
+        Parameters
+        ==========
+
+        B : Matrix
+            The right hand side of the equation to be solved for.  Must have
+            the same number of rows as matrix A.
+        arbitrary_matrix : Matrix
+            If the system is underdetermined (e.g. A has more columns than
+            rows), infinite solutions are possible, in terms of an arbitrary
+            matrix.  This parameter may be set to a specific matrix to use
+            for that purpose; if so, it must be the same shape as x, with as
+            many rows as matrix A has columns, and as many columns as matrix
+            B.  If left as None, an appropriate matrix containing dummy
+            symbols in the form of ``wn_m`` will be used, with n and m being
+            row and column position of each symbol.
+
+        Returns
+        =======
+
+        x : Matrix
+            The matrix that will satisfy Ax = B.  Will have as many rows as
+            matrix A has columns, and as many columns as matrix B.
+
+        Examples
+        ========
+
+        >>> from sympy import Matrix
+        >>> A = Matrix([[1, 2, 3], [4, 5, 6]])
+        >>> B = Matrix([7, 8])
+        >>> A.pinv_solve(B)
+        Matrix([
+        [ _w0_0/6 - _w1_0/3 + _w2_0/6 - 55/18],
+        [-_w0_0/3 + 2*_w1_0/3 - _w2_0/3 + 1/9],
+        [ _w0_0/6 - _w1_0/3 + _w2_0/6 + 59/18]])
+        >>> A.pinv_solve(B, arbitrary_matrix=Matrix([0, 0, 0]))
+        Matrix([
+        [-55/18],
+        [   1/9],
+        [ 59/18]])
 
         See Also
         ========
 
-        col
-        row_del
+        lower_triangular_solve
+        upper_triangular_solve
+        gauss_jordan_solve
+        cholesky_solve
+        diagonal_solve
+        LDLsolve
+        LUsolve
+        QRsolve
+        pinv
+
+        Notes
+        =====
+
+        This may return either exact solutions or least squares solutions.
+        To determine which, check ``A * A.pinv() * B == B``.  It will be
+        True if exact solutions exist, and False if only a least-squares
+        solution exists.  Be aware that the left hand side of that equation
+        may need to be simplified to correctly compare to the right hand
+        side.
+
+        References
+        ==========
+
+        .. [1] https://en.wikipedia.org/wiki/Moore-Penrose_pseudoinverse#Obtaining_all_solutions_of_a_linear_system
+
         """
-        for j in range(self.rows-1, -1, -1):
-            del self.mat[i+j*self.cols]
-        self.cols -= 1
+        from sympy.matrices import eye
+        A = self
+        A_pinv = self.pinv()
+        if arbitrary_matrix is None:
+            rows, cols = A.cols, B.cols
+            w = symbols('w:{0}_:{1}'.format(rows, cols), cls=Dummy)
+            arbitrary_matrix = self.__class__(cols, rows, w).T
+        return A_pinv * B + (eye(A.cols) - A_pinv*A) * arbitrary_matrix
 
-    # Utility functions
-    def simplify(self, ratio=1.7, measure=count_ops):
-        """Applies simplify to the elements of a matrix in place.
+    def gauss_jordan_solve(self, b, freevar=False):
+        """
+        Solves Ax = b using Gauss Jordan elimination.
 
-        This is a shortcut for M.applyfunc(lambda x: simplify(x, ratio, measure))
+        There may be zero, one, or infinite solutions.  If one solution
+        exists, it will be returned. If infinite solutions exist, it will
+        be returned parametrically. If no solutions exist, It will throw
+        ValueError.
+
+        Parameters
+        ==========
+
+        b : Matrix
+            The right hand side of the equation to be solved for.  Must have
+            the same number of rows as matrix A.
+
+        freevar : List
+            If the system is underdetermined (e.g. A has more columns than
+            rows), infinite solutions are possible, in terms of an arbitrary
+            values of free variables. Then the index of the free variables
+            in the solutions (column Matrix) will be returned by freevar, if
+            the flag `freevar` is set to `True`.
+
+        Returns
+        =======
+
+        x : Matrix
+            The matrix that will satisfy Ax = B.  Will have as many rows as
+            matrix A has columns, and as many columns as matrix B.
+
+        params : Matrix
+            If the system is underdetermined (e.g. A has more columns than
+            rows), infinite solutions are possible, in terms of an arbitrary
+            parameters. These arbitrary parameters are returned as params
+            Matrix.
+
+        Examples
+        ========
+
+        >>> from sympy import Matrix
+        >>> A = Matrix([[1, 2, 1, 1], [1, 2, 2, -1], [2, 4, 0, 6]])
+        >>> b = Matrix([7, 12, 4])
+        >>> sol, params = A.gauss_jordan_solve(b)
+        >>> sol
+        Matrix([
+        [-2*_tau0 - 3*_tau1 + 2],
+        [                 _tau0],
+        [           2*_tau1 + 5],
+        [                 _tau1]])
+        >>> params
+        Matrix([
+        [_tau0],
+        [_tau1]])
+
+        >>> A = Matrix([[1, 2, 3], [4, 5, 6], [7, 8, 10]])
+        >>> b = Matrix([3, 6, 9])
+        >>> sol, params = A.gauss_jordan_solve(b)
+        >>> sol
+        Matrix([
+        [-1],
+        [ 2],
+        [ 0]])
+        >>> params
+        Matrix(0, 1, [])
 
         See Also
         ========
 
-        sympy.simplify.simplify.simplify
+        lower_triangular_solve
+        upper_triangular_solve
+        cholesky_solve
+        diagonal_solve
+        LDLsolve
+        LUsolve
+        QRsolve
+        pinv
+
+        References
+        ==========
+
+        .. [1] http://en.wikipedia.org/wiki/Gaussian_elimination
+
         """
-        for i in xrange(len(self.mat)):
-            self.mat[i] = _simplify(self.mat[i], ratio=ratio, measure=measure)
+        from sympy.matrices import Matrix, zeros
 
-    def fill(self, value):
-        """Fill the matrix with the scalar value.
+        aug = self.hstack(self.copy(), b.copy())
+        row, col = aug[:, :-1].shape
 
-        See Also
-        ========
+        # solve by reduced row echelon form
+        A, pivots = aug.rref(simplify=True)
+        A, v = A[:, :-1], A[:, -1]
+        pivots = list(filter(lambda p: p < col, pivots))
+        rank = len(pivots)
 
-        zeros
-        ones
-        """
-        self.mat = [value]*len(self)
+        # Bring to block form
+        permutation = Matrix(range(col)).T
+        A = A.vstack(A, permutation)
 
-    ############################
-    # Mutable matrix operators #
-    ############################
+        for i, c in enumerate(pivots):
+            A.col_swap(i, c)
 
-    @call_highest_priority('__radd__')
-    def __add__(self, other):
-        return MatrixBase.__add__(self, force_mutable(other))
+        A, permutation = A[:-1, :], A[-1, :]
 
-    @call_highest_priority('__add__')
-    def __radd__(self, other):
-        return MatrixBase.__radd__(self, force_mutable(other))
+        # check for existence of solutions
+        # rank of aug Matrix should be equal to rank of coefficient matrix
+        if not v[rank:, 0].is_zero:
+            raise ValueError("Linear system has no solution")
 
-    @call_highest_priority('__rsub__')
-    def __sub__(self, other):
-        return MatrixBase.__sub__(self, force_mutable(other))
-    @call_highest_priority('__sub__')
-    def __rsub__(self, other):
-        return MatrixBase.__rsub__(self, force_mutable(other))
+        # Get index of free symbols (free parameters)
+        free_var_index = permutation[len(pivots):]  # non-pivots columns are free variables
 
-    @call_highest_priority('__rmul__')
-    def __mul__(self, other):
-        return MatrixBase.__mul__(self, force_mutable(other))
-    @call_highest_priority('__mul__')
-    def __rmul__(self, other):
-        return MatrixBase.__rmul__(self, force_mutable(other))
+        # Free parameters
+        dummygen = numbered_symbols("tau", Dummy)
+        tau = Matrix([next(dummygen) for k in range(col - rank)]).reshape(col - rank, 1)
 
-    @call_highest_priority('__div__')
-    def __div__(self, other):
-        return MatrixBase.__div__(self, force_mutable(other))
-    @call_highest_priority('__truediv__')
-    def __truediv__(self, other):
-        return MatrixBase.__truediv__(self, force_mutable(other))
+        # Full parametric solution
+        V = A[:rank, rank:]
+        vt = v[:rank, 0]
+        free_sol = tau.vstack(vt - V*tau, tau)
 
-    @call_highest_priority('__rpow__')
-    def __pow__(self, other):
-        return MatrixBase.__pow__(self, other)
+        # Undo permutation
+        sol = zeros(col, 1)
+        for k, v in enumerate(free_sol):
+            sol[permutation[k], 0] = v
 
-    @call_highest_priority('__pow__')
-    def __rpow__(self, other):
-        raise NotImplementedError("Matrix Power not defined")
+        if freevar:
+            return sol, tau, free_var_index
+        else:
+            return sol, tau
 
-def force_mutable(x):
+
+def classof(A, B):
     """
-    Safely turn a Matrix object into a Mutable Matrix
-    """
-    if not isinstance(x, Basic):
-        return x
-    if not x.is_Matrix:
-        return x
-    if x.is_MatrixExpr:
-        return x.as_mutable()
-    return x
+    Get the type of the result when combining matrices of different types.
 
-def classof(A,B):
-    """
-    Determines strategy for combining Immutable and Mutable matrices
-
-    Currently the strategy is that Mutability is contagious
+    Currently the strategy is that immutability is contagious.
 
     Examples
     ========
 
     >>> from sympy import Matrix, ImmutableMatrix
     >>> from sympy.matrices.matrices import classof
-    >>> M = Matrix([[1,2],[3,4]]) # a Mutable Matrix
-    >>> IM = ImmutableMatrix([[1,2],[3,4]])
+    >>> M = Matrix([[1, 2], [3, 4]]) # a Mutable Matrix
+    >>> IM = ImmutableMatrix([[1, 2], [3, 4]])
     >>> classof(M, IM)
-    <class 'sympy.matrices.matrices.MutableMatrix'>
+    <class 'sympy.matrices.immutable.ImmutableMatrix'>
     """
-    from immutable_matrix import ImmutableMatrix
     try:
         if A._class_priority > B._class_priority:
             return A.__class__
         else:
             return B.__class__
-    except: pass
+    except Exception:
+        pass
     try:
         import numpy
         if isinstance(A, numpy.ndarray):
             return B.__class__
         if isinstance(B, numpy.ndarray):
             return A.__class__
-    except: pass
-    raise TypeError("Incompatible classes %s, %s"%(A.__class__, B.__class__))
-
-def matrix_multiply(A, B):
-    """
-    Matrix product A*B.
-
-    A and B must be of appropriate dimensions.  If A is an m x k matrix, and B
-    is a k x n matrix, the product will be an m x n matrix.
-
-    Examples
-    ========
-
-    >>> from sympy import Matrix
-    >>> A = Matrix([[1, 2, 3], [4, 5, 6]])
-    >>> B = Matrix([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
-    >>> A*B
-    [30, 36, 42]
-    [66, 81, 96]
-    >>> B*A
-    Traceback (most recent call last):
-    ...
-    ShapeError: Matrices size mismatch.
-    >>>
-
-    See Also
-    ========
-
-    matrix_multiply_elementwise
-    matrix_add
-    """
-    # The following implmentation is equivalent, but about 5% slower
-    #ma, na = A.shape
-    #mb, nb = B.shape
-    #
-    #if na != mb:
-    #    raise ShapeError()
-    #product = Matrix(ma, nb, lambda i,j: 0)
-    #for i in xrange(ma):
-    #    for j in xrange(nb):
-    #        s = 0
-    #        for k in range(na):
-    #            s += A[i, k]*B[k, j]
-    #        product[i, j] = s
-    #return product
-    if A.shape[1] != B.shape[0]:
-        raise ShapeError("Matrices size mismatch.")
-    blst = B.T.tolist()
-    alst = A.tolist()
-    return classof(A,B)._new(A.shape[0], B.shape[1], lambda i, j:
-                                        reduce(lambda k, l: k+l,
-                                        map(lambda n, m: n*m,
-                                        alst[i],
-                                        blst[j]), 0))
-
-def matrix_multiply_elementwise(A, B):
-    """Return the Hadamard product (elementwise product) of A and B
-
-    >>> from sympy.matrices.matrices import Matrix, matrix_multiply_elementwise
-    >>> A = Matrix([[0, 1, 2], [3, 4, 5]])
-    >>> B = Matrix([[1, 10, 100], [100, 10, 1]])
-    >>> matrix_multiply_elementwise(A, B)
-    [  0, 10, 200]
-    [300, 40,   5]
-
-    See Also
-    ========
-
-    matrix_multiply
-    matrix_add
-    """
-    if A.shape != B.shape:
-        raise ShapeError()
-    shape = A.shape
-    return classof(A,B)._new(shape[0], shape[1],
-        lambda i, j: A[i,j] * B[i, j])
-
-def matrix_add(A, B):
-    """Return A + B
-
-    See Also
-    ========
-
-    matrix_multiply
-    matrix_multiply_elementwise
-    """
-    if A.shape != B.shape:
-        raise ShapeError()
-    alst = A.tolist()
-    blst = B.tolist()
-    ret = [0]*A.shape[0]
-    for i in xrange(A.shape[0]):
-        ret[i] = map(lambda j,k: j+k, alst[i], blst[i])
-    return classof(A,B)._new(ret)
-
-def zeros(r, c=None, cls=MutableMatrix):
-    """Returns a matrix of zeros with ``r`` rows and ``c`` columns;
-    if ``c`` is omitted a square matrix will be returned.
-
-    See Also
-    ========
-
-    ones
-    eye
-    diag
-    """
-    if is_sequence(r):
-        SymPyDeprecationWarning(
-            feature="The syntax zeros([%i, %i])" % tuple(r), useinstead="zeros(%i, %i)." % tuple(r),
-            issue=3381, deprecated_since_version="0.7.2",
-        ).warn()
-        r, c = r
-    else:
-        c = r if c is None else c
-    r, c = [int(i) for i in [r, c]]
-    return cls.zeros(r, c)
-
-def ones(r, c=None):
-    """Returns a matrix of ones with ``r`` rows and ``c`` columns;
-    if ``c`` is omitted a square matrix will be returned.
-
-    See Also
-    ========
-
-    zeros
-    eye
-    diag
-    """
-
-    if is_sequence(r):
-        SymPyDeprecationWarning(
-                feature="The syntax ones([%i, %i])" % tuple(r), useinstead="ones(%i, %i)." % tuple(r),
-                issue=3381, deprecated_since_version="0.7.2",
-        ).warn()
-        r, c = r
-    else:
-        c = r if c is None else c
-    r, c = [int(i) for i in [r, c]]
-    return MutableMatrix(r, c, [S.One]*r*c)
-
-def eye(n, cls=MutableMatrix):
-    """Create square identity matrix n x n
-
-    See Also
-    ========
-
-    diag
-    zeros
-    ones
-    """
-    n = int(n)
-    out = cls.zeros(n)
-    for i in range(n):
-        out[i, i] = S.One
-    return out
-
-def diag(*values):
-    """Create diagonal matrix from a list as a diagonal values.
-
-    Arguments might be matrices too, in case of it they are fitted in result matrix
-
-    Examples
-    ========
-
-    >>> from sympy.matrices import diag, Matrix
-    >>> diag(1, 2, 3)
-    [1, 0, 0]
-    [0, 2, 0]
-    [0, 0, 3]
-
-    >>> from sympy.abc import x, y, z
-    >>> a = Matrix([x, y, z])
-    >>> b = Matrix([[1, 2], [3, 4]])
-    >>> c = Matrix([[5, 6]])
-    >>> diag(a, 7, b, c)
-    [x, 0, 0, 0, 0, 0]
-    [y, 0, 0, 0, 0, 0]
-    [z, 0, 0, 0, 0, 0]
-    [0, 7, 0, 0, 0, 0]
-    [0, 0, 1, 2, 0, 0]
-    [0, 0, 3, 4, 0, 0]
-    [0, 0, 0, 0, 5, 6]
-
-    See Also
-    ========
-
-    eye
-    """
-    rows = 0
-    cols = 0
-    for m in values:
-        if isinstance(m, MatrixBase):
-            rows += m.rows
-            cols += m.cols
-        else:
-            rows += 1
-            cols += 1
-    res = zeros(rows, cols)
-    i_row = 0
-    i_col = 0
-    for m in values:
-        if isinstance(m, MatrixBase):
-            res[i_row:i_row + m.rows, i_col:i_col + m.cols] = m
-            i_row += m.rows
-            i_col += m.cols
-        else:
-            res[i_row, i_col] = m
-            i_row += 1
-            i_col += 1
-    return res
-
-def jordan_cell(eigenval, n):
-    """
-    Create matrix of Jordan cell kind:
-
-    Examples
-    ========
-
-    >>> from sympy.matrices.matrices import jordan_cell
-    >>> from sympy.abc import x
-    >>> jordan_cell(x, 4)
-    [x, 1, 0, 0]
-    [0, x, 1, 0]
-    [0, 0, x, 1]
-    [0, 0, 0, x]
-    """
-    n = int(n)
-    out = zeros(n)
-    for i in range(n-1):
-        out[i, i] = eigenval
-        out[i, i+1] = S.One
-    out[n-1, n-1] = eigenval
-    return out
-
-def randMatrix(r, c=None, min=0, max=99, seed=None, symmetric=False):
-    """Create random matrix with dimensions ``r`` x ``c``. If ``c`` is omitted
-    the matrix will be square. If ``symmetric`` is True the matrix must be
-    square.
-
-    Examples
-    ========
-
-    >>> from sympy.matrices import randMatrix
-    >>> randMatrix(3) # doctest:+SKIP
-    [25, 45, 27]
-    [44, 54,  9]
-    [23, 96, 46]
-    >>> randMatrix(3, 2) # doctest:+SKIP
-    [87, 29]
-    [23, 37]
-    [90, 26]
-    >>> randMatrix(3, 3, 0, 2) # doctest:+SKIP
-    [0, 2, 0]
-    [2, 0, 1]
-    [0, 0, 1]
-    >>> randMatrix(3, symmetric=True) # doctest:+SKIP
-    [85, 26, 29]
-    [26, 71, 43]
-    [29, 43, 57]
-    >>> A = randMatrix(3, seed=1)
-    >>> B = randMatrix(3, seed=2)
-    >>> A == B # doctest:+SKIP
-    False
-    >>> A == randMatrix(3, seed=1)
-    True
-    """
-    if c is None:
-        c = r
-    if seed is None:
-        prng = random.Random()  # use system time
-    else:
-        prng = random.Random(seed)
-    if symmetric and r != c:
-        raise ValueError('For symmetric matrices, r must equal c, but %i != %i' % (r, c))
-    if not symmetric:
-        return MutableMatrix(r, c, lambda i, j: prng.randint(min, max))
-    m = zeros(r)
-    for i in xrange(r):
-        for j in xrange(i, r):
-            m[i, j] = prng.randint(min, max)
-    for i in xrange(r):
-        for j in xrange(i):
-            m[i, j] = m[j, i]
-    return m
-
-def hessian(f, varlist):
-    """Compute Hessian matrix for a function f
-
-    see: http://en.wikipedia.org/wiki/Hessian_matrix
-
-    See Also
-    ========
-
-    sympy.matrices.matrices.Matrix.jacobian
-    wronskian
-    """
-    # f is the expression representing a function f, return regular matrix
-    if is_sequence(varlist):
-        m = len(varlist)
-        if not m:
-            raise ShapeError("`len(varlist)` must not be zero.")
-    elif isinstance(varlist, MatrixBase):
-        m = varlist.cols
-        if not m:
-            raise ShapeError("`varlist.cols` must not be zero.")
-        if varlist.rows != 1:
-            raise ShapeError("`varlist` must be a row vector.")
-    else:
-        raise ValueError("Improper variable list in hessian function")
-    if not getattr(f, 'diff'):
-        # check differentiability
-        raise ValueError("Function `f` (%s) is not differentiable" % f)
-    out = zeros(m)
-    for i in range(m):
-        for j in range(i,m):
-            out[i,j] = f.diff(varlist[i]).diff(varlist[j])
-    for i in range(m):
-        for j in range(i):
-            out[i,j] = out[j,i]
-    return out
-
-def GramSchmidt(vlist, orthog=False):
-    """
-    Apply the Gram-Schmidt process to a set of vectors.
-
-    see: http://en.wikipedia.org/wiki/Gram%E2%80%93Schmidt_process
-    """
-    out = []
-    m = len(vlist)
-    for i in range(m):
-        tmp = vlist[i]
-        for j in range(i):
-            tmp -= vlist[i].project(out[j])
-        if tmp == MutableMatrix([[0,0,0]]):
-            raise ValueError("GramSchmidt: vector set not linearly independent")
-        out.append(tmp)
-    if orthog:
-        for i in range(len(out)):
-            out[i] = out[i].normalized()
-    return out
-
-def wronskian(functions, var, method='bareis'):
-    """
-    Compute Wronskian for [] of functions
-
-    ::
-
-                       | f1       f2        ...   fn      |
-                       | f1'      f2'       ...   fn'     |
-                       |  .        .        .      .      |
-        W(f1,...,fn) = |  .        .         .     .      |
-                       |  .        .          .    .      |
-                       |  (n)      (n)            (n)     |
-                       | D   (f1) D   (f2)  ...  D   (fn) |
-
-    see: http://en.wikipedia.org/wiki/Wronskian
-
-    See Also
-    ========
-
-    sympy.matrices.matrices.Matrix.jacobian
-    hessian
-    """
-
-    for index in xrange(0, len(functions)):
-        functions[index] = sympify(functions[index])
-    n = len(functions)
-    if n == 0:
-        return 1
-    W = MutableMatrix(n, n, lambda i,j: functions[i].diff(var, j) )
-    return W.det(method)
-
-def casoratian(seqs, n, zero=True):
-    """Given linear difference operator L of order 'k' and homogeneous
-       equation Ly = 0 we want to compute kernel of L, which is a set
-       of 'k' sequences: a(n), b(n), ... z(n).
-
-       Solutions of L are linearly independent iff their Casoratian,
-       denoted as C(a, b, ..., z), do not vanish for n = 0.
-
-       Casoratian is defined by k x k determinant::
-
-                  +  a(n)     b(n)     . . . z(n)     +
-                  |  a(n+1)   b(n+1)   . . . z(n+1)   |
-                  |    .         .     .        .     |
-                  |    .         .       .      .     |
-                  |    .         .         .    .     |
-                  +  a(n+k-1) b(n+k-1) . . . z(n+k-1) +
-
-       It proves very useful in rsolve_hyper() where it is applied
-       to a generating set of a recurrence to factor out linearly
-       dependent solutions and return a basis:
-
-       >>> from sympy import Symbol, casoratian, factorial
-       >>> n = Symbol('n', integer=True)
-
-       Exponential and factorial are linearly independent:
-
-       >>> casoratian([2**n, factorial(n)], n) != 0
-       True
-
-    """
-    seqs = map(sympify, seqs)
-
-    if not zero:
-        f = lambda i, j: seqs[j].subs(n, n+i)
-    else:
-        f = lambda i, j: seqs[j].subs(n, i)
-
-    k = len(seqs)
-
-    return MutableMatrix(k, k, f).det()
-
-
-
-class SparseMatrix(MatrixBase):
-    """
-    A sparse matrix (a matrix with a large number of zero elements).
-
-    See Also
-    ========
-
-    :class:`Matrix`
-    """
-
-    def __init__(self, *args):
-        self.mat = {}
-        if len(args) == 3 and callable(args[2]):
-            op = args[2]
-            if not isinstance(args[0], (int, Integer)) or not isinstance(args[1], (int, Integer)):
-                raise TypeError("`args[0]` and `args[1]` must both be integers.")
-            self.rows = args[0]
-            self.cols = args[1]
-            for i in range(self.rows):
-                for j in range(self.cols):
-                    value = sympify(op(i,j))
-                    if value:
-                        self.mat[(i,j)] = value
-        elif len(args)==3 and isinstance(args[0],int) and \
-                isinstance(args[1],int) and is_sequence(args[2]):
-            self.rows = args[0]
-            self.cols = args[1]
-            mat = args[2]
-            for i in range(self.rows):
-                for j in range(self.cols):
-                    value = sympify(mat[i*self.cols+j])
-                    if value:
-                        self.mat[(i,j)] = value
-        elif len(args)==3 and isinstance(args[0],int) and \
-                isinstance(args[1],int) and isinstance(args[2], dict):
-            self.rows = args[0]
-            self.cols = args[1]
-            # manual copy, copy.deepcopy() doesn't work
-            for key in args[2].keys():
-                self.mat[key] = args[2][key]
-        else:
-            # TODO: _handle_creation_inputs creates a temporary dense array
-            # and calls sympify on each element. This is a waste of time.
-            # Just like above rewrite the rest of the handled cases with
-            # "sparse" logic.
-            r, c, mat = self._handle_creation_inputs(*args)
-            self.rows = r
-            self.cols = c
-            for i in range(self.rows):
-                for j in range(self.cols):
-                    value = mat[self.cols*i+j]
-                    if value:
-                        self.mat[(i,j)] = value
-
-    def __getitem__(self, key):
-        if isinstance(key, slice) or isinstance(key, int):
-            lo, hi = self.slice2bounds(key, len(self))
-            L = []
-            for i in range(lo, hi):
-                m, n = self.rowdecomp(i)
-                if (m, n) in self.mat:
-                    L.append(self.mat[(m, n)])
-                else:
-                    L.append(S.Zero)
-            if len(L) == 1:
-                return L[0]
-            else:
-                return L
-        if len(key) != 2:
-            raise ValueError("`key` must be of length 2.")
-
-        if isinstance(key[0], int) and isinstance(key[1], int):
-            i, j=self.key2ij(key)
-            if (i, j) in self.mat:
-                return self.mat[(i, j)]
-            else:
-                return S.Zero
-        elif isinstance(key[0], slice) or isinstance(key[1], slice):
-            return self.submatrix(key)
-        else:
-            raise IndexError("Index out of range: a[%s]"%repr(key))
-
-    def rowdecomp(self, num):
-        """
-        Perform a row decomposition on the matrix.
-        """
-        nmax = len(self)
-        if not (0 <= num < nmax) or not (0 <= -num < nmax):
-            raise ValueError("`num` must satisfy 0 <= `num` < `self.rows*" +
-                "*self.cols` (%d) and 0 <= -num < " % nmax +
-                "`self.rows*self.cols` (%d) to apply redecomp()." % nmax)
-        i, j = 0, num
-        while j >= self.cols:
-            j -= self.cols
-            i += 1
-        return i,j
-
-    def __setitem__(self, key, value):
-        # almost identical, need to test for 0
-        if len(key) != 2:
-            raise ValueError("`key` must be of length 2.")
-
-        if isinstance(key[0], slice) or isinstance(key[1], slice):
-            if isinstance(value, Matrix):
-                self.copyin_matrix(key, value)
-            if is_sequence(value):
-                self.copyin_list(key, value)
-        else:
-            i, j=self.key2ij(key)
-            testval = sympify(value)
-            if testval:
-                self.mat[(i, j)] = testval
-            elif (i, j) in self.mat:
-                del self.mat[(i, j)]
-
-    def row_del(self, k):
-        """
-        Delete the given row of the matrix.
-
-        Examples
-        ========
-
-        >>> import sympy
-        >>> M = sympy.matrices.SparseMatrix([[0,0],[0,1]])
-        >>> M
-        [0, 0]
-        [0, 1]
-        >>> M.row_del(0)
-        >>> M
-        [0, 1]
-
-        See Also
-        ========
-
-        col_del
-        """
-        newD = {}
-        k = self.key2ij((k, 0))[0]
-        for (i, j) in self.mat.keys():
-            if i == k:
-                pass
-            elif i > k:
-                newD[i - 1, j] = self.mat[i, j]
-            else:
-                newD[i, j] = self.mat[i, j]
-        self.mat = newD
-        self.rows -= 1
-
-    def col_del(self, k):
-        """
-        Delete the given column of the matrix.
-
-        Examples
-        ========
-
-        >>> import sympy
-        >>> M = sympy.matrices.SparseMatrix([[0,0],[0,1]])
-        >>> M
-        [0, 0]
-        [0, 1]
-        >>> M.col_del(0)
-        >>> M
-        [0]
-        [1]
-
-        See Also
-        ========
-
-        row_del
-        """
-        newD = {}
-        k = self.key2ij((0, k))[1]
-        for (i, j) in self.mat.keys():
-            if j == k:
-                pass
-            elif j > k:
-                newD[i, j - 1] = self.mat[i, j]
-            else:
-                newD[i, j] = self.mat[i, j]
-        self.mat = newD
-        self.cols -= 1
-
-    def toMatrix(self):
-        """
-        Convert this sparse matrix into a matrix.
-        """
-        l = []
-        for i in range(self.rows):
-            c = []
-            l.append(c)
-            for j in range(self.cols):
-                if (i, j) in self.mat:
-                    c.append(self[i, j])
-                else:
-                    c.append(S.Zero)
-        return Matrix(l)
-
-    def row_list(self):
-        """
-        Returns a Row-sorted list of non-zero elements of the matrix.
-
-        >>> from sympy.matrices import SparseMatrix
-        >>> a=SparseMatrix(((1,2),(3,4)))
-        >>> a
-        [1, 2]
-        [3, 4]
-        >>> a.RL
-        [(0, 0, 1), (0, 1, 2), (1, 0, 3), (1, 1, 4)]
-
-        See Also
-        ========
-
-        col_list
-        """
-
-        new=[]
-        for i in range(self.rows):
-            for j in range(self.cols):
-                value = self[(i, j)]
-                if value:
-                    new.append((i, j, value))
-        return new
-
-    RL = property(row_list,None,None,"Alternate faster representation")
-
-    def col_list(self):
-        """
-        Returns a Column-sorted list of non-zero elements of the matrix.
-        >>> from sympy.matrices import SparseMatrix
-        >>> a=SparseMatrix(((1,2),(3,4)))
-        >>> a
-        [1, 2]
-        [3, 4]
-        >>> a.CL
-        [(0, 0, 1), (1, 0, 3), (0, 1, 2), (1, 1, 4)]
-
-        See Also
-        ========
-
-        row_list
-        """
-        new=[]
-        for j in range(self.cols):
-            for i in range(self.rows):
-                value = self[(i, j)]
-                if value:
-                    new.append((i, j, value))
-        return new
-
-    CL = property(col_list,None,None,"Alternate faster representation")
-
-    def transpose(self):
-        """
-        Returns the transposed SparseMatrix of this SparseMatrix
-        >>> from sympy.matrices import SparseMatrix
-        >>> a = SparseMatrix(((1,2),(3,4)))
-        >>> a
-        [1, 2]
-        [3, 4]
-        >>> a.T
-        [1, 3]
-        [2, 4]
-        """
-        tran = SparseMatrix(self.cols, self.rows, {})
-        for key, value in self.mat.iteritems():
-            tran.mat[key[1], key[0]]=value
-        return tran
-
-    T = property(transpose,None,None,"Matrix transposition.")
-
-
-    def __add__(self, other):
-        if isinstance(other, SparseMatrix):
-            return self.add(other)
-        else:
-            raise NotImplementedError("Only SparseMatrix + SparseMatrix supported")
-
-    def __radd__(self, other):
-        if isinstance(other, SparseMatrix):
-            return self.add(other)
-        else:
-            raise NotImplementedError("Only SparseMatrix + SparseMatrix supported")
-
-    def add(self, other):
-        """
-        Add two sparse matrices with dictionary representation.
-
-        >>> from sympy.matrices.matrices import SparseMatrix
-        >>> A = SparseMatrix(5, 5, lambda i, j: i * j + i)
-        >>> A
-        [0, 0,  0,  0,  0]
-        [1, 2,  3,  4,  5]
-        [2, 4,  6,  8, 10]
-        [3, 6,  9, 12, 15]
-        [4, 8, 12, 16, 20]
-        >>> B = SparseMatrix(5, 5, lambda i, j: i + 2 * j)
-        >>> B
-        [0, 2, 4,  6,  8]
-        [1, 3, 5,  7,  9]
-        [2, 4, 6,  8, 10]
-        [3, 5, 7,  9, 11]
-        [4, 6, 8, 10, 12]
-        >>> A + B
-        [0,  2,  4,  6,  8]
-        [2,  5,  8, 11, 14]
-        [4,  8, 12, 16, 20]
-        [6, 11, 16, 21, 26]
-        [8, 14, 20, 26, 32]
-
-        See Also
-        ========
-
-        multiply
-        """
-        if self.shape != other.shape:
-            raise ShapeError()
-        a, b = self.mat.keys(), other.mat.keys()
-        a.sort()
-        b.sort()
-        i = j = 0
-        c = {}
-        while i < len(a) or j < len(b):
-            if j >= len(b) or (i < len(a) and a[i] < b[j]):
-                c[a[i]] = self.mat[a[i]]
-                i = i + 1
-                continue
-            elif i >= len(a) or (j < len(b) and a[i] > b[j]):
-                c[b[j]] = other.mat[b[j]]
-                j = j + 1
-                continue
-            else:
-                c[a[i]] = self.mat[a[i]] + other.mat[b[j]]
-                i = i + 1
-                j = j + 1
-        return SparseMatrix(self.rows, self.cols, c)
-
-
-
-    # from here to end all functions are same as in matrices.py
-    # with Matrix replaced with SparseMatrix
-    def copyin_list(self, key, value):
-        if not is_sequence(value):
-            raise TypeError("`value` must be of type list or tuple.")
-        self.copyin_matrix(key, SparseMatrix(value))
-
-    def multiply(self,b):
-        """Returns self*b
-
-        See Also
-        ========
-
-        add
-        """
-
-        def dotprod(a, b, i, j):
-            if a.cols != b.rows:
-                raise ShapeError("`self.cols` must equal `b.rows`.")
-            r=0
-            for x in range(a.cols):
-                r+=a[i, x]*b[x, j]
-            return r
-
-        r = SparseMatrix(self.rows, b.cols,
-            lambda i,j: dotprod(self, b, i, j))
-        if r.rows == 1 and r.cols ==1:
-            return r[0, 0]
-        return r
-
-    def submatrix(self, keys):
-        rlo, rhi, clo, chi = self.key2bounds(keys)
-        return SparseMatrix(rhi -rlo, chi - clo,
-            lambda i, j: self[i + rlo, j + clo])
-
-    def reshape(self, _rows, _cols):
-        if len(self) != _rows*_cols:
-            raise ValueError("Invalid reshape parameters %d %d" % (_rows, _cols))
-        newD = {}
-        for i in range(_rows):
-            for j in range(_cols):
-                m, n = self.rowdecomp(i*_cols + j)
-                if (m, n) in self.mat:
-                    newD[(i, j)] = self.mat[(m, n)]
-        return SparseMatrix(_rows, _cols, newD)
-
-    def cross(self, b):
-        if not is_sequence(b, include=Matrix):
-            raise TypeError("`b` must be an ordered iterable or Matrix, not %s." %
-                type(b))
-        if not (self.rows == 1 and self.cols == 3 or \
-                self.rows == 3 and self.cols == 1 ) and \
-                (b.rows == 1 and b.cols == 3 or \
-                b.rows == 3 and b.cols == 1):
-            raise ShapeError("Dimensions incorrect for cross product")
-        else:
-            return SparseMatrix(1,3,((self[1]*b[2] - self[2]*b[1]),
-                               (self[2]*b[0] - self[0]*b[2]),
-                               (self[0]*b[1] - self[1]*b[0])))
-
-
-    @classmethod
-    def zeros(cls, r, c=None):
-        """Returns a matrix of zeros with ``r`` rows and ``c`` columns;
-        if ``c`` is omitted a square matrix will be returned."""
-        if is_sequence(r):
-            SymPyDeprecationWarning(
-                feature="The syntax zeros([%i, %i])" % tuple(r), useinstead="zeros(%i, %i)." % tuple(r),
-                issue=3381, deprecated_since_version="0.7.2",
-            ).warn()
-            r, c = r
-        else:
-            c = r if c is None else c
-        r, c = [int(i) for i in [r, c]]
-        return cls(r, c, {})
-
-    @classmethod
-    def eye(cls, n):
-        n = int(n)
-        tmp = cls.zeros(n)
-        for i in range(tmp.rows):
-            tmp[i, i] = 1
-        return tmp
-
-    def __hash__(self):
-        return super(Matrix, self).__hash__()
-
-def list2numpy(l): # pragma: no cover
-    """Converts python list of SymPy expressions to a NumPy array.
-
-    See Also
-    ========
-
-    matrix2numpy
-    """
-    from numpy import empty
-    a = empty(len(l), dtype=object)
-    for i, s in enumerate(l):
-        a[i] = s
-    return a
-
-def matrix2numpy(m): # pragma: no cover
-    """Converts SymPy's matrix to a NumPy array.
-
-    See Also
-    ========
-
-    list2numpy
-    """
-    from numpy import empty
-    a = empty(m.shape, dtype=object)
-    for i in range(m.rows):
-        for j in range(m.cols):
-            a[i, j] = m[i, j]
-    return a
-
-def a2idx(a):
-    """
-    Tries to convert "a" to an index, returns None on failure.
-
-    The result of a2idx() (if not None) can be safely used as an index to
-    arrays/matrices.
-    """
-    if hasattr(a, "__int__"):
-        return int(a)
-    if hasattr(a, "__index__"):
-        return a.__index__()
-
-def symarray(prefix, shape):
-    """Create a numpy ndarray of symbols (as an object array).
-
-    The created symbols are named ``prefix_i1_i2_``...  You should thus provide a
-    non-empty prefix if you want your symbols to be unique for different output
-    arrays, as SymPy symbols with identical names are the same object.
-
-    Parameters
-    ----------
-
-    prefix : string
-      A prefix prepended to the name of every symbol.
-
-    shape : int or tuple
-      Shape of the created array.  If an int, the array is one-dimensional; for
-      more than one dimension the shape must be a tuple.
-
-    Examples
-    --------
-    These doctests require numpy.
-
-    >>> from sympy import symarray
-    >>> symarray('', 3) #doctest: +SKIP
-    [_0, _1, _2]
-
-    If you want multiple symarrays to contain distinct symbols, you *must*
-    provide unique prefixes:
-
-    >>> a = symarray('', 3) #doctest: +SKIP
-    >>> b = symarray('', 3) #doctest: +SKIP
-    >>> a[0] is b[0] #doctest: +SKIP
-    True
-    >>> a = symarray('a', 3) #doctest: +SKIP
-    >>> b = symarray('b', 3) #doctest: +SKIP
-    >>> a[0] is b[0] #doctest: +SKIP
-    False
-
-    Creating symarrays with a prefix:
-
-    >>> symarray('a', 3) #doctest: +SKIP
-    [a_0, a_1, a_2]
-
-    For more than one dimension, the shape must be given as a tuple:
-
-    >>> symarray('a', (2, 3)) #doctest: +SKIP
-    [[a_0_0, a_0_1, a_0_2],
-     [a_1_0, a_1_1, a_1_2]]
-    >>> symarray('a', (2, 3, 2)) #doctest: +SKIP
-    [[[a_0_0_0, a_0_0_1],
-      [a_0_1_0, a_0_1_1],
-      [a_0_2_0, a_0_2_1]],
-    <BLANKLINE>
-     [[a_1_0_0, a_1_0_1],
-      [a_1_1_0, a_1_1_1],
-      [a_1_2_0, a_1_2_1]]]
-
-    """
-    try:
-        import numpy as np
-    except ImportError:
-        raise ImportError("symarray requires numpy to be installed")
-
-    arr = np.empty(shape, dtype=object)
-    for index in np.ndindex(shape):
-        arr[index] = Symbol('%s_%s' % (prefix, '_'.join(map(str, index))))
-    return arr
-
-def rot_axis3(theta):
-    """Returns a rotation matrix for a rotation of theta (in radians) about
-    the 3-axis.
-
-    Examples
-    --------
-
-    >>> from sympy import pi
-    >>> from sympy.matrices import rot_axis3
-
-    A rotation of pi/3 (60 degrees):
-
-    >>> theta = pi/3
-    >>> rot_axis3(theta)
-    [       1/2, sqrt(3)/2, 0]
-    [-sqrt(3)/2,       1/2, 0]
-    [         0,         0, 1]
-
-    If we rotate by pi/2 (90 degrees):
-
-    >>> rot_axis3(pi/2)
-    [ 0, 1, 0]
-    [-1, 0, 0]
-    [ 0, 0, 1]
-
-    See Also
-    ========
-
-    rot_axis1: Returns a rotation matrix for a rotation of theta (in radians)
-        about the 1-axis
-    rot_axis2: Returns a rotation matrix for a rotation of theta (in radians)
-        about the 2-axis
-    """
-    ct = cos(theta)
-    st = sin(theta)
-    mat = ((ct,st,0),
-           (-st,ct,0),
-           (0,0,1))
-    return MutableMatrix(mat)
-
-def rot_axis2(theta):
-    """Returns a rotation matrix for a rotation of theta (in radians) about
-    the 2-axis.
-
-    Examples
-    --------
-
-    >>> from sympy import pi
-    >>> from sympy.matrices import rot_axis2
-
-    A rotation of pi/3 (60 degrees):
-
-    >>> theta = pi/3
-    >>> rot_axis2(theta)
-    [      1/2, 0, -sqrt(3)/2]
-    [        0, 1,          0]
-    [sqrt(3)/2, 0,        1/2]
-
-    If we rotate by pi/2 (90 degrees):
-
-    >>> rot_axis2(pi/2)
-    [0, 0, -1]
-    [0, 1,  0]
-    [1, 0,  0]
-
-    See Also
-    ========
-
-    rot_axis1: Returns a rotation matrix for a rotation of theta (in radians)
-        about the 1-axis
-    rot_axis3: Returns a rotation matrix for a rotation of theta (in radians)
-        about the 3-axis
-    """
-    ct = cos(theta)
-    st = sin(theta)
-    mat = ((ct,0,-st),
-           (0,1,0),
-           (st,0,ct))
-    return MutableMatrix(mat)
-
-def rot_axis1(theta):
-    """Returns a rotation matrix for a rotation of theta (in radians) about
-    the 1-axis.
-
-    Examples
-    --------
-
-    >>> from sympy import pi
-    >>> from sympy.matrices import rot_axis1
-
-    A rotation of pi/3 (60 degrees):
-
-    >>> theta = pi/3
-    >>> rot_axis1(theta)
-    [1,          0,         0]
-    [0,        1/2, sqrt(3)/2]
-    [0, -sqrt(3)/2,       1/2]
-
-    If we rotate by pi/2 (90 degrees):
-
-    >>> rot_axis1(pi/2)
-    [1,  0, 0]
-    [0,  0, 1]
-    [0, -1, 0]
-
-    See Also
-    ========
-
-    rot_axis2: Returns a rotation matrix for a rotation of theta (in radians)
-        about the 2-axis
-    rot_axis3: Returns a rotation matrix for a rotation of theta (in radians)
-        about the 3-axis
-    """
-    ct = cos(theta)
-    st = sin(theta)
-    mat = ((1,0,0),
-           (0,ct,st),
-           (0,-st,ct))
-    return MutableMatrix(mat)
-
-Matrix = MutableMatrix
+    except Exception:
+        pass
+    raise TypeError("Incompatible classes %s, %s" % (A.__class__, B.__class__))
+
+
+def a2idx(j, n=None):
+    """Return integer after making positive and validating against n."""
+    if type(j) is not int:
+        try:
+            j = j.__index__()
+        except AttributeError:
+            raise IndexError("Invalid index a[%r]" % (j, ))
+    if n is not None:
+        if j < 0:
+            j += n
+        if not (j >= 0 and j < n):
+            raise IndexError("Index out of range: a[%s]" % (j, ))
+    return int(j)

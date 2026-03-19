@@ -1,10 +1,12 @@
 """Gosper's algorithm for hypergeometric summation. """
+from __future__ import print_function, division
 
 from sympy.core import S, Dummy, symbols
-from sympy.core.compatibility import is_sequence
+from sympy.core.compatibility import is_sequence, range
 from sympy.polys import Poly, parallel_poly_from_expr, factor
 from sympy.solvers import solve
 from sympy.simplify import hypersimp
+
 
 def gosper_normal(f, g, n, polys=True):
     r"""
@@ -41,7 +43,8 @@ def gosper_normal(f, g, n, polys=True):
     (1/4, n + 3/2, n + 1/4)
 
     """
-    (p, q), opt = parallel_poly_from_expr((f, g), n, field=True, extension=True)
+    (p, q), opt = parallel_poly_from_expr(
+        (f, g), n, field=True, extension=True)
 
     a, A = p.LC(), p.monic()
     b, B = q.LC(), q.monic()
@@ -64,7 +67,7 @@ def gosper_normal(f, g, n, polys=True):
         A = A.quo(d)
         B = B.quo(d.shift(-i))
 
-        for j in xrange(1, i+1):
+        for j in range(1, i + 1):
             C *= d.shift(-j)
 
     A = A.mul_ground(Z)
@@ -75,6 +78,7 @@ def gosper_normal(f, g, n, polys=True):
         C = C.as_expr()
 
     return A, B, C
+
 
 def gosper_term(f, n):
     r"""
@@ -151,6 +155,7 @@ def gosper_term(f, n):
     else:
         return B.as_expr()*x/C.as_expr()
 
+
 def gosper_sum(f, k):
     r"""
     Gosper's hypergeometric summation algorithm.
@@ -173,11 +178,11 @@ def gosper_sum(f, k):
 
     >>> f = (4*k + 1)*factorial(k)/factorial(2*k + 1)
     >>> gosper_sum(f, (k, 0, n))
-    (-n! + 2*(2*n + 1)!)/(2*n + 1)!
+    (-factorial(n) + 2*factorial(2*n + 1))/factorial(2*n + 1)
     >>> _.subs(n, 2) == sum(f.subs(k, i) for i in [0, 1, 2])
     True
     >>> gosper_sum(f, (k, 3, n))
-    (-60*n! + (2*n + 1)!)/(60*(2*n + 1)!)
+    (-60*factorial(n) + factorial(2*n + 1))/(60*factorial(2*n + 1))
     >>> _.subs(n, 5) == sum(f.subs(k, i) for i in [3, 4, 5])
     True
 
@@ -203,6 +208,12 @@ def gosper_sum(f, k):
     if indefinite:
         result = f*g
     else:
-        result = (f*(g+1)).subs(k, b) - (f*g).subs(k, a)
+        result = (f*(g + 1)).subs(k, b) - (f*g).subs(k, a)
+
+        if result is S.NaN:
+            try:
+                result = (f*(g + 1)).limit(k, b) - (f*g).limit(k, a)
+            except NotImplementedError:
+                result = None
 
     return factor(result)

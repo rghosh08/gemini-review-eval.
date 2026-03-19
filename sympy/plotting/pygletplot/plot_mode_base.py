@@ -1,3 +1,5 @@
+from __future__ import print_function, division
+
 from pyglet.gl import *
 from plot_mode import PlotMode
 from threading import Thread, Event, RLock
@@ -5,8 +7,8 @@ from color_scheme import ColorScheme
 from sympy.core import S
 from sympy.core.compatibility import is_sequence
 from time import sleep
+import warnings
 
-from sympy.core.compatibility import callable
 
 class PlotModeBase(PlotMode):
     """
@@ -111,8 +113,8 @@ class PlotModeBase(PlotMode):
             try:
                 e = self._get_lambda_evaluator()
                 return e
-            except:
-                print ("\nWarning: creating lambda evaluator failed. "
+            except Exception:
+                warnings.warn("\nWarning: creating lambda evaluator failed. "
                        "Falling back on sympy subs evaluator.")
         return self._get_sympy_evaluator()
 
@@ -141,7 +143,7 @@ class PlotModeBase(PlotMode):
 
         self._draw_lock = RLock()
 
-        self._calculating_verts  = Event()
+        self._calculating_verts = Event()
         self._calculating_cverts = Event()
         self._calculating_verts_pos = 0.0
         self._calculating_verts_len = 0.0
@@ -185,7 +187,7 @@ class PlotModeBase(PlotMode):
         assert callable(function)
         self._draw_wireframe.append(function)
         if len(self._draw_wireframe) > self._max_render_stack_size:
-            del self._draw_wireframe[1] # leave marker element
+            del self._draw_wireframe[1]  # leave marker element
 
     @synchronized
     def push_solid(self, function):
@@ -197,7 +199,7 @@ class PlotModeBase(PlotMode):
         assert callable(function)
         self._draw_solid.append(function)
         if len(self._draw_solid) > self._max_render_stack_size:
-            del self._draw_solid[1] # leave marker element
+            del self._draw_solid[1]  # leave marker element
 
     def _create_display_list(self, function):
         dl = glGenLists(1)
@@ -209,17 +211,17 @@ class PlotModeBase(PlotMode):
     def _render_stack_top(self, render_stack):
         top = render_stack[-1]
         if top == -1:
-            return -1 # nothing to display
+            return -1  # nothing to display
         elif callable(top):
             dl = self._create_display_list(top)
             render_stack[-1] = (dl, top)
-            return dl # display newly added list
+            return dl  # display newly added list
         elif len(top) == 2:
             if GL_TRUE == glIsList(top[0]):
-                return top[0] # display stored list
+                return top[0]  # display stored list
             dl = self._create_display_list(top[1])
             render_stack[-1] = (dl, top[1])
-            return dl # display regenerated list
+            return dl  # display regenerated list
 
     def _draw_solid_display_list(self, dl):
         glPushAttrib(GL_ENABLE_BIT | GL_POLYGON_BIT)
@@ -283,7 +285,7 @@ class PlotModeBase(PlotMode):
         if self._calculating_verts.isSet():
             return
         while self._calculating_cverts.isSet():
-            sleep(0) # wait for previous calculation
+            sleep(0)  # wait for previous calculation
         self._calculating_cverts.set()
         try:
             self._on_calculate_cverts()
@@ -321,18 +323,13 @@ class PlotModeBase(PlotMode):
             for i in self.intervals:
                 if i.v_steps is None:
                     continue
-                step_max = max([step_max, i.v_steps])
+                step_max = max([step_max, int(i.v_steps)])
             v = ['both', 'solid'][step_max > 40]
-        #try:
-        assert v in self.styles
+        if v not in self.styles:
+            raise ValueError("v should be there in self.styles")
         if v == self._style:
             return
         self._style = v
-        #except Exception, e:
-            #raise RuntimeError(("Style change failed. "
-            #                 "Reason: %s is not a valid "
-            #                 "style. Use one of %s.") %
-            #                 (str(v), ', '.join(self.styles.iterkeys())))
 
     def _get_color(self):
         return self._color
@@ -349,7 +346,7 @@ class PlotModeBase(PlotMode):
                 return
             self._on_change_color(v)
             self._color = v
-        except Exception, e:
+        except Exception as e:
             raise RuntimeError(("Color change failed. "
                                 "Reason: %s" % (str(e))))
 

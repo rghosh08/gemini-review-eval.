@@ -1,11 +1,18 @@
+from __future__ import print_function, division
+
 from sympy.core import S, sympify, diff
 from sympy.core.function import Function, ArgumentIndexError
+from sympy.core.relational import Eq
+from sympy.core.logic import fuzzy_not
 from sympy.polys.polyerrors import PolynomialError
-from sympy.functions.elementary.complexes import im
+from sympy.functions.elementary.complexes import im, sign
+from sympy.functions.elementary.piecewise import Piecewise
 
 ###############################################################################
 ################################ DELTA FUNCTION ###############################
 ###############################################################################
+
+
 class DiracDelta(Function):
     """
     The DiracDelta function and its derivatives.
@@ -33,18 +40,18 @@ class DiracDelta(Function):
     References
     ==========
 
-    http://mathworld.wolfram.com/DeltaFunction.html
+    .. [1] http://mathworld.wolfram.com/DeltaFunction.html
     """
 
-    nargs = (1, 2)
+    is_real = True
 
-    def fdiff(self, argindex = 1):
+    def fdiff(self, argindex=1):
         if argindex == 1:
             #I didn't know if there is a better way to handle default arguments
             k = 0
             if len(self.args) > 1:
                 k = self.args[1]
-            return DiracDelta(self.args[0], k + 1)
+            return self.func(self.args[0], k + 1)
         else:
             raise ArgumentIndexError(self, argindex)
 
@@ -53,14 +60,12 @@ class DiracDelta(Function):
         k = sympify(k)
         if not k.is_Integer or k.is_negative:
             raise ValueError("Error: the second argument of DiracDelta must be \
-            a non-negative integer, %s given instead." %(k,))
+            a non-negative integer, %s given instead." % (k,))
         arg = sympify(arg)
         if arg is S.NaN:
             return S.NaN
         if arg.is_positive or arg.is_negative:
             return S.Zero
-        elif arg.is_zero:
-            return S.Infinity
 
     def simplify(self, x):
         """simplify(self, x)
@@ -94,19 +99,20 @@ class DiracDelta(Function):
         """
         from sympy.polys.polyroots import roots
 
-        if not self.args[0].has(x) or (len(self.args)>1 and self.args[1] != 0 ):
+        if not self.args[0].has(x) or (len(self.args) > 1 and self.args[1] != 0 ):
             return self
         try:
-            argroots = roots(self.args[0], x, \
-                                                     multiple=True)
+            argroots = roots(self.args[0], x)
             result = 0
             valid = True
-            darg = diff(self.args[0], x)
-            for r in argroots:
-                #should I care about multiplicities of roots?
-                if r.is_real and not darg.subs(x,r).is_zero:
-                    result = result + DiracDelta(x - r)/abs(darg.subs(x,r))
+            darg = abs(diff(self.args[0], x))
+            for r, m in argroots.items():
+                if r.is_real is not False and m == 1:
+                    result += self.func(x - r)/darg.subs(x, r)
                 else:
+                    # don't handle non-real and if m != 1 then
+                    # a polynomial will have a zero in the derivative (darg)
+                    # at r
                     valid = False
                     break
             if valid:
@@ -115,7 +121,7 @@ class DiracDelta(Function):
             pass
         return self
 
-    def is_simple(self,x):
+    def is_simple(self, x):
         """is_simple(self, x)
 
            Tells whether the argument(args[0]) of DiracDelta is a linear
@@ -153,12 +159,19 @@ class DiracDelta(Function):
             return p.degree() == 1
         return False
 
-    def _eval_conjugate(self):
-        return self
+    @staticmethod
+    def _latex_no_arg(printer):
+        return r'\delta'
+
+    def _sage_(self):
+        import sage.all as sage
+        return sage.dirac_delta(self.args[0]._sage_())
+
 
 ###############################################################################
 ############################## HEAVISIDE FUNCTION #############################
 ###############################################################################
+
 
 class Heaviside(Function):
     """Heaviside Piecewise function
@@ -167,32 +180,11 @@ class Heaviside(Function):
 
     1) ``diff(Heaviside(x),x) = DiracDelta(x)``
                         ``( 0, if x < 0``
-    2) ``Heaviside(x) = < ( 1/2 if x==0 [*]``
+    2) ``Heaviside(x) = < ( undefined if x==0 [*]``
                         ``( 1, if x > 0``
 
     .. [*] Regarding to the value at 0, Mathematica defines ``H(0) = 1``,
            but Maple uses ``H(0) = undefined``
-
-    I think is better to have H(0) = 1/2, due to the following::
-
-        integrate(DiracDelta(x), x) = Heaviside(x)
-        integrate(DiracDelta(x), (x, -oo, oo)) = 1
-
-    and since DiracDelta is a symmetric function,
-    ``integrate(DiracDelta(x), (x, 0, oo))`` should be 1/2 (which is what
-    Maple returns).
-
-    If we take ``Heaviside(0) = 1/2``, we would have
-    ``integrate(DiracDelta(x), (x, 0, oo)) = ``
-    ``Heaviside(oo) - Heaviside(0) = 1 - 1/2 = 1/2``
-    and
-    ``integrate(DiracDelta(x), (x, -oo, 0)) = ``
-    ``Heaviside(0) - Heaviside(-oo) = 1/2 - 0 = 1/2``
-
-    If we consider, instead ``Heaviside(0) = 1``, we would have
-    ``integrate(DiracDelta(x), (x, 0, oo)) = Heaviside(oo) - Heaviside(0) = 0``
-    and
-    ``integrate(DiracDelta(x), (x, -oo, 0)) = Heaviside(0) - Heaviside(-oo) = 1``
 
     See Also
     ========
@@ -202,12 +194,13 @@ class Heaviside(Function):
     References
     ==========
 
-    http://mathworld.wolfram.com/HeavisideStepFunction.html
+    .. [1] http://mathworld.wolfram.com/HeavisideStepFunction.html
 
     """
-    nargs = 1
 
-    def fdiff(self, argindex = 1):
+    is_real = True
+
+    def fdiff(self, argindex=1):
         if argindex == 1:
             # property number 1
             return DiracDelta(self.args[0])
@@ -219,11 +212,21 @@ class Heaviside(Function):
         arg = sympify(arg)
         if arg is S.NaN:
             return S.NaN
-        elif im(arg).is_nonzero:
+        elif fuzzy_not(im(arg).is_zero):
             raise ValueError("Function defined only for Real Values. Complex part: %s  found in %s ." % (repr(im(arg)), repr(arg)) )
         elif arg.is_negative:
             return S.Zero
-        elif arg.is_zero:
-            return S.Half
         elif arg.is_positive:
             return S.One
+
+    def _eval_rewrite_as_Piecewise(self, arg):
+        if arg.is_real:
+            return Piecewise((1, arg > 0), (S(1)/2, Eq(arg, 0)), (0, True))
+
+    def _eval_rewrite_as_sign(self, arg):
+        if arg.is_real:
+            return (sign(arg)+1)/2
+
+    def _sage_(self):
+        import sage.all as sage
+        return sage.heaviside(self.args[0]._sage_())

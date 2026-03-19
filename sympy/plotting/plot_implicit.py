@@ -3,9 +3,8 @@
 The module implements a data series called ImplicitSeries which is used by
 ``Plot`` class to plot implicit plots for different backends. The module,
 by default, implements plotting using interval arithmetic. It switches to a
-fall back algorithm if the expression cannot be plotted used interval
-interval arithmetic. It is also possible to specify to use the fall back
-algorithm for all plots.
+fall back algorithm if the expression cannot be plotted using interval arithmetic.
+It is also possible to specify to use the fall back algorithm for all plots.
 
 Boolean combinations of expressions cannot be plotted by the fall back
 algorithm.
@@ -24,18 +23,20 @@ Arithmetic. Master's thesis. University of Toronto, 1996
 
 """
 
-from plot import BaseSeries, Plot
-from experimental_lambdify import experimental_lambdify, vectorized_lambdify
-from intervalmath import interval
+from __future__ import print_function, division
+
+from .plot import BaseSeries, Plot
+from .experimental_lambdify import experimental_lambdify, vectorized_lambdify
+from .intervalmath import interval
 from sympy.core.relational import (Equality, GreaterThan, LessThan,
                 Relational, StrictLessThan, StrictGreaterThan)
-from sympy import Eq, Tuple, sympify, Expr, Dummy
+from sympy import Eq, Tuple, sympify, Symbol, Dummy
 from sympy.external import import_module
-from sympy.core.compatibility import set_union
 from sympy.logic.boolalg import BooleanFunction
+from sympy.polys.polyutils import _sort_gens
+from sympy.utilities.decorator import doctest_depends_on
+from sympy.utilities.iterables import flatten
 import warnings
-
-np = import_module('numpy')
 
 
 class ImplicitSeries(BaseSeries):
@@ -43,7 +44,8 @@ class ImplicitSeries(BaseSeries):
     is_implicit = True
 
     def __init__(self, expr, var_start_end_x, var_start_end_y,
-            has_equality, use_interval_math, depth, nb_of_points):
+            has_equality, use_interval_math, depth, nb_of_points,
+            line_color):
         super(ImplicitSeries, self).__init__()
         self.expr = sympify(expr)
         self.var_x = sympify(var_start_end_x[0])
@@ -53,20 +55,21 @@ class ImplicitSeries(BaseSeries):
         self.start_y = float(var_start_end_y[1])
         self.end_y = float(var_start_end_y[2])
         self.get_points = self.get_raster
-        self.has_equality = has_equality #If the expression has equality, i.e.
+        self.has_equality = has_equality  # If the expression has equality, i.e.
                                          #Eq, Greaterthan, LessThan.
         self.nb_of_points = nb_of_points
         self.use_interval_math = use_interval_math
         self.depth = 4 + depth
+        self.line_color = line_color
 
     def __str__(self):
         return ('Implicit equation: %s for '
                 '%s over %s and %s over %s') % (
-                str(self.expr),
-                str(self.var_x),
-                str((self.start_x, self.end_x)),
-                str(self.var_y),
-                str((self.start_y, self.end_y)))
+                    str(self.expr),
+                    str(self.var_x),
+                    str((self.start_x, self.end_x)),
+                    str(self.var_y),
+                    str((self.start_y, self.end_y)))
 
     def get_raster(self):
         func = experimental_lambdify((self.var_x, self.var_y), self.expr,
@@ -91,19 +94,24 @@ class ImplicitSeries(BaseSeries):
         k = self.depth
         interval_list = []
         #Create initial 32 divisions
+        np = import_module('numpy')
         xsample = np.linspace(self.start_x, self.end_x, 33)
         ysample = np.linspace(self.start_y, self.end_y, 33)
 
         #Add a small jitter so that there are no false positives for equality.
         # Ex: y==x becomes True for x interval(1, 2) and y interval(1, 2)
         #which will draw a rectangle.
-        jitterx = (np.random.rand(len(xsample)) * 2 - 1) * (self.end_x - self.start_x) / 2**20
-        jittery = (np.random.rand(len(ysample)) * 2 - 1) * (self.end_y - self.start_y) / 2**20
+        jitterx = (np.random.rand(
+            len(xsample)) * 2 - 1) * (self.end_x - self.start_x) / 2**20
+        jittery = (np.random.rand(
+            len(ysample)) * 2 - 1) * (self.end_y - self.start_y) / 2**20
         xsample += jitterx
         ysample += jittery
 
-        xinter = [interval(x1, x2) for x1, x2 in zip(xsample[:-1], xsample[1:])]
-        yinter = [interval(y1, y2) for y1, y2 in zip(ysample[:-1], ysample[1:])]
+        xinter = [interval(x1, x2) for x1, x2 in zip(xsample[:-1],
+                           xsample[1:])]
+        yinter = [interval(y1, y2) for y1, y2 in zip(ysample[:-1],
+                           ysample[1:])]
         interval_list = [[x, y] for x in xinter for y in yinter]
         plot_list = []
 
@@ -174,35 +182,40 @@ class ImplicitSeries(BaseSeries):
         elif isinstance(self.expr, (LessThan, StrictLessThan)):
             expr = self.expr.rhs - self.expr.lhs
         else:
-            raise NotImplementedError("The expression is not supported for"
+            raise NotImplementedError("The expression is not supported for "
                                     "plotting in uniform meshed plot.")
+        np = import_module('numpy')
         xarray = np.linspace(self.start_x, self.end_x, self.nb_of_points)
         yarray = np.linspace(self.start_y, self.end_y, self.nb_of_points)
         x_grid, y_grid = np.meshgrid(xarray, yarray)
 
         func = vectorized_lambdify((self.var_x, self.var_y), expr)
         z_grid = func(x_grid, y_grid)
-        z_grid[np.ma.where(z_grid<0)] = -1
-        z_grid[np.ma.where(z_grid>0)] = 1
+        z_grid[np.ma.where(z_grid < 0)] = -1
+        z_grid[np.ma.where(z_grid > 0)] = 1
         if equal:
             return xarray, yarray, z_grid, 'contour'
         else:
             return xarray, yarray, z_grid, 'contourf'
 
 
-def plot_implicit(expr, *args, **kwargs):
+@doctest_depends_on(modules=('matplotlib',))
+def plot_implicit(expr, x_var=None, y_var=None, **kwargs):
     """A plot function to plot implicit equations / inequalities.
 
     Arguments
     =========
 
     - ``expr`` : The equation / inequality that is to be plotted.
-    - ``(x, xmin, xmax)`` optional, 3-tuple denoting the range of symbol
-      ``x``
-    - ``(y, ymin, ymax)`` optional, 3-tuple denoting the range of symbol
-      ``y``
+    - ``x_var`` (optional) : symbol to plot on x-axis or tuple giving symbol
+      and range as ``(symbol, xmin, xmax)``
+    - ``y_var`` (optional) : symbol to plot on y-axis or tuple giving symbol
+      and range as ``(symbol, ymin, ymax)``
 
-    The following arguments can be passed as named parameters.
+    If neither ``x_var`` nor ``y_var`` are given then the free symbols in the
+    expression will be assigned in the order they are sorted.
+
+    The following keyword arguments can also be used:
 
     - ``adaptive``. Boolean. The default value is set to True. It has to be
         set to False if you want to use a mesh grid.
@@ -215,9 +228,14 @@ def plot_implicit(expr, *args, **kwargs):
 
     - ``title`` string .The title for the plot.
 
-    - ``xlabel`` string. The label for the x - axis
+    - ``xlabel`` string. The label for the x-axis
 
-    - ``ylabel`` string. The label for the y - axis
+    - ``ylabel`` string. The label for the y-axis
+
+    Aesthetics options:
+
+    - ``line_color``: float or string. Specifies the color for the plot.
+        See ``Plot`` to see how to set color for the plots.
 
     plot_implicit, by default, uses interval arithmetic to plot functions. If
     the expression cannot be plotted using interval arithmetic, it defaults to
@@ -226,45 +244,55 @@ def plot_implicit(expr, *args, **kwargs):
     grid. The mesh grid method can be effective when adaptive plotting using
     interval arithmetic, fails to plot with small line width.
 
-    Examples:
-    =========
+    Examples
+    ========
 
     Plot expressions:
 
-    >>> from sympy import plot_implicit, cos, sin, symbols, Eq
+    >>> from sympy import plot_implicit, cos, sin, symbols, Eq, And
     >>> x, y = symbols('x y')
 
     Without any ranges for the symbols in the expression
 
-    >>> p1 = plot_implicit(Eq(x**2 + y**2, 5)) #doctest: +SKIP
+    >>> p1 = plot_implicit(Eq(x**2 + y**2, 5))
 
     With the range for the symbols
 
-    >>> p2 = plot_implicit(Eq(x**2 + y**2, 3), (x, -3, 3), (y, -3, 3)) #doctest: +SKIP
+    >>> p2 = plot_implicit(Eq(x**2 + y**2, 3),
+    ...         (x, -3, 3), (y, -3, 3))
 
     With depth of recursion as argument.
 
-    >>> p3 = plot_implicit(Eq(x**2 + y**2, 5), (x, -4, 4), (y, -4, 4), depth = 2) #doctest: +SKIP
+    >>> p3 = plot_implicit(Eq(x**2 + y**2, 5),
+    ...         (x, -4, 4), (y, -4, 4), depth = 2)
 
     Using mesh grid and not using adaptive meshing.
 
-    >>> p4 = plot_implicit(Eq(x**2 + y**2, 5), (x, -5, 5), (y, -2, 2), adaptive=False) #doctest: +SKIP
+    >>> p4 = plot_implicit(Eq(x**2 + y**2, 5),
+    ...         (x, -5, 5), (y, -2, 2), adaptive=False)
 
     Using mesh grid with number of points as input.
 
-    >>> p5 = plot_implicit(Eq(x**2 + y**2, 5), (x, -5, 5), (y, -2, 2), adaptive=False, points=400) #doctest: +SKIP
+    >>> p5 = plot_implicit(Eq(x**2 + y**2, 5),
+    ...         (x, -5, 5), (y, -2, 2),
+    ...         adaptive=False, points=400)
 
     Plotting regions.
 
-    >>> p6 = plot_implicit(y > x**2) #doctest: +SKIP
+    >>> p6 = plot_implicit(y > x**2)
 
     Plotting Using boolean conjunctions.
 
-    >>> p7 = plot_implicit(And(y > x, y > -x)) #doctest: +SKIP
-    """
+    >>> p7 = plot_implicit(And(y > x, y > -x))
 
-    assert isinstance(expr, Expr)
-    has_equality = False #Represents whether the expression contains an Equality,
+    When plotting an expression with a single variable (y - 1, for example),
+    specify the x or the y variable explicitly:
+
+    >>> p8 = plot_implicit(y - 1, y_var=y)
+    >>> p9 = plot_implicit(x - 1, x_var=x)
+
+    """
+    has_equality = False  # Represents whether the expression contains an Equality,
                      #GreaterThan or LessThan
 
     def arg_expand(bool_expr):
@@ -283,7 +311,7 @@ def plot_implicit(expr, *args, **kwargs):
 
     #Check whether there is an equality in the expression provided.
         if any(isinstance(e, (Equality, GreaterThan, LessThan))
-                            for e in arg_list):
+               for e in arg_list):
             has_equality = True
 
     elif not isinstance(expr, Relational):
@@ -292,40 +320,38 @@ def plot_implicit(expr, *args, **kwargs):
     elif isinstance(expr, (Equality, GreaterThan, LessThan)):
         has_equality = True
 
-    free_symbols = set(expr.free_symbols)
-    range_symbols = set([t[0] for t in args])
-    symbols = set_union(free_symbols, range_symbols)
-    if len(symbols) > 2:
+    xyvar = [i for i in (x_var, y_var) if i is not None]
+    free_symbols = expr.free_symbols
+    range_symbols = Tuple(*flatten(xyvar)).free_symbols
+    undeclared = free_symbols - range_symbols
+    if len(free_symbols & range_symbols) > 2:
         raise NotImplementedError("Implicit plotting is not implemented for "
-                                    "more than 2 variables")
+                                  "more than 2 variables")
 
     #Create default ranges if the range is not provided.
     default_range = Tuple(-5, 5)
-    if len(args) == 2:
-        var_start_end_x = args[0]
-        var_start_end_y = args[1]
-    elif len(args) == 1:
-        if len(free_symbols) == 2:
-            var_start_end_x = args[0]
-            var_start_end_y, = (Tuple(e) + default_range
-                                for e in (free_symbols - range_symbols))
-        else:
-            var_start_end_x, = (Tuple(e) + default_range for e in free_symbols)
-            #Create a random symbol
-            var_start_end_y = Tuple(Dummy()) + default_range
+    def _range_tuple(s):
+        if isinstance(s, Symbol):
+            return Tuple(s) + default_range
+        if len(s) == 3:
+            return Tuple(*s)
+        raise ValueError('symbol or `(symbol, min, max)` expected but got %s' % s)
 
-    elif len(args) == 0:
-        if len(free_symbols) == 1:
-            var_start_end_x, = (Tuple(e) + default_range for e in free_symbols)
-            #create a random symbol
-            var_start_end_y = Tuple(Dummy()) + default_range
+    if len(xyvar) == 0:
+        xyvar = list(_sort_gens(free_symbols))
+    var_start_end_x = _range_tuple(xyvar[0])
+    x = var_start_end_x[0]
+    if len(xyvar) != 2:
+        if x in undeclared or not undeclared:
+            xyvar.append(Dummy('f(%s)' % x.name))
         else:
-            var_start_end_x, var_start_end_y = (Tuple(e) + default_range
-                                                for e in free_symbols)
+            xyvar.append(undeclared.pop())
+    var_start_end_y = _range_tuple(xyvar[1])
 
     use_interval = kwargs.pop('adaptive', True)
     nb_of_points = kwargs.pop('points', 300)
     depth = kwargs.pop('depth', 0)
+    line_color = kwargs.pop('line_color', "blue")
     #Check whether the depth is greater than 4 or less than 0.
     if depth > 4:
         depth = 4
@@ -334,12 +360,15 @@ def plot_implicit(expr, *args, **kwargs):
 
     series_argument = ImplicitSeries(expr, var_start_end_x, var_start_end_y,
                                     has_equality, use_interval, depth,
-                                    nb_of_points)
+                                    nb_of_points, line_color)
     show = kwargs.pop('show', True)
 
     #set the x and y limits
     kwargs['xlim'] = tuple(float(x) for x in var_start_end_x[1:])
     kwargs['ylim'] = tuple(float(y) for y in var_start_end_y[1:])
+    # set the x and y labels
+    kwargs.setdefault('xlabel', var_start_end_x[0].name)
+    kwargs.setdefault('ylabel', var_start_end_y[0].name)
     p = Plot(series_argument, **kwargs)
     if show:
         p.show()

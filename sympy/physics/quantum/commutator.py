@@ -1,6 +1,9 @@
 """The commutator: [A,B] = A*B - B*A."""
 
+from __future__ import print_function, division
+
 from sympy import S, Expr, Mul, Add
+from sympy.core.compatibility import u
 from sympy.printing.pretty.stringpict import prettyForm
 
 from sympy.physics.quantum.dagger import Dagger
@@ -14,7 +17,6 @@ __all__ = [
 #-----------------------------------------------------------------------------
 # Commutator
 #-----------------------------------------------------------------------------
-
 
 
 class Commutator(Expr):
@@ -105,7 +107,6 @@ class Commutator(Expr):
             return S.Zero
 
         # [xA,yB]  ->  xy*[A,B]
-        # from sympy.physics.qmul import QMul
         ca, nca = a.args_cnc()
         cb, ncb = b.args_cnc()
         c_part = ca + cb
@@ -192,7 +193,8 @@ class Commutator(Expr):
 
     def _sympyrepr(self, printer, *args):
         return "%s(%s,%s)" % (
-            self.__class__.__name__, printer._print(self.args[0]), printer._print(self.args[1])
+            self.__class__.__name__, printer._print(
+                self.args[0]), printer._print(self.args[1])
         )
 
     def _sympystr(self, printer, *args):
@@ -200,7 +202,7 @@ class Commutator(Expr):
 
     def _pretty(self, printer, *args):
         pform = printer._print(self.args[0], *args)
-        pform = prettyForm(*pform.right((prettyForm(u','))))
+        pform = prettyForm(*pform.right((prettyForm(u(',')))))
         pform = prettyForm(*pform.right((printer._print(self.args[1], *args))))
         pform = prettyForm(*pform.parens(left='[', right=']'))
         return pform

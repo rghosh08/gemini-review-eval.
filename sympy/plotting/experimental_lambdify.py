@@ -10,8 +10,12 @@ ever support anything else than sympy expressions (no Matrices, dictionaries
 and so on).
 """
 
+from __future__ import print_function, division
+
 import re
 from sympy import Symbol, NumberSymbol, I, zoo, oo
+from sympy.core.compatibility import exec_
+from sympy.utilities.iterables import numbered_symbols
 
 #  We parse the expression string into a tree that identifies functions. Then
 # we translate the names of the functions and we translate also some strings
@@ -70,10 +74,10 @@ from sympy import Symbol, NumberSymbol, I, zoo, oo
 # good.
 
 from sympy.external import import_module
-np = import_module('numpy')
 import warnings
 
 #TODO debuging output
+
 
 class vectorized_lambdify(object):
     """ Return a sufficiently smart, vectorized and lambdified function.
@@ -108,20 +112,23 @@ class vectorized_lambdify(object):
         self.failure = False
 
     def __call__(self, *args):
+        np = import_module('numpy')
         np_old_err = np.seterr(invalid='raise')
         try:
             temp_args = (np.array(a, dtype=np.complex) for a in args)
             results = self.vector_func(*temp_args)
-            results = np.ma.masked_where(np.abs(results.imag) != 0, results.real, copy=False)
-        except Exception, e:
+            results = np.ma.masked_where(
+                                np.abs(results.imag) > 1e-7 * np.abs(results),
+                                results.real, copy=False)
+        except Exception as e:
             #DEBUG: print 'Error', type(e), e
             if ((isinstance(e, TypeError)
-                   and 'unhashable type: \'numpy.ndarray\'' in str(e))
-                  or
-                  (isinstance(e, ValueError)
-                   and ('Invalid limits given:' in str(e)
-                        or 'negative dimensions are not allowed' in str(e) #XXX
-                        or 'sequence too large; must be smaller than 32' in str(e)))): #XXX
+                 and 'unhashable type: \'numpy.ndarray\'' in str(e))
+                or
+                (isinstance(e, ValueError)
+                 and ('Invalid limits given:' in str(e)
+                      or 'negative dimensions are not allowed' in str(e)  # XXX
+                      or 'sequence too large; must be smaller than 32' in str(e)))):  # XXX
                 # Almost all functions were translated to numpy, but some were
                 # left as sympy functions. They recieved an ndarray as an
                 # argument and failed.
@@ -130,10 +137,14 @@ class vectorized_lambdify(object):
                 #   other ugly exceptions that are not well understood (marked with XXX)
                 # TODO: Cleanup the ugly special cases marked with xxx above.
                 # Solution: use cmath and vectorize the final lambda.
-                self.lambda_func = experimental_lambdify(self.args, self.expr, use_python_cmath=True)
-                self.vector_func = np.vectorize(self.lambda_func, otypes=[np.complex])
+                self.lambda_func = experimental_lambdify(
+                    self.args, self.expr, use_python_cmath=True)
+                self.vector_func = np.vectorize(
+                    self.lambda_func, otypes=[np.complex])
                 results = self.vector_func(*args)
-                results = np.ma.masked_where(np.abs(results.imag) != 0, results.real, copy=False)
+                results = np.ma.masked_where(
+                                np.abs(results.imag) > 1e-7 * np.abs(results),
+                                results.real, copy=False)
             else:
                 # Complete failure. One last try with no translations, only
                 # wrapping in complex((...).evalf()) and returning the real
@@ -142,12 +153,15 @@ class vectorized_lambdify(object):
                     raise e
                 else:
                     self.failure = True
-                    self.lambda_func = experimental_lambdify(self.args, self.expr,
-                                                        use_evalf=True,
-                                                        complex_wrap_evalf=True)
-                    self.vector_func = np.vectorize(self.lambda_func, otypes=[np.complex])
+                    self.lambda_func = experimental_lambdify(
+                        self.args, self.expr, use_evalf=True,
+                        complex_wrap_evalf=True)
+                    self.vector_func = np.vectorize(
+                        self.lambda_func, otypes=[np.complex])
                     results = self.vector_func(*args)
-                    results = np.ma.masked_where(np.abs(results.imag) != 0, results.real, copy=False)
+                    results = np.ma.masked_where(
+                            np.abs(results.imag) > 1e-7 * np.abs(results),
+                            results.real, copy=False)
                     warnings.warn('The evaluation of the expression is'
                             ' problematic. We are trying a failback method'
                             ' that may still work. Please report this as a bug.')
@@ -155,6 +169,7 @@ class vectorized_lambdify(object):
             np.seterr(**np_old_err)
 
         return results
+
 
 class lambdify(object):
     """Returns the lambdified function.
@@ -169,7 +184,7 @@ class lambdify(object):
         self.args = args
         self.expr = expr
         self.lambda_func = experimental_lambdify(args, expr, use_evalf=True,
-                                                    use_python_cmath=True)
+                                                 use_python_cmath=True)
         self.failure = False
 
     def __call__(self, args):
@@ -177,21 +192,31 @@ class lambdify(object):
         try:
             #The result can be sympy.Float. Hence wrap it with complex type.
             result = complex(self.lambda_func(args))
-            if abs(result.imag) > 0:
+            if abs(result.imag) > 1e-7 * abs(result):
                 return None
             else:
                 return result.real
-        except Exception, e:
+        except Exception as e:
             # The exceptions raised by sympy, cmath are not consistent and
             # hence it is not possible to specify all the exceptions that
             # are to be caught. Presently there are no cases for which the code
-            # reaches this block other than ZeroDivisionError. Also the
-            # exception is caught only once. If the exception repeats itself,
+            # reaches this block other than ZeroDivisionError and complex
+            # comparision. Also the exception is caught only once. If the
+            # exception repeats itself,
             # then it is not caught and the corresponding error is raised.
             # XXX: Remove catching all exceptions once the plotting module
             # is heavily tested.
             if isinstance(e, ZeroDivisionError):
                 return None
+            elif isinstance(e, TypeError) and ('no ordering relation is'
+                                               ' defined for complex numbers'
+                                               in str(e) or 'unorderable '
+                                               'types' in str(e)):
+                self.lambda_func = experimental_lambdify(self.args, self.expr,
+                                                         use_evalf=True,
+                                                         use_python_math=True)
+                result = self.lambda_func(args.real)
+                return result
             else:
                 if self.failure:
                     raise e
@@ -205,7 +230,7 @@ class lambdify(object):
                 warnings.warn('The evaluation of the expression is'
                         ' problematic. We are trying a failback method'
                         ' that may still work. Please report this as a bug.')
-                if abs(result.imag) > 0:
+                if abs(result.imag) > 1e-7 * abs(result):
                     return None
                 else:
                     return result.real
@@ -213,18 +238,14 @@ class lambdify(object):
 
 def experimental_lambdify(*args, **kwargs):
     l = Lambdifier(*args, **kwargs)
-    return l.lambda_func
+    return l
 
 
 class Lambdifier(object):
-    def __init__(self, args, expr, print_lambda=False,
-                                   use_evalf=False,
-                                   float_wrap_evalf=False,
-                                   complex_wrap_evalf=False,
-                                   use_np=False,
-                                   use_python_math=False,
-                                   use_python_cmath=False,
-                                   use_interval=False):
+    def __init__(self, args, expr, print_lambda=False, use_evalf=False,
+                 float_wrap_evalf=False, complex_wrap_evalf=False,
+                 use_np=False, use_python_math=False, use_python_cmath=False,
+                 use_interval=False):
 
         self.print_lambda = print_lambda
         self.use_evalf = use_evalf
@@ -236,10 +257,15 @@ class Lambdifier(object):
         self.use_interval = use_interval
 
         # Constructing the argument string
+        # - check
         if not all([isinstance(a, Symbol) for a in args]):
             raise ValueError('The arguments must be Symbols.')
-        else:
-            argstr = ', '.join([str(a) for a in args])
+        # - use numbered symbols
+        syms = numbered_symbols(exclude=expr.free_symbols)
+        newargs = [next(syms) for i in args]
+        expr = expr.xreplace(dict(zip(args, newargs)))
+        argstr = ', '.join([str(a) for a in newargs])
+        del syms, newargs, args
 
         # Constructing the translation dictionaries and making the translation
         self.dict_str = self.get_dict_str()
@@ -256,47 +282,53 @@ class Lambdifier(object):
         # and sympy_expression_namespace can not catch it.
         from sympy import sqrt
         namespace.update({'sqrt': sqrt})
+        namespace.update({'Eq': lambda x, y: x == y})
         # End workaround.
         if use_python_math:
-            namespace.update({'math' : __import__('math')})
+            namespace.update({'math': __import__('math')})
         if use_python_cmath:
-            namespace.update({'cmath' : __import__('cmath')})
+            namespace.update({'cmath': __import__('cmath')})
         if use_np:
             try:
-                namespace.update({'np' : __import__('numpy')})
+                namespace.update({'np': __import__('numpy')})
             except ImportError:
-                raise ImportError('experimental_lambdify failed to import numpy.')
+                raise ImportError(
+                    'experimental_lambdify failed to import numpy.')
         if use_interval:
-            namespace.update({'imath': __import__('sympy.plotting.intervalmath', fromlist=['intervalmath'])})
+            namespace.update({'imath': __import__(
+                'sympy.plotting.intervalmath', fromlist=['intervalmath'])})
+            namespace.update({'math': __import__('math')})
 
         # Construct the lambda
         if self.print_lambda:
-            print newexpr
-        eval_str = 'lambda %s : ( %s )' %(argstr, newexpr)
-        exec "from __future__ import division; MYNEWLAMBDA = %s" % eval_str in namespace
+            print(newexpr)
+        eval_str = 'lambda %s : ( %s )' % (argstr, newexpr)
+        self.eval_str = eval_str
+        exec_("from __future__ import division; MYNEWLAMBDA = %s" % eval_str, namespace)
         self.lambda_func = namespace['MYNEWLAMBDA']
+
+    def __call__(self, *args, **kwargs):
+        return self.lambda_func(*args, **kwargs)
 
 
     ##############################################################################
     # Dicts for translating from sympy to other modules
     ##############################################################################
-
     ###
     # builtins
     ###
-
     # Functions with different names in builtins
     builtin_functions_different = {
-            'Min':'min',
-            'Max':'max',
-            'Abs':'abs',
-            }
+        'Min': 'min',
+        'Max': 'max',
+        'Abs': 'abs',
+    }
 
     # Strings that should be translated
     builtin_not_functions = {
-            'I' :'1j',
-            'oo':'1e400',
-            }
+        'I': '1j',
+#        'oo': '1e400',
+    }
 
     ###
     # numpy
@@ -304,39 +336,35 @@ class Lambdifier(object):
 
     # Functions that are the same in numpy
     numpy_functions_same = [
-            'sin', 'cos', 'tan',
-            'sinh', 'cosh', 'tanh',
-            'exp', 'log',
-            'sqrt',
-            'floor',
-            'conjugate',
-            ]
+        'sin', 'cos', 'tan', 'sinh', 'cosh', 'tanh', 'exp', 'log',
+        'sqrt', 'floor', 'conjugate',
+    ]
 
     # Functions with different names in numpy
     numpy_functions_different = {
-            "acos":"arccos",
-            "acosh":"arccosh",
-            "arg":"angle",
-            "asin":"arcsin",
-            "asinh":"arcsinh",
-            "atan":"arctan",
-            "atan2":"arctan2",
-            "atanh":"arctanh",
-            "ceiling":"ceil",
-            "im":"imag",
-            "ln":"log",
-            "Max":"amax",
-            "Min":"amin",
-            "re":"real",
-            "Abs":"abs",
-            }
+        "acos": "arccos",
+        "acosh": "arccosh",
+        "arg": "angle",
+        "asin": "arcsin",
+        "asinh": "arcsinh",
+        "atan": "arctan",
+        "atan2": "arctan2",
+        "atanh": "arctanh",
+        "ceiling": "ceil",
+        "im": "imag",
+        "ln": "log",
+        "Max": "amax",
+        "Min": "amin",
+        "re": "real",
+        "Abs": "abs",
+    }
 
     # Strings that should be translated
     numpy_not_functions = {
-            'pi':'np.pi',
-            'oo':'np.inf',
-            'E' :'np.e',
-            }
+        'pi': 'np.pi',
+        'oo': 'np.inf',
+        'E': 'np.e',
+    }
 
     ###
     # python math
@@ -344,28 +372,23 @@ class Lambdifier(object):
 
     # Functions that are the same in math
     math_functions_same = [
-            'sin', 'cos', 'tan',
-            'asin', 'acos', 'atan', 'atan2',
-            'sinh', 'cosh', 'tanh',
-            'asinh', 'acosh', 'atanh',
-            'exp', 'log', 'erf',
-            'sqrt',
-            'floor',
-            'factorial', 'gamma',
-            ]
+        'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2',
+        'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh',
+        'exp', 'log', 'erf', 'sqrt', 'floor', 'factorial', 'gamma',
+    ]
 
     # Functions with different names in math
     math_functions_different = {
-            'ceiling':'ceil',
-            'ln':'log',
-            'loggamma':'lgamma'
-            }
+        'ceiling': 'ceil',
+        'ln': 'log',
+        'loggamma': 'lgamma'
+    }
 
     # Strings that should be translated
     math_not_functions = {
-            'pi':'math.pi',
-            'E' :'math.e',
-            }
+        'pi': 'math.pi',
+        'E': 'math.e',
+    }
 
     ###
     # python cmath
@@ -373,45 +396,45 @@ class Lambdifier(object):
 
     # Functions that are the same in cmath
     cmath_functions_same = [
-            'sin', 'cos', 'tan',
-            'asin', 'acos', 'atan',
-            'sinh', 'cosh', 'tanh',
-            'asinh', 'acosh', 'atanh',
-            'exp', 'log',
-            'sqrt',
-            ]
+        'sin', 'cos', 'tan', 'asin', 'acos', 'atan',
+        'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh',
+        'exp', 'log', 'sqrt',
+    ]
 
     # Functions with different names in cmath
     cmath_functions_different = {
-            'ln':'log',
-            'arg':'phase',
-            }
+        'ln': 'log',
+        'arg': 'phase',
+    }
 
     # Strings that should be translated
     cmath_not_functions = {
-            'pi':'cmath.pi',
-            'E' :'cmath.e',
-            }
+        'pi': 'cmath.pi',
+        'E': 'cmath.e',
+    }
+
     ###
     # intervalmath
     ###
+
     interval_not_functions = {
-            'pi':'cmath.pi',
-            'E':'cmath.e'
-            }
+        'pi': 'math.pi',
+        'E': 'math.e'
+    }
+
     interval_functions_same = [
-       'sin' , 'cos', 'exp', 'tan', 'atan', 'log',
-       'sqrt','cosh', 'sinh', 'tanh', 'floor',
-       'acos', 'asin', 'acosh', 'asinh', 'atanh',
-       'Abs', 'And', 'Or'
-       ]
+        'sin', 'cos', 'exp', 'tan', 'atan', 'log',
+        'sqrt', 'cosh', 'sinh', 'tanh', 'floor',
+        'acos', 'asin', 'acosh', 'asinh', 'atanh',
+        'Abs', 'And', 'Or'
+    ]
 
     interval_functions_different = {
-            'Min': 'imin',
-            'Max': 'imax',
-            'ceiling':'ceil',
+        'Min': 'imin',
+        'Max': 'imax',
+        'ceiling': 'ceil',
 
-            }
+    }
 
     ###
     # mpmath, etc
@@ -431,6 +454,8 @@ class Lambdifier(object):
             dict_str.update(self.math_not_functions)
         if self.use_python_cmath:
             dict_str.update(self.cmath_not_functions)
+        if self.use_interval:
+            dict_str.update(self.interval_not_functions)
         return dict_str
 
     # For functions
@@ -438,24 +463,24 @@ class Lambdifier(object):
         dict_fun = dict(self.builtin_functions_different)
         if self.use_np:
             for s in self.numpy_functions_same:
-                dict_fun[s] = 'np.'+s
-            for k, v in self.numpy_functions_different.iteritems():
-                dict_fun[k] = 'np.'+v
+                dict_fun[s] = 'np.' + s
+            for k, v in self.numpy_functions_different.items():
+                dict_fun[k] = 'np.' + v
         if self.use_python_math:
             for s in self.math_functions_same:
-                dict_fun[s] = 'math.'+s
-            for k, v in self.math_functions_different.iteritems():
-                dict_fun[k] = 'math.'+v
+                dict_fun[s] = 'math.' + s
+            for k, v in self.math_functions_different.items():
+                dict_fun[k] = 'math.' + v
         if self.use_python_cmath:
             for s in self.cmath_functions_same:
-                dict_fun[s] = 'cmath.'+s
-            for k, v in self.cmath_functions_different.iteritems():
-                dict_fun[k] = 'cmath.'+v
+                dict_fun[s] = 'cmath.' + s
+            for k, v in self.cmath_functions_different.items():
+                dict_fun[k] = 'cmath.' + v
         if self.use_interval:
             for s in self.interval_functions_same:
-                dict_fun[s] = 'imath.'+s
-            for k, v in self.interval_functions_different.iteritems():
-                dict_fun[k] = 'imath.'+v
+                dict_fun[s] = 'imath.' + s
+            for k, v in self.interval_functions_different.items():
+                dict_fun[k] = 'imath.' + v
         return dict_fun
 
     ##############################################################################
@@ -469,7 +494,9 @@ class Lambdifier(object):
         Other expressions are (head_string, mid_tree, tail_str).
         Expressions that do not contain functions are directly returned.
 
-        Examples:
+        Examples
+        ========
+
         >>> from sympy.abc import x, y, z
         >>> from sympy import Integral, sin
         >>> from sympy.plotting.experimental_lambdify import Lambdifier
@@ -510,7 +537,9 @@ class Lambdifier(object):
     def tree2str(cls, tree):
         """Converts a tree to string without translations.
 
-        Examples:
+        Examples
+        ========
+
         >>> from sympy.abc import x, y, z
         >>> from sympy import Integral, sin
         >>> from sympy.plotting.experimental_lambdify import Lambdifier
@@ -541,7 +570,7 @@ class Lambdifier(object):
     def translate_str(self, estr):
         """Translate substrings of estr using in order the dictionaries in
         dict_tuple_str."""
-        for pattern, repl in self.dict_str.iteritems():
+        for pattern, repl in self.dict_str.items():
                 estr = re.sub(pattern, repl, estr)
         return estr
 
@@ -563,7 +592,17 @@ class Lambdifier(object):
                 template = 'float(%s)' % template
             elif self.complex_wrap_evalf:
                 template = 'complex(%s)' % template
-            return template % (func_name, self.tree2str(argtree))
+
+            # Wrapping should only happen on the outermost expression, which
+            # is the only thing we know will be a number.
+            float_wrap_evalf = self.float_wrap_evalf
+            complex_wrap_evalf = self.complex_wrap_evalf
+            self.float_wrap_evalf = False
+            self.complex_wrap_evalf = False
+            ret =  template % (func_name, self.tree2str_translate(argtree))
+            self.float_wrap_evalf = float_wrap_evalf
+            self.complex_wrap_evalf = complex_wrap_evalf
+            return ret
 
     ##############################################################################
     # The namespace constructors
@@ -598,9 +637,10 @@ class Lambdifier(object):
             # Either one of those can be used but not all at the same time.
             # The code considers the sin example as the right one.
             regexlist = [
-                    r'<class \'sympy[\w.]*?.([\w]*)\'>$', # the example Integral
-                    r'<function ([\w]*) at 0x[\w]*>$',    # the example sqrt
-                    ]
+                r'<class \'sympy[\w.]*?.([\w]*)\'>$',
+                # the example Integral
+                r'<function ([\w]*) at 0x[\w]*>$',    # the example sqrt
+            ]
             for r in regexlist:
                 m = re.match(r, funcname)
                 if m is not None:
@@ -611,11 +651,11 @@ class Lambdifier(object):
             for a in expr.args:
                 if (isinstance(a, Symbol) or
                     isinstance(a, NumberSymbol) or
-                    a in [I, zoo, oo]):
+                        a in [I, zoo, oo]):
                     continue
                 else:
                     args_dict.update(cls.sympy_expression_namespace(a))
-            args_dict.update({funcname : expr.func})
+            args_dict.update({funcname: expr.func})
             return args_dict
 
     @staticmethod

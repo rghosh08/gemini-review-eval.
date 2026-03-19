@@ -15,6 +15,7 @@ the user:
     >>> x, y, z, t = symbols('x y z t')
     >>> k, m, n = symbols('k m n', integer=True)
     >>> f, g, h = symbols('f g h', cls=Function)
+    >>> init_printing()
 
 So starting 'isympy' is equivalent to starting Python (or IPython) and
 executing the above commands by hand.  It is intended for easy and quick
@@ -50,17 +51,17 @@ COMMAND LINE OPTIONS
 -t TYPES, --types=TYPES
 
     Setup the ground types for the polys.  By default, gmpy ground types
-    are used if gmpy is installed, otherwise it falls back to python
+    are used if gmpy2 or gmpy is installed, otherwise it falls back to python
     ground types, which are a little bit slower.  You can manually
     choose python ground types even if gmpy is installed (e.g., for
     testing purposes):
 
         $isympy -t python
 
-    TYPES must be one of 'gmpy', 'python', or 'sympy'
+    TYPES must be one of 'gmpy', 'gmpy1' or 'python'
 
-    Note that sympy ground types are not supported, and should be used
-    only for experimental purposes.
+    Note that the ground type gmpy1 is primarily intended for testing; it
+    forces the use of gmpy version 1 even if gmpy2 is available.
 
     This is the same as setting the environment variable
     SYMPY_GROUND_TYPES to the given ground type (e.g.,
@@ -172,18 +173,20 @@ See also isympy --help.
 
 """
 
-import os, sys, warnings
-
+import os
+import sys
 
 # hook in-tree SymPy into Python path, if possible
 
 isympy_path = os.path.abspath(__file__)
-isympy_dir  = os.path.dirname(isympy_path)
-sympy_top   = os.path.split(isympy_dir)[0]
-sympy_dir   = os.path.join(sympy_top, 'sympy')
+isympy_dir = os.path.dirname(isympy_path)
+sympy_top = os.path.split(isympy_dir)[0]
+sympy_dir = os.path.join(sympy_top, 'sympy')
 
 if os.path.isdir(sympy_dir):
     sys.path.insert(0, sympy_top)
+
+# DO NOT IMPORT SYMPY HERE!
 
 def main():
     from optparse import OptionParser
@@ -193,15 +196,24 @@ def main():
         # below because optparse line wraps it weird.  The argparse module
         # allows you to disable this, though, but it's only available in
         # Python 2.7+.
-        print __doc__ # the docstring of this module above
+        print(__doc__)  # the docstring of this module above
+
+    VERSION = None
+    if '--version' in sys.argv:
+        # We cannot import sympy before this is run, because flags like -C and
+        # -t set environment variables that must be set before SymPy is
+        # imported. The only thing we need to import it for is to get the
+        # version, which only matters with the --version flag.
+        import sympy
+        VERSION = sympy.__version__
     usage = 'usage: isympy [options] -- [ipython options]'
     parser = OptionParser(
         usage=usage,
-        version='0.7.1-git',
+        version=VERSION,
         # XXX: We need a more centralized place to store the version.
         # It is currently stored in sympy.__version__, but we can't yet
         # import sympy at this point.
-        )
+    )
 
     parser.add_option(
         '-c', '--console',
@@ -226,10 +238,9 @@ def main():
         dest='types',
         action='store',
         default=None,
-        choices=['gmpy', 'python', 'sympy'],
-        help='setup ground types: gmpy | python | sympy; defaults to gmpy if '
-        'gmpy is installed, otherwise python (note that sympy ground types are '
-        'not supported and should be used for experimental purposes only)')
+        choices=['gmpy', 'gmpy1', 'python'],
+        help='setup ground types: gmpy | gmpy1 | python; defaults to gmpy if gmpy2 '
+        'or gmpy is installed, otherwise python')
 
     parser.add_option(
         '-o', '--order',
@@ -308,13 +319,21 @@ def main():
     if session is not None:
         ipython = session == 'ipython'
     else:
-        ipython = None
+        try:
+            import IPython
+            ipython = True
+        except ImportError:
+            if not options.quiet:
+                from sympy.interactive.session import no_ipython
+                print(no_ipython)
+            ipython = False
 
     args = {
-        'pretty_print' : True,
-        'use_unicode'  : None,
-        'order'        : None,
-        'argv'         : ipy_args,
+        'pretty_print': True,
+        'use_unicode':  None,
+        'use_latex':    None,
+        'order':        None,
+        'argv':         ipy_args,
     }
 
     if options.pretty == 'unicode':
@@ -330,10 +349,6 @@ def main():
     args['quiet'] = options.quiet
     args['auto_symbols'] = options.auto_symbols or options.interactive
     args['auto_int_to_Integer'] = options.auto_int_to_Integer or options.interactive
-
-
-    from sympy.utilities.exceptions import SymPyDeprecationWarning
-    warnings.simplefilter("always", SymPyDeprecationWarning)
 
     from sympy.interactive import init_session
     init_session(ipython, **args)

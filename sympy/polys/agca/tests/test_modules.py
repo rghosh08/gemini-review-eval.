@@ -6,10 +6,11 @@ from sympy.abc import x, y, z
 from sympy.utilities.pytest import raises
 from sympy import S
 
+
 def test_FreeModuleElement():
-    M = QQ[x].free_module(3)
+    M = QQ.old_poly_ring(x).free_module(3)
     e = M.convert([1, x, x**2])
-    f = [QQ[x].convert(1), QQ[x].convert(x), QQ[x].convert(x**2)]
+    f = [QQ.old_poly_ring(x).convert(1), QQ.old_poly_ring(x).convert(x), QQ.old_poly_ring(x).convert(x**2)]
     assert list(e) == f
     assert f[0] == e[0]
     assert f[1] == e[1]
@@ -23,16 +24,17 @@ def test_FreeModuleElement():
     assert e - g == M.convert([1 - x, x, x**2])
     assert e != g
 
-    assert M.convert([x, x, x]) / QQ[x].convert(x) == [1, 1, 1]
-    R = QQ.poly_ring(x, order="ilex")
+    assert M.convert([x, x, x]) / QQ.old_poly_ring(x).convert(x) == [1, 1, 1]
+    R = QQ.old_poly_ring(x, order="ilex")
     assert R.free_module(1).convert([x]) / R.convert(x) == [1]
 
+
 def test_FreeModule():
-    M1 = FreeModule(QQ[x], 2)
-    assert M1 == FreeModule(QQ[x], 2)
-    assert M1 != FreeModule(QQ[y], 2)
-    assert M1 != FreeModule(QQ[x], 3)
-    M2 = FreeModule(QQ.poly_ring(x, order="ilex"), 2)
+    M1 = FreeModule(QQ.old_poly_ring(x), 2)
+    assert M1 == FreeModule(QQ.old_poly_ring(x), 2)
+    assert M1 != FreeModule(QQ.old_poly_ring(y), 2)
+    assert M1 != FreeModule(QQ.old_poly_ring(x), 3)
+    M2 = FreeModule(QQ.old_poly_ring(x, order="ilex"), 2)
 
     assert [x, 1] in M1
     assert [x] not in M1
@@ -40,7 +42,7 @@ def test_FreeModule():
     assert [1/(x + 1), 2] not in M1
 
     e = M1.convert([x, x**2 + 1])
-    X = QQ[x].convert(x)
+    X = QQ.old_poly_ring(x).convert(x)
     assert e == [X, X**2 + 1]
     assert e == [x, x**2 + 1]
     assert 2*e == [2*x, 2*x**2 + 2]
@@ -57,7 +59,7 @@ def test_FreeModule():
     assert [1/(x + 1), 2] in M2
 
     e = M2.convert([x, x**2 + 1])
-    X = QQ.poly_ring(x, order="ilex").convert(x)
+    X = QQ.old_poly_ring(x, order="ilex").convert(x)
     assert e == [X, X**2 + 1]
     assert e == [x, x**2 + 1]
     assert 2*e == [2*x, 2*x**2 + 2]
@@ -69,16 +71,18 @@ def test_FreeModule():
     assert X*e == [x**2, x**3 + x]
     assert e*X == [x**2, x**3 + x]
 
-    M3 = FreeModule(QQ[x, y], 2)
+    M3 = FreeModule(QQ.old_poly_ring(x, y), 2)
     assert M3.convert(e) == M3.convert([x, x**2 + 1])
 
     assert not M3.is_submodule(0)
     assert not M3.is_zero()
 
-    raises(NotImplementedError, lambda: ZZ[x].free_module(2))
+    raises(NotImplementedError, lambda: ZZ.old_poly_ring(x).free_module(2))
     raises(NotImplementedError, lambda: FreeModulePolyRing(ZZ, 2))
-    raises(CoercionFailed, lambda: M1.convert(QQ[x].free_module(3).convert([1, 2, 3])))
+    raises(CoercionFailed, lambda: M1.convert(QQ.old_poly_ring(x).free_module(3)
+           .convert([1, 2, 3])))
     raises(CoercionFailed, lambda: M3.convert(1))
+
 
 def test_ModuleOrder():
     o1 = ModuleOrder(lex, grlex, False)
@@ -91,8 +95,9 @@ def test_ModuleOrder():
     assert o1((1, 2, 3)) == (1, (5, (2, 3)))
     assert o2((1, 2, 3)) == (-1, (2, 3))
 
+
 def test_SubModulePolyRing_global():
-    R = QQ[x, y]
+    R = QQ.old_poly_ring(x, y)
     F = R.free_module(3)
     Fd = F.submodule([1, 0, 0], [1, 2, 0], [1, 2, 3])
     M = F.submodule([x**2 + y**2, 1, 0], [x, y, 1])
@@ -130,10 +135,11 @@ def test_SubModulePolyRing_global():
 
     assert F.submodule([x, x, x]) != F.submodule([x, x, x], order="ilex")
 
+
 def test_SubModulePolyRing_local():
-    R = QQ.poly_ring(x, y, order=ilex)
+    R = QQ.old_poly_ring(x, y, order=ilex)
     F = R.free_module(3)
-    Fd = F.submodule([1+x, 0, 0], [1+y, 2+2*y, 0], [1, 2, 3])
+    Fd = F.submodule([1 + x, 0, 0], [1 + y, 2 + 2*y, 0], [1, 2, 3])
     M = F.submodule([x**2 + y**2, 1, 0], [x, y, 1])
 
     assert F == Fd
@@ -155,13 +161,16 @@ def test_SubModulePolyRing_local():
     assert M.contains([y**2, 1 - x*y, -x])
 
     assert F.submodule([1 + x, 0, 0]) == F.submodule([1, 0, 0])
-    assert F.submodule([1, 0, 0], [0, 1, 0]).union(F.submodule([0, 0, 1 + x*y])) == F
+    assert F.submodule(
+        [1, 0, 0], [0, 1, 0]).union(F.submodule([0, 0, 1 + x*y])) == F
 
     raises(ValueError, lambda: M.submodule([1, 0, 0]))
 
+
 def test_SubModulePolyRing_nontriv_global():
-    R = QQ[x, y, z]
+    R = QQ.old_poly_ring(x, y, z)
     F = R.free_module(1)
+
     def contains(I, f):
         return F.submodule(*[[g] for g in I]).contains([f])
 
@@ -170,25 +179,29 @@ def test_SubModulePolyRing_nontriv_global():
     assert not contains([x, y], 1)
     assert not contains([x, y], z)
     assert contains([x**2 + y, x**2 + x], x - y)
-    assert not contains([x+y+z, x*y+x*z+y*z, x*y*z], x**2)
-    assert contains([x+y+z, x*y+x*z+y*z, x*y*z], x**3)
-    assert contains([x+y+z, x*y+x*z+y*z, x*y*z], x**4)
-    assert not contains([x+y+z, x*y+x*z+y*z, x*y*z], x*y**2)
-    assert contains([x+y+z, x*y+x*z+y*z, x*y*z], x**4 + y**3 + 2*z*y*x)
-    assert contains([x+y+z, x*y+x*z+y*z, x*y*z], x*y*z)
-    assert contains([x, 1+x+y, 5-7*y], 1)
-    assert contains([x**3+y**3, y**3+z**3, z**3+x**3, x**2*y + x**2*z + y**2*z],
-                    x**3)
-    assert not contains([x**3+y**3, y**3+z**3, z**3+x**3, x**2*y + x**2*z + y**2*z],
-                        x**2 + y**2)
+    assert not contains([x + y + z, x*y + x*z + y*z, x*y*z], x**2)
+    assert contains([x + y + z, x*y + x*z + y*z, x*y*z], x**3)
+    assert contains([x + y + z, x*y + x*z + y*z, x*y*z], x**4)
+    assert not contains([x + y + z, x*y + x*z + y*z, x*y*z], x*y**2)
+    assert contains([x + y + z, x*y + x*z + y*z, x*y*z], x**4 + y**3 + 2*z*y*x)
+    assert contains([x + y + z, x*y + x*z + y*z, x*y*z], x*y*z)
+    assert contains([x, 1 + x + y, 5 - 7*y], 1)
+    assert contains(
+        [x**3 + y**3, y**3 + z**3, z**3 + x**3, x**2*y + x**2*z + y**2*z],
+        x**3)
+    assert not contains(
+        [x**3 + y**3, y**3 + z**3, z**3 + x**3, x**2*y + x**2*z + y**2*z],
+        x**2 + y**2)
 
     # compare local order
-    assert not contains([x*(1+x+y), y*(1+z)], x)
-    assert not contains([x*(1+x+y), y*(1+z)], x + y)
+    assert not contains([x*(1 + x + y), y*(1 + z)], x)
+    assert not contains([x*(1 + x + y), y*(1 + z)], x + y)
+
 
 def test_SubModulePolyRing_nontriv_local():
-    R = QQ.poly_ring(x, y, z, order=ilex)
+    R = QQ.old_poly_ring(x, y, z, order=ilex)
     F = R.free_module(1)
+
     def contains(I, f):
         return F.submodule(*[[g] for g in I]).contains([f])
 
@@ -197,12 +210,13 @@ def test_SubModulePolyRing_nontriv_local():
     assert not contains([x, y], 1)
     assert not contains([x, y], z)
     assert contains([x**2 + y, x**2 + x], x - y)
-    assert not contains([x+y+z, x*y+x*z+y*z, x*y*z], x**2)
-    assert contains([x*(1+x+y), y*(1+z)], x)
-    assert contains([x*(1+x+y), y*(1+z)], x + y)
+    assert not contains([x + y + z, x*y + x*z + y*z, x*y*z], x**2)
+    assert contains([x*(1 + x + y), y*(1 + z)], x)
+    assert contains([x*(1 + x + y), y*(1 + z)], x + y)
+
 
 def test_syzygy():
-    R = QQ[x, y, z]
+    R = QQ.old_poly_ring(x, y, z)
     M = R.free_module(1).submodule([x*y], [y*z], [x*z])
     S = R.free_module(3).submodule([0, x, -y], [z, -x, 0])
     assert M.syzygy_module() == S
@@ -214,45 +228,49 @@ def test_syzygy():
     F = R.free_module(3)
     assert F.submodule(*F.basis()).syzygy_module() == F.submodule()
 
-    R2 = QQ[x, y, z] / [x*y*z]
+    R2 = QQ.old_poly_ring(x, y, z) / [x*y*z]
     M3 = R2.free_module(1).submodule([x*y], [y*z], [x*z])
     S3 = R2.free_module(3).submodule([z, 0, 0], [0, x, 0], [0, 0, y])
     assert M3.syzygy_module() == S3
 
+
 def test_in_terms_of_generators():
-    R = QQ.poly_ring(x, order="ilex")
+    R = QQ.old_poly_ring(x, order="ilex")
     M = R.free_module(2).submodule([2*x, 0], [1, 2])
-    assert M.in_terms_of_generators([x, x]) == [R.convert(S(1)/4), R.convert(x/2)]
+    assert M.in_terms_of_generators(
+        [x, x]) == [R.convert(S(1)/4), R.convert(x/2)]
     raises(ValueError, lambda: M.in_terms_of_generators([1, 0]))
 
     M = R.free_module(2) / ([x, 0], [1, 1])
     SM = M.submodule([1, x])
     assert SM.in_terms_of_generators([2, 0]) == [R.convert(-2/(x - 1))]
 
-    R = QQ[x, y] / [x**2 - y**2]
+    R = QQ.old_poly_ring(x, y) / [x**2 - y**2]
     M = R.free_module(2)
     SM = M.submodule([x, 0], [0, y])
-    assert SM.in_terms_of_generators([x**2, x**2]) == [R.convert(x), R.convert(y)]
+    assert SM.in_terms_of_generators(
+        [x**2, x**2]) == [R.convert(x), R.convert(y)]
+
 
 def test_QuotientModuleElement():
-    R = QQ[x]
+    R = QQ.old_poly_ring(x)
     F = R.free_module(3)
     N = F.submodule([1, x, x**2])
     M = F/N
     e = M.convert([x**2, 2, 0])
 
-    assert M.convert([x+1, x**2+x, x**3+x**2]) == 0
+    assert M.convert([x + 1, x**2 + x, x**3 + x**2]) == 0
     assert e == [x**2, 2, 0] + N == F.convert([x**2, 2, 0]) + N == \
-           M.convert(F.convert([x**2, 2, 0]))
+        M.convert(F.convert([x**2, 2, 0]))
 
     assert M.convert([x**2 + 1, 2*x + 2, x**2]) == e + [0, x, 0] == \
-           e + M.convert([0, x, 0]) == e + F.convert([0, x, 0])
+        e + M.convert([0, x, 0]) == e + F.convert([0, x, 0])
     assert M.convert([x**2 + 1, 2, x**2]) == e - [0, x, 0] == \
-           e - M.convert([0, x, 0]) == e - F.convert([0, x, 0])
+        e - M.convert([0, x, 0]) == e - F.convert([0, x, 0])
     assert M.convert([0, 2, 0]) == M.convert([x**2, 4, 0]) - e == \
-           [x**2, 4, 0] - e == F.convert([x**2, 4, 0]) - e
+        [x**2, 4, 0] - e == F.convert([x**2, 4, 0]) - e
     assert M.convert([x**3 + x**2, 2*x + 2, 0]) == (1 + x)*e == \
-           R.convert(1 + x)*e == e*(1 + x) == e*R.convert(1 + x)
+        R.convert(1 + x)*e == e*(1 + x) == e*R.convert(1 + x)
     assert -e == [-x**2, -2, 0]
 
     f = [x, x, 0] + N
@@ -268,8 +286,9 @@ def test_QuotientModuleElement():
     assert M2.convert(M.convert([2, x, x**2])) == [2, x, 0]
     assert M.convert(M4.convert([2, 0, 0])) == [2, 0, 0]
 
+
 def test_QuotientModule():
-    R = QQ[x]
+    R = QQ.old_poly_ring(x)
     F = R.free_module(3)
     N = F.submodule([1, x, x**2])
     M = F/N
@@ -296,11 +315,12 @@ def test_QuotientModule():
     M2 = M1.submodule([1, 0, 0], [0, 1, 0])
     assert M1 == M2
 
+
 def test_ModulesQuotientRing():
-    R = QQ.poly_ring(x, y, order=(("lex", x), ("ilex", y))) / [x**2 + 1]
+    R = QQ.old_poly_ring(x, y, order=(("lex", x), ("ilex", y))) / [x**2 + 1]
     M1 = R.free_module(2)
     assert M1 == R.free_module(2)
-    assert M1 != QQ[x].free_module(2)
+    assert M1 != QQ.old_poly_ring(x).free_module(2)
     assert M1 != R.free_module(3)
 
     assert [x, 1] in M1
@@ -338,8 +358,9 @@ def test_ModulesQuotientRing():
     assert F.submodule([1, 0, 0], [0, 1, 0]).union(F.submodule([0, 0, 1])) == F
     assert not M.is_submodule(0)
 
+
 def test_module_mul():
-    R = QQ[x]
+    R = QQ.old_poly_ring(x)
     M = R.free_module(2)
     S1 = M.submodule([x, 0], [0, x])
     S2 = M.submodule([x**2, 0], [0, x**2])
@@ -348,9 +369,10 @@ def test_module_mul():
     assert I*M == M*I == S1 == x*M == M*x
     assert I*S1 == S2 == x*S1
 
+
 def test_intersection():
     # SCA, example 2.8.5
-    F = QQ[x, y].free_module(2)
+    F = QQ.old_poly_ring(x, y).free_module(2)
     M1 = F.submodule([x, y], [y, 1])
     M2 = F.submodule([0, y - 1], [x, 1], [y, x])
     I = F.submodule([x, y], [y**2 - y, y - 1], [x*y + y, x + 1])
@@ -362,12 +384,13 @@ def test_intersection():
 
     assert F.submodule([x, y]).intersect(F.submodule([y, x])).is_zero()
 
+
 def test_quotient():
     # SCA, example 2.8.6
-    R = QQ[x, y, z]
+    R = QQ.old_poly_ring(x, y, z)
     F = R.free_module(2)
     assert F.submodule([x*y, x*z], [y*z, x*y]).module_quotient(
-        F.submodule([y,z], [z,y])) == QQ[x, y, z].ideal(x**2*y**2 - x*y*z**2)
+        F.submodule([y, z], [z, y])) == QQ.old_poly_ring(x, y, z).ideal(x**2*y**2 - x*y*z**2)
     assert F.submodule([x, y]).module_quotient(F.submodule()).is_whole_ring()
 
     M = F.submodule([x**2, x**2], [y**2, y**2])
@@ -377,8 +400,9 @@ def test_quotient():
     for i, g in enumerate(q.gens):
         assert g*N.gens[0] == sum(c*x for c, x in zip(rel[i], M.gens))
 
+
 def test_groebner_extendend():
-    M = QQ[x,y,z].free_module(3).submodule([x + 1, y, 1], [x*y, z, z**2])
+    M = QQ.old_poly_ring(x, y, z).free_module(3).submodule([x + 1, y, 1], [x*y, z, z**2])
     G, R = M._groebner_vec(extended=True)
     for i, g in enumerate(G):
         assert g == sum(c*gen for c, gen in zip(R[i], M.gens))

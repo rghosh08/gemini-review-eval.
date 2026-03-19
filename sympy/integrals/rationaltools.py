@@ -1,9 +1,12 @@
 """This module implements tools for integrating rational functions. """
 
-from sympy import S, Symbol, symbols, I, log, atan, \
-    roots, collect, solve, RootSum, Lambda, cancel, Dummy
+from __future__ import print_function, division
 
-from sympy.polys import Poly, subresultants, resultant, ZZ
+from sympy import S, Symbol, symbols, I, log, atan, \
+    roots, RootSum, Lambda, cancel, Dummy
+
+from sympy.polys import Poly, resultant, ZZ
+from sympy.core.compatibility import range
 
 def ratint(f, x, **flags):
     """Performs indefinite integration of rational functions.
@@ -35,7 +38,7 @@ def ratint(f, x, **flags):
     else:
         p, q = f
 
-    p, q = Poly(p, x, composite=False), Poly(q, x, composite=False)
+    p, q = Poly(p, x, composite=False, field=True), Poly(q, x, composite=False, field=True)
 
     coeff, p, q = p.cancel(q)
     poly, p = p.div(q)
@@ -74,8 +77,7 @@ def ratint(f, x, **flags):
             else:
                 p, q = f
 
-                atoms = p.atoms() \
-                      | q.atoms()
+                atoms = p.atoms() | q.atoms()
 
             for elt in atoms - set([x]):
                 if not elt.is_real:
@@ -88,19 +90,24 @@ def ratint(f, x, **flags):
 
         if not real:
             for h, q in L:
-                eps += RootSum(q, Lambda(t, t*log(h.as_expr())), quadratic=True)
+                _, h = h.primitive()
+                eps += RootSum(
+                    q, Lambda(t, t*log(h.as_expr())), quadratic=True)
         else:
             for h, q in L:
+                _, h = h.primitive()
                 R = log_to_real(h, q, x, t)
 
                 if R is not None:
                     eps += R
                 else:
-                    eps += RootSum(q, Lambda(t, t*log(h.as_expr())), quadratic=True)
+                    eps += RootSum(
+                        q, Lambda(t, t*log(h.as_expr())), quadratic=True)
 
         result += eps
 
     return coeff*result
+
 
 def ratint_ratpart(f, g, x):
     """
@@ -131,6 +138,8 @@ def ratint_ratpart(f, g, x):
 
     ratint, ratint_logpart
     """
+    from sympy import solve
+
     f = Poly(f, x)
     g = Poly(g, x)
 
@@ -139,8 +148,8 @@ def ratint_ratpart(f, g, x):
     n = u.degree()
     m = v.degree()
 
-    A_coeffs = [ Dummy('a' + str(n-i)) for i in xrange(0, n) ]
-    B_coeffs = [ Dummy('b' + str(m-i)) for i in xrange(0, m) ]
+    A_coeffs = [ Dummy('a' + str(n - i)) for i in range(0, n) ]
+    B_coeffs = [ Dummy('b' + str(m - i)) for i in range(0, m) ]
 
     C_coeffs = A_coeffs + B_coeffs
 
@@ -158,6 +167,7 @@ def ratint_ratpart(f, g, x):
     log_part = cancel(B/v.as_expr(), x)
 
     return rat_part, log_part
+
 
 def ratint_logpart(f, g, x, t=None):
     """
@@ -198,9 +208,10 @@ def ratint_logpart(f, g, x, t=None):
     t = t or Dummy('t')
     a, b = g, f - g.diff()*Poly(t, x)
 
-    R = subresultants(a, b)
+    res, R = resultant(a, b, includePRS=True)
+    res = Poly(res, t, composite=False)
 
-    res = Poly(resultant(a, b), t, composite=False)
+    assert res, "BUG: resultant(%s, %s) can't be zero" % (a, b)
 
     R_map, H = {}, []
 
@@ -208,7 +219,7 @@ def ratint_logpart(f, g, x, t=None):
         R_map[r.degree()] = r
 
     def _include_sign(c, sqf):
-        if c < 0:
+        if (c < 0) == True:
             h, k = sqf[0]
             sqf[0] = h*c, k
 
@@ -236,11 +247,12 @@ def ratint_logpart(f, g, x, t=None):
                 T = (inv*coeff).rem(q)
                 coeffs.append(T.as_expr())
 
-            h = Poly(dict(zip(h.monoms(), coeffs)), x)
+            h = Poly(dict(list(zip(h.monoms(), coeffs))), x)
 
             H.append((h, q))
 
     return H
+
 
 def log_to_atan(f, g):
     """
@@ -282,10 +294,11 @@ def log_to_atan(f, g):
         return 2*atan(p.as_expr())
     else:
         s, t, h = g.gcdex(-f)
-        u = (f*s+g*t).quo(h)
+        u = (f*s + g*t).quo(h)
         A = 2*atan(u.as_expr())
 
         return A + log_to_atan(s, t)
+
 
 def log_to_real(h, q, x, t):
     """
@@ -317,10 +330,11 @@ def log_to_real(h, q, x, t):
 
     log_to_atan
     """
+    from sympy import collect
     u, v = symbols('u,v', cls=Dummy)
 
-    H = h.as_expr().subs({t:u+I*v}).expand()
-    Q = q.as_expr().subs({t:u+I*v}).expand()
+    H = h.as_expr().subs({t: u + I*v}).expand()
+    Q = q.as_expr().subs({t: u + I*v}).expand()
 
     H_map = collect(H, I, evaluate=False)
     Q_map = collect(Q, I, evaluate=False)
@@ -337,8 +351,8 @@ def log_to_real(h, q, x, t):
 
     result = S(0)
 
-    for r_u in R_u.iterkeys():
-        C = Poly(c.subs({u:r_u}), v)
+    for r_u in R_u.keys():
+        C = Poly(c.subs({u: r_u}), v)
         R_v = roots(C, filter='R')
 
         if len(R_v) != C.count_roots():
@@ -348,13 +362,13 @@ def log_to_real(h, q, x, t):
             if not r_v.is_positive:
                 continue
 
-            D = d.subs({u:r_u, v:r_v})
+            D = d.subs({u: r_u, v: r_v})
 
             if D.evalf(chop=True) != 0:
                 continue
 
-            A = Poly(a.subs({u:r_u, v:r_v}), x)
-            B = Poly(b.subs({u:r_u, v:r_v}), x)
+            A = Poly(a.subs({u: r_u, v: r_v}), x)
+            B = Poly(b.subs({u: r_u, v: r_v}), x)
 
             AB = (A**2 + B**2).as_expr()
 
@@ -365,7 +379,7 @@ def log_to_real(h, q, x, t):
     if len(R_q) != q.count_roots():
         return None
 
-    for r in R_q.iterkeys():
+    for r in R_q.keys():
         result += r*log(h.as_expr().subs(t, r))
 
     return result

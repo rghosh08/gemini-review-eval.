@@ -2,8 +2,8 @@
 Kane's Method in Physics/Mechanics
 ==================================
 
-:mod:`mechanics` has been written for use with Kane's method of forming
-equations of motion [Kane1985]_. This document will describe Kane's Method
+:mod:`mechanics` provides functionality for deriving equations of motion
+using Kane's method [Kane1985]_. This document will describe Kane's method
 as used in this module, but not how the equations are actually derived.
 
 Structure of Equations
@@ -35,7 +35,7 @@ form:
 
  :math:`\mathbf{M}(q, t) \dot{u} = \mathbf{f}(q, \dot{q}, u, t)`
 
-For a non-holonomic system with "o" total speeds and "m" motion constraints, we
+For a non-holonomic system with `o` total speeds and `m` motion constraints, we
 will get o - m equations. The mass-matrix/forcing equations are then augmented
 in the following fashion:
 
@@ -50,10 +50,10 @@ in the following fashion:
 Kane's Method in Physics/Mechanics
 ==================================
 
-Formulation of the equations of motion in :mod:`mechanics` starts with creation
-of a ``KanesMethod`` object. Upon initialization of the ``KanesMethod`` object,
-an inertial reference frame needs to be supplied. along with some basic system
-information, suchs as coordinates and speeds ::
+The formulation of the equations of motion in :mod:`mechanics` starts with
+creation of a ``KanesMethod`` object. Upon initialization of the
+``KanesMethod`` object, an inertial reference frame needs to be supplied. along
+with some basic system information, suchs as coordinates and speeds ::
 
   >>> from sympy.physics.mechanics import *
   >>> N = ReferenceFrame('N')
@@ -114,7 +114,7 @@ below: ::
 
 A dictionary returning the solved :math:`\dot{q}`'s can also be solved for: ::
 
-  >>> mechanics_printing()
+  >>> mechanics_printing(pretty_print=False)
   >>> KM.kindiffdict()
   {q1': u1, q2': u2, q3': u3, q4': u4}
 
@@ -133,9 +133,9 @@ or ``(ReferenceFrame, Vector)`` to represent applied forces and torques. ::
   >>> KM = KanesMethod(N, [q], [u], [qd - u])
   >>> (fr, frstar) = KM.kanes_equations(FL, BL)
   >>> KM.mass_matrix
-  [5]
+  Matrix([[5]])
   >>> KM.forcing
-  [7]
+  Matrix([[7]])
 
 When there are motion constraints, the mass matrix is augmented by the
 :math:`k_{dnh}(q, t)` matrix, and the forcing vector by the :math:`f_{dnh}(q,
@@ -146,27 +146,13 @@ include the kinematic differential equations; the mass matrix is of size (n +
 o) x (n + o), or square and the size of all coordinates and speeds. ::
 
   >>> KM.mass_matrix_full
-  [1, 0]
-  [0, 5]
+  Matrix([
+  [1, 0],
+  [0, 5]])
   >>> KM.forcing_full
-  [u]
-  [7]
-
-The forcing vector can be linearized as well; its Jacobian is taken only with
-respect to the independent coordinates and speeds. The linearized forcing
-vector is of size (n + o) x (n - l + o - m), where l is the number of
-configuration constraints and m is the number of motion constraints. Two
-matrices are returned; the first is an "A" matrix, or the Jacobian with respect
-to the independent states, the second is a "B" matrix, or the Jacobian with
-respect to 'forces'; this can be an empty matrix if there are no 'forces'.
-Forces here are undefined functions of time (dynamic symbols); they are only
-allowed to be in the forcing vector and their derivatives are not allowed to be
-present. If dynamic symbols appear in the mass matrix or kinematic differential
-equations, an error with be raised. ::
-
-  >>> KM.linearize()[0]
-  [0, 1]
-  [0, 0]
+  Matrix([
+  [u],
+  [7]])
 
 Exploration of the provided examples is encouraged in order to gain more
 understanding of the ``KanesMethod`` object.

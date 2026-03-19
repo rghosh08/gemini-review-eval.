@@ -5,8 +5,12 @@ The purpose of this module is to expose decorators without any other
 dependencies, so that they can be easily imported anywhere in sympy/core.
 """
 
+from __future__ import print_function, division
+
 from functools import wraps
-from sympify import SympifyError, sympify
+from .sympify import SympifyError, sympify
+from sympy.core.compatibility import get_function_code
+
 
 def deprecated(**decorator_kwargs):
     """This is a decorator which can be used to mark functions
@@ -18,10 +22,11 @@ def deprecated(**decorator_kwargs):
         def new_func(*args, **kwargs):
             from sympy.utilities.exceptions import SymPyDeprecationWarning
             decorator_kwargs.setdefault('feature', func.__name__)
-            SymPyDeprecationWarning(**decorator_kwargs).warn()
+            SymPyDeprecationWarning(**decorator_kwargs).warn(stacklevel=3)
             return func(*args, **kwargs)
         return new_func
     return deprecated_decorator
+
 
 def _sympifyit(arg, retval=None):
     """decorator to smartly _sympify function arguments
@@ -44,6 +49,7 @@ def _sympifyit(arg, retval=None):
 
     return deco
 
+
 def __sympifyit(func, arg, retval=None):
     """decorator to _sympify `arg` argument for function `func`
 
@@ -51,10 +57,10 @@ def __sympifyit(func, arg, retval=None):
     """
 
     # we support f(a,b) only
-    assert func.func_code.co_argcount
+    if not get_function_code(func).co_argcount:
+        raise LookupError("func not found")
     # only b is _sympified
-    assert func.func_code.co_varnames[1] == arg
-
+    assert get_function_code(func).co_varnames[1] == arg
     if retval is None:
         @wraps(func)
         def __sympifyit_wrapper(a, b):
@@ -64,7 +70,11 @@ def __sympifyit(func, arg, retval=None):
         @wraps(func)
         def __sympifyit_wrapper(a, b):
             try:
-                return func(a, sympify(b, strict=True))
+                # If an external class has _op_priority, it knows how to deal
+                # with sympy objects. Otherwise, it must be converted.
+                if not hasattr(b, '_op_priority'):
+                    b = sympify(b, strict=True)
+                return func(a, b)
             except SympifyError:
                 return retval
 

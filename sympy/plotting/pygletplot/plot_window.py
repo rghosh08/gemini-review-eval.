@@ -1,3 +1,5 @@
+from __future__ import print_function, division
+
 from pyglet.gl import *
 from managed_window import ManagedWindow
 
@@ -5,6 +7,7 @@ from plot_camera import PlotCamera
 from plot_controller import PlotController
 
 from time import clock
+
 
 class PlotWindow(ManagedWindow):
 
@@ -43,7 +46,6 @@ class PlotWindow(ManagedWindow):
         self.push_handlers(self.controller)
 
         glClearColor(1.0, 1.0, 1.0, 0.0)
-        #glClearColor(0.95, 0.95, 0.95, 0.0)
         glClearDepth(1.0)
 
         glDepthFunc(GL_LESS)
@@ -59,8 +61,6 @@ class PlotWindow(ManagedWindow):
         if self.antialiasing:
             glHint(GL_LINE_SMOOTH_HINT, GL_NICEST)
             glHint(GL_POLYGON_SMOOTH_HINT, GL_NICEST)
-            #glHint(GL_LINE_SMOOTH_HINT, GL_DONT_CARE)
-            #glHint(GL_POLYGON_SMOOTH_HINT, GL_DONT_CARE)
 
         self.camera.setup_projection()
 
@@ -79,7 +79,7 @@ class PlotWindow(ManagedWindow):
         calc_verts_pos, calc_verts_len = 0, 0
         calc_cverts_pos, calc_cverts_len = 0, 0
 
-        should_update_caption = (clock()-self.last_caption_update >
+        should_update_caption = (clock() - self.last_caption_update >
                                  self.caption_update_interval)
 
         if len(self.plot._functions.values()) == 0:

@@ -1,6 +1,9 @@
 """The anti-commutator: ``{A,B} = A*B + B*A``."""
 
+from __future__ import print_function, division
+
 from sympy import S, Expr, Mul, Integer
+from sympy.core.compatibility import u
 from sympy.printing.pretty.stringpict import prettyForm
 
 from sympy.physics.quantum.operator import Operator
@@ -83,13 +86,14 @@ class AntiCommutator(Expr):
 
     @classmethod
     def eval(cls, a, b):
-        if not (a and b): return S.Zero
-        if a == b: return Integer(2)*a**2
+        if not (a and b):
+            return S.Zero
+        if a == b:
+            return Integer(2)*a**2
         if a.is_commutative or b.is_commutative:
             return Integer(2)*a*b
 
         # [xA,yB]  ->  xy*[A,B]
-        # from sympy.physics.qmul import QMul
         ca, nca = a.args_cnc()
         cb, ncb = b.args_cnc()
         c_part = ca + cb
@@ -99,7 +103,7 @@ class AntiCommutator(Expr):
         # Canonical ordering of arguments
         #The Commutator [A,B] is on canonical form if A < B.
         if a.compare(b) == 1:
-            return cls(b,a)
+            return cls(b, a)
 
     def doit(self, **hints):
         """ Evaluate anticommutator """
@@ -122,7 +126,8 @@ class AntiCommutator(Expr):
 
     def _sympyrepr(self, printer, *args):
         return "%s(%s,%s)" % (
-            self.__class__.__name__, printer._print(self.args[0]), printer._print(self.args[1])
+            self.__class__.__name__, printer._print(
+                self.args[0]), printer._print(self.args[1])
         )
 
     def _sympystr(self, printer, *args):
@@ -130,7 +135,7 @@ class AntiCommutator(Expr):
 
     def _pretty(self, printer, *args):
         pform = printer._print(self.args[0], *args)
-        pform = prettyForm(*pform.right((prettyForm(u','))))
+        pform = prettyForm(*pform.right((prettyForm(u(',')))))
         pform = prettyForm(*pform.right((printer._print(self.args[1], *args))))
         pform = prettyForm(*pform.parens(left='{', right='}'))
         return pform

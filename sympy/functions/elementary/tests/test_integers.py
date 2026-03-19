@@ -1,13 +1,14 @@
-from sympy import Symbol, floor, nan, oo, E, symbols, ceiling, pi, Rational, \
-        Float, I, sin, exp, log, factorial
+from sympy import AccumBounds, Symbol, floor, nan, oo, E, symbols, ceiling, pi, \
+        Rational, Float, I, sin, exp, log, factorial, frac
 
 from sympy.utilities.pytest import XFAIL
 
-def test_floor():
+x = Symbol('x')
+i = Symbol('i', imaginary=True)
+y = Symbol('y', real=True)
+k, n = symbols('k,n', integer=True)
 
-    x = Symbol('x')
-    y = Symbol('y', real=True)
-    k, n = symbols('k,n', integer=True)
+def test_floor():
 
     assert floor(nan) == nan
 
@@ -42,6 +43,8 @@ def test_floor():
 
     assert floor(I) == I
     assert floor(-I) == -I
+    e = floor(i)
+    assert e.func is floor and e.args[0] == i
 
     assert floor(oo*I) == oo*I
     assert floor(-oo*I) == -oo*I
@@ -100,12 +103,15 @@ def test_floor():
     assert floor(factorial(50)/exp(1)) == \
         11188719610782480504630258070757734324011354208865721592720336800
 
+    assert (floor(y) <= y) == True
+    assert (floor(y) > y) == False
+    assert (floor(x) <= x).is_Relational  # x could be non-real
+    assert (floor(x) > x).is_Relational
+    assert (floor(x) <= y).is_Relational  # arg is not same as rhs
+    assert (floor(x) > y).is_Relational
+
 
 def test_ceiling():
-
-    x = Symbol('x')
-    y = Symbol('y', real=True)
-    k, n = symbols('k,n', integer=True)
 
     assert ceiling(nan) == nan
 
@@ -140,6 +146,8 @@ def test_ceiling():
 
     assert ceiling(I) == I
     assert ceiling(-I) == -I
+    e = ceiling(i)
+    assert e.func is ceiling and e.args[0] == i
 
     assert ceiling(oo*I) == oo*I
     assert ceiling(-oo*I) == -oo*I
@@ -198,8 +206,38 @@ def test_ceiling():
     assert ceiling(factorial(50)/exp(1)) == \
         11188719610782480504630258070757734324011354208865721592720336801
 
+    assert (ceiling(y) >= y) == True
+    assert (ceiling(y) < y) == False
+    assert (ceiling(x) >= x).is_Relational  # x could be non-real
+    assert (ceiling(x) < x).is_Relational
+    assert (ceiling(x) >= y).is_Relational  # arg is not same as rhs
+    assert (ceiling(x) < y).is_Relational
+
+
+def test_frac():
+    assert isinstance(frac(x), frac)
+    assert frac(oo) == AccumBounds(0, 1)
+    assert frac(-oo) == AccumBounds(0, 1)
+
+    assert frac(n) == 0
+    assert frac(nan) == nan
+    assert frac(Rational(4, 3)) == Rational(1, 3)
+    assert frac(-Rational(4, 3)) == Rational(2, 3)
+
+    r = Symbol('r', real=True)
+    assert frac(I*r) == I*frac(r)
+    assert frac(1 + I*r) == I*frac(r)
+    assert frac(0.5 + I*r) == 0.5 + I*frac(r)
+    assert frac(n + I*r) == I*frac(r)
+    assert frac(n + I*k) == 0
+    assert frac(x + I*x) == frac(x + I*x)
+    assert frac(x + I*n) == frac(x)
+
+    assert frac(x).rewrite(floor) == x - floor(x)
+
+
 def test_series():
-    x,y = symbols('x,y')
+    x, y = symbols('x,y')
     assert floor(x).nseries(x, y, 100) == floor(y)
     assert ceiling(x).nseries(x, y, 100) == ceiling(y)
     assert floor(x).nseries(x, pi, 100) == 3
@@ -209,8 +247,9 @@ def test_series():
     assert floor(-x).nseries(x, 0, 100) == -1
     assert ceiling(-x).nseries(x, 0, 100) == 0
 
+
 @XFAIL
-def test_issue_1050():
-    assert floor(3 + pi*I + y*I) == 3 + floor(pi+y)*I
-    assert floor(3*I + pi*I + y*I) == floor(3+pi+y)*I
-    assert floor(3 + E + pi*I + y*I) == 5 + floor(pi+y)*I
+def test_issue_4149():
+    assert floor(3 + pi*I + y*I) == 3 + floor(pi + y)*I
+    assert floor(3*I + pi*I + y*I) == floor(3 + pi + y)*I
+    assert floor(3 + E + pi*I + y*I) == 5 + floor(pi + y)*I

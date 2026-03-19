@@ -6,15 +6,18 @@ Curve
 
 """
 
+from __future__ import division, print_function
+
 from sympy.core import sympify
 from sympy.core.compatibility import is_sequence
 from sympy.core.containers import Tuple
-from sympy.geometry.entity import GeometryEntity
+from sympy.geometry.entity import GeometryEntity, GeometrySet
 from sympy.geometry.point import Point
-from util import _symbol
+
+from .util import _symbol
 
 
-class Curve(GeometryEntity):
+class Curve(GeometrySet):
     """A curve in space.
 
     A curve is defined by parametric functions for the coordinates, a
@@ -45,12 +48,13 @@ class Curve(GeometryEntity):
     ========
 
     sympy.core.function.Function
+    sympy.polys.polyfuncs.interpolate
 
     Examples
     ========
 
-    >>> from sympy import sin, cos, Symbol
-    >>> from sympy.abc import t
+    >>> from sympy import sin, cos, Symbol, interpolate
+    >>> from sympy.abc import t, a
     >>> from sympy.geometry import Curve
     >>> C = Curve((sin(t), cos(t)), (t, 0, 2))
     >>> C.functions
@@ -59,15 +63,23 @@ class Curve(GeometryEntity):
     (t, 0, 2)
     >>> C.parameter
     t
-
+    >>> C = Curve((t, interpolate([1, 4, 9, 16], t)), (t, 0, 1)); C
+    Curve((t, t**2), (t, 0, 1))
+    >>> C.subs(t, 4)
+    Point2D(4, 16)
+    >>> C.arbitrary_point(a)
+    Point2D(a, a**2)
     """
 
     def __new__(cls, function, limits):
         fun = sympify(function)
         if not is_sequence(fun) or len(fun) != 2:
-            raise ValueError("Function argument should be (x(t), y(t)) but got %s" % str(function))
+            raise ValueError("Function argument should be (x(t), y(t)) "
+                "but got %s" % str(function))
         if not is_sequence(limits) or len(limits) != 3:
-            raise ValueError("Limit argument should be (t, tmin, tmax) but got %s" % str(limits))
+            raise ValueError("Limit argument should be (t, tmin, tmax) "
+                "but got %s" % str(limits))
+
         return GeometryEntity.__new__(cls, Tuple(*fun), Tuple(*limits))
 
     def _eval_subs(self, old, new):
@@ -77,7 +89,8 @@ class Curve(GeometryEntity):
     @property
     def free_symbols(self):
         """
-        Return a set of symbols other than the bound symbols used to parametrically define the Curve.
+        Return a set of symbols other than the bound symbols used to
+        parametrically define the Curve.
 
         Examples
         ========
@@ -181,13 +194,14 @@ class Curve(GeometryEntity):
 
         Examples
         ========
+
         >>> from sympy.geometry.curve import Curve
         >>> from sympy.abc import x
         >>> from sympy import pi
         >>> Curve((x, x), (x, 0, 1)).rotate(pi/2)
         Curve((-x, x), (x, 0, 1))
         """
-        from sympy.matrices.matrices import Matrix, rot_axis3
+        from sympy.matrices import Matrix, rot_axis3
         pt = -Point(pt or (0, 0))
         rv = self.translate(*pt.args)
         f = list(rv.functions)
@@ -205,6 +219,7 @@ class Curve(GeometryEntity):
 
         Examples
         ========
+
         >>> from sympy.geometry.curve import Curve
         >>> from sympy import pi
         >>> from sympy.abc import x
@@ -222,6 +237,7 @@ class Curve(GeometryEntity):
 
         Examples
         ========
+
         >>> from sympy.geometry.curve import Curve
         >>> from sympy import pi
         >>> from sympy.abc import x
@@ -267,13 +283,13 @@ class Curve(GeometryEntity):
         >>> from sympy.geometry import Curve
         >>> C = Curve([2*s, s**2], (s, 0, 2))
         >>> C.arbitrary_point()
-        Point(2*t, t**2)
+        Point2D(2*t, t**2)
         >>> C.arbitrary_point(C.parameter)
-        Point(2*s, s**2)
+        Point2D(2*s, s**2)
         >>> C.arbitrary_point(None)
-        Point(2*s, s**2)
+        Point2D(2*s, s**2)
         >>> C.arbitrary_point(Symbol('a'))
-        Point(2*a, a**2)
+        Point2D(2*a, a**2)
 
         """
         if parameter is None:
@@ -281,8 +297,10 @@ class Curve(GeometryEntity):
 
         tnew = _symbol(parameter, self.parameter)
         t = self.parameter
-        if tnew.name != t.name and tnew.name in (f.name for f in self.free_symbols):
-            raise ValueError('Symbol %s already appears in object and cannot be used as a parameter.' % tnew.name)
+        if (tnew.name != t.name and
+                tnew.name in (f.name for f in self.free_symbols)):
+            raise ValueError('Symbol %s already appears in object '
+                'and cannot be used as a parameter.' % tnew.name)
         return Point(*[w.subs(t, tnew) for w in self.functions])
 
     def plot_interval(self, parameter='t'):

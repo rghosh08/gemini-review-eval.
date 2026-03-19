@@ -1,14 +1,14 @@
-from sympy.core import Basic, Tuple, FiniteSet
-from sympy.core.sympify import sympify
-from sympy.core.compatibility import as_int
+from __future__ import print_function, division
+
+from sympy.core import Basic, Tuple
+from sympy.sets import FiniteSet
+from sympy.core.compatibility import as_int, range
 from sympy.combinatorics import Permutation as Perm
-from sympy.utilities.misc import default_sort_key
 from sympy.combinatorics.perm_groups import PermutationGroup
-from sympy.utilities.iterables import (rotate_left, has_variety,
-    is_sequence, minlex, unflatten, flatten)
-from sympy.utilities.randtest import _randrange
+from sympy.utilities.iterables import (minlex, unflatten, flatten)
 
 rmul = Perm.rmul
+
 
 class Polyhedron(Basic):
     """
@@ -66,7 +66,7 @@ class Polyhedron(Basic):
         Here we construct the Polyhedron object for a tetrahedron.
 
         >>> corners = [w, x, y, z]
-        >>> faces = [(0,1,2), (0,2,3), (0,3,1), (1,2,3)]
+        >>> faces = [(0, 1, 2), (0, 2, 3), (0, 3, 1), (1, 2, 3)]
 
         Next, allowed transformations of the polyhedron must be given. This
         is given as permutations of vertices.
@@ -78,13 +78,13 @@ class Polyhedron(Basic):
         permutation, Permutation(range(4)), is not included since it does
         not change the orientation of the vertices.)
 
-        >>> pgroup = [Permutation([[0,1,2], [3]]),\
-                      Permutation([[0,1,3], [2]]),\
-                      Permutation([[0,2,3], [1]]),\
-                      Permutation([[1,2,3], [0]]),\
-                      Permutation([[0,1], [2,3]]),\
-                      Permutation([[0,2], [1,3]]),\
-                      Permutation([[0,3], [1,2]])]
+        >>> pgroup = [Permutation([[0, 1, 2], [3]]), \
+                      Permutation([[0, 1, 3], [2]]), \
+                      Permutation([[0, 2, 3], [1]]), \
+                      Permutation([[1, 2, 3], [0]]), \
+                      Permutation([[0, 1], [2, 3]]), \
+                      Permutation([[0, 2], [1, 3]]), \
+                      Permutation([[0, 3], [1, 2]])]
 
         The Polyhedron is now constructed and demonstrated:
 
@@ -108,17 +108,17 @@ class Polyhedron(Basic):
         Here is a demonstration that applying p and p**2 for every p in
         pgroup generates all the orientations of a tetrahedron and no others:
 
-        >>> all = ( (w, x, y, z) ,\
-                    (x, y, w, z) ,\
-                    (y, w, x, z) ,\
-                    (w, z, x, y) ,\
-                    (z, w, y, x) ,\
-                    (w, y, z, x) ,\
-                    (y, z, w, x) ,\
-                    (x, z, y, w) ,\
-                    (z, y, x, w) ,\
-                    (y, x, z, w) ,\
-                    (x, w, z, y) ,\
+        >>> all = ( (w, x, y, z), \
+                    (x, y, w, z), \
+                    (y, w, x, z), \
+                    (w, z, x, y), \
+                    (z, w, y, x), \
+                    (w, y, z, x), \
+                    (y, z, w, x), \
+                    (x, z, y, w), \
+                    (z, y, x, w), \
+                    (y, x, z, w), \
+                    (x, w, z, y), \
                     (z, x, w, y) )
 
         >>> got = []
@@ -176,7 +176,7 @@ class Polyhedron(Basic):
         ---------------------------
 
         It is not necessary to enter any permutations, nor is necessary to
-        enter a complete set of transforations. In fact, for a polyhedron,
+        enter a complete set of transformations. In fact, for a polyhedron,
         all configurations can be constructed from just two permutations.
         For example, the orientations of a tetrahedron can be generated from
         an axis passing through a vertex and face and another axis passing
@@ -234,15 +234,17 @@ class Polyhedron(Basic):
 
         To rotate the square with a single permutation we can do:
 
-        >>> square.rotate(square.pgroup[0]); square.corners
+        >>> square.rotate(square.pgroup[0])
+        >>> square.corners
         (1, 3, 2, 4)
 
         To use more than one permutation (or to use one permutation more
         than once) it is more convenient to use the make_perm method:
 
-        >>> p011 = square.pgroup.make_perm([0,1,1]) # diag flip + 2 rotations
+        >>> p011 = square.pgroup.make_perm([0, 1, 1]) # diag flip + 2 rotations
         >>> square.reset() # return to initial orientation
-        >>> square.rotate(p011); square.corners
+        >>> square.rotate(p011)
+        >>> square.corners
         (4, 2, 3, 1)
 
         Thinking outside the box
@@ -261,8 +263,8 @@ class Polyhedron(Basic):
         >>> facelets = flatten([symbols(s+'1:5') for s in 'UFRBLD'])
         >>> def show():
         ...     pairs = unflatten(r2.corners, 2)
-        ...     print pairs[::2]
-        ...     print pairs[1::2]
+        ...     print(pairs[::2])
+        ...     print(pairs[1::2])
         ...
         >>> r2 = Polyhedron(facelets, pgroup=RubikGroup(2))
         >>> show()
@@ -294,7 +296,7 @@ class Polyhedron(Basic):
 
             4 faces:
 
-            (0,1,2) (0,2,3) (0,3,1) (1,2,3)
+            (0, 1, 2) (0, 2, 3) (0, 3, 1) (1, 2, 3)
 
         cube, cube_faces
         ----------------
@@ -306,9 +308,9 @@ class Polyhedron(Basic):
 
             6 faces:
 
-            (0,1,2,3)
-            (0,1,5,4) (1,2,6,5) (2,3,7,6) (0,3,7,4)
-            (4,5,6,7)
+            (0, 1, 2, 3)
+            (0, 1, 5, 4) (1, 2, 6, 5) (2, 3, 7, 6) (0, 3, 7, 4)
+            (4, 5, 6, 7)
 
         octahedron, octahedron_faces
         ----------------------------
@@ -321,8 +323,8 @@ class Polyhedron(Basic):
 
             8 faces:
 
-            (0,1,2) (0,2,3) (0,3,4) (0,1,4)
-            (1,2,5) (2,3,5) (3,4,5) (1,4,5)
+            (0, 1, 2) (0, 2, 3) (0, 3, 4) (0, 1, 4)
+            (1, 2, 5) (2, 3, 5) (3, 4, 5) (1, 4, 5)
 
         dodecahedron, dodecahedron_faces
         --------------------------------
@@ -336,10 +338,10 @@ class Polyhedron(Basic):
 
             12 faces:
 
-            (0,1,2,3,4)
-            (0,1,6,10,5) (1,2,7,11,6) (2,3,8,12,7) (3,4,9,13,8) (0,4,9,14,5)
-            (5,10,16,15,14) (6,10,16,17,11) (7,11,17,18,12) (8,12,18,19,13) (9,13,19,15,14)
-            (15,16,17,18,19)
+            (0, 1, 2, 3, 4) (0, 1, 6, 10, 5) (1, 2, 7, 11, 6)
+            (2, 3, 8, 12, 7) (3, 4, 9, 13, 8) (0, 4, 9, 14, 5)
+            (5, 10, 16, 15, 14) (6, 10, 16, 17, 11) (7, 11, 17, 18, 12)
+            (8, 12, 18, 19, 13) (9, 13, 19, 15, 14)(15, 16, 17, 18, 19)
 
         icosahedron, icosahedron_faces
         ------------------------------
@@ -353,10 +355,13 @@ class Polyhedron(Basic):
 
             20 faces:
 
-            (0,1,2) (0,2,3) (0,3,4) (0,4,5) (0,1,5)
-            (1,2,6) (2,3,7) (3,4,8) (4,5,9) (1,5,10)
-            (2,6,7) (3,7,8) (4,8,9) (5,9,10) (1,6,10)
-            (6,7,11,) (7,8,11) (8,9,11) (9,10,11) (6,10,11)
+            (0, 1, 2) (0, 2, 3) (0, 3, 4)
+            (0, 4, 5) (0, 1, 5) (1, 2, 6)
+            (2, 3, 7) (3, 4, 8) (4, 5, 9)
+            (1, 5, 10) (2, 6, 7) (3, 7, 8)
+            (4, 8, 9) (5, 9, 10) (1, 6, 10)
+            (6, 7, 11) (7, 8, 11) (8, 9, 11)
+            (9, 10, 11) (6, 10, 11)
 
         >>> from sympy.combinatorics.polyhedron import cube
         >>> cube.edges
@@ -375,12 +380,12 @@ class Polyhedron(Basic):
         [1] www.ocf.berkeley.edu/~wwu/articles/platonicsolids.pdf
 
         """
-        faces = [minlex(f, directed=False) for f in faces]
+        faces = [minlex(f, directed=False, is_set=True) for f in faces]
         corners, faces, pgroup = args = \
             [Tuple(*a) for a in (corners, faces, pgroup)]
         obj = Basic.__new__(cls, *args)
-        obj._corners = tuple(corners) # in order given
-        obj._faces = FiniteSet(faces)
+        obj._corners = tuple(corners)  # in order given
+        obj._faces = FiniteSet(*faces)
         if pgroup and pgroup[0].size != len(corners):
             raise ValueError("Permutation size unequal to number of corners.")
         # use the identity permutation if none are given
@@ -492,7 +497,6 @@ class Polyhedron(Basic):
         """
         if self._edges is None:
             output = set()
-            n = len(self.corners)
             for face in self.faces:
                 for i in range(len(face)):
                     edge = tuple(sorted([face[i], face[i - 1]]))
@@ -538,7 +542,7 @@ class Polyhedron(Basic):
         A non-physical "rotation" that is not prohibited by this method:
 
         >>> cube.reset()
-        >>> cube.rotate(Permutation([[1,2]], size=8))
+        >>> cube.rotate(Permutation([[1, 2]], size=8))
         >>> cube.corners
         (0, 2, 1, 3, 4, 5, 6, 7)
 
@@ -584,6 +588,7 @@ class Polyhedron(Basic):
         (0, 1, 2, 3)
         """
         self._corners = self.args[0]
+
 
 def _pgroup_calcs():
     """Return the permutation groups for each of the polyhedra and the face
@@ -632,9 +637,9 @@ def _pgroup_calcs():
     ... tetrahedron, cube, octahedron, dodecahedron, icosahedron)
     ...
     >>> polyhedra = (tetrahedron, cube, octahedron, dodecahedron, icosahedron)
-    >>> [h.pgroup.is_group() for h in polyhedra]
+    >>> [h.pgroup.is_group for h in polyhedra]
     ...
-    [False, False, False, False, False]
+    [True, True, True, True, True]
 
     Although tests in polyhedron's test suite check that powers of the
     permutations in the groups generate all permutations of the vertices
@@ -651,7 +656,7 @@ def _pgroup_calcs():
     ...             perms.add(p)
     ...
     ...     perms = [Permutation(p) for p in perms]
-    ...     assert PermutationGroup(perms).is_group()
+    ...     assert PermutationGroup(perms).is_group
 
     In addition to doing the above, the tests in the suite confirm that the
     faces are all present after the application of each permutation.
@@ -668,7 +673,7 @@ def _pgroup_calcs():
         # A map between face and the vertex of the double is made so that
         # after rotation the position of the vertices can be located
         fmap = dict(zip(ordered_faces,
-                         range(len(ordered_faces))))
+                        range(len(ordered_faces))))
         flat_faces = flatten(ordered_faces)
         new_pgroup = []
         for i, p in enumerate(pgroup):
@@ -679,29 +684,30 @@ def _pgroup_calcs():
             # enumerating the faces
             reorder = unflatten([c[j] for j in flat_faces], n)
             # make them canonical
-            reorder = [tuple(map(as_int, minlex(f, directed=False)))
-                for f in reorder]
+            reorder = [tuple(map(as_int,
+                       minlex(f, directed=False, is_set=True)))
+                       for f in reorder]
             # map face to vertex: the resulting list of vertices are the
             # permutation that we seek for the double
             new_pgroup.append(Perm([fmap[f] for f in reorder]))
         return new_pgroup
 
     tetrahedron_faces = [
-        (0, 1, 2), (0, 2, 3), (0, 3, 1), # upper 3
-        (1, 2, 3), # bottom
-        ]
+        (0, 1, 2), (0, 2, 3), (0, 3, 1),  # upper 3
+        (1, 2, 3),  # bottom
+    ]
 
     # cw from top
     #
     _t_pgroup = [
-        Perm([[1,2,3], [0]]), # cw from top
-        Perm([[0,1,2], [3]]), # cw from front face
-        Perm([[0,3,2], [1]]), # cw from back right face
-        Perm([[0,3,1], [2]]), # cw from back left face
-        Perm([[0,1], [2,3]]), # through front left edge
-        Perm([[0,2], [1,3]]), # through front right edge
-        Perm([[0,3], [1,2]]), # through back edge
-        ]
+        Perm([[1, 2, 3], [0]]),  # cw from top
+        Perm([[0, 1, 2], [3]]),  # cw from front face
+        Perm([[0, 3, 2], [1]]),  # cw from back right face
+        Perm([[0, 3, 1], [2]]),  # cw from back left face
+        Perm([[0, 1], [2, 3]]),  # through front left edge
+        Perm([[0, 2], [1, 3]]),  # through front right edge
+        Perm([[0, 3], [1, 2]]),  # through back edge
+    ]
 
     tetrahedron = Polyhedron(
         range(4),
@@ -709,29 +715,29 @@ def _pgroup_calcs():
         _t_pgroup)
 
     cube_faces = [
-    (0, 1, 2, 3), # upper
-    (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (0, 3, 7, 4), # middle 4
-    (4, 5, 6, 7), # lower
+        (0, 1, 2, 3),  # upper
+        (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (0, 3, 7, 4),  # middle 4
+        (4, 5, 6, 7),  # lower
     ]
 
     # U, D, F, B, L, R = up, down, front, back, left, right
     _c_pgroup = [Perm(p) for p in
         [
-        [1,2,3,0,5,6,7,4], # cw from top, U
-        [4,0,3,7,5,1,2,6], # cw from F face
-        [4,5,1,0,7,6,2,3], # cw from R face
+        [1, 2, 3, 0, 5, 6, 7, 4],  # cw from top, U
+        [4, 0, 3, 7, 5, 1, 2, 6],  # cw from F face
+        [4, 5, 1, 0, 7, 6, 2, 3],  # cw from R face
 
-        [1,0,4,5,2,3,7,6], # cw through UF edge
-        [6,2,1,5,7,3,0,4], # cw through UR edge
-        [6,7,3,2,5,4,0,1], # cw through UB edge
-        [3,7,4,0,2,6,5,1], # cw through UL edge
-        [4,7,6,5,0,3,2,1], # cw through FL edge
-        [6,5,4,7,2,1,0,3], # cw through FR edge
+        [1, 0, 4, 5, 2, 3, 7, 6],  # cw through UF edge
+        [6, 2, 1, 5, 7, 3, 0, 4],  # cw through UR edge
+        [6, 7, 3, 2, 5, 4, 0, 1],  # cw through UB edge
+        [3, 7, 4, 0, 2, 6, 5, 1],  # cw through UL edge
+        [4, 7, 6, 5, 0, 3, 2, 1],  # cw through FL edge
+        [6, 5, 4, 7, 2, 1, 0, 3],  # cw through FR edge
 
-        [0,3,7,4,1,2,6,5], # cw through UFL vertex
-        [5,1,0,4,6,2,3,7], # cw through UFR vertex
-        [5,6,2,1,4,7,3,0], # cw through UBR vertex
-        [7,4,0,3,6,5,1,2], # cw through UBL
+        [0, 3, 7, 4, 1, 2, 6, 5],  # cw through UFL vertex
+        [5, 1, 0, 4, 6, 2, 3, 7],  # cw through UFR vertex
+        [5, 6, 2, 1, 4, 7, 3, 0],  # cw through UBR vertex
+        [7, 4, 0, 3, 6, 5, 1, 2],  # cw through UBL
         ]]
 
     cube = Polyhedron(
@@ -740,9 +746,9 @@ def _pgroup_calcs():
         _c_pgroup)
 
     octahedron_faces = [
-        (0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 1, 4), # top 4
-        (1, 2, 5), (2, 3, 5), (3, 4, 5), (1, 4, 5), # bottom 4
-        ]
+        (0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 1, 4),  # top 4
+        (1, 2, 5), (2, 3, 5), (3, 4, 5), (1, 4, 5),  # bottom 4
+    ]
 
     octahedron = Polyhedron(
         range(6),
@@ -750,13 +756,14 @@ def _pgroup_calcs():
         _pgroup_of_double(cube, cube_faces, _c_pgroup))
 
     dodecahedron_faces = [
-         (0,1,2,3,4), # top
-         (0,1,6,10,5), (1,2,7,11,6), (2,3,8,12,7), # upper 5
-         (3,4,9,13,8), (0,4,9,14,5),
-         (5,10,16,15,14), (6,10,16,17,11), (7,11,17,18,12), # lower 5
-         (8,12,18,19,13), (9,13,19,15,14),
-         (15,16,17,18,19) # bottom
-         ]
+        (0, 1, 2, 3, 4),  # top
+        (0, 1, 6, 10, 5), (1, 2, 7, 11, 6), (2, 3, 8, 12, 7),  # upper 5
+        (3, 4, 9, 13, 8), (0, 4, 9, 14, 5),
+        (5, 10, 16, 15, 14), (6, 10, 16, 17, 11), (7, 11, 17, 18,
+          12),  # lower 5
+        (8, 12, 18, 19, 13), (9, 13, 19, 15, 14),
+        (15, 16, 17, 18, 19)  # bottom
+    ]
 
     def _string_to_perm(s):
         rv = [Perm(range(20))]
@@ -798,15 +805,15 @@ def _pgroup_calcs():
 
     icosahedron_faces = [
         [0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 5], [0, 1, 5],
-        [1, 6, 7], [1, 2, 7], [2, 7, 8], [2, 3, 8], [3, 8, 9 ],
-        [3, 4, 9], [4,9,10 ], [4, 5,10], [5, 6, 10], [1, 5, 6 ],
+        [1, 6, 7], [1, 2, 7], [2, 7, 8], [2, 3, 8], [3, 8, 9],
+        [3, 4, 9], [4, 9, 10 ], [4, 5, 10], [5, 6, 10], [1, 5, 6],
         [6, 7, 11], [7, 8, 11], [8, 9, 11], [9, 10, 11], [6, 10, 11]]
 
     icosahedron = Polyhedron(
         range(12),
         icosahedron_faces,
         _pgroup_of_double(
-        dodecahedron, dodecahedron_faces, _dodeca_pgroup))
+            dodecahedron, dodecahedron_faces, _dodeca_pgroup))
 
     return (tetrahedron, cube, octahedron, dodecahedron, icosahedron,
         tetrahedron_faces, cube_faces, octahedron_faces,

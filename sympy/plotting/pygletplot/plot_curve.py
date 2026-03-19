@@ -1,6 +1,10 @@
+from __future__ import print_function, division
+
 from pyglet.gl import *
 from plot_mode_base import PlotModeBase
 from sympy.core import S
+from sympy.core.compatibility import range
+
 
 class PlotCurve(PlotModeBase):
 
@@ -25,13 +29,13 @@ class PlotCurve(PlotModeBase):
             except (NameError, ZeroDivisionError):
                 _e = None
             if _e is not None:      # update bounding box
-                for axis in xrange(3):
+                for axis in range(3):
                     b[axis][0] = min([b[axis][0], _e[axis]])
                     b[axis][1] = max([b[axis][1], _e[axis]])
             self.verts.append(_e)
             self._calculating_verts_pos += 1.0
 
-        for axis in xrange(3):
+        for axis in range(3):
             b[axis][2] = b[axis][1] - b[axis][0]
             if b[axis][2] == 0.0:
                 b[axis][2] = 1.0
@@ -41,8 +45,10 @@ class PlotCurve(PlotModeBase):
     def _on_calculate_cverts(self):
         if not self.verts or not self.color:
             return
+
         def set_work_len(n):
             self._calculating_cverts_len = float(n)
+
         def inc_work_pos():
             self._calculating_cverts_pos += 1.0
         set_work_len(1)
@@ -61,7 +67,7 @@ class PlotCurve(PlotModeBase):
     def draw_verts(self, use_cverts):
         def f():
             glBegin(GL_LINE_STRIP)
-            for t in xrange(len(self.t_set)):
+            for t in range(len(self.t_set)):
                 p = self.verts[t]
                 if p is None:
                     glEnd()

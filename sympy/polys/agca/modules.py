@@ -17,14 +17,16 @@ non-implemented methods. They may also supply new implementations of the
 convenience methods, for example if there are faster algorithms available.
 """
 
+from __future__ import print_function, division
+
 from copy import copy
 
 from sympy.polys.polyerrors import CoercionFailed
-from sympy.polys.monomialtools import ProductOrder, monomial_key
-from sympy.polys.domains import Field
+from sympy.polys.orderings import ProductOrder, monomial_key
+from sympy.polys.domains.field import Field
 from sympy.polys.agca.ideals import Ideal
 
-from sympy.core.compatibility import iterable
+from sympy.core.compatibility import iterable, reduce, range
 
 # TODO
 # - module saturation
@@ -37,6 +39,7 @@ from sympy.core.compatibility import iterable
 ## Abstract base classes #################################################
 ##########################################################################
 
+
 class Module(object):
     """
     Abstract base class for modules.
@@ -45,7 +48,7 @@ class Module(object):
 
     >>> from sympy import QQ
     >>> from sympy.abc import x
-    >>> QQ[x].free_module(2)
+    >>> QQ.old_poly_ring(x).free_module(2)
     QQ[x]**2
 
     Attributes:
@@ -109,7 +112,7 @@ class Module(object):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> F = QQ[x].free_module(2)
+        >>> F = QQ.old_poly_ring(x).free_module(2)
         >>> F.subset([(1, x), (x, 2)])
         True
         >>> F.subset([(1/x, x), (x, 2)])
@@ -150,6 +153,7 @@ class Module(object):
     def identity_hom(self):
         """Return the identity homomorphism on ``self``."""
         raise NotImplementedError
+
 
 class ModuleElement(object):
     """
@@ -252,6 +256,7 @@ class ModuleElement(object):
 ## Free Modules ##########################################################
 ##########################################################################
 
+
 class FreeModuleElement(ModuleElement):
     """Element of a free module. Data stored as a tuple."""
 
@@ -273,6 +278,7 @@ class FreeModuleElement(ModuleElement):
 
     def __getitem__(self, idx):
         return self.data[idx]
+
 
 class FreeModule(Module):
     """
@@ -302,7 +308,7 @@ class FreeModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> F = QQ[x].free_module(2)
+        >>> F = QQ.old_poly_ring(x).free_module(2)
         >>> M = F.submodule([2, x])
         >>> F.is_submodule(F)
         True
@@ -326,7 +332,7 @@ class FreeModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> F = QQ[x].free_module(2)
+        >>> F = QQ.old_poly_ring(x).free_module(2)
         >>> F.convert([1, 0])
         [1, 0]
         """
@@ -356,9 +362,9 @@ class FreeModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> QQ[x].free_module(0).is_zero()
+        >>> QQ.old_poly_ring(x).free_module(0).is_zero()
         True
-        >>> QQ[x].free_module(1).is_zero()
+        >>> QQ.old_poly_ring(x).free_module(1).is_zero()
         False
         """
         return self.rank == 0
@@ -369,7 +375,7 @@ class FreeModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> QQ[x].free_module(3).basis()
+        >>> QQ.old_poly_ring(x).free_module(3).basis()
         ([1, 0, 0], [0, 1, 0], [0, 0, 1])
         """
         from sympy.matrices import eye
@@ -382,13 +388,13 @@ class FreeModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> M = QQ[x].free_module(2)
+        >>> M = QQ.old_poly_ring(x).free_module(2)
         >>> M.quotient_module(M.submodule([1, x], [x, 2]))
         QQ[x]**2/<[1, x], [x, 2]>
 
         Or more conicisely, using the overloaded division operator:
 
-        >>> QQ[x].free_module(2) / [[1, x], [x, 2]]
+        >>> QQ.old_poly_ring(x).free_module(2) / [[1, x], [x, 2]]
         QQ[x]**2/<[1, x], [x, 2]>
         """
         return QuotientModule(self.ring, self, submodule)
@@ -399,8 +405,8 @@ class FreeModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> I = QQ[x].ideal(x)
-        >>> F = QQ[x].free_module(2)
+        >>> I = QQ.old_poly_ring(x).ideal(x)
+        >>> F = QQ.old_poly_ring(x).free_module(2)
         >>> F.multiply_ideal(I)
         <[x, 0], [0, x]>
         """
@@ -412,12 +418,14 @@ class FreeModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> QQ[x].free_module(2).identity_hom()
-        [1, 0]
-        [0, 1] : QQ[x]**2 -> QQ[x]**2
+        >>> QQ.old_poly_ring(x).free_module(2).identity_hom()
+        Matrix([
+        [1, 0], : QQ[x]**2 -> QQ[x]**2
+        [0, 1]])
         """
         from sympy.polys.agca.homomorphisms import homomorphism
         return homomorphism(self, self, self.basis())
+
 
 class FreeModulePolyRing(FreeModule):
     """
@@ -427,7 +435,7 @@ class FreeModulePolyRing(FreeModule):
 
     >>> from sympy.abc import x
     >>> from sympy import QQ
-    >>> F = QQ[x].free_module(3)
+    >>> F = QQ.old_poly_ring(x).free_module(3)
     >>> F
     QQ[x]**3
     >>> F.contains([x, 1, 0])
@@ -437,7 +445,7 @@ class FreeModulePolyRing(FreeModule):
     """
 
     def __init__(self, ring, rank):
-        from sympy.polys.domains.polynomialring import PolynomialRingBase
+        from sympy.polys.domains.old_polynomialring import PolynomialRingBase
         FreeModule.__init__(self, ring, rank)
         if not isinstance(ring, PolynomialRingBase):
             raise NotImplementedError('This implementation only works over '
@@ -452,7 +460,7 @@ class FreeModulePolyRing(FreeModule):
 
         >>> from sympy.abc import x, y
         >>> from sympy import QQ
-        >>> M = QQ[x, y].free_module(2).submodule([x, x + y])
+        >>> M = QQ.old_poly_ring(x, y).free_module(2).submodule([x, x + y])
         >>> M
         <[x, x + y]>
         >>> M.contains([2*x, 2*x + 2*y])
@@ -462,6 +470,7 @@ class FreeModulePolyRing(FreeModule):
         """
         return SubModulePolyRing(gens, self, **opts)
 
+
 class FreeModuleQuotientRing(FreeModule):
     """
     Free module over a quotient ring.
@@ -470,7 +479,7 @@ class FreeModuleQuotientRing(FreeModule):
 
     >>> from sympy.abc import x
     >>> from sympy import QQ
-    >>> F = (QQ[x]/[x**2 + 1]).free_module(3)
+    >>> F = (QQ.old_poly_ring(x)/[x**2 + 1]).free_module(3)
     >>> F
     (QQ[x]/<x**2 + 1>)**3
 
@@ -480,7 +489,7 @@ class FreeModuleQuotientRing(FreeModule):
     """
 
     def __init__(self, ring, rank):
-        from sympy.polys.domains import QuotientRing
+        from sympy.polys.domains.quotientring import QuotientRing
         FreeModule.__init__(self, ring, rank)
         if not isinstance(ring, QuotientRing):
             raise NotImplementedError('This implementation only works over '
@@ -497,7 +506,7 @@ class FreeModuleQuotientRing(FreeModule):
 
         >>> from sympy.abc import x, y
         >>> from sympy import QQ
-        >>> M = (QQ[x, y]/[x**2 - y**2]).free_module(2).submodule([x, x + y])
+        >>> M = (QQ.old_poly_ring(x, y)/[x**2 - y**2]).free_module(2).submodule([x, x + y])
         >>> M
         <[x + <x**2 - y**2>, x + y + <x**2 - y**2>]>
         >>> M.contains([y**2, x**2 + x*y])
@@ -516,7 +525,7 @@ class FreeModuleQuotientRing(FreeModule):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> F = (QQ[x]/[x**2 + 1]).free_module(2)
+        >>> F = (QQ.old_poly_ring(x)/[x**2 + 1]).free_module(2)
         >>> e = F.convert([1, 0])
         >>> e
         [1 + <x**2 + 1>, 0 + <x**2 + 1>]
@@ -537,7 +546,7 @@ class FreeModuleQuotientRing(FreeModule):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> F = (QQ[x]/[x**2 + 1]).free_module(2)
+        >>> F = (QQ.old_poly_ring(x)/[x**2 + 1]).free_module(2)
         >>> e = F.convert([1, 0])
         >>> l = F.lift(e)
         >>> e == l
@@ -550,6 +559,7 @@ class FreeModuleQuotientRing(FreeModule):
 ##########################################################################
 ## Submodules and subquotients ###########################################
 ##########################################################################
+
 
 class SubModule(Module):
     """
@@ -606,7 +616,7 @@ class SubModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> M = QQ[x].free_module(2).submodule([1, x])
+        >>> M = QQ.old_poly_ring(x).free_module(2).submodule([1, x])
         >>> M.convert([2, 2*x])
         [2, 2*x]
         """
@@ -634,7 +644,7 @@ class SubModule(Module):
 
         >>> from sympy.abc import x, y
         >>> from sympy import QQ
-        >>> F = QQ[x, y].free_module(2)
+        >>> F = QQ.old_poly_ring(x, y).free_module(2)
         >>> F.submodule([x, x]).intersect(F.submodule([y, y]))
         <[x*y, x*y]>
 
@@ -656,7 +666,8 @@ class SubModule(Module):
         if not isinstance(other, SubModule):
             raise TypeError('%s is not a SubModule' % other)
         if other.container != self.container:
-            raise ValueError('%s is contained in a different free module' % other)
+            raise ValueError(
+                '%s is contained in a different free module' % other)
         return self._intersect(other, **options)
 
     def module_quotient(self, other, **options):
@@ -668,7 +679,7 @@ class SubModule(Module):
 
         >>> from sympy import QQ
         >>> from sympy.abc import x, y
-        >>> F = QQ[x, y].free_module(2)
+        >>> F = QQ.old_poly_ring(x, y).free_module(2)
         >>> S = F.submodule([x*y, x*y])
         >>> T = F.submodule([x, x])
         >>> S.module_quotient(T)
@@ -692,7 +703,8 @@ class SubModule(Module):
         if not isinstance(other, SubModule):
             raise TypeError('%s is not a SubModule' % other)
         if other.container != self.container:
-            raise ValueError('%s is contained in a different free module' % other)
+            raise ValueError(
+                '%s is contained in a different free module' % other)
         return self._module_quotient(other, **options)
 
     def union(self, other):
@@ -701,7 +713,7 @@ class SubModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> F = QQ[x].free_module(1)
+        >>> F = QQ.old_poly_ring(x).free_module(1)
         >>> M = F.submodule([x**2 + x]) # <x(x+1)>
         >>> N = F.submodule([x**2 - 1]) # <(x-1)(x+1)>
         >>> M.union(N) == F.submodule([x+1])
@@ -710,7 +722,8 @@ class SubModule(Module):
         if not isinstance(other, SubModule):
             raise TypeError('%s is not a SubModule' % other)
         if other.container != self.container:
-            raise ValueError('%s is contained in a different free module' % other)
+            raise ValueError(
+                '%s is contained in a different free module' % other)
         return self.__class__(self.gens + other.gens, self.container)
 
     def is_zero(self):
@@ -719,7 +732,7 @@ class SubModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> F = QQ[x].free_module(2)
+        >>> F = QQ.old_poly_ring(x).free_module(2)
         >>> F.submodule([x, 1]).is_zero()
         False
         >>> F.submodule([0, 0]).is_zero()
@@ -733,7 +746,7 @@ class SubModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> M = QQ[x].free_module(2).submodule([x, 1])
+        >>> M = QQ.old_poly_ring(x).free_module(2).submodule([x, 1])
         >>> M.submodule([x**2, x])
         <[x**2, x]>
         """
@@ -747,7 +760,7 @@ class SubModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> F = QQ[x].free_module(2)
+        >>> F = QQ.old_poly_ring(x).free_module(2)
         >>> F.submodule([x, 1]).is_full_module()
         False
         >>> F.submodule([1, 1], [1, 2]).is_full_module()
@@ -761,7 +774,7 @@ class SubModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> F = QQ[x].free_module(2)
+        >>> F = QQ.old_poly_ring(x).free_module(2)
         >>> M = F.submodule([2, x])
         >>> N = M.submodule([2*x, x**2])
         >>> M.is_submodule(M)
@@ -773,7 +786,7 @@ class SubModule(Module):
         """
         if isinstance(other, SubModule):
             return self.container == other.container and \
-                   all(self.contains(x) for x in other.gens)
+                all(self.contains(x) for x in other.gens)
         if isinstance(other, (FreeModule, QuotientModule)):
             return self.container == other and self.is_full_module()
         return False
@@ -792,13 +805,13 @@ class SubModule(Module):
 
         >>> from sympy.abc import x, y
         >>> from sympy import QQ
-        >>> QQ[x].free_module(2).submodule([1, 0], [1, 1]).syzygy_module().is_zero()
+        >>> QQ.old_poly_ring(x).free_module(2).submodule([1, 0], [1, 1]).syzygy_module().is_zero()
         True
 
         A slightly more interesting example:
 
-        >>> M = QQ[x, y].free_module(2).submodule([x, 2*x], [y, 2*y])
-        >>> S = QQ[x, y].free_module(2).submodule([y, -x])
+        >>> M = QQ.old_poly_ring(x, y).free_module(2).submodule([x, 2*x], [y, 2*y])
+        >>> S = QQ.old_poly_ring(x, y).free_module(2).submodule([y, -x])
         >>> M.syzygy_module() == S
         True
         """
@@ -815,7 +828,7 @@ class SubModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> F = QQ[x].free_module(2)
+        >>> F = QQ.old_poly_ring(x).free_module(2)
         >>> M = F.submodule([1, 0], [1, 1])
         >>> M.in_terms_of_generators([x, x**2])
         [-x**2 + x, x**2]
@@ -844,7 +857,7 @@ class SubModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> F = QQ[x].free_module(2)
+        >>> F = QQ.old_poly_ring(x).free_module(2)
         >>> S1 = F.submodule([x, 1])
         >>> S2 = F.submodule([x**2, x])
         >>> S1.quotient_module(S2)
@@ -871,8 +884,8 @@ class SubModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> I = QQ[x].ideal(x**2)
-        >>> M = QQ[x].free_module(2).submodule([1, 1])
+        >>> I = QQ.old_poly_ring(x).ideal(x**2)
+        >>> M = QQ.old_poly_ring(x).free_module(2).submodule([1, 1])
         >>> I*M
         <[x**2, x**2]>
         """
@@ -886,9 +899,10 @@ class SubModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> QQ[x].free_module(2).submodule([x, x]).inclusion_hom()
-        [1, 0]
-        [0, 1] : <[x, x]> -> QQ[x]**2
+        >>> QQ.old_poly_ring(x).free_module(2).submodule([x, x]).inclusion_hom()
+        Matrix([
+        [1, 0], : <[x, x]> -> QQ[x]**2
+        [0, 1]])
         """
         return self.container.identity_hom().restrict_domain(self)
 
@@ -898,12 +912,14 @@ class SubModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> QQ[x].free_module(2).submodule([x, x]).identity_hom()
-        [1, 0]
-        [0, 1] : <[x, x]> -> <[x, x]>
+        >>> QQ.old_poly_ring(x).free_module(2).submodule([x, x]).identity_hom()
+        Matrix([
+        [1, 0], : <[x, x]> -> <[x, x]>
+        [0, 1]])
         """
         return self.container.identity_hom().restrict_domain(
             self).restrict_codomain(self)
+
 
 class SubQuotientModule(SubModule):
     """
@@ -916,7 +932,7 @@ class SubQuotientModule(SubModule):
 
     >>> from sympy.abc import x
     >>> from sympy import QQ
-    >>> F = QQ[x].free_module(2)
+    >>> F = QQ.old_poly_ring(x).free_module(2)
     >>> S = F.submodule([1, 0], [1, x])
     >>> Q = F/[(1, 0)]
     >>> S/[(1, 0)] == Q.submodule([5, x])
@@ -925,7 +941,7 @@ class SubQuotientModule(SubModule):
     Attributes:
 
     - base - base module we are quotient of
-    - killed_module - submodule we are quotienting by
+    - killed_module - submodule used to form the quotient
     """
     def __init__(self, gens, container, **opts):
         SubModule.__init__(self, gens, container)
@@ -933,7 +949,7 @@ class SubQuotientModule(SubModule):
         # XXX it is important for some code below that the generators of base
         #     are in this particular order!
         self.base = self.container.base.submodule(
-                        *[x.data for x in self.gens], **opts).union(self.killed_module)
+            *[x.data for x in self.gens], **opts).union(self.killed_module)
 
     def _contains(self, elem):
         return self.base.contains(elem.data)
@@ -961,7 +977,7 @@ class SubQuotientModule(SubModule):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> F = QQ[x].free_module(2)
+        >>> F = QQ.old_poly_ring(x).free_module(2)
         >>> F.submodule([x, 1]).is_full_module()
         False
         >>> F.submodule([1, 1], [1, 2]).is_full_module()
@@ -977,16 +993,19 @@ class SubQuotientModule(SubModule):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> M = (QQ[x].free_module(2) / [(1, x)]).submodule([1, 0])
+        >>> M = (QQ.old_poly_ring(x).free_module(2) / [(1, x)]).submodule([1, 0])
         >>> M.quotient_hom()
-        [1, 0]
-        [0, 1] : <[1, 0], [1, x]> -> <[1, 0] + <[1, x]>, [1, x] + <[1, x]>>
+        Matrix([
+        [1, 0], : <[1, 0], [1, x]> -> <[1, 0] + <[1, x]>, [1, x] + <[1, x]>>
+        [0, 1]])
         """
         return self.base.identity_hom().quotient_codomain(self.killed_module)
 
 
 _subs0 = lambda x: x[0]
 _subs1 = lambda x: x[1:]
+
+
 class ModuleOrder(ProductOrder):
     """A product monomial order with a zeroth term as module index."""
 
@@ -996,6 +1015,7 @@ class ModuleOrder(ProductOrder):
         else:
             ProductOrder.__init__(self, (o1, _subs0), (o2, _subs1))
 
+
 class SubModulePolyRing(SubModule):
     """
     Submodule of a free module over a generalized polynomial ring.
@@ -1004,7 +1024,7 @@ class SubModulePolyRing(SubModule):
 
     >>> from sympy.abc import x, y
     >>> from sympy import QQ
-    >>> F = QQ[x, y].free_module(2)
+    >>> F = QQ.old_poly_ring(x, y).free_module(2)
     >>> F.submodule([x, y], [1, 0])
     <[x, y], [1, 0]>
 
@@ -1035,12 +1055,12 @@ class SubModulePolyRing(SubModule):
         from sympy.polys.distributedmodules import sdm_groebner, sdm_nf_mora
         if self._gbe is None and extended:
             gb, gbe = sdm_groebner(
-               [self.ring._vector_to_sdm(x, self.order) for x in self.gens],
-               sdm_nf_mora, self.order, self.ring.dom, extended=True)
+                [self.ring._vector_to_sdm(x, self.order) for x in self.gens],
+                sdm_nf_mora, self.order, self.ring.dom, extended=True)
             self._gb, self._gbe = tuple(gb), tuple(gbe)
         if self._gb is None:
             self._gb = tuple(sdm_groebner(
-               [self.ring._vector_to_sdm(x, self.order) for x in self.gens],
+                             [self.ring._vector_to_sdm(x, self.order) for x in self.gens],
                sdm_nf_mora, self.order, self.ring.dom))
         if extended:
             return self._gb, self._gbe
@@ -1057,12 +1077,11 @@ class SubModulePolyRing(SubModule):
                  for x in gb],
                 [self.ring._sdm_to_vector(x, len(self.gens)) for x in gbe])
 
-
     def _contains(self, x):
         from sympy.polys.distributedmodules import sdm_zero, sdm_nf_mora
         return sdm_nf_mora(self.ring._vector_to_sdm(x, self.order),
                            self._groebner(), self.order, self.ring.dom) == \
-               sdm_zero()
+            sdm_zero()
 
     def _syzygies(self):
         """Compute syzygies. See [SCA, algorithm 2.5.4]."""
@@ -1077,7 +1096,7 @@ class SubModulePolyRing(SubModule):
         Rkr = self.ring.free_module(r + k)
         newgens = []
         for j, f in enumerate(self.gens):
-            m = [0]*(r+k)
+            m = [0]*(r + k)
             for i, v in enumerate(f):
                 m[i] = f[i]
             for i in range(k):
@@ -1085,13 +1104,14 @@ class SubModulePolyRing(SubModule):
             newgens.append(Rkr.convert(m))
         # Note: we need *descending* order on module index, and TOP=False to
         #       get an eliminetaion order
-        F = Rkr.submodule(*newgens, **{'order': 'ilex', 'TOP': False})
+        F = Rkr.submodule(*newgens, order='ilex', TOP=False)
 
         # Second bullet point: standard basis of F
         G = F._groebner_vec()
 
         # Third bullet point: G0 = G intersect the new k components
-        G0 = [x[r:] for x in G if all(y == self.ring.convert(0) for y in x[:r])]
+        G0 = [x[r:] for x in G if all(y == self.ring.convert(0)
+                                      for y in x[:r])]
 
         # Fourth and fifth bullet points: we are done
         return G0
@@ -1100,10 +1120,11 @@ class SubModulePolyRing(SubModule):
         """Expression in terms of generators. See [SCA, 2.8.1]."""
         # NOTE: if gens is a standard basis, this can be done more efficiently
         M = self.ring.free_module(self.rank).submodule(*((e,) + self.gens))
-        S = M.syzygy_module(order="ilex", TOP=False) # We want decreasing order!
+        S = M.syzygy_module(
+            order="ilex", TOP=False)  # We want decreasing order!
         G = S._groebner_vec()
         # This list cannot not be empty since e is an element
-        e = list(filter(lambda x: self.ring.is_unit(x[0]), G))[0]
+        e = [x for x in G if self.ring.is_unit(x[0])][0]
         return [-x/e[0] for x in e[1:]]
 
     def reduce_element(self, x, NF=None):
@@ -1117,15 +1138,15 @@ class SubModulePolyRing(SubModule):
         if NF is None:
             NF = sdm_nf_mora
         return self.container.convert(self.ring._sdm_to_vector(NF(
-                self.ring._vector_to_sdm(x, self.order), self._groebner(),
-                    self.order, self.ring.dom),
-                self.rank))
+            self.ring._vector_to_sdm(x, self.order), self._groebner(),
+            self.order, self.ring.dom),
+            self.rank))
 
     def _intersect(self, other, relations=False):
         # See: [SCA, section 2.8.2]
         fi = self.gens
         hi = other.gens
-        r  = self.rank
+        r = self.rank
         ci = [[0]*(2*r) for _ in range(r)]
         for k in range(r):
             ci[k][k] = 1
@@ -1135,8 +1156,8 @@ class SubModulePolyRing(SubModule):
         syz = self.ring.free_module(2*r).submodule(*(ci + di + ei))._syzygies()
         nonzero = [x for x in syz if any(y != self.ring.zero for y in x[:r])]
         res = self.container.submodule(*([-y for y in x[:r]] for x in nonzero))
-        reln1 = [x[r:r+len(fi)] for x in nonzero]
-        reln2 = [x[r+len(fi):] for x in nonzero]
+        reln1 = [x[r:r + len(fi)] for x in nonzero]
+        reln2 = [x[r + len(fi):] for x in nonzero]
         if relations:
             return res, reln1, reln2
         return res
@@ -1157,7 +1178,7 @@ class SubModulePolyRing(SubModule):
             gi = [list(x) + [0] for x in self.gens]
             # NOTE: We *need* to use an elimination order
             M = self.ring.free_module(self.rank + 1).submodule(*([g1] + gi),
-                                            **{'order': 'ilex', 'TOP': False})
+                                            order='ilex', TOP=False)
             if not relations:
                 return self.ring.ideal(*[x[-1] for x in M._groebner_vec() if
                                          all(y == self.ring.zero for y in x[:-1])])
@@ -1173,6 +1194,7 @@ class SubModulePolyRing(SubModule):
         return reduce(lambda x, y: x.intersect(y),
             (self._module_quotient(self.container.submodule(x)) for x in other.gens))
 
+
 class SubModuleQuotientRing(SubModule):
     """
     Class for submodules of free modules over quotient rings.
@@ -1181,7 +1203,7 @@ class SubModuleQuotientRing(SubModule):
 
     >>> from sympy.abc import x, y
     >>> from sympy import QQ
-    >>> M = (QQ[x, y]/[x**2 - y**2]).free_module(2).submodule([x, x + y])
+    >>> M = (QQ.old_poly_ring(x, y)/[x**2 - y**2]).free_module(2).submodule([x, x + y])
     >>> M
     <[x + <x**2 - y**2>, x + y + <x**2 - y**2>]>
     >>> M.contains([y**2, x**2 + x*y])
@@ -1204,15 +1226,16 @@ class SubModuleQuotientRing(SubModule):
 
     def _syzygies(self):
         return [tuple(self.ring.convert(y, self.quot.ring) for y in x)
-                    for x in self.quot._syzygies()]
+                for x in self.quot._syzygies()]
 
     def _in_terms_of_generators(self, elem):
-        return [self.ring.convert(x, self.quot.ring) for x in \
+        return [self.ring.convert(x, self.quot.ring) for x in
             self.quot._in_terms_of_generators(self.container.lift(elem))]
 
 ##########################################################################
 ## Quotient Modules ######################################################
 ##########################################################################
+
 
 class QuotientModuleElement(ModuleElement):
     """Element of a quotient module."""
@@ -1222,8 +1245,8 @@ class QuotientModuleElement(ModuleElement):
         return self.module.killed_module.contains(d1 - d2)
 
     def __repr__(self):
-        from sympy import sstr
         return repr(self.data) + " + " + repr(self.module.killed_module)
+
 
 class QuotientModule(Module):
     """
@@ -1235,7 +1258,7 @@ class QuotientModule(Module):
     Attributes:
 
     - base - the base module we are a quotient of
-    - killed_module - the submodule we are quotienting by
+    - killed_module - the submodule used to form the quotient
     - rank of the base
     """
 
@@ -1261,7 +1284,7 @@ class QuotientModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> F = QQ[x].free_module(2)
+        >>> F = QQ.old_poly_ring(x).free_module(2)
         >>> (F/[(1, 0)]).is_zero()
         False
         >>> (F/[(1, 0), (0, 1)]).is_zero()
@@ -1275,7 +1298,7 @@ class QuotientModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> Q = QQ[x].free_module(2) / [(x, x)]
+        >>> Q = QQ.old_poly_ring(x).free_module(2) / [(x, x)]
         >>> S = Q.submodule([1, 0])
         >>> Q.is_submodule(S)
         True
@@ -1284,7 +1307,7 @@ class QuotientModule(Module):
         """
         if isinstance(other, QuotientModule):
             return self.killed_module == other.killed_module and \
-                   self.base.is_submodule(other.base)
+                self.base.is_submodule(other.base)
         if isinstance(other, SubQuotientModule):
             return other.container == self
         return False
@@ -1298,7 +1321,7 @@ class QuotientModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> Q = QQ[x].free_module(2) / [(x, x)]
+        >>> Q = QQ.old_poly_ring(x).free_module(2) / [(x, x)]
         >>> Q.submodule([x, 0])
         <[x, 0] + <[x, x]>>
         """
@@ -1313,7 +1336,7 @@ class QuotientModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> F = QQ[x].free_module(2) / [(1, 2), (1, x)]
+        >>> F = QQ.old_poly_ring(x).free_module(2) / [(1, 2), (1, x)]
         >>> F.convert([1, 0])
         [1, 0] + <[1, 2], [1, x]>
         """
@@ -1331,10 +1354,11 @@ class QuotientModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> M = QQ[x].free_module(2) / [(1, 2), (1, x)]
+        >>> M = QQ.old_poly_ring(x).free_module(2) / [(1, 2), (1, x)]
         >>> M.identity_hom()
-        [1, 0]
-        [0, 1] : QQ[x]**2/<[1, 2], [1, x]> -> QQ[x]**2/<[1, 2], [1, x]>
+        Matrix([
+        [1, 0], : QQ[x]**2/<[1, 2], [1, x]> -> QQ[x]**2/<[1, 2], [1, x]>
+        [0, 1]])
         """
         return self.base.identity_hom().quotient_codomain(
             self.killed_module).quotient_domain(self.killed_module)
@@ -1348,10 +1372,11 @@ class QuotientModule(Module):
 
         >>> from sympy.abc import x
         >>> from sympy import QQ
-        >>> M = QQ[x].free_module(2) / [(1, 2), (1, x)]
+        >>> M = QQ.old_poly_ring(x).free_module(2) / [(1, 2), (1, x)]
         >>> M.quotient_hom()
-        [1, 0]
-        [0, 1] : QQ[x]**2 -> QQ[x]**2/<[1, 2], [1, x]>
+        Matrix([
+        [1, 0], : QQ[x]**2 -> QQ[x]**2/<[1, 2], [1, x]>
+        [0, 1]])
         """
         return self.base.identity_hom().quotient_codomain(
             self.killed_module)

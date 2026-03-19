@@ -1,22 +1,37 @@
 """Hypergeometric and Meijer G-functions"""
 
+from __future__ import print_function, division
+
 from sympy.core import S, I, pi, oo, ilcm, Mod
 from sympy.core.function import Function, Derivative, ArgumentIndexError
 from sympy.core.containers import Tuple
+from sympy.core.compatibility import reduce, range
 from sympy.core.mul import Mul
+from sympy.core.symbol import Dummy
 
 from sympy.functions import (sqrt, exp, log, sin, cos, asin, atan,
         sinh, cosh, asinh, acosh, atanh, acoth)
 
+class TupleArg(Tuple):
+    def limit(self, x, xlim, dir='+'):
+        """ Compute limit x->xlim.
+        """
+        from sympy.series.limits import limit
+        return TupleArg(*[limit(f, x, xlim, dir) for f in self.args])
+
+
 # TODO should __new__ accept **options?
 # TODO should constructors should check if parameters are sensible?
+
 
 def _prep_tuple(v):
     """
     Turn an iterable argument V into a Tuple and unpolarify, since both
     hypergeometric and meijer g-functions are unbranched in their parameters.
 
-    Examples:
+    Examples
+    ========
+
     >>> from sympy.functions.special.hyper import _prep_tuple
     >>> _prep_tuple([1, 2, 3])
     (1, 2, 3)
@@ -25,8 +40,9 @@ def _prep_tuple(v):
     >>> _prep_tuple((7, 8, 9))
     (7, 8, 9)
     """
-    from sympy.simplify.simplify import unpolarify
-    return Tuple(*[unpolarify(x) for x in v])
+    from sympy import unpolarify
+    return TupleArg(*[unpolarify(x) for x in v])
+
 
 class TupleParametersBase(Function):
     """ Base class that takes care of differentiation, when some of
@@ -45,6 +61,7 @@ class TupleParametersBase(Function):
             return res + self.fdiff(3)*self.args[2].diff(s)
         except (ArgumentIndexError, NotImplementedError):
             return Derivative(self, s)
+
 
 class hyper(TupleParametersBase):
     r"""
@@ -154,12 +171,11 @@ class hyper(TupleParametersBase):
     References
     ==========
 
-    - Luke, Y. L. (1969), The Special Functions and Their Approximations,
-      Volume 1
-    - http://en.wikipedia.org/wiki/Generalized_hypergeometric_function
+    .. [1] Luke, Y. L. (1969), The Special Functions and Their Approximations,
+           Volume 1
+    .. [2] http://en.wikipedia.org/wiki/Generalized_hypergeometric_function
     """
 
-    nargs = 3
 
     def __new__(cls, ap, bq, z):
         # TODO should we check convergence conditions?
@@ -189,6 +205,16 @@ class hyper(TupleParametersBase):
             return gamma(c)*gamma(c - a - b)/gamma(c - a)/gamma(c - b)
         return hyperexpand(self)
 
+    def _eval_rewrite_as_Sum(self, ap, bq, z):
+        from sympy.functions import factorial, RisingFactorial, Piecewise
+        from sympy import Sum
+        n = Dummy("n", integer=True)
+        rfap = Tuple(*[RisingFactorial(a, n) for a in ap])
+        rfbq = Tuple(*[RisingFactorial(b, n) for b in bq])
+        coeff = Mul(*rfap) / Mul(*rfbq)
+        return Piecewise((Sum(coeff * z**n / factorial(n), (n, 0, oo)),
+                         self.convergence_statement), (self, True))
+
     @property
     def argument(self):
         """ Argument of the hypergeometric function. """
@@ -197,12 +223,12 @@ class hyper(TupleParametersBase):
     @property
     def ap(self):
         """ Numerator parameters of the hypergeometric function. """
-        return self.args[0]
+        return Tuple(*self.args[0])
 
     @property
     def bq(self):
         """ Denominator parameters of the hypergeometric function. """
-        return self.args[1]
+        return Tuple(*self.args[1])
 
     @property
     def _diffargs(self):
@@ -231,9 +257,9 @@ class hyper(TupleParametersBase):
         >>> hyper((1, 2), (3, 4), z).radius_of_convergence
         oo
         """
-        if any(a.is_integer and a <= 0 for a in self.ap + self.bq):
-            aints = [a for a in self.ap if a.is_Integer and a <= 0]
-            bints = [a for a in self.bq if a.is_Integer and a <= 0]
+        if any(a.is_integer and (a <= 0) == True for a in self.ap + self.bq):
+            aints = [a for a in self.ap if a.is_Integer and (a <= 0) == True]
+            bints = [a for a in self.bq if a.is_Integer and (a <= 0) == True]
             if len(aints) < len(bints):
                 return S(0)
             popped = False
@@ -274,6 +300,17 @@ class hyper(TupleParametersBase):
         c2 = And(0 <= re(e), re(e) < 1, abs(z) <= 1, Ne(z, 1))
         c3 = And(re(e) >= 1, abs(z) < 1)
         return Or(c1, c2, c3)
+
+    def _eval_simplify(self, ratio, measure):
+        from sympy.simplify.hyperexpand import hyperexpand
+        return hyperexpand(self)
+
+    def _sage_(self):
+        import sage.all as sage
+        ap = [arg._sage_() for arg in self.args[0]]
+        bq = [arg._sage_() for arg in self.args[1]]
+        return sage.hypergeometric(ap, bq, self.argument._sage_())
+
 
 class meijerg(TupleParametersBase):
     r"""
@@ -375,7 +412,8 @@ class meijerg(TupleParametersBase):
     >>> from sympy import hyperexpand
     >>> from sympy.abc import a, b, c
     >>> hyperexpand(meijerg([a], [], [c], [b], x), allow_hyper=True)
-    x**c*gamma(-a + c + 1)*hyper((-a + c + 1,), (-b + c + 1,), -x)/gamma(-b + c + 1)
+    x**c*gamma(-a + c + 1)*hyper((-a + c + 1,),
+                                 (-b + c + 1,), -x)/gamma(-b + c + 1)
 
     Thus the Meijer G-function also subsumes many named functions as special
     cases. You can use expand_func or hyperexpand to (try to) rewrite a
@@ -396,24 +434,24 @@ class meijerg(TupleParametersBase):
     References
     ==========
 
-    - Luke, Y. L. (1969), The Special Functions and Their Approximations,
-      Volume 1
-    - http://en.wikipedia.org/wiki/Meijer_G-function
+    .. [1] Luke, Y. L. (1969), The Special Functions and Their Approximations,
+           Volume 1
+    .. [2] http://en.wikipedia.org/wiki/Meijer_G-function
 
     """
 
-    nargs = 3
 
     def __new__(cls, *args):
         if len(args) == 5:
             args = [(args[0], args[1]), (args[2], args[3]), args[4]]
         if len(args) != 3:
-            raise TypeError("args must eiter be as, as', bs, bs', z or " \
+            raise TypeError("args must eiter be as, as', bs, bs', z or "
                             "as, bs, z")
+
         def tr(p):
             if len(p) != 2:
                 raise TypeError("wrong argument")
-            return Tuple(_prep_tuple(p[0]), _prep_tuple(p[1]))
+            return TupleArg(_prep_tuple(p[0]), _prep_tuple(p[1]))
 
         # TODO should we check convergence conditions?
         return Function.__new__(cls, tr(args[0]), tr(args[1]), args[2])
@@ -425,7 +463,7 @@ class meijerg(TupleParametersBase):
             a = list(self.an)
             a[0] -= 1
             G = meijerg(a, self.aother, self.bm, self.bother, self.argument)
-            return 1/self.argument * ((self.an[0]-1)*self + G)
+            return 1/self.argument * ((self.an[0] - 1)*self + G)
         elif len(self.bm) >= 1:
             b = list(self.bm)
             b[0] += 1
@@ -483,7 +521,7 @@ class meijerg(TupleParametersBase):
                         found = i
                         break
                 if found is None:
-                    raise NotImplementedError('Derivative not expressible ' \
+                    raise NotImplementedError('Derivative not expressible '
                                               'as G-function?')
                 y = l2[i]
                 l2.pop(i)
@@ -572,7 +610,8 @@ class meijerg(TupleParametersBase):
         # (carefully so as not to loose the branch information), and evaluate
         # G(z'**(1/r)) = G(z'**n) = G(z).
         from sympy.functions import exp_polar, ceiling
-        from sympy import mpmath, Expr
+        from sympy import Expr
+        import mpmath
         z = self.argument
         znum = self.argument._eval_evalf(prec)
         if znum.has(exp_polar):
@@ -584,7 +623,6 @@ class meijerg(TupleParametersBase):
             branch = S(0)
         n = ceiling(abs(branch/S.Pi)) + 1
         znum = znum**(S(1)/n)*exp(I*branch / n)
-        #print znum, branch, n
 
         # Convert all args to mpf or mpc
         try:
@@ -593,15 +631,8 @@ class meijerg(TupleParametersBase):
         except ValueError:
             return
 
-        # Set mpmath precision and apply. Make sure precision is restored
-        # afterwards
-        orig = mpmath.mp.prec
-        try:
-            mpmath.mp.prec = prec
+        with mpmath.workprec(prec):
             v = mpmath.meijerg(ap, bq, z, r)
-            #print ap, bq, z, r, v
-        finally:
-            mpmath.mp.prec = orig
 
         return Expr._from_mpmath(v, prec)
 
@@ -609,10 +640,10 @@ class meijerg(TupleParametersBase):
         """ Get the defining integrand D(s). """
         from sympy import gamma
         return self.argument**s \
-               * Mul(*(gamma(b - s) for b in self.bm)) \
-               * Mul(*(gamma(1 - a + s) for a in self.an)) \
-               / Mul(*(gamma(1 - b + s) for b in self.bother)) \
-               / Mul(*(gamma(a - s) for a in self.aother))
+            * Mul(*(gamma(b - s) for b in self.bm)) \
+            * Mul(*(gamma(1 - a + s) for a in self.an)) \
+            / Mul(*(gamma(1 - b + s) for b in self.bother)) \
+            / Mul(*(gamma(a - s) for a in self.aother))
 
     @property
     def argument(self):
@@ -622,32 +653,32 @@ class meijerg(TupleParametersBase):
     @property
     def an(self):
         """ First set of numerator parameters. """
-        return self.args[0][0]
+        return Tuple(*self.args[0][0])
 
     @property
     def ap(self):
         """ Combined numerator parameters. """
-        return self.args[0][0] + self.args[0][1]
+        return Tuple(*(self.args[0][0] + self.args[0][1]))
 
     @property
     def aother(self):
         """ Second set of numerator parameters. """
-        return self.args[0][1]
+        return Tuple(*self.args[0][1])
 
     @property
     def bm(self):
         """ First set of denominator parameters. """
-        return self.args[1][0]
+        return Tuple(*self.args[1][0])
 
     @property
     def bq(self):
         """ Combined denominator parameters. """
-        return self.args[1][0] + self.args[1][1]
+        return Tuple(*(self.args[1][0] + self.args[1][1]))
 
     @property
     def bother(self):
         """ Second set of denominator parameters. """
-        return self.args[1][1]
+        return Tuple(*self.args[1][1])
 
     @property
     def _diffargs(self):
@@ -665,6 +696,7 @@ class meijerg(TupleParametersBase):
             c.f. references. """
         return len(self.bm) + len(self.an) - S(len(self.ap) + len(self.bq))/2
 
+
 class HyperRep(Function):
     """
     A base class for "hyper representation functions".
@@ -680,14 +712,13 @@ class HyperRep(Function):
     supply the actual functions.
     """
 
-    nargs = 1
 
     @classmethod
     def eval(cls, *args):
         from sympy import unpolarify
-        nargs = tuple(map(unpolarify, args[:-1])) + args[-1:]
-        if args != nargs:
-            return cls(*nargs)
+        newargs = tuple(map(unpolarify, args[:-1])) + args[-1:]
+        if args != newargs:
+            return cls(*newargs)
 
     @classmethod
     def _expr_small(cls, x):
@@ -713,17 +744,17 @@ class HyperRep(Function):
         from sympy import Piecewise
         x, n = self.args[-1].extract_branch_factor(allow_half=True)
         minus = False
-        nargs = self.args[:-1] + (x,)
+        newargs = self.args[:-1] + (x,)
         if not n.is_Integer:
             minus = True
             n -= S(1)/2
-        nnargs = nargs + (n,)
+        newerargs = newargs + (n,)
         if minus:
-            small = self._expr_small_minus(*nargs)
-            big = self._expr_big_minus(*nnargs)
+            small = self._expr_small_minus(*newargs)
+            big = self._expr_big_minus(*newerargs)
         else:
-            small = self._expr_small(*nargs)
-            big = self._expr_big(*nnargs)
+            small = self._expr_small(*newargs)
+            big = self._expr_big(*newerargs)
 
         if big == small:
             return small
@@ -736,9 +767,9 @@ class HyperRep(Function):
             return self._expr_small_minus(*args)
         return self._expr_small(*args)
 
+
 class HyperRep_power1(HyperRep):
     """ Return a representative for hyper([-a], [], z) == (1 - z)**a. """
-    nargs = 2
 
     @classmethod
     def _expr_small(cls, a, x):
@@ -760,9 +791,9 @@ class HyperRep_power1(HyperRep):
             return cls._expr_small_minus(a, x)
         return (1 + x)**a*exp(2*n*pi*I*a)
 
+
 class HyperRep_power2(HyperRep):
     """ Return a representative for hyper([a, a - 1/2], [2*a], z). """
-    nargs = 2
 
     @classmethod
     def _expr_small(cls, a, x):
@@ -779,7 +810,7 @@ class HyperRep_power2(HyperRep):
             sgn = 1
             n -= 1
         return 2**(2*a - 1)*(1 + sgn*I*sqrt(x - 1))**(1 - 2*a) \
-               *exp(-2*n*pi*I*a)
+            *exp(-2*n*pi*I*a)
 
     @classmethod
     def _expr_big_minus(cls, a, x, n):
@@ -787,6 +818,7 @@ class HyperRep_power2(HyperRep):
         if n.is_odd:
             sgn = -1
         return sgn*2**(2*a - 1)*(sqrt(1 + x) + sgn)**(1 - 2*a)*exp(-2*pi*I*a*n)
+
 
 class HyperRep_log1(HyperRep):
     """ Represent -z*hyper([1, 1], [2], z) == log(1 - z). """
@@ -800,11 +832,12 @@ class HyperRep_log1(HyperRep):
 
     @classmethod
     def _expr_big(cls, x, n):
-        return log(x - 1) + (2*n-1)*pi*I
+        return log(x - 1) + (2*n - 1)*pi*I
 
     @classmethod
     def _expr_big_minus(cls, x, n):
         return log(1 + x) + 2*n*pi*I
+
 
 class HyperRep_atanh(HyperRep):
     """ Represent hyper([1/2, 1], [3/2], z) == atanh(sqrt(z))/sqrt(z). """
@@ -827,6 +860,7 @@ class HyperRep_atanh(HyperRep):
         else:
             return (atan(sqrt(x)) - pi)/sqrt(x)
 
+
 class HyperRep_asin1(HyperRep):
     """ Represent hyper([1/2, 1/2], [3/2], z) == asin(sqrt(z))/sqrt(z). """
     @classmethod
@@ -843,7 +877,8 @@ class HyperRep_asin1(HyperRep):
 
     @classmethod
     def _expr_big_minus(cls, z, n):
-        return S(-1)**n*(asinh(sqrt(z))/sqrt(z)+n*pi*I/sqrt(z))
+        return S(-1)**n*(asinh(sqrt(z))/sqrt(z) + n*pi*I/sqrt(z))
+
 
 class HyperRep_asin2(HyperRep):
     """ Represent hyper([1, 1], [3/2], z) == asin(sqrt(z))/sqrt(z)/sqrt(1-z). """
@@ -851,27 +886,26 @@ class HyperRep_asin2(HyperRep):
     @classmethod
     def _expr_small(cls, z):
         return HyperRep_asin1._expr_small(z) \
-               /HyperRep_power1._expr_small(S(1)/2, z)
+            /HyperRep_power1._expr_small(S(1)/2, z)
 
     @classmethod
     def _expr_small_minus(cls, z):
         return HyperRep_asin1._expr_small_minus(z) \
-               /HyperRep_power1._expr_small_minus(S(1)/2, z)
+            /HyperRep_power1._expr_small_minus(S(1)/2, z)
 
     @classmethod
     def _expr_big(cls, z, n):
         return HyperRep_asin1._expr_big(z, n) \
-               /HyperRep_power1._expr_big(S(1)/2, z, n)
+            /HyperRep_power1._expr_big(S(1)/2, z, n)
 
     @classmethod
     def _expr_big_minus(cls, z, n):
         return HyperRep_asin1._expr_big_minus(z, n) \
-               /HyperRep_power1._expr_big_minus(S(1)/2, z, n)
+            /HyperRep_power1._expr_big_minus(S(1)/2, z, n)
 
 
 class HyperRep_sqrts1(HyperRep):
     """ Return a representative for hyper([-a, 1/2 - a], [1/2], z). """
-    nargs = 2
 
     @classmethod
     def _expr_small(cls, a, z):
@@ -903,7 +937,6 @@ class HyperRep_sqrts2(HyperRep):
     """ Return a representative for
           sqrt(z)/2*[(1-sqrt(z))**2a - (1 + sqrt(z))**2a]
           == -2*z/(2*a+1) d/dz hyper([-a - 1/2, -a], [1/2], z)"""
-    nargs = 2
 
     @classmethod
     def _expr_small(cls, a, z):
@@ -928,7 +961,8 @@ class HyperRep_sqrts2(HyperRep):
             return (1 + z)**a*exp(2*pi*I*n*a)*sqrt(z)*sin(2*a*atan(sqrt(z)))
         else:
             return (1 + z)**a*exp(2*pi*I*n*a)*sqrt(z) \
-                   *sin(2*a*atan(sqrt(z)) - 2*pi*a)
+                *sin(2*a*atan(sqrt(z)) - 2*pi*a)
+
 
 class HyperRep_log2(HyperRep):
     """ Represent log(1/2 + sqrt(1 - z)/2) == -z/4*hyper([3/2, 1, 1], [2, 2], z) """
@@ -959,7 +993,6 @@ class HyperRep_cosasin(HyperRep):
     """ Represent hyper([a, -a], [1/2], z) == cos(2*a*asin(sqrt(z))). """
     # Note there are many alternative expressions, e.g. as powers of a sum of
     # square roots.
-    nargs = 2
 
     @classmethod
     def _expr_small(cls, a, z):
@@ -981,7 +1014,6 @@ class HyperRep_cosasin(HyperRep):
 class HyperRep_sinasin(HyperRep):
     """ Represent 2*a*z*hyper([1 - a, 1 + a], [3/2], z)
         == sqrt(z)/sqrt(1-z)*sin(2*a*asin(sqrt(z))) """
-    nargs = 2
 
     @classmethod
     def _expr_small(cls, a, z):

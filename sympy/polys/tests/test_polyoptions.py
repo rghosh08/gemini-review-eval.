@@ -5,9 +5,8 @@ from sympy.polys.polyoptions import (
     Split, Gaussian, Extension, Modulus, Symmetric, Strict, Auto,
     Frac, Formal, Polys, Include, All, Gen, Symbols, Method)
 
-from sympy.polys.monomialtools import lex
-
-from sympy.polys.domains import FF, GF, ZZ, QQ, RR, EX
+from sympy.polys.orderings import lex
+from sympy.polys.domains import FF, GF, ZZ, QQ, EX
 
 from sympy.polys.polyerrors import OptionError, GeneratorsError
 
@@ -15,22 +14,24 @@ from sympy import Integer, Symbol, I, sqrt
 from sympy.utilities.pytest import raises
 from sympy.abc import x, y, z
 
+
 def test_Options_clone():
     opt = Options((x, y, z), {'domain': 'ZZ'})
 
     assert opt.gens == (x, y, z)
     assert opt.domain == ZZ
-    assert ('order' in opt) == False
+    assert ('order' in opt) is False
 
-    new_opt = opt.clone({'gens': (x,y), 'order': 'lex'})
+    new_opt = opt.clone({'gens': (x, y), 'order': 'lex'})
 
     assert opt.gens == (x, y, z)
     assert opt.domain == ZZ
-    assert ('order' in opt) == False
+    assert ('order' in opt) is False
 
     assert new_opt.gens == (x, y)
     assert new_opt.domain == ZZ
-    assert ('order' in new_opt) == True
+    assert ('order' in new_opt) is True
+
 
 def test_Expand_preprocess():
     assert Expand.preprocess(False) is False
@@ -41,11 +42,13 @@ def test_Expand_preprocess():
 
     raises(OptionError, lambda: Expand.preprocess(x))
 
+
 def test_Expand_postprocess():
     opt = {'expand': True}
     Expand.postprocess(opt)
 
     assert opt == {'expand': True}
+
 
 def test_Gens_preprocess():
     assert Gens.preprocess((None,)) == ()
@@ -57,11 +60,13 @@ def test_Gens_preprocess():
     raises(GeneratorsError, lambda: Gens.preprocess((x, x, y)))
     raises(GeneratorsError, lambda: Gens.preprocess((x, y, a)))
 
+
 def test_Gens_postprocess():
     opt = {'gens': (x, y)}
     Gens.postprocess(opt)
 
     assert opt == {'gens': (x, y)}
+
 
 def test_Wrt_preprocess():
     assert Wrt.preprocess(x) == ['x']
@@ -78,11 +83,13 @@ def test_Wrt_preprocess():
     raises(OptionError, lambda: Wrt.preprocess(','))
     raises(OptionError, lambda: Wrt.preprocess(0))
 
+
 def test_Wrt_postprocess():
     opt = {'wrt': ['x']}
     Wrt.postprocess(opt)
 
     assert opt == {'wrt': ['x']}
+
 
 def test_Sort_preprocess():
     assert Sort.preprocess([x, y, z]) == ['x', 'y', 'z']
@@ -94,20 +101,24 @@ def test_Sort_preprocess():
     raises(OptionError, lambda: Sort.preprocess(0))
     raises(OptionError, lambda: Sort.preprocess(set([x, y, z])))
 
+
 def test_Sort_postprocess():
     opt = {'sort': 'x > y'}
     Sort.postprocess(opt)
 
     assert opt == {'sort': 'x > y'}
 
+
 def test_Order_preprocess():
     assert Order.preprocess('lex') == lex
+
 
 def test_Order_postprocess():
     opt = {'order': True}
     Order.postprocess(opt)
 
     assert opt == {'order': True}
+
 
 def test_Field_preprocess():
     assert Field.preprocess(False) is False
@@ -118,11 +129,13 @@ def test_Field_preprocess():
 
     raises(OptionError, lambda: Field.preprocess(x))
 
+
 def test_Field_postprocess():
     opt = {'field': True}
     Field.postprocess(opt)
 
     assert opt == {'field': True}
+
 
 def test_Greedy_preprocess():
     assert Greedy.preprocess(False) is False
@@ -133,18 +146,20 @@ def test_Greedy_preprocess():
 
     raises(OptionError, lambda: Greedy.preprocess(x))
 
+
 def test_Greedy_postprocess():
     opt = {'greedy': True}
     Greedy.postprocess(opt)
 
     assert opt == {'greedy': True}
 
+
 def test_Domain_preprocess():
     assert Domain.preprocess(ZZ) == ZZ
     assert Domain.preprocess(QQ) == QQ
     assert Domain.preprocess(EX) == EX
     assert Domain.preprocess(FF(2)) == FF(2)
-    assert Domain.preprocess(ZZ[x,y]) == ZZ[x,y]
+    assert Domain.preprocess(ZZ[x, y]) == ZZ[x, y]
 
     assert Domain.preprocess('Z') == ZZ
     assert Domain.preprocess('Q') == QQ
@@ -165,11 +180,11 @@ def test_Domain_preprocess():
     assert Domain.preprocess('ZZ[x]') == ZZ[x]
     assert Domain.preprocess('QQ[x]') == QQ[x]
 
-    assert Domain.preprocess('Z[x,y]') == ZZ[x,y]
-    assert Domain.preprocess('Q[x,y]') == QQ[x,y]
+    assert Domain.preprocess('Z[x,y]') == ZZ[x, y]
+    assert Domain.preprocess('Q[x,y]') == QQ[x, y]
 
-    assert Domain.preprocess('ZZ[x,y]') == ZZ[x,y]
-    assert Domain.preprocess('QQ[x,y]') == QQ[x,y]
+    assert Domain.preprocess('ZZ[x,y]') == ZZ[x, y]
+    assert Domain.preprocess('QQ[x,y]') == QQ[x, y]
 
     raises(OptionError, lambda: Domain.preprocess('Z()'))
 
@@ -179,22 +194,30 @@ def test_Domain_preprocess():
     assert Domain.preprocess('ZZ(x)') == ZZ.frac_field(x)
     assert Domain.preprocess('QQ(x)') == QQ.frac_field(x)
 
-    assert Domain.preprocess('Z(x,y)') == ZZ.frac_field(x,y)
-    assert Domain.preprocess('Q(x,y)') == QQ.frac_field(x,y)
+    assert Domain.preprocess('Z(x,y)') == ZZ.frac_field(x, y)
+    assert Domain.preprocess('Q(x,y)') == QQ.frac_field(x, y)
 
-    assert Domain.preprocess('ZZ(x,y)') == ZZ.frac_field(x,y)
-    assert Domain.preprocess('QQ(x,y)') == QQ.frac_field(x,y)
+    assert Domain.preprocess('ZZ(x,y)') == ZZ.frac_field(x, y)
+    assert Domain.preprocess('QQ(x,y)') == QQ.frac_field(x, y)
 
     assert Domain.preprocess('Q<I>') == QQ.algebraic_field(I)
     assert Domain.preprocess('QQ<I>') == QQ.algebraic_field(I)
 
     assert Domain.preprocess('Q<sqrt(2), I>') == QQ.algebraic_field(sqrt(2), I)
-    assert Domain.preprocess('QQ<sqrt(2), I>') == QQ.algebraic_field(sqrt(2), I)
+    assert Domain.preprocess(
+        'QQ<sqrt(2), I>') == QQ.algebraic_field(sqrt(2), I)
 
     raises(OptionError, lambda: Domain.preprocess('abc'))
 
+
 def test_Domain_postprocess():
-    raises(GeneratorsError, lambda: Domain.postprocess({'gens': (x, y), 'domain': ZZ[y, z]}))
+    raises(GeneratorsError, lambda: Domain.postprocess({'gens': (x, y),
+           'domain': ZZ[y, z]}))
+
+    raises(GeneratorsError, lambda: Domain.postprocess({'gens': (),
+           'domain': EX}))
+    raises(GeneratorsError, lambda: Domain.postprocess({'domain': EX}))
+
 
 def test_Split_preprocess():
     assert Split.preprocess(False) is False
@@ -205,8 +228,10 @@ def test_Split_preprocess():
 
     raises(OptionError, lambda: Split.preprocess(x))
 
+
 def test_Split_postprocess():
     raises(NotImplementedError, lambda: Split.postprocess({'split': True}))
+
 
 def test_Gaussian_preprocess():
     assert Gaussian.preprocess(False) is False
@@ -217,6 +242,7 @@ def test_Gaussian_preprocess():
 
     raises(OptionError, lambda: Gaussian.preprocess(x))
 
+
 def test_Gaussian_postprocess():
     opt = {'gaussian': True}
     Gaussian.postprocess(opt)
@@ -226,6 +252,7 @@ def test_Gaussian_postprocess():
         'extension': set([I]),
         'domain': QQ.algebraic_field(I),
     }
+
 
 def test_Extension_preprocess():
     assert Extension.preprocess(True) is True
@@ -241,6 +268,7 @@ def test_Extension_preprocess():
     raises(OptionError, lambda: Extension.preprocess(False))
     raises(OptionError, lambda: Extension.preprocess(0))
 
+
 def test_Extension_postprocess():
     opt = {'extension': set([sqrt(2)])}
     Extension.postprocess(opt)
@@ -255,12 +283,14 @@ def test_Extension_postprocess():
 
     assert opt == {'extension': True}
 
+
 def test_Modulus_preprocess():
     assert Modulus.preprocess(23) == 23
     assert Modulus.preprocess(Integer(23)) == 23
 
     raises(OptionError, lambda: Modulus.preprocess(0))
     raises(OptionError, lambda: Modulus.preprocess(x))
+
 
 def test_Modulus_postprocess():
     opt = {'modulus': 5}
@@ -280,6 +310,7 @@ def test_Modulus_postprocess():
         'symmetric': False,
     }
 
+
 def test_Symmetric_preprocess():
     assert Symmetric.preprocess(False) is False
     assert Symmetric.preprocess(True) is True
@@ -289,11 +320,13 @@ def test_Symmetric_preprocess():
 
     raises(OptionError, lambda: Symmetric.preprocess(x))
 
+
 def test_Symmetric_postprocess():
     opt = {'symmetric': True}
     Symmetric.postprocess(opt)
 
     assert opt == {'symmetric': True}
+
 
 def test_Strict_preprocess():
     assert Strict.preprocess(False) is False
@@ -304,11 +337,13 @@ def test_Strict_preprocess():
 
     raises(OptionError, lambda: Strict.preprocess(x))
 
+
 def test_Strict_postprocess():
     opt = {'strict': True}
     Strict.postprocess(opt)
 
     assert opt == {'strict': True}
+
 
 def test_Auto_preprocess():
     assert Auto.preprocess(False) is False
@@ -319,11 +354,13 @@ def test_Auto_preprocess():
 
     raises(OptionError, lambda: Auto.preprocess(x))
 
+
 def test_Auto_postprocess():
     opt = {'auto': True}
     Auto.postprocess(opt)
 
     assert opt == {'auto': True}
+
 
 def test_Frac_preprocess():
     assert Frac.preprocess(False) is False
@@ -334,11 +371,13 @@ def test_Frac_preprocess():
 
     raises(OptionError, lambda: Frac.preprocess(x))
 
+
 def test_Frac_postprocess():
     opt = {'frac': True}
     Frac.postprocess(opt)
 
     assert opt == {'frac': True}
+
 
 def test_Formal_preprocess():
     assert Formal.preprocess(False) is False
@@ -349,11 +388,13 @@ def test_Formal_preprocess():
 
     raises(OptionError, lambda: Formal.preprocess(x))
 
+
 def test_Formal_postprocess():
     opt = {'formal': True}
     Formal.postprocess(opt)
 
     assert opt == {'formal': True}
+
 
 def test_Polys_preprocess():
     assert Polys.preprocess(False) is False
@@ -364,11 +405,13 @@ def test_Polys_preprocess():
 
     raises(OptionError, lambda: Polys.preprocess(x))
 
+
 def test_Polys_postprocess():
     opt = {'polys': True}
     Polys.postprocess(opt)
 
     assert opt == {'polys': True}
+
 
 def test_Include_preprocess():
     assert Include.preprocess(False) is False
@@ -379,11 +422,13 @@ def test_Include_preprocess():
 
     raises(OptionError, lambda: Include.preprocess(x))
 
+
 def test_Include_postprocess():
     opt = {'include': True}
     Include.postprocess(opt)
 
     assert opt == {'include': True}
+
 
 def test_All_preprocess():
     assert All.preprocess(False) is False
@@ -394,14 +439,13 @@ def test_All_preprocess():
 
     raises(OptionError, lambda: All.preprocess(x))
 
+
 def test_All_postprocess():
     opt = {'all': True}
     All.postprocess(opt)
 
     assert opt == {'all': True}
 
-def test_Gen_preprocess():
-    pass
 
 def test_Gen_postprocess():
     opt = {'gen': x}
@@ -409,8 +453,10 @@ def test_Gen_postprocess():
 
     assert opt == {'gen': x}
 
+
 def test_Symbols_preprocess():
     raises(OptionError, lambda: Symbols.preprocess(x))
+
 
 def test_Symbols_postprocess():
     opt = {'symbols': [x, y, z]}
@@ -418,8 +464,10 @@ def test_Symbols_postprocess():
 
     assert opt == {'symbols': [x, y, z]}
 
+
 def test_Method_preprocess():
     raises(OptionError, lambda: Method.preprocess(10))
+
 
 def test_Method_postprocess():
     opt = {'method': 'f5b'}

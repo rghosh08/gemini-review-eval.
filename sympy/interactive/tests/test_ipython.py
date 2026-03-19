@@ -5,20 +5,25 @@ from sympy.interactive.session import (init_ipython_session,
 
 from sympy.core import Symbol, Rational, Integer
 from sympy.external import import_module
-from sympy.utilities.pytest import raises
 
 # TODO: The code below could be made more granular with something like:
 #
 # @requires('IPython', version=">=0.11")
 # def test_automatic_symbols(ipython):
 
+# run_cell was added in IPython 0.11
 ipython = import_module("IPython", min_module_version="0.11")
+readline = import_module("readline")
 
 if not ipython:
     #bin/test will not execute any tests now
     disabled = True
 
+
 def test_automatic_symbols():
+    # this implicitly requires readline
+    if not readline:
+        return None
     # NOTE: Because of the way the hook works, you have to use run_cell(code,
     # True).  This means that the code must have no Out, or it will be printed
     # during the tests.
@@ -39,16 +44,18 @@ def test_automatic_symbols():
     # Check that built-in names aren't overridden
     app.run_cell("a = all == __builtin__.all", True)
     assert "all" not in app.user_ns
-    assert app.user_ns['a'] == True
+    assert app.user_ns['a'] is True
 
     # Check that sympy names aren't overridden
     app.run_cell("import sympy")
     app.run_cell("a = factorial == sympy.factorial", True)
-    assert app.user_ns['a'] == True
+    assert app.user_ns['a'] is True
+
 
 def test_int_to_Integer():
     # XXX: Warning, don't test with == here.  0.5 == Rational(1, 2) is True!
     app = init_ipython_session()
+    app.run_cell("from sympy import Integer")
     app.run_cell("a = 1")
     assert isinstance(app.user_ns['a'], int)
 

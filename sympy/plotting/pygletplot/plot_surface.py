@@ -1,6 +1,10 @@
+from __future__ import print_function, division
+
 from pyglet.gl import *
 from plot_mode_base import PlotModeBase
 from sympy.core import S
+from sympy.core.compatibility import range
+
 
 class PlotSurface(PlotModeBase):
 
@@ -18,7 +22,7 @@ class PlotSurface(PlotModeBase):
 
         self._calculating_verts_pos = 0.0
         self._calculating_verts_len = float(
-                        self.u_interval.v_len*self.v_interval.v_len)
+            self.u_interval.v_len*self.v_interval.v_len)
 
         verts = list()
         b = self.bounds
@@ -26,18 +30,18 @@ class PlotSurface(PlotModeBase):
             column = list()
             for v in self.v_set:
                 try:
-                    _e = evaluate(u, v) # calculate vertex
+                    _e = evaluate(u, v)  # calculate vertex
                 except ZeroDivisionError:
                     _e = None
                 if _e is not None:  # update bounding box
-                    for axis in xrange(3):
+                    for axis in range(3):
                         b[axis][0] = min([b[axis][0], _e[axis]])
                         b[axis][1] = max([b[axis][1], _e[axis]])
                 column.append(_e)
                 self._calculating_verts_pos += 1.0
 
             verts.append(column)
-        for axis in xrange(3):
+        for axis in range(3):
             b[axis][2] = b[axis][1] - b[axis][0]
             if b[axis][2] == 0.0:
                 b[axis][2] = 1.0
@@ -49,8 +53,10 @@ class PlotSurface(PlotModeBase):
     def _on_calculate_cverts(self):
         if not self.verts or not self.color:
             return
+
         def set_work_len(n):
             self._calculating_cverts_len = float(n)
+
         def inc_work_pos():
             self._calculating_cverts_pos += 1.0
         set_work_len(1)
@@ -69,17 +75,17 @@ class PlotSurface(PlotModeBase):
 
     def draw_verts(self, use_cverts, use_solid_color):
         def f():
-            for u in xrange(1, len(self.u_set)):
+            for u in range(1, len(self.u_set)):
                 glBegin(GL_QUAD_STRIP)
-                for v in xrange(len(self.v_set)):
-                    pa = self.verts[u-1][v]
+                for v in range(len(self.v_set)):
+                    pa = self.verts[u - 1][v]
                     pb = self.verts[u][v]
                     if pa is None or pb is None:
                         glEnd()
                         glBegin(GL_QUAD_STRIP)
                         continue
                     if use_cverts:
-                        ca = self.cverts[u-1][v]
+                        ca = self.cverts[u - 1][v]
                         cb = self.cverts[u][v]
                         if ca is None:
                             ca = (0, 0, 0)

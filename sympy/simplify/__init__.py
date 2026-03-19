@@ -1,20 +1,31 @@
-"""The module helps converting sympy expressions into shorter forms of them.
+"""The module helps converting SymPy expressions into shorter forms of them.
 
 for example:
 the expression E**(pi*I) will be converted into -1
 the expression (x+x)**2 will be converted into 4*x**2
 """
-from simplify import (collect, rcollect, separate, radsimp, ratsimp, fraction,
-    simplify, trigsimp, powsimp, combsimp, hypersimp, hypersimilar, nsimplify,
-    logcombine, separatevars, numer, denom, powdenest, posify, polarify,
-    unpolarify, collect_const, signsimp, besselsimp, ratsimpmodprime)
+from .simplify import (simplify, hypersimp, hypersimilar,
+    logcombine, separatevars, posify, besselsimp,
+    signsimp, bottom_up, nsimplify)
 
-from sqrtdenest import sqrtdenest
+from .fu import FU, fu
 
-from cse_main import cse
+from .sqrtdenest import sqrtdenest
 
-from traversaltools import use
+from .cse_main import cse
 
-from epathtools import epath, EPath
+from .traversaltools import use
 
-from hyperexpand import hyperexpand
+from .epathtools import epath, EPath
+
+from .hyperexpand import hyperexpand
+
+from .radsimp import collect, rcollect, radsimp, collect_const, fraction, numer, denom
+
+from .trigsimp import trigsimp, exptrigsimp
+
+from .powsimp import powsimp, powdenest
+
+from .combsimp import combsimp
+
+from .ratsimp import ratsimp, ratsimpmodprime

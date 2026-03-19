@@ -1,166 +1,25 @@
 """Miscellaneous stuff that doesn't really fit anywhere else."""
 
+from __future__ import print_function, division
+
+import sys
+import os
+import re as _re
 from textwrap import fill, dedent
-
-# if you use
-# filldedent('''
-#             the text''')
-# a space will be put before the first line because dedent will
-# put a \n as the first line and fill replaces \n with spaces
-# so we strip off any leading and trailing \n since printed wrapped
-# text should not have leading or trailing spaces.
-filldedent = lambda s, w=70: '\n' + fill(dedent(str(s)).strip('\n'), width=w)
-
-def default_sort_key(item, order=None):
-    """Return a key that can be used for sorting.
-
-    The key has the structure:
-
-    (class_key, (len(args), args), exponent.sort_key(), coefficient)
-
-    This key is supplied by the sort_key routine of Basic objects when
-    ``item`` is a Basic object or an object (other than a string) that
-    sympifies to a Basic object. Otherwise, this function produces the
-    key.
-
-    The ``order`` argument is passed along to the sort_key routine and is
-    used to determe how the terms *within* an expression are ordered.
-    (See examples below) ``order`` options are: 'lex', 'grlex', 'grevlex',
-    and reversed values of the same (e.g. 'rev-lex'). The default order
-    value is None (which translates to 'lex').
-
-    Examples
-    ========
-
-    >>> from sympy import Basic, S, I, default_sort_key
-    >>> from sympy.core.function import UndefinedFunction
-    >>> from sympy.abc import x
-
-    The following are eqivalent ways of getting the key for an object:
-
-    >>> x.sort_key() == default_sort_key(x)
-    True
-
-    Here are some examples of the key that is produced:
-
-    >>> default_sort_key(UndefinedFunction('f'))
-    ((0, 0, 'UndefinedFunction'), (1, ('f',)), ((1, 0, 'Number'), (0, ()), (), 1), 1)
-    >>> default_sort_key('1')
-    ((0, 0, 'str'), (1, ('1',)), ((1, 0, 'Number'), (0, ()), (), 1), 1)
-    >>> default_sort_key(S.One)
-    ((1, 0, 'Number'), (0, ()), (), 1)
-    >>> default_sort_key(2)
-    ((1, 0, 'Number'), (0, ()), (), 2)
+from sympy.core.compatibility import get_function_name, range
 
 
-    While sort_key is a method only defined for SymPy objects,
-    default_sort_key will accept anything as an argument so it is
-    more robust as a sorting key. For the following, using key=
-    lambda i: i.sort_key() would fail because 2 doesn't have a sort_key
-    method; that's why default_sort_key is used. Note, that it also
-    handles sympification of non-string items likes ints:
 
-    >>> a = [2, I, -I]
-    >>> sorted(a, key=default_sort_key)
-    [2, -I, I]
-
-    The returned key can be used anywhere that a key can be specified for
-    a function, e.g. sort, min, max, etc...:
-
-    >>> a.sort(key=default_sort_key); a[0]
-    2
-    >>> min(a, key=default_sort_key)
-    2
-
-    Note
-    ----
-
-    The key returned is useful for getting items into a canonical order
-    that will be the same across platforms. It is not directly useful for
-    sorting lists of expressions:
-
-    >>> a, b = x, 1/x
-
-    Since ``a`` has only 1 term, its value of sort_key is unaffected by
-    ``order``:
-
-    >>> a.sort_key() == a.sort_key('rev-lex')
-    True
-
-    If ``a`` and ``b`` are combined then the key will differ because there
-    are terms that can be ordered:
-
-    >>> eq = a + b
-    >>> eq.sort_key() == eq.sort_key('rev-lex')
-    False
-    >>> eq.as_ordered_terms()
-    [x, 1/x]
-    >>> eq.as_ordered_terms('rev-lex')
-    [1/x, x]
-
-    But since the keys for each of these terms are independent of ``order``'s
-    value, they don't sort differently when they appear separately in a list:
-
-    >>> sorted(eq.args, key=default_sort_key)
-    [1/x, x]
-    >>> sorted(eq.args, key=lambda i: default_sort_key(i, order='rev-lex'))
-    [1/x, x]
-
-    The order of terms obtained when using these keys is the order that would
-    be obtained if those terms were *factors* in a product.
-
-    See Also
-    ========
-
-    sympy.core.expr.as_ordered_factors, sympy.core.expr.as_ordered_terms
-
+def filldedent(s, w=70):
     """
+    Strips leading and trailing empty lines from a copy of `s`, then dedents,
+    fills and returns it.
 
-    from sympy.core import S, Basic
-    from sympy.core.sympify import sympify, SympifyError
-    from sympy.core.compatibility import iterable
+    Empty line stripping serves to deal with docstrings like this one that
+    start with a newline after the initial triple quote, inserting an empty
+    line at the beginning of the string."""
+    return '\n' + fill(dedent(str(s)).strip('\n'), width=w)
 
-    if isinstance(item, Basic):
-        return item.sort_key(order=order)
-
-    if iterable(item, exclude=basestring):
-        if isinstance(item, dict):
-            args = item.items()
-            unordered = True
-        elif isinstance(item, set):
-            args = item
-            unordered = True
-        else:
-            # e.g. tuple, list
-            sort = False
-            args = list(item)
-            unordered = False
-
-        args = [default_sort_key(arg, order=order) for arg in args]
-
-        if unordered:
-            # e.g. dict, set
-            args = sorted(args)
-
-        cls_index, args = 10, (len(args), tuple(args))
-    else:
-        if not isinstance(item, basestring):
-            try:
-                item = sympify(item)
-            except SympifyError:
-                # e.g. lambda x: x
-                pass
-            else:
-                if isinstance(item, Basic):
-                    # e.g int -> Integer
-                    return default_sort_key(item)
-                # e.g. UndefinedFunction
-
-        # e.g. str
-        cls_index, args = 0, (1, (str(item),))
-
-    return (cls_index, 0, item.__class__.__name__
-            ), args, S.One.sort_key(), S.One
 
 def rawlines(s):
     """Return a cut-and-pastable string that, when printed, is equivalent
@@ -179,21 +38,21 @@ def rawlines(s):
     >>> from sympy.utilities.misc import rawlines
     >>> from sympy import TableForm
     >>> s = str(TableForm([[1, 10]], headings=(None, ['a', 'bee'])))
-    >>> print rawlines(s) # the \\ appears as \ when printed
+    >>> print(rawlines(s)) # the \\ appears as \ when printed
     (
         'a bee\\n'
         '-----\\n'
         '1 10 '
     )
-    >>> print rawlines('''this
-    ... that''')
+    >>> print(rawlines('''this
+    ... that'''))
     dedent('''\\
         this
         that''')
 
-    >>> print rawlines('''this
+    >>> print(rawlines('''this
     ... that
-    ... ''')
+    ... '''))
     dedent('''\\
         this
         that
@@ -202,15 +61,15 @@ def rawlines(s):
     >>> s = \"\"\"this
     ... is a triple '''
     ... \"\"\"
-    >>> print rawlines(s)
+    >>> print(rawlines(s))
     dedent(\"\"\"\\
         this
         is a triple '''
         \"\"\")
 
-    >>> print rawlines('''this
+    >>> print(rawlines('''this
     ... that
-    ...     ''')
+    ...     '''))
     (
         'this\\n'
         'that\\n'
@@ -225,7 +84,7 @@ def rawlines(s):
         rv = ["("]
         # add on the newlines
         trailing = s.endswith('\n')
-        n = last = len(lines) - 1
+        last = len(lines) - 1
         for i, li in enumerate(lines):
             if i != last or trailing:
                 rv.append(repr(li)[:-1] + '\\n\'')
@@ -239,19 +98,81 @@ def rawlines(s):
         else:
             return "dedent('''\\\n    %s''')" % rv
 
-import sys
 size = getattr(sys, "maxint", None)
-if size is None: #Python 3 doesn't have maxint
+if size is None:  # Python 3 doesn't have maxint
     size = sys.maxsize
 if size > 2**32:
     ARCH = "64-bit"
 else:
     ARCH = "32-bit"
 
-# Python 2.5 does not have sys.flags (it doesn't have hash randomization either)
-HASH_RANDOMIZATION = hasattr(sys, 'flags') and getattr(sys.flags,
-                                                       'hash_randomization',
-                                                       False)
+
+# XXX: PyPy doesn't support hash randomization
+HASH_RANDOMIZATION = getattr(sys.flags, 'hash_randomization', False)
+
+_debug_tmp = []
+_debug_iter = 0
+
+def debug_decorator(func):
+    """If SYMPY_DEBUG is True, it will print a nice execution tree with
+    arguments and results of all decorated functions, else do nothing.
+    """
+    from sympy import SYMPY_DEBUG
+
+    if not SYMPY_DEBUG:
+        return func
+
+    def maketree(f, *args, **kw):
+        global _debug_tmp
+        global _debug_iter
+        oldtmp = _debug_tmp
+        _debug_tmp = []
+        _debug_iter += 1
+
+        def tree(subtrees):
+            def indent(s, type=1):
+                x = s.split("\n")
+                r = "+-%s\n" % x[0]
+                for a in x[1:]:
+                    if a == "":
+                        continue
+                    if type == 1:
+                        r += "| %s\n" % a
+                    else:
+                        r += "  %s\n" % a
+                return r
+            if len(subtrees) == 0:
+                return ""
+            f = []
+            for a in subtrees[:-1]:
+                f.append(indent(a))
+            f.append(indent(subtrees[-1], 2))
+            return ''.join(f)
+
+        # If there is a bug and the algorithm enters an infinite loop, enable the
+        # following lines. It will print the names and parameters of all major functions
+        # that are called, *before* they are called
+        #from sympy.core.compatibility import reduce
+        #print("%s%s %s%s" % (_debug_iter, reduce(lambda x, y: x + y, \
+        #    map(lambda x: '-', range(1, 2 + _debug_iter))), get_function_name(f), args))
+
+        r = f(*args, **kw)
+
+        _debug_iter -= 1
+        s = "%s%s = %s\n" % (get_function_name(f), args, r)
+        if _debug_tmp != []:
+            s += tree(_debug_tmp)
+        _debug_tmp = oldtmp
+        _debug_tmp.append(s)
+        if _debug_iter == 0:
+            print((_debug_tmp[0]))
+            _debug_tmp = []
+        return r
+
+    def decorated(*args, **kwargs):
+        return maketree(func, *args, **kwargs)
+
+    return decorated
 
 
 def debug(*args):
@@ -260,6 +181,221 @@ def debug(*args):
     """
     from sympy import SYMPY_DEBUG
     if SYMPY_DEBUG:
-        for a in args:
-            print a,
-        print
+        print(*args, file=sys.stderr)
+
+
+def find_executable(executable, path=None):
+    """Try to find 'executable' in the directories listed in 'path' (a
+    string listing directories separated by 'os.pathsep'; defaults to
+    os.environ['PATH']).  Returns the complete filename or None if not
+    found
+    """
+    if path is None:
+        path = os.environ['PATH']
+    paths = path.split(os.pathsep)
+    extlist = ['']
+    if os.name == 'os2':
+        (base, ext) = os.path.splitext(executable)
+        # executable files on OS/2 can have an arbitrary extension, but
+        # .exe is automatically appended if no dot is present in the name
+        if not ext:
+            executable = executable + ".exe"
+    elif sys.platform == 'win32':
+        pathext = os.environ['PATHEXT'].lower().split(os.pathsep)
+        (base, ext) = os.path.splitext(executable)
+        if ext.lower() not in pathext:
+            extlist = pathext
+    for ext in extlist:
+        execname = executable + ext
+        if os.path.isfile(execname):
+            return execname
+        else:
+            for p in paths:
+                f = os.path.join(p, execname)
+                if os.path.isfile(f):
+                    return f
+    else:
+        return None
+
+
+def func_name(x):
+    '''Return function name of `x` (if defined) else the `type(x)`.
+    See Also
+    ========
+    sympy.core.compatibility get_function_name
+    '''
+    return getattr(getattr(x, 'func', x), '__name__', type(x))
+
+
+def _replace(reps):
+    """Return a function that can make the replacements, given in
+    ``reps``, on a string. The replacements should be given as mapping.
+
+    Examples
+    ========
+
+    >>> from sympy.utilities.misc import _replace
+    >>> f = _replace(dict(foo='bar', d='t'))
+    >>> f('food')
+    'bart'
+    >>> f = _replace({})
+    >>> f('food')
+    'food'
+    """
+    if not reps:
+        return lambda x: x
+    D = lambda match: reps[match.group(0)]
+    pattern = _re.compile("|".join(
+        [_re.escape(k) for k, v in reps.items()]), _re.M)
+    return lambda string: pattern.sub(D, string)
+
+
+def replace(string, *reps):
+    """Return ``string`` with all keys in ``reps`` replaced with
+    their corresponding values, longer strings first, irrespective
+    of the order they are given.  ``reps`` may be passed as tuples
+    or a single mapping.
+
+    Examples
+    ========
+
+    >>> from sympy.utilities.misc import replace
+    >>> replace('foo', {'oo': 'ar', 'f': 'b'})
+    'bar'
+    >>> replace("spamham sha", ("spam", "eggs"), ("sha","md5"))
+    'eggsham md5'
+
+    There is no guarantee that a unique answer will be
+    obtained if keys in a mapping overlap (i.e. are the same
+    length and have some identical sequence at the
+    beginning/end):
+
+    >>> reps = [
+    ...     ('ab', 'x'),
+    ...     ('bc', 'y')]
+    >>> replace('abc', *reps) in ('xc', 'ay')
+    True
+
+    References
+    ==========
+
+    .. [1] http://stackoverflow.com/questions/6116978/python-replace-multiple-strings
+    """
+    if len(reps) == 1:
+        kv = reps[0]
+        if type(kv) is dict:
+            reps = kv
+        else:
+            return string.replace(*kv)
+    else:
+        reps = dict(reps)
+    return _replace(reps)(string)
+
+
+def translate(s, a, b=None, c=None):
+    """Return ``s`` where characters have been replaced or deleted.
+
+    SYNTAX
+    ======
+
+    translate(s, None, deletechars):
+        all characters in ``deletechars`` are deleted
+    translate(s, map [,deletechars]):
+        all characters in ``deletechars`` (if provided) are deleted
+        then the replacements defined by map are made; if the keys
+        of map are strings then the longer ones are handled first.
+        Multicharacter deletions should have a value of ''.
+    translate(s, oldchars, newchars, deletechars)
+        all characters in ``deletechars`` are deleted
+        then each character in ``oldchars`` is replaced with the
+        corresponding character in ``newchars``
+
+    Examples
+    ========
+
+    >>> from sympy.utilities.misc import translate
+    >>> from sympy.core.compatibility import unichr
+    >>> abc = 'abc'
+    >>> translate(abc, None, 'a')
+    'bc'
+    >>> translate(abc, {'a': 'x'}, 'c')
+    'xb'
+    >>> translate(abc, {'abc': 'x', 'a': 'y'})
+    'x'
+
+    >>> translate('abcd', 'ac', 'AC', 'd')
+    'AbC'
+
+    There is no guarantee that a unique answer will be
+    obtained if keys in a mapping overlap are the same
+    length and have some identical sequences at the
+    beginning/end:
+
+    >>> translate(abc, {'ab': 'x', 'bc': 'y'}) in ('xc', 'ay')
+    True
+    """
+    from sympy.core.compatibility import maketrans
+
+    # when support for Python 2 is dropped, this try/except can be
+    #removed
+    try:
+        ''.translate(None, '')
+        py3 = False
+    except TypeError:
+        py3 = True
+
+    mr = {}
+    if a is None:
+        assert c is None
+        if not b:
+            return s
+        c = b
+        a = b = ''
+    else:
+        if type(a) is dict:
+            short = {}
+            for k in list(a.keys()):
+                if (len(k) == 1 and len(a[k]) == 1):
+                    short[k] = a.pop(k)
+            mr = a
+            c = b
+            if short:
+                a, b = [''.join(i) for i in list(zip(*short.items()))]
+            else:
+                a = b = ''
+        else:
+            assert len(a) == len(b)
+    if py3:
+        if c:
+            s = s.translate(maketrans('', '', c))
+        s = replace(s, mr)
+        return s.translate(maketrans(a, b))
+    else:
+        # when support for Python 2 is dropped, this if-else-block
+        # can be replaced with the if-clause
+        if c:
+            c = list(c)
+            rem = {}
+            for i in range(-1, -1 - len(c), -1):
+                if ord(c[i]) > 255:
+                    rem[c[i]] = ''
+                    c.pop(i)
+            s = s.translate(None, ''.join(c))
+            s = replace(s, rem)
+            if a:
+                a = list(a)
+                b = list(b)
+                for i in range(-1, -1 - len(a), -1):
+                    if ord(a[i]) > 255 or ord(b[i]) > 255:
+                        mr[a.pop(i)] = b.pop(i)
+                a = ''.join(a)
+                b = ''.join(b)
+        s = replace(s, mr)
+        table = maketrans(a, b)
+        # s may have become unicode which uses the py3 syntax for translate
+        if type(table) is str and type(s) is str:
+            s = s.translate(table)
+        else:
+            s = s.translate(dict(
+                [(i, ord(c)) for i, c in enumerate(table)]))
+        return s

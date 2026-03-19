@@ -35,7 +35,7 @@ If, for a given session, you wish to add a unit you may do so:
     []
     >>> u.gal = 4*u.quart
     >>> u.gal/u.inch**3
-    924
+    231
 
 To see a given quantity in terms of some other unit, divide by the desired
 unit:
@@ -73,8 +73,11 @@ quantity.)
     602214179000000000000000/mol
 """
 
+from __future__ import print_function, division
+
 from sympy import Rational, pi
 from sympy.core import AtomicExpr
+
 
 class Unit(AtomicExpr):
     """
@@ -94,14 +97,13 @@ class Unit(AtomicExpr):
     """
     is_positive = True    # make sqrt(m**2) --> m
     is_commutative = True
-    is_number = False
 
     __slots__ = ["name", "abbrev"]
 
     def __new__(cls, name, abbrev, **assumptions):
         obj = AtomicExpr.__new__(cls, **assumptions)
-        assert isinstance(name, str),repr(type(name))
-        assert isinstance(abbrev, str),repr(type(abbrev))
+        assert isinstance(name, str), repr(type(name))
+        assert isinstance(abbrev, str), repr(type(abbrev))
         obj.name = name
         obj.abbrev = abbrev
         return obj
@@ -124,34 +126,34 @@ class Unit(AtomicExpr):
 
 # Dimensionless
 
-percent = percents = Rational(1,100)
-permille = permille = Rational(1,1000)
+percent = percents = Rational(1, 100)
+permille = permille = Rational(1, 1000)
 
 ten = Rational(10)
 
 yotta = ten**24
 zetta = ten**21
-exa   = ten**18
-peta  = ten**15
-tera  = ten**12
-giga  = ten**9
-mega  = ten**6
-kilo  = ten**3
-deca  = ten**1
-deci  = ten**-1
+exa = ten**18
+peta = ten**15
+tera = ten**12
+giga = ten**9
+mega = ten**6
+kilo = ten**3
+deca = ten**1
+deci = ten**-1
 centi = ten**-2
 milli = ten**-3
 micro = ten**-6
-nano  = ten**-9
-pico  = ten**-12
+nano = ten**-9
+pico = ten**-12
 femto = ten**-15
-atto  = ten**-18
+atto = ten**-18
 zepto = ten**-21
 yocto = ten**-24
 
 rad = radian = radians = 1
 deg = degree = degrees = pi/180
-
+sr = steradian = steradians = 1
 
 # Base units
 
@@ -182,6 +184,8 @@ inductance = H = henry = henrys = V*s/A
 speed = m/s
 acceleration = m/s**2
 density = kg/m**3
+optical_power = dioptre = D = 1/m
+illuminance = lux = lx = sr*cd/m**2
 
 # Common length units
 
@@ -218,10 +222,14 @@ minute = minutes = 60*s
 h = hour = hours = 60*minute
 day = days = 24*hour
 
+anomalistic_year = anomalistic_years = Rational('365.259636')*day
 sidereal_year = sidereal_years = Rational('31558149.540')*s
 tropical_year = tropical_years = Rational('365.24219')*day
 common_year = common_years = Rational('365')*day
 julian_year = julian_years = Rational('365.25')*day
+draconic_year = draconic_years = Rational('346.62')*day
+gaussian_year = gaussian_years = Rational('365.2568983')*day
+full_moon_cycle = full_moon_cycles = Rational('411.78443029')*day
 
 year = years = tropical_year
 
@@ -233,11 +241,9 @@ mg = milligram = milligrams = milli * g
 ug = microgram = micrograms = micro * g
 
 
-
 #----------------------------------------------------------------------------
 # Physical constants
 #
-
 c = speed_of_light = 299792458 * m/s
 G = gravitational_constant = Rational('6.67428') * ten**-11 * m**3 / kg / s**2
 u0 = magnetic_constant = 4*pi * ten**-7 * N/A**2
@@ -256,19 +262,20 @@ atmosphere = atmospheres = atm = 101325 * pascal
 
 kPa = kilo*Pa
 bar = bars = 100*kPa
-pound = pounds = 0.45359237 * kg * gee #exact
+pound = pounds = 0.45359237 * kg * gee  # exact
 psi = pound / inch ** 2
-dHg0 = 13.5951 # approx value at 0 C
+dHg0 = 13.5951  # approx value at 0 C
 mmHg = dHg0 * 9.80665 * Pa
 amu = amus = gram / avogadro / mol
 mmu = mmus = gram / mol
-quart = quarts = 231 * inch**3
+quart = quarts = Rational(231, 4) * inch**3
 eV = 1.602176487e-19 * J
 
 # Other convenient units and magnitudes
 
 ly = lightyear = lightyears = c*julian_year
 au = astronomical_unit = astronomical_units = 149597870691*m
+
 
 def find_unit(quantity):
     """
@@ -299,7 +306,7 @@ def find_unit(quantity):
             try:
                 if units == eval('u.' + i).as_coeff_Mul()[1]:
                     rv.append(str(i))
-            except:
+            except Exception:
                 pass
     return sorted(rv, key=len)
 

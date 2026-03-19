@@ -1,13 +1,16 @@
-from sympy.ntheory import isprime, sieve
-from sympy.combinatorics.permutations import Permutation
+from __future__ import print_function, division
+
+from sympy.ntheory import isprime
+from sympy.combinatorics.permutations import Permutation, _af_invert, _af_rmul
+from sympy.core.compatibility import range
 
 rmul = Permutation.rmul
 _af_new = Permutation._af_new
 
 ############################################
-###
-### Utilities for computational group theory
-###
+#
+# Utilities for computational group theory
+#
 ############################################
 
 
@@ -26,6 +29,7 @@ def _base_ordering(base, degree):
 
     A list ``base_ordering`` such that ``base_ordering[point]`` is the
     number of ``point`` in the ordering.
+
     Examples
     ========
 
@@ -56,14 +60,15 @@ def _base_ordering(base, degree):
     """
     base_len = len(base)
     ordering = [0]*degree
-    for i in xrange(base_len):
+    for i in range(base_len):
         ordering[base[i]] = i
     current = base_len
-    for i in xrange(degree):
+    for i in range(degree):
         if i not in base:
             ordering[i] = current
             current += 1
     return ordering
+
 
 def _check_cycles_alt_sym(perm):
     """
@@ -77,10 +82,10 @@ def _check_cycles_alt_sym(perm):
 
     >>> from sympy.combinatorics.util import _check_cycles_alt_sym
     >>> from sympy.combinatorics.permutations import Permutation
-    >>> a = Permutation([[0,1,2,3,4,5,6,7,8,9,10], [11, 12]])
+    >>> a = Permutation([[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [11, 12]])
     >>> _check_cycles_alt_sym(a)
     False
-    >>> b = Permutation([[0,1,2,3,4,5,6], [7,8,9,10]])
+    >>> b = Permutation([[0, 1, 2, 3, 4, 5, 6], [7, 8, 9, 10]])
     >>> _check_cycles_alt_sym(b)
     True
 
@@ -95,7 +100,7 @@ def _check_cycles_alt_sym(perm):
     current_len = 0
     total_len = 0
     used = set()
-    for i in xrange(n//2):
+    for i in range(n//2):
         if not i in used and i < n//2 - total_len:
             current_len = 1
             used.add(i)
@@ -105,9 +110,10 @@ def _check_cycles_alt_sym(perm):
                 j = af[j]
                 used.add(j)
             total_len += current_len
-            if current_len > n//2 and current_len < n-2 and isprime(current_len):
+            if current_len > n//2 and current_len < n - 2 and isprime(current_len):
                 return True
     return False
+
 
 def _distribute_gens_by_base(base, gens):
     """
@@ -143,12 +149,12 @@ def _distribute_gens_by_base(base, gens):
     >>> D = DihedralGroup(3)
     >>> D.schreier_sims()
     >>> D.strong_gens
-    [Permutation(0, 1, 2), Permutation(0, 2), Permutation(1, 2)]
+    [(0 1 2), (0 2), (1 2)]
     >>> D.base
     [0, 1]
     >>> _distribute_gens_by_base(D.base, D.strong_gens)
-    [[Permutation(0, 1, 2), Permutation(0, 2), Permutation(1, 2)],
-     [Permutation(1, 2)]]
+    [[(0 1 2), (0 2), (1 2)],
+     [(1 2)]]
 
     See Also
     ========
@@ -158,25 +164,23 @@ def _distribute_gens_by_base(base, gens):
 
     """
     base_len = len(base)
-    stabs = []
     degree = gens[0].size
-    for i in xrange(base_len):
-        stabs.append([])
-    num_gens = len(gens)
+    stabs = [[] for _ in range(base_len)]
     max_stab_index = 0
-    for i in xrange(num_gens):
+    for gen in gens:
         j = 0
-        while j < base_len - 1 and gens[i](base[j]) == base[j]:
+        while j < base_len - 1 and gen._array_form[base[j]] == base[j]:
             j += 1
         if j > max_stab_index:
             max_stab_index = j
-        for k in xrange(j + 1):
-            stabs[k].append(gens[i])
+        for k in range(j + 1):
+            stabs[k].append(gen)
     for i in range(max_stab_index + 1, base_len):
-        stabs[i].append(_af_new(range(degree)))
+        stabs[i].append(_af_new(list(range(degree))))
     return stabs
 
-def _handle_precomputed_bsgs(base, strong_gens, transversals=None,\
+
+def _handle_precomputed_bsgs(base, strong_gens, transversals=None,
                              basic_orbits=None, strong_gens_distr=None):
     """
     Calculate BSGS-related structures from those present.
@@ -214,10 +218,7 @@ def _handle_precomputed_bsgs(base, strong_gens, transversals=None,\
     >>> D.schreier_sims()
     >>> _handle_precomputed_bsgs(D.base, D.strong_gens,
     ... basic_orbits=D.basic_orbits)
-    ([{0: Permutation(2), 1: Permutation(0, 1, 2), 2: Permutation(0, 2)},
-    {1: Permutation(2), 2: Permutation(1, 2)}],
-    [[0, 1, 2], [1, 2]], [[Permutation(0, 1, 2), Permutation(0, 2), Permutation(1, 2)],
-    [Permutation(1, 2)]])
+    ([{0: (2), 1: (0 1 2), 2: (0 2)}, {1: (2), 2: (1 2)}], [[0, 1, 2], [1, 2]], [[(0 1 2), (0 2), (1 2)], [(1 2)]])
 
     See Also
     ========
@@ -229,21 +230,22 @@ def _handle_precomputed_bsgs(base, strong_gens, transversals=None,\
         strong_gens_distr = _distribute_gens_by_base(base, strong_gens)
     if transversals is None:
         if basic_orbits is None:
-            basic_orbits, transversals =\
-            _orbits_transversals_from_bsgs(base, strong_gens_distr)
+            basic_orbits, transversals = \
+                _orbits_transversals_from_bsgs(base, strong_gens_distr)
         else:
-            transversals =\
-            _orbits_transversals_from_bsgs(base, strong_gens_distr,
+            transversals = \
+                _orbits_transversals_from_bsgs(base, strong_gens_distr,
                                            transversals_only=True)
     else:
         if basic_orbits is None:
             base_len = len(base)
             basic_orbits = [None]*base_len
-            for i in xrange(base_len):
-                basic_orbits[i] = transversals[i].keys()
+            for i in range(base_len):
+                basic_orbits[i] = list(transversals[i].keys())
     return transversals, basic_orbits, strong_gens_distr
 
-def _orbits_transversals_from_bsgs(base, strong_gens_distr,\
+
+def _orbits_transversals_from_bsgs(base, strong_gens_distr,
                                    transversals_only=False):
     """
     Compute basic orbits and transversals from a base and strong generating set.
@@ -258,7 +260,7 @@ def _orbits_transversals_from_bsgs(base, strong_gens_distr,\
     ``base`` - the base
     ``strong_gens_distr`` - strong generators distributed by membership in basic
     stabilizers
-    ``transversals_only`` - a flag swithing between returning only the
+    ``transversals_only`` - a flag switching between returning only the
     transversals/ both orbits and transversals
 
     Examples
@@ -274,9 +276,7 @@ def _orbits_transversals_from_bsgs(base, strong_gens_distr,\
     >>> S.schreier_sims()
     >>> strong_gens_distr = _distribute_gens_by_base(S.base, S.strong_gens)
     >>> _orbits_transversals_from_bsgs(S.base, strong_gens_distr)
-    ([[0, 1, 2], [1, 2]],
-    [{0: Permutation(2), 1: Permutation(0, 1, 2), 2: Permutation(0, 2, 1)},
-    {1: Permutation(2), 2: Permutation(1, 2)}])
+    ([[0, 1, 2], [1, 2]], [{0: (2), 1: (0 1 2), 2: (0 2 1)}, {1: (2), 2: (1 2)}])
 
     See Also
     ========
@@ -284,20 +284,22 @@ def _orbits_transversals_from_bsgs(base, strong_gens_distr,\
     _distribute_gens_by_base, _handle_precomputed_bsgs
 
     """
-    from sympy.combinatorics.perm_groups import PermutationGroup
+    from sympy.combinatorics.perm_groups import _orbit_transversal
     base_len = len(base)
+    degree = strong_gens_distr[0][0].size
     transversals = [None]*base_len
     if transversals_only is False:
         basic_orbits = [None]*base_len
-    for i in xrange(base_len):
-        group = PermutationGroup(strong_gens_distr[i])
-        transversals[i] = dict(group.orbit_transversal(base[i], pairs=True))
+    for i in range(base_len):
+        transversals[i] = dict(_orbit_transversal(degree, strong_gens_distr[i],
+                                 base[i], pairs=True))
         if transversals_only is False:
-            basic_orbits[i] = transversals[i].keys()
+            basic_orbits[i] = list(transversals[i].keys())
     if transversals_only:
         return transversals
     else:
         return basic_orbits, transversals
+
 
 def _remove_gens(base, strong_gens, basic_orbits=None, strong_gens_distr=None):
     """
@@ -327,8 +329,6 @@ def _remove_gens(base, strong_gens, basic_orbits=None, strong_gens_distr=None):
     >>> from sympy.combinatorics.testutil import _verify_bsgs
     >>> S = SymmetricGroup(15)
     >>> base, strong_gens = S.schreier_sims_incremental()
-    >>> len(strong_gens)
-    26
     >>> new_gens = _remove_gens(base, strong_gens)
     >>> len(new_gens)
     14
@@ -347,18 +347,16 @@ def _remove_gens(base, strong_gens, basic_orbits=None, strong_gens_distr=None):
     "Handbook of computational group theory"
 
     """
-    from sympy.combinatorics.perm_groups import PermutationGroup
+    from sympy.combinatorics.perm_groups import _orbit
     base_len = len(base)
     degree = strong_gens[0].size
-    identity = _af_new(range(degree))
     if strong_gens_distr is None:
         strong_gens_distr = _distribute_gens_by_base(base, strong_gens)
     temp = strong_gens_distr[:]
     if basic_orbits is None:
         basic_orbits = []
         for i in range(base_len):
-            stab = PermutationGroup(strong_gens_distr[i])
-            basic_orbit = stab.orbit(base[i])
+            basic_orbit = _orbit(degree, strong_gens_distr[i], base[i])
             basic_orbits.append(basic_orbit)
     strong_gens_distr.append([])
     res = strong_gens[:]
@@ -370,12 +368,12 @@ def _remove_gens(base, strong_gens, basic_orbits=None, strong_gens_distr=None):
                 temp_gens.remove(gen)
                 if temp_gens == []:
                     continue
-                temp_group = PermutationGroup(temp_gens)
-                temp_orbit = temp_group.orbit(base[i])
+                temp_orbit = _orbit(degree, temp_gens, base[i])
                 if temp_orbit == basic_orbits[i]:
                     gens_copy.remove(gen)
                     res.remove(gen)
     return res
+
 
 def _strip(g, base, orbits, transversals):
     """
@@ -401,7 +399,7 @@ def _strip(g, base, orbits, transversals):
     ``orbits`` - a list in which the ``i``-th entry is an orbit of ``base[i]``
     under some subgroup of the pointwise stabilizer of `
     `base[0], base[1], ..., base[i - 1]``. The groups themselves are implicit
-    in this function since the only infromation we need is encoded in the orbits
+    in this function since the only information we need is encoded in the orbits
     and transversals
     ``transversals`` - a list of orbit transversals associated with the orbits
     ``orbits``.
@@ -418,7 +416,7 @@ def _strip(g, base, orbits, transversals):
     >>> S.schreier_sims()
     >>> g = Permutation([0, 2, 3, 1, 4])
     >>> _strip(g, S.base, S.basic_orbits, S.basic_transversals)
-    (Permutation(4), 5)
+    ((4), 5)
 
     Notes
     =====
@@ -442,17 +440,39 @@ def _strip(g, base, orbits, transversals):
     sympy.combinatorics.perm_groups.PermutationGroup.schreier_sims_random
 
     """
-    h = g
+    h = g._array_form
     base_len = len(base)
     for i in range(base_len):
-        beta = h(base[i])
+        beta = h[base[i]]
+        if beta == base[i]:
+            continue
+        if beta not in orbits[i]:
+            return _af_new(h), i + 1
+        u = transversals[i][beta]._array_form
+        h = _af_rmul(_af_invert(u), h)
+    return _af_new(h), base_len + 1
+
+
+def _strip_af(h, base, orbits, transversals, j):
+    """
+    optimized _strip, with h, transversals and result in array form
+    if the stripped elements is the identity, it returns False, base_len + 1
+
+    j    h[base[i]] == base[i] for i <= j
+    """
+    base_len = len(base)
+    for i in range(j+1, base_len):
+        beta = h[base[i]]
         if beta == base[i]:
             continue
         if beta not in orbits[i]:
             return h, i + 1
         u = transversals[i][beta]
-        h = rmul(~u, h)
+        if h == u:
+            return False, base_len + 1
+        h = _af_rmul(_af_invert(u), h)
     return h, base_len + 1
+
 
 def _strong_gens_from_distr(strong_gens_distr):
     """
@@ -478,10 +498,10 @@ def _strong_gens_from_distr(strong_gens_distr):
     >>> S = SymmetricGroup(3)
     >>> S.schreier_sims()
     >>> S.strong_gens
-    [Permutation(0, 1, 2), Permutation(2)(0, 1), Permutation(1, 2)]
+    [(0 1 2), (2)(0 1), (1 2)]
     >>> strong_gens_distr = _distribute_gens_by_base(S.base, S.strong_gens)
     >>> _strong_gens_from_distr(strong_gens_distr)
-    [Permutation(0, 1, 2), Permutation(2)(0, 1), Permutation(1, 2)]
+    [(0 1 2), (2)(0 1), (1 2)]
 
     See Also
     ========

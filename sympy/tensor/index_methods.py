@@ -10,14 +10,19 @@
     refactoring.
 """
 
+from __future__ import print_function, division
+
+from sympy.core.function import Function
+from sympy.functions import exp, Piecewise
 from sympy.tensor.indexed import Idx, Indexed
-from sympy.functions import exp
-from sympy.core import C
+
 
 from sympy.core.compatibility import reduce
 
+
 class IndexConformanceException(Exception):
     pass
+
 
 def _remove_repeated(inds):
     """Removes repeated objects from sequences
@@ -37,8 +42,9 @@ def _remove_repeated(inds):
             sum_index[i] += 1
         else:
             sum_index[i] = 0
-    inds = filter(lambda x: not sum_index[x], inds)
+    inds = [x for x in inds if not sum_index[x]]
     return set(inds), tuple([ i for i in sum_index if sum_index[i] ])
+
 
 def _get_indices_Mul(expr, return_dummies=False):
     """Determine the outer indices of a Mul object.
@@ -55,11 +61,11 @@ def _get_indices_Mul(expr, return_dummies=False):
 
     """
 
-    inds = map(get_indices, expr.args)
-    inds, syms = zip(*inds)
+    inds = list(map(get_indices, expr.args))
+    inds, syms = list(zip(*inds))
 
-    inds = map(list, inds)
-    inds = reduce(lambda x, y: x + y, inds)
+    inds = list(map(list, inds))
+    inds = list(reduce(lambda x, y: x + y, inds))
     inds, dummies = _remove_repeated(inds)
 
     symmetry = {}
@@ -74,6 +80,7 @@ def _get_indices_Mul(expr, return_dummies=False):
         return inds, symmetry, dummies
     else:
         return inds, symmetry
+
 
 def _get_indices_Pow(expr):
     """Determine outer indices of a power or an exponential.
@@ -123,6 +130,7 @@ def _get_indices_Pow(expr):
 
     return inds, symmetries
 
+
 def _get_indices_Add(expr):
     """Determine outer indices of an Add object.
 
@@ -147,23 +155,24 @@ def _get_indices_Add(expr):
 
     """
 
-    inds = map(get_indices, expr.args)
-    inds, syms = zip(*inds)
+    inds = list(map(get_indices, expr.args))
+    inds, syms = list(zip(*inds))
 
     # allow broadcast of scalars
-    non_scalars = filter(lambda x: x != set(), inds)
+    non_scalars = [x for x in inds if x != set()]
     if not non_scalars:
         return set(), {}
 
-    if not all(map(lambda x: x == non_scalars[0], non_scalars[1:])):
-        raise IndexConformanceException("Indices are not consistent: %s"%expr)
-    if not reduce(lambda x, y: x!=y or y, syms):
+    if not all([x == non_scalars[0] for x in non_scalars[1:]]):
+        raise IndexConformanceException("Indices are not consistent: %s" % expr)
+    if not reduce(lambda x, y: x != y or y, syms):
         symmetries = syms[0]
     else:
         # FIXME: search for symmetries
         symmetries = {}
 
     return non_scalars[0], symmetries
+
 
 def get_indices(expr):
     """Determine the outer indices of expression ``expr``
@@ -240,10 +249,10 @@ def get_indices(expr):
         elif expr.is_Pow or isinstance(expr, exp):
             return _get_indices_Pow(expr)
 
-        elif isinstance(expr, C.Piecewise):
+        elif isinstance(expr, Piecewise):
             # FIXME:  No support for Piecewise yet
             return set(), {}
-        elif isinstance(expr, C.Function):
+        elif isinstance(expr, Function):
             # Support ufunc like behaviour by returning indices from arguments.
             # Functions do not interpret repeated indices across argumnts
             # as summation
@@ -257,10 +266,11 @@ def get_indices(expr):
         elif not expr.has(Indexed):
             return set(), {}
         raise NotImplementedError(
-                "FIXME: No specialized handling of type %s"%type(expr))
+            "FIXME: No specialized handling of type %s" % type(expr))
+
 
 def get_contraction_structure(expr):
-    """Determine dummy indices of ``expr`` and describe it's structure
+    """Determine dummy indices of ``expr`` and describe its structure
 
     By *dummy* we mean indices that are summation indices.
 
@@ -274,7 +284,7 @@ def get_contraction_structure(expr):
     2) For all nodes in the SymPy expression tree that are *not* of type Add, the
        following applies:
 
-       If a node discovers contractions in one of it's arguments, the node
+       If a node discovers contractions in one of its arguments, the node
        itself will be stored as a key in the dict.  For that key, the
        corresponding value is a list of dicts, each of which is the result of a
        recursive call to get_contraction_structure().  The list contains only
@@ -307,9 +317,15 @@ def get_contraction_structure(expr):
     >>> d = get_contraction_structure(x[i, i]*y[j, j])
     >>> sorted(d.keys(), key=default_sort_key)
     [None, x[i, i]*y[j, j]]
-    >>> d[None]  # Note that the product has no contractions
+
+    In this case, the product has no contractions:
+
+    >>> d[None]
     set([x[i, i]*y[j, j]])
-    >>> sorted(d[x[i, i]*y[j, j]], key=default_sort_key)  # factors are contracted ''first''
+
+    Factors are contracted "first":
+
+    >>> sorted(d[x[i, i]*y[j, j]], key=default_sort_key)
     [{(i,): set([x[i, i]])}, {(j,): set([y[j, j]])}]
 
     A parenthesized Add object is also returned as a nested dictionary.  The
@@ -319,11 +335,11 @@ def get_contraction_structure(expr):
 
     >>> d = get_contraction_structure(x[i]*(y[i] + A[i, j]*x[j]))
     >>> sorted(d.keys(), key=default_sort_key)
-    [x[i]*(y[i] + A[i, j]*x[j]), (i,)]
+    [(x[j]*A[i, j] + y[i])*x[i], (i,)]
     >>> d[(i,)]
-    set([x[i]*(y[i] + A[i, j]*x[j])])
+    set([(x[j]*A[i, j] + y[i])*x[i]])
     >>> d[x[i]*(A[i, j]*x[j] + y[i])]
-    [{None: set([y[i]]), (j,): set([A[i, j]*x[j]])}]
+    [{None: set([y[i]]), (j,): set([x[j]*A[i, j]])}]
 
     Powers with contractions in either base or exponent will also be found as
     keys in the dictionary, mapping to a list of results from recursive calls:
@@ -403,10 +419,10 @@ def get_contraction_structure(expr):
                     result[key] = d[key]
         return result
 
-    elif isinstance(expr, C.Piecewise):
+    elif isinstance(expr, Piecewise):
         # FIXME:  No support for Piecewise yet
         return {None: expr}
-    elif isinstance(expr, C.Function):
+    elif isinstance(expr, Function):
         # Collect non-trivial contraction structures in each argument
         # We do not report repeated indices in separate arguments as a
         # contraction
@@ -424,4 +440,4 @@ def get_contraction_structure(expr):
     elif not expr.has(Indexed):
         return {None: set([expr])}
     raise NotImplementedError(
-            "FIXME: No specialized handling of type %s"%type(expr))
+        "FIXME: No specialized handling of type %s" % type(expr))

@@ -1,7 +1,10 @@
 """Primitive circuit operations on quantum circuits."""
 
-from sympy import Symbol, Integer, Tuple, Mul, sympify, default_sort_key
+from __future__ import print_function, division
+
+from sympy import Symbol, Tuple, Mul, sympify, default_sort_key
 from sympy.utilities import numbered_symbols
+from sympy.core.compatibility import reduce
 from sympy.physics.quantum.gate import Gate
 
 __all__ = [
@@ -13,6 +16,7 @@ __all__ = [
     'random_reduce',
     'random_insert'
 ]
+
 
 def kmp_table(word):
     """Build the 'partial match' table of the Knuth-Morris-Pratt algorithm.
@@ -33,7 +37,7 @@ def kmp_table(word):
     table.append(0)
 
     while pos < len(word):
-        if word[pos-1] == word[cnd]:
+        if word[pos - 1] == word[cnd]:
             cnd = cnd + 1
             table.append(cnd)
             pos = pos + 1
@@ -44,6 +48,7 @@ def kmp_table(word):
             pos = pos + 1
 
     return table
+
 
 def find_subcircuit(circuit, subcircuit, start=0, end=0):
     """Finds the subcircuit in circuit, if it exists.
@@ -129,6 +134,7 @@ def find_subcircuit(circuit, subcircuit, start=0, end=0):
 
     return -1
 
+
 def replace_subcircuit(circuit, subcircuit, replace=None, pos=0):
     """Replaces a subcircuit with another subcircuit in circuit,
     if it exists.
@@ -210,11 +216,13 @@ def replace_subcircuit(circuit, subcircuit, replace=None, pos=0):
 
     return circuit
 
+
 def _sympify_qubit_map(mapping):
     new_map = {}
     for key in mapping:
         new_map[key] = sympify(mapping[key])
     return new_map
+
 
 def convert_to_symbolic_indices(seq, start=None, gen=None, qubit_map=None):
     """Returns the circuit with symbolic indices and the
@@ -243,7 +251,7 @@ def convert_to_symbolic_indices(seq, start=None, gen=None, qubit_map=None):
 
     # A numbered symbol generator
     index_gen = numbered_symbols(prefix='i', start=-1)
-    cur_ndx = index_gen.next()
+    cur_ndx = next(index_gen)
 
     # keys are symbolic indices; values are real indices
     ndx_map = {}
@@ -300,7 +308,7 @@ def convert_to_symbolic_indices(seq, start=None, gen=None, qubit_map=None):
             sym_item = inv_map[item]
 
         else:
-            cur_ndx = gen.next()
+            cur_ndx = next(gen)
             ndx_map[cur_ndx] = item
             inv_map[item] = cur_ndx
             sym_item = cur_ndx
@@ -311,6 +319,7 @@ def convert_to_symbolic_indices(seq, start=None, gen=None, qubit_map=None):
         sym_seq = sym_seq + (sym_item,)
 
     return sym_seq, ndx_map, cur_ndx, index_gen
+
 
 def convert_to_real_indices(seq, qubit_map):
     """Returns the circuit with real indices.
@@ -349,12 +358,10 @@ def convert_to_real_indices(seq, qubit_map):
     for item in seq:
         # Nested items, so recurse
         if isinstance(item, Gate):
-            real_item = convert_to_real_indices(
-                                item.args, qubit_map)
+            real_item = convert_to_real_indices(item.args, qubit_map)
 
         elif isinstance(item, tuple) or isinstance(item, Tuple):
-            real_item = convert_to_real_indices(
-                                item, qubit_map)
+            real_item = convert_to_real_indices(item, qubit_map)
 
         else:
             real_item = qubit_map[item]
@@ -365,6 +372,7 @@ def convert_to_real_indices(seq, qubit_map):
         real_seq = real_seq + (real_item,)
 
     return real_seq
+
 
 def random_reduce(circuit, gate_ids, seed=None):
     """Shorten the length of a quantum circuit.
@@ -412,6 +420,7 @@ def random_reduce(circuit, gate_ids, seed=None):
     # return circuit with the identity removed
     return replace_subcircuit(circuit, id)
 
+
 def random_insert(circuit, choices, seed=None):
     """Insert a circuit into another quantum circuit.
 
@@ -454,6 +463,8 @@ def random_insert(circuit, choices, seed=None):
     return tuple(circuit)
 
 # Flatten the GateIdentity objects (with gate rules) into one single list
+
+
 def flatten_ids(ids):
     collapse = lambda acc, an_id: acc + sorted(an_id.equivalent_ids,
                                         key=default_sort_key)

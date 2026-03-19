@@ -2,19 +2,21 @@
 Generating and counting primes.
 
 """
+from __future__ import print_function, division
+
 import random
 from bisect import bisect
 # Using arrays for sieving instead of lists greatly reduces
 # memory consumption
 from array import array as _array
 
-from sympy.core.compatibility import as_int
-from primetest import isprime
+from .primetest import isprime
+from sympy.core.compatibility import as_int, range
 
 
 def _arange(a, b):
     ar = _array('l', [0]*(b - a))
-    for i, e in enumerate(xrange(a, b)):
+    for i, e in enumerate(range(a, b)):
         ar[i] = e
     return ar
 
@@ -75,7 +77,7 @@ class Sieve:
             # Start counting at a multiple of p, offsetting
             # the index to account for the new sieve's base index
             startindex = (-begin) % p
-            for i in xrange(startindex, len(newsieve), p):
+            for i in range(startindex, len(newsieve), p):
                 newsieve[i] = 0
 
         # Merge the sieves
@@ -111,7 +113,7 @@ class Sieve:
         ========
 
         >>> from sympy import sieve
-        >>> print [i for i in sieve.primerange(7, 18)]
+        >>> print([i for i in sieve.primerange(7, 18)])
         [7, 11, 13, 17]
         """
         from sympy.functions.elementary.integers import ceiling
@@ -126,7 +128,7 @@ class Sieve:
         i = self.search(a)[1]
         maxi = len(self._list) + 1
         while i < maxi:
-            p = self._list[i-1]
+            p = self._list[i - 1]
             if p < b:
                 yield p
                 i += 1
@@ -179,9 +181,13 @@ class Sieve:
 
     def __getitem__(self, n):
         """Return the nth prime number"""
-        n = as_int(n)
-        self.extend_to_no(n)
-        return self._list[n - 1]
+        if isinstance(n, slice):
+            self.extend_to_no(n.stop)
+            return self._list[n.start - 1:n.stop - 1:n.step]
+        else:
+            n = as_int(n)
+            self.extend_to_no(n)
+            return self._list[n - 1]
 
 # Generate a global object for repeated use in trial division etc
 sieve = Sieve()
@@ -215,8 +221,9 @@ def prime(nth):
     """
     n = as_int(nth)
     if n < 1:
-        raise ValueError("nth must be a positive integer; prime(1) == 2");
+        raise ValueError("nth must be a positive integer; prime(1) == 2")
     return sieve[n]
+
 
 def primepi(n):
     """ Return the value of the prime counting function pi(n) = the number
@@ -240,8 +247,8 @@ def primepi(n):
     if n < 2:
         return 0
     else:
-        n = int(n)
         return sieve.search(n)[0]
+
 
 def nextprime(n, ith=1):
     """ Return the ith prime greater than n.
@@ -304,6 +311,7 @@ def nextprime(n, ith=1):
             return n
         n += 4
 
+
 def prevprime(n):
     """ Return the largest prime smaller than n.
 
@@ -348,12 +356,13 @@ def prevprime(n):
             return n
         n -= 4
 
+
 def primerange(a, b):
     """ Generate a list of all prime numbers in the range [a, b).
 
         If the range exists in the default sieve, the values will
         be returned from there; otherwise values will be returned
-        but will not modifiy the sieve.
+        but will not modify the sieve.
 
         Notes
         =====
@@ -386,7 +395,7 @@ def primerange(a, b):
         ========
 
         >>> from sympy import primerange, sieve
-        >>> print [i for i in primerange(1, 30)]
+        >>> print([i for i in primerange(1, 30)])
         [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]
 
         The Sieve method, primerange, is generally faster but it will
@@ -428,6 +437,7 @@ def primerange(a, b):
         else:
             return
 
+
 def randprime(a, b):
     """ Return a random prime number in the range [a, b).
 
@@ -464,6 +474,7 @@ def randprime(a, b):
     if p < a:
         raise ValueError("no primes exist in the specified range")
     return p
+
 
 def primorial(n, nth=True):
     """
@@ -527,6 +538,7 @@ def primorial(n, nth=True):
             p *= i
     return p
 
+
 def cycle_length(f, x0, nmax=None, values=False):
     """For a given iterated sequence, return a generator that gives
     the length of the iterated cycle (lambda) and the length of terms
@@ -556,7 +568,7 @@ def cycle_length(f, x0, nmax=None, values=False):
 
     and given a seed of 4 and the mu and lambda terms calculated:
 
-        >>> cycle_length(func, 4).next()
+        >>> next(cycle_length(func, 4))
         (6, 2)
 
     We can see what is meant by looking at the output:
@@ -570,7 +582,7 @@ def cycle_length(f, x0, nmax=None, values=False):
     If a sequence is suspected of being longer than you might wish, ``nmax``
     can be used to exit early (and mu will be returned as None):
 
-        >>> cycle_length(func, 4, nmax = 4).next()
+        >>> next(cycle_length(func, 4, nmax = 4))
         (4, None)
         >>> [ni for ni in cycle_length(func, 4, nmax = 4, values=True)]
         [17, 35, 2, 5]
@@ -583,7 +595,7 @@ def cycle_length(f, x0, nmax=None, values=False):
 
     # main phase: search successive powers of two
     power = lam = 1
-    tortoise, hare = x0, f(x0) # f(x0) is the element/node next to x0.
+    tortoise, hare = x0, f(x0)  # f(x0) is the element/node next to x0.
     i = 0
     while tortoise != hare and (not nmax or i < nmax):
         i += 1

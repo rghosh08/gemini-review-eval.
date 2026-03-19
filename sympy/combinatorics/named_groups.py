@@ -1,18 +1,20 @@
+from __future__ import print_function, division
+
+from sympy.core.compatibility import range
 from sympy.combinatorics.perm_groups import PermutationGroup
 from sympy.combinatorics.group_constructs import DirectProduct
 from sympy.combinatorics.permutations import Permutation
 
 _af_new = Permutation._af_new
 
+
 def AbelianGroup(*cyclic_orders):
     """
     Returns the direct product of cyclic groups with the given orders.
 
     According to the structure theorem for finite abelian groups ([1]),
-    every finite abelian group can be written as the direct product of finitely
-    many cyclic groups.
-    [1] http://groupprops.subwiki.org/wiki/Structure_theorem_for_finitely
-    _generated_abelian_groups
+    every finite abelian group can be written as the direct product of
+    finitely many cyclic groups.
 
     Examples
     ========
@@ -22,14 +24,21 @@ def AbelianGroup(*cyclic_orders):
     >>> from sympy.combinatorics.named_groups import AbelianGroup
     >>> AbelianGroup(3, 4)
     PermutationGroup([
-            Permutation(6)(0, 1, 2),
-            Permutation(3, 4, 5, 6)])
-    >>> _.is_group()
-    False
+            (6)(0 1 2),
+            (3 4 5 6)])
+    >>> _.is_group
+    True
 
     See Also
     ========
+
     DirectProduct
+
+    References
+    ==========
+
+    [1] http://groupprops.subwiki.org/wiki/Structure_theorem_for_finitely_generated_abelian_groups
+
     """
     groups = []
     degree = 0
@@ -44,6 +53,7 @@ def AbelianGroup(*cyclic_orders):
     G._order = order
 
     return G
+
 
 def AlternatingGroup(n):
     """
@@ -60,8 +70,8 @@ def AlternatingGroup(n):
 
     >>> from sympy.combinatorics.named_groups import AlternatingGroup
     >>> G = AlternatingGroup(4)
-    >>> G.is_group()
-    False
+    >>> G.is_group
+    True
     >>> a = list(G.generate_dimino())
     >>> len(a)
     12
@@ -83,15 +93,15 @@ def AlternatingGroup(n):
     if n in (1, 2):
         return PermutationGroup([Permutation([0])])
 
-    a = range(n)
+    a = list(range(n))
     a[0], a[1], a[2] = a[1], a[2], a[0]
     gen1 = a
     if n % 2:
-        a = range(1, n)
+        a = list(range(1, n))
         a.append(0)
         gen2 = a
     else:
-        a = range(2, n)
+        a = list(range(2, n))
         a.append(1)
         a.insert(0, 0)
         gen2 = a
@@ -102,12 +112,19 @@ def AlternatingGroup(n):
 
     if n < 4:
         G._is_abelian = True
+        G._is_nilpotent = True
     else:
         G._is_abelian = False
+        G._is_nilpotent = False
+    if n < 5:
+        G._is_solvable = True
+    else:
+        G._is_solvable = False
     G._degree = n
     G._is_transitive = True
     G._is_alt = True
     return G
+
 
 def CyclicGroup(n):
     """
@@ -122,8 +139,8 @@ def CyclicGroup(n):
 
     >>> from sympy.combinatorics.named_groups import CyclicGroup
     >>> G = CyclicGroup(6)
-    >>> G.is_group()
-    False
+    >>> G.is_group
+    True
     >>> G.order()
     6
     >>> list(G.generate_schreier_sims(af=True))
@@ -136,16 +153,19 @@ def CyclicGroup(n):
     SymmetricGroup, DihedralGroup, AlternatingGroup
 
     """
-    a = range(1, n)
+    a = list(range(1, n))
     a.append(0)
     gen = _af_new(a)
     G = PermutationGroup([gen])
 
     G._is_abelian = True
+    G._is_nilpotent = True
+    G._is_solvable = True
     G._degree = n
     G._is_transitive = True
     G._order = n
     return G
+
 
 def DihedralGroup(n):
     r"""
@@ -164,8 +184,8 @@ def DihedralGroup(n):
 
     >>> from sympy.combinatorics.named_groups import DihedralGroup
     >>> G = DihedralGroup(5)
-    >>> G.is_group()
-    False
+    >>> G.is_group
+    True
     >>> a = list(G.generate_dimino())
     >>> [perm.cyclic_form for perm in a]
     [[], [[0, 1, 2, 3, 4]], [[0, 2, 4, 1, 3]],
@@ -191,19 +211,25 @@ def DihedralGroup(n):
         return PermutationGroup([Permutation([1, 0, 3, 2]),
                Permutation([2, 3, 0, 1]), Permutation([3, 2, 1, 0])])
 
-    a = range(1, n)
+    a = list(range(1, n))
     a.append(0)
     gen1 = _af_new(a)
-    a = range(n)
+    a = list(range(n))
     a.reverse()
     gen2 = _af_new(a)
     G = PermutationGroup([gen1, gen2])
-
+    # if n is a power of 2, group is nilpotent
+    if n & (n-1) == 0:
+        G._is_nilpotent = True
+    else:
+        G._is_nilpotent = False
     G._is_abelian = False
+    G._is_solvable = True
     G._degree = n
     G._is_transitive = True
     G._order = 2*n
     return G
+
 
 def SymmetricGroup(n):
     """
@@ -219,16 +245,16 @@ def SymmetricGroup(n):
 
     >>> from sympy.combinatorics.named_groups import SymmetricGroup
     >>> G = SymmetricGroup(4)
-    >>> G.is_group()
-    False
+    >>> G.is_group
+    True
     >>> G.order()
     24
     >>> list(G.generate_schreier_sims(af=True))
-    [[0, 1, 2, 3], [0, 1, 3, 2], [0, 2, 1, 3], [0, 2, 3, 1], [0, 3, 1, 2],
-    [0, 3, 2, 1], [1, 2, 3, 0], [1, 2, 0, 3], [1, 3, 2, 0],
-    [1, 3, 0, 2], [1, 0, 2, 3], [1, 0, 3, 2], [2, 3, 0, 1], [2, 3, 1, 0],
-    [2, 0, 3, 1], [2, 0, 1, 3], [2, 1, 3, 0], [2, 1, 0, 3], [3, 0, 1, 2],
-    [3, 0, 2, 1], [3, 1, 0, 2], [3, 1, 2, 0], [3, 2, 0, 1], [3, 2, 1, 0]]
+    [[0, 1, 2, 3], [1, 2, 3, 0], [2, 3, 0, 1], [3, 1, 2, 0], [0, 2, 3, 1],
+    [1, 3, 0, 2], [2, 0, 1, 3], [3, 2, 0, 1], [0, 3, 1, 2], [1, 0, 2, 3],
+    [2, 1, 3, 0], [3, 0, 1, 2], [0, 1, 3, 2], [1, 2, 0, 3], [2, 3, 1, 0],
+    [3, 1, 0, 2], [0, 2, 1, 3], [1, 3, 2, 0], [2, 0, 3, 1], [3, 2, 1, 0],
+    [0, 3, 2, 1], [1, 0, 3, 2], [2, 1, 0, 3], [3, 0, 2, 1]]
 
     See Also
     ========
@@ -246,29 +272,37 @@ def SymmetricGroup(n):
     elif n == 2:
         G = PermutationGroup([Permutation([1, 0])])
     else:
-        a = range(1,n)
+        a = list(range(1, n))
         a.append(0)
         gen1 = _af_new(a)
-        a = range(n)
+        a = list(range(n))
         a[0], a[1] = a[1], a[0]
         gen2 = _af_new(a)
         G = PermutationGroup([gen1, gen2])
-
-    if n<3:
+    if n < 3:
         G._is_abelian = True
+        G._is_nilpotent = True
     else:
         G._is_abelian = False
+        G._is_nilpotent = False
+    if n < 5:
+        G._is_solvable = True
+    else:
+        G._is_solvable = False
     G._degree = n
     G._is_transitive = True
     G._is_sym = True
     return G
 
+
 def RubikGroup(n):
-    """Return a group of Rubik's cube generators.
+    """Return a group of Rubik's cube generators
+
     >>> from sympy.combinatorics.named_groups import RubikGroup
-    >>> RubikGroup(2).is_group()
-    False
+    >>> RubikGroup(2).is_group
+    True
     """
     from sympy.combinatorics.generators import rubik
-    assert n > 1
+    if n <= 1:
+        raise ValueError("Invalid cube . n has to be greater than 1")
     return PermutationGroup(rubik(n))

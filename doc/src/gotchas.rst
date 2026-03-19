@@ -8,17 +8,18 @@ Gotchas and Pitfalls
 
 Introduction
 ============
+
 SymPy runs under the `Python Programming Language
-<http://www.python.org/>`_, so there are some things that may behave
+<https://www.python.org/>`_, so there are some things that may behave
 differently than they do in other, independent computer algebra systems
 like Maple or Mathematica.  These are some of the gotchas and pitfalls
 that you may encounter when using SymPy.  See also the `FAQ
 <https://github.com/sympy/sympy/wiki/Faq>`_, the :ref:`Tutorial<tutorial>`, the
-remainder of the SymPy Docs, and the `official Python Tutorial
-<http://docs.python.org/tutorial/>`_.
+remainder of the SymPy Docs, and the `official Python Tutorial <https://docs.python.org/3/tutorial/>`_.
+
 
 If you are already familiar with C or Java, you might also want to look
-this `4 minute Python tutorial
+at this `4 minute Python tutorial
 <http://www.nerdparadise.com/tech/python/4minutecrashcourse/>`_.
 
 Ignore ``#doctest: +SKIP`` in the examples.  That has to do with
@@ -28,10 +29,12 @@ internal testing of the examples.
 
 Equals Signs (=)
 ================
+
 Single Equals Sign
 ------------------
-The equals sign (``=``) is the assignment operator, not an equality.  If
-you want to do :math:`x=y`, use ``Eq(x,y)`` for equality.
+
+The equals sign (``=``) is the assignment operator, not equality.  If
+you want to do :math:`x = y`, use ``Eq(x, y)`` for equality.
 Alternatively, all expressions are assumed to equal zero, so you can
 just subtract one side and use ``x - y``.
 
@@ -41,11 +44,12 @@ For example:
 
     >>> from sympy.abc import x, y
     >>> a = x - y
-    >>> print a
+    >>> print(a)
     x - y
 
 Double Equals Signs
 -------------------
+
 Double equals signs (``==``) are used to test equality.  However, this
 tests expressions exactly, not symbolically.  For example:
 
@@ -62,9 +66,10 @@ equation reduces to 0.
     >>> from sympy import simplify, cos, sin, expand
     >>> simplify((x + 1)**2 - (x**2 + 2*x + 1))
     0
-    >>> simplify(sin(2*x) - 2*sin(x)*cos(x))
-    -2*sin(x)*cos(x) + sin(2*x)
-    >>> expand(sin(2*x) - 2*sin(x)*cos(x), trig=True)
+    >>> eq = sin(2*x) - 2*sin(x)*cos(x)
+    >>> simplify(eq)
+    0
+    >>> expand(eq, trig=True)
     0
 
 .. note::
@@ -75,8 +80,10 @@ equation reduces to 0.
 
 Variables
 =========
+
 Variables Assignment does not Create a Relation Between Expressions
 -------------------------------------------------------------------
+
 When you use ``=`` to do assignment, remember that in Python, as in most
 programming languages, the variable does not change if you change the
 value you assigned to it.  The equations you are typing use the values
@@ -85,14 +92,14 @@ Python definitions. They are not altered by changes made afterwards.
 Consider the following:
 
     >>> from sympy import Symbol
-    >>> a = Symbol('a') # Create a Symbol named a, that is also stored in the variable "a"
-    >>> b = a + 1       # Create another object, b, that refers to 'a'
-    >>> print b
+    >>> a = Symbol('a')  # Symbol, `a`, stored as variable "a"
+    >>> b = a + 1        # an expression involving `a` stored as variable "b"
+    >>> print(b)
     a + 1
-    >>> a = 4           # a now points to the literal integer 4, not Symbol('a')
-    >>> print a
+    >>> a = 4            # "a" now points to literal integer 4, not Symbol('a')
+    >>> print(a)
     4
-    >>> b               # But b is still pointing at Symbol('a')
+    >>> print(b)          # "b" is still pointing at the expression involving `a`
     a + 1
 
 Changing quantity :obj:`a` does not change :obj:`b`; you are not working
@@ -105,14 +112,14 @@ it to.
     >>> from sympy import var
     >>> r, t, d = var('rate time short_life')
     >>> d = r*t
-    >>> print d
+    >>> print(d)
     rate*time
-    >>> r=80
-    >>> t=2
-    >>> print d         # We haven't changed d, only r and t
+    >>> r = 80
+    >>> t = 2
+    >>> print(d)        # We haven't changed d, only r and t
     rate*time
-    >>> d=r*t
-    >>> print d         # Now d is using the current values of r and t
+    >>> d = r*t
+    >>> print(d)        # Now d is using the current values of r and t
     160
 
 
@@ -121,9 +128,9 @@ functions.  Use the ``def`` operator.  Indent the body of the function.
 See the Python docs for more information on defining functions.
 
     >>> c, d = var('c d')
-    >>> print c
+    >>> print(c)
     c
-    >>> print d
+    >>> print(d)
     d
     >>> def ctimesd():
     ...     """
@@ -134,7 +141,7 @@ See the Python docs for more information on defining functions.
     >>> ctimesd()
     c*d
     >>> c = 2
-    >>> print c
+    >>> print(c)
     2
     >>> ctimesd()
     2*d
@@ -149,7 +156,7 @@ If you define a circular relationship, you will get a
     >>> def b():
     ...     return a()
     ...
-    >>> a()
+    >>> a() #doctest: +SKIP
     Traceback (most recent call last):
       File "...", line ..., in ...
         compileflags, 1) in test.globs
@@ -173,15 +180,16 @@ If you define a circular relationship, you will get a
 
 Symbols
 -------
+
 Symbols are variables, and like all other variables, they need to be
 assigned before you can use them.  For example:
 
     >>> import sympy
-    >>> z**2 # z is not defined yet #doctest: +SKIP
+    >>> z**2  # z is not defined yet #doctest: +SKIP
     Traceback (most recent call last):
       File "<stdin>", line 1, in <module>
     NameError: name 'z' is not defined
-    >>> sympy.var('z') # This is the easiest way to define z as a standard symbol
+    >>> sympy.var('z')  # This is the easiest way to define z as a standard symbol
     z
     >>> z**2
     z**2
@@ -194,7 +202,7 @@ giving you some default Symbols and Functions.
     >>> from sympy import *
     >>> x, y, z, t = symbols('x y z t')
     >>> k, m, n = symbols('k m n', integer=True)
-    >>> f, g, h = map(Function, 'fgh')
+    >>> f, g, h = symbols('f g h', cls=Function)
 
 You can also import common symbol names from :mod:`sympy.abc`.
 
@@ -202,7 +210,7 @@ You can also import common symbol names from :mod:`sympy.abc`.
     >>> w
     w
     >>> import sympy
-    >>> dir(sympy.abc) #doctest: +SKIP
+    >>> dir(sympy.abc)  #doctest: +SKIP
     ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O',
     'P', 'Q', 'R', 'S', 'Symbol', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z',
     '__builtins__', '__doc__', '__file__', '__name__', '__package__', '_greek',
@@ -221,37 +229,36 @@ Lastly, it is recommended that you not use :obj:`I`, :obj:`E`, :obj:`S`,
 are used for the imaginary unit (:math:`i`), the base of the natural
 logarithm (:math:`e`), the :func:`sympify` function (see :ref:`Symbolic
 Expressions<symbolic-expressions>` below), numeric evaluation (:func:`N`
-is equivalent to :ref:`evalf()<evalf-label>` ), the class registry (for
-things like :func:`C.cos`, to prevent cyclic imports in some code),
+is equivalent to :ref:`evalf()<evalf-label>` ),
 the `big O <http://en.wikipedia.org/wiki/Big_O_notation>`_ order symbol
 (as in :math:`O(n\log{n})`), and the assumptions object that holds a list of
 supported ask keys (such as :obj:`Q.real`), respectively.  You can use the
-mnemonic ``QCOSINE`` to remember what Symbols are defined by default in SymPy.
+mnemonic ``OSINEQ`` to remember what Symbols are defined by default in SymPy.
 Or better yet, always use lowercase letters for Symbol names.  Python will
 not prevent you from overriding default SymPy names or functions, so be
 careful.
 
-    >>> cos(pi) # cos and pi are a built-in sympy names.
+    >>> cos(pi)  # cos and pi are a built-in sympy names.
     -1
-    >>> pi = 3 # Notice that there is no warning for overriding pi.
+    >>> pi = 3   # Notice that there is no warning for overriding pi.
     >>> cos(pi)
     cos(3)
-    >>> def cos(x): # No warning for overriding built-in functions either.
+    >>> def cos(x):  # No warning for overriding built-in functions either.
     ...     return 5*x
     ...
     >>> cos(pi)
     15
-    >>> from sympy import cos # reimport to restore normal behavior
+    >>> from sympy import cos  # reimport to restore normal behavior
 
 
 To get a full list of all default names in SymPy do:
 
     >>> import sympy
-    >>> dir(sympy) #doctest: +SKIP
+    >>> dir(sympy)  #doctest: +SKIP
     # A big list of all default sympy names and functions follows.
     # Ignore everything that starts and ends with __.
 
-If you have `iPython <http://ipython.scipy.org/moin/>`_ installed and
+If you have `IPython <http://ipython.org/>`_ installed and
 use :command:`isympy`, you can also press the TAB key to get a list of
 all built-in names and to autocomplete.  Also, see `this page
 <http://kogs-www.informatik.uni-hamburg.de/~meine/python_tricks>`_ for a
@@ -265,10 +272,12 @@ trick for getting tab completion in the regular Python console.
 
 Symbolic Expressions
 ====================
+
 .. _python-vs-sympy-numbers:
 
 Python numbers vs. SymPy Numbers
 --------------------------------
+
 SymPy uses its own classes for integers, rational numbers, and floating
 point numbers instead of the default Python :obj:`int` and :obj:`float`
 types because it allows for more control.  But you have to be careful.
@@ -276,11 +285,11 @@ If you type an expression that just has numbers in it, it will default
 to a Python expression.  Use the :func:`sympify` function, or just
 :func:`S`, to ensure that something is a SymPy expression.
 
-    >>> 6.2 # Python float. Notice the floating point accuracy problems. #doctest: +SKIP
+    >>> 6.2  # Python float. Notice the floating point accuracy problems.
     6.2000000000000002
-    >>> type(6.2)
+    >>> type(6.2)  # <type 'float'> in Python 2.x,  <class 'float'> in Py3k
     <... 'float'>
-    >>> S(6.2) # SymPy Float has no such problems because of arbitrary precision.
+    >>> S(6.2)  # SymPy Float has no such problems because of arbitrary precision.
     6.20000000000000
     >>> type(S(6.2))
     <class 'sympy.core.numbers.Float'>
@@ -292,11 +301,11 @@ evaluate the two numbers before SymPy has a chance to get
 to them.  The solution is to :func:`sympify` one of the numbers, or use
 :mod:`Rational`.
 
-    >>> x**(1/2) # evaluates to x**0 or x**0.5 #doctest: +SKIP
+    >>> x**(1/2)  # evaluates to x**0 or x**0.5
     x**0.5
-    >>> x**(S(1)/2) # sympyify one of the ints
+    >>> x**(S(1)/2)  # sympyify one of the ints
     sqrt(x)
-    >>> x**Rational(1, 2) # use the Rational class
+    >>> x**Rational(1, 2)  # use the Rational class
     sqrt(x)
 
 With a power of ``1/2`` you can also use ``sqrt`` shorthand:
@@ -319,16 +328,19 @@ you don't have to worry about this problem:
     Rational.
 
     >>> x = Symbol('x')
-    >>> print solve(7*x -22,x)
+    >>> print(solve(7*x -22, x))
     [22/7]
-    >>> 22/7 # If we just copy and paste we get int 3 or a float #doctest: +SKIP
+    >>> 22/7  # If we just copy and paste we get int 3 or a float
     3.142857142857143
     >>> # One solution is to just assign the expression to a variable
     >>> # if we need to use it again.
-    >>> a = solve(7*x - 22,x)
+    >>> a = solve(7*x - 22, x)
     >>> a
     [22/7]
-    >>> # The other solution is to put quotes around the expression and run it through S() (sympify)
+
+    The other solution is to put quotes around the expression
+    and run it through S() (i.e., sympify it):
+
     >>> S("22/7")
     22/7
 
@@ -337,15 +349,15 @@ __future__ import division`` to prevent the ``/`` sign from performing
 `integer division <http://en.wikipedia.org/wiki/Integer_division>`_.
 
     >>> from __future__ import division
-    >>> 1/2 # with division imported it evaluates to a python float #doctest: +SKIP
+    >>> 1/2   # With division imported it evaluates to a python float
     0.5
-    >>> 1//2 # You can still achieve integer division with //
+    >>> 1//2  # You can still achieve integer division with //
     0
 
     But be careful: you will now receive floats where you might have desired
     a Rational:
 
-    >>> x**(1/2) #doctest: +SKIP
+    >>> x**(1/2)
     x**0.5
 
 :mod:`Rational` only works for number/number and is only meant for
@@ -356,43 +368,45 @@ You only need to be careful with number/number.
 
     >>> Rational(2, x)
     Traceback (most recent call last):
-      File "...", line ..., in ...
-        compileflags, 1) in test.globs
-      File "<...>", line 1, in <module>
-        Rational(2, x)
-      ...
-    TypeError: int() argument must be a string or a number, not 'Symbol'
+    ...
+    TypeError: invalid input: x
     >>> 2/x
     2/x
 
 Evaluating Expressions with Floats and Rationals
 ------------------------------------------------
 
-SymPy keeps track of the precision of Floats. The default precision is
-15 digits. When expressions involving Floats are evaluated, the result
+SymPy keeps track of the precision of ``Float`` objects. The default precision is
+15 digits. When an expression involving a ``Float`` is evaluated, the result
 will be expressed to 15 digits of precision but those digits (depending
 on the numbers involved with the calculation) may not all be significant.
 
-The first issue to keep in mind is how the Float is created: it is created
+The first issue to keep in mind is how the ``Float`` is created: it is created
 with a value and a precision. The precision indicates how precise of a value
-to use when that Float (or an expression it appears in) is evaluated.
+to use when that ``Float`` (or an expression it appears in) is evaluated.
 
-The values can be given as strings, integers, or Rationals. We do so below
-with a few different values:
+The values can be given as strings, integers, floats, or rationals.
 
-    - integer input always returns an exact Integer and precision is ignored
+    - strings and integers are interpreted as exact
 
-    >>> Float(1234, 3)
-    1234
-    
-    - strings are interpreted as exact and always result in a Float
+    >>> Float(100)
+    100.000000000000
+    >>> Float('100', 5)
+    100.00
 
-    >>> Float('100', 3)
+    - to have the precision match the number of digits, the null string
+      can be used for the precision
+
+    >>> Float(100, '')
     100.
-    
+    >>> Float('12.34')
+    12.3400000000000
+    >>> Float('12.34', '')
+    12.34
+
     >>> s, r = [Float(j, 3) for j in ('0.25', Rational(1, 7))]
     >>> for f in [s, r]:
-    ...     print f
+    ...     print(f)
     0.250
     0.143
 
@@ -408,7 +422,7 @@ to evaluate them to 20 digits, a difference will become apparent:
     0.25000000000000000000
     >>> r.n(20)
     0.14285278320312500000
-    
+
     It is important to realize that although a Float is being displayed in
     decimal at aritrary precision, it is actually stored in binary. Once the
     Float is created, its binary information is set at the given precision.
@@ -424,7 +438,7 @@ feature of calculations with limited precision:
     >>> Float('0.1', 10) + Float('0.1', 3)
     0.2000061035
 
-Although the evalf engine tried to maintain 10 digits of precision (since
+Although the ``evalf`` engine tried to maintain 10 digits of precision (since
 that was the highest precision represented) the 3-digit precision used
 limits the accuracy to about 4 digits -- not all the digits you see
 are significant. evalf doesn't try to keep track of the number of
@@ -442,7 +456,7 @@ unsimplified trig identity, multiplied by a big number:
     >>> abs(big_trig_identity.subs(x, .1).n(2)) > 1000
     True
 
-When the cos and sin terms were evaluated to 15 digits of precision and
+When the `\cos` and `\sin` terms were evaluated to 15 digits of precision and
 multiplied by the big number, they gave a large number that was only
 precise to 15 digits (approximately) and when the 20 digit big number
 was subtracted the result was not zero.
@@ -451,7 +465,7 @@ There are three things that will help you obtain more precise numerical
 values for expressions:
 
     1) Pass the desired substitutions with the call to evaluate. By doing
-    the subs first, the Float values can not be updated as necessary. By
+    the subs first, the ``Float`` values can not be updated as necessary. By
     passing the desired substitutions with the call to evalf the ability
     to re-evaluate as necessary is gained and the results are impressively
     better:
@@ -462,7 +476,7 @@ values for expressions:
     2) Use Rationals, not Floats. During the evaluation process, the
     Rational can be computed to an arbitrary precision while the Float,
     once created -- at a default of 15 digits -- cannot. Compare the
-    value of -1.4e+3 above with the nearly zero value obtained when
+    value of ``-1.4e+3`` above with the nearly zero value obtained when
     replacing x with a Rational representing 1/10 -- before the call
     to evaluate:
 
@@ -490,9 +504,9 @@ demonstrates how this works::
 	def main():
 	    var('x y a b')
 	    expr = 3*x + 4*y
-	    print 'original =', expr
-	    expr_modified = expr.subs({x:a, y:b})
-	    print 'modified = ', expr_modified
+	    print('original =', expr)
+	    expr_modified = expr.subs({x: a, y: b})
+	    print('modified =', expr_modified)
 
 	if __name__ == "__main__":
 	    main()
@@ -501,7 +515,7 @@ The output shows that the :func:`subs` function has replaced variable
 :obj:`x` with variable :obj:`a`, and variable :obj:`y` with variable :obj:`b`::
 
 	original = 3*x + 4*y
-	modified =  3*a + 4*b
+	modified = 3*a + 4*b
 
 The :func:`subs` function does not modify the original expression :obj:`expr`.
 Rather, a modified copy of the expression is returned. This returned object
@@ -512,6 +526,7 @@ before it is used.
 
 Mathematical Operators
 ----------------------
+
 SymPy uses the same default operators as Python.  Most of these, like
 ``*/+-``, are standard.  Aside from integer division discussed in
 :ref:`Python numbers vs. SymPy Numbers <python-vs-sympy-numbers>` above,
@@ -529,11 +544,11 @@ In :command:`isympy`, with the :command:`ipython` shell::
     SyntaxError: invalid syntax
     >>> 2*x
     2*x
-    >>> (x+1)^2 # This is not power.  Use ** instead.
+    >>> (x + 1)^2  # This is not power.  Use ** instead.
     Traceback (most recent call last):
     ...
     TypeError: unsupported operand type(s) for ^: 'Add' and 'int'
-    >>> (x+1)**2
+    >>> (x + 1)**2
     (x + 1)**2
     >>> pprint(3 - x**(2*x)/(x + 1))
         2*x
@@ -544,6 +559,7 @@ In :command:`isympy`, with the :command:`ipython` shell::
 
 Inverse Trig Functions
 ----------------------
+
 SymPy uses different names for some functions than most computer algebra
 systems.  In particular, the inverse trig functions use the python names
 of :func:`asin`, :func:`acos` and so on instead of the usual ``arcsin``
@@ -552,6 +568,7 @@ above to see the names of all SymPy functions.
 
 Special Symbols
 ===============
+
 The symbols ``[]``, ``{}``, ``=``, and ``()`` have special meanings in
 Python, and thus in SymPy.  See the Python docs linked to above for
 additional information.
@@ -560,6 +577,7 @@ additional information.
 
 Lists
 -----
+
 Square brackets ``[]`` denote a list.  A list is a container that holds
 any number of different objects.  A list can contain anything, including
 items of different types.  Lists are mutable, which means that you can
@@ -573,15 +591,15 @@ or list variable.  Items are numbered using the space before the item.
 
 Example:
 
-    >>> a = [x, 1] # A simple list of two items
+    >>> a = [x, 1]  # A simple list of two items
     >>> a
     [x, 1]
-    >>> a[0] # This is the first item
+    >>> a[0]  # This is the first item
     x
-    >>> a[0] = 2 # You can change values of lists after they have been created
-    >>> print a
+    >>> a[0] = 2  # You can change values of lists after they have been created
+    >>> print(a)
     [2, 1]
-    >>> print solve(x**2+2*x-1,x) # Some functions return lists
+    >>> print(solve(x**2 + 2*x - 1, x)) # Some functions return lists
     [-1 + sqrt(2), -sqrt(2) - 1]
 
 
@@ -591,21 +609,22 @@ Example:
 
 Dictionaries
 ------------
+
 Curly brackets ``{}`` denote a dictionary, or a dict for short.  A
 dictionary is an unordered list of non-duplicate keys and values.  The
-syntax is ``{key:value}``.  You can access values of keys using square
+syntax is ``{key: value}``.  You can access values of keys using square
 bracket notation.
 
-    >>> d = {'a':1, 'b':2} # A dictionary.
+    >>> d = {'a': 1, 'b': 2}  # A dictionary.
     >>> d
     {'a': 1, 'b': 2}
-    >>> d['a'] # How to access items in a dict
+    >>> d['a']  # How to access items in a dict
     1
-    >>> roots((x-1)**2*(x-2),x) # some functions return dicts
+    >>> roots((x - 1)**2*(x - 2), x)  # Some functions return dicts
     {1: 2, 2: 1}
     >>> # Some SymPy functions return dictionaries.  For example,
     >>> # roots returns a dictionary of root:multiplicity items.
-    >>> roots((x - 5)**2*(x + 3),x)
+    >>> roots((x - 5)**2*(x + 3), x)
     {-3: 1, 5: 2}
     >>> # This means that the root -3 occurs once and the root 5 occurs twice.
 
@@ -615,6 +634,7 @@ bracket notation.
 
 Tuples
 ------
+
 Parentheses ``()``, aside from changing operator precedence and their
 use in function calls, (like ``cos(x)``), are also used for tuples.  A
 ``tuple`` is identical to a :ref:`list <lists>`, except that it is not
@@ -623,23 +643,32 @@ have been created.  In general, you will not need tuples in SymPy, but
 sometimes it can be more convenient to type parentheses instead of
 square brackets.
 
-    >>> t = (1, 2, x) # Tuples are like lists
+    >>> t = (1, 2, x)  # Tuples are like lists
     >>> t
     (1, 2, x)
     >>> t[0]
     1
-    >>> t[0] = 4 # Except you can not change them after they have been created
+    >>> t[0] = 4  # Except you can not change them after they have been created
     Traceback (most recent call last):
       File "<console>", line 1, in <module>
     TypeError: 'tuple' object does not support item assignment
-    >>> (x,) # Single element tuples, unlike lists, must have a comma in them.
+
+    Single element tuples, unlike lists, must have a comma in them:
+
+    >>> (x,)
     (x,)
-    >>> (x) # Not a tuple
+
+    Without the comma, a single expression without a comma is not a tuple:
+
+    >>> (x)
     x
-    >>> # integrate takes a tuple as the second argument if you want to integrate with limits.
+
+    integrate takes a sequence as the second argument if you want to integrate
+    with limits (and a tuple or list will work):
+
     >>> integrate(x**2, (x, 0, 1))
     1/3
-    >>> integrate(x**2, [x, 0, 1]) # But a list works too.
+    >>> integrate(x**2, [x, 0, 1])
     1/3
 
 
@@ -651,6 +680,7 @@ square brackets.
 
 Keyword Arguments
 -----------------
+
 Aside from the usage described :ref:`above <equals-signs>`, equals signs
 (``=``) are also used to give named arguments to functions.  Any
 function that has ``key=value`` in its parameters list (see below on how
@@ -661,25 +691,41 @@ a name in the parameters list (usually ``**kwargs`` or
 ``**assumptions``) allow you to add any number of ``key=value`` pairs
 that you want, and they will all be evaluated according to the function.
 
-    >>> # sqrt(x**2) doesn't auto simplify to x because x is assumed to be
-    >>> # complex by default, and, for example, sqrt((-1)**2) == sqrt(1) == 1 != -1.
+    ``sqrt(x**2)`` doesn't auto simplify to x because x is assumed to be
+    complex by default, and, for example, ``sqrt((-1)**2) == sqrt(1) == 1 != -1``:
+
     >>> sqrt(x**2)
     sqrt(x**2)
-    >>> x = Symbol('x', positive=True) # One example of keyword arguments is assumptions for Symbols
-    >>> sqrt(x**2) # only == x if x >= 0
+
+    Giving assumptions to Symbols is an example of using the keyword argument:
+
+    >>> x = Symbol('x', positive=True)
+
+    The square root will now simplify since it knows that ``x >= 0``:
+
+    >>> sqrt(x**2)
     x
-    >>> pprint(powsimp(x**n*x**m*y**n*y**m)) # powsimp has a default argument, combine='all'
+
+    powsimp has a default argument of ``combine='all'``:
+
+    >>> pprint(powsimp(x**n*x**m*y**n*y**m))
          m + n
     (x*y)
-    >>> # Setting combine to the default value is the same as not setting it.
+
+    Setting combine to the default value is the same as not setting it.
+
     >>> pprint(powsimp(x**n*x**m*y**n*y**m, combine='all'))
          m + n
     (x*y)
-    >>> # The non-default options are 'exp', which combines exponents...
+
+    The non-default options are ``'exp'``, which combines exponents...
+
     >>> pprint(powsimp(x**n*x**m*y**n*y**m, combine='exp'))
      m + n  m + n
     x     *y
-    >>> # ...and 'base', which combines bases.
+
+    ...and 'base', which combines bases.
+
     >>> pprint(powsimp(x**n*x**m*y**n*y**m, combine='base'))
          m      n
     (x*y) *(x*y)
@@ -690,14 +736,16 @@ that you want, and they will all be evaluated according to the function.
 
 Getting help from within SymPy
 ==============================
+
 help()
 ------
+
 Although all docs are available at `docs.sympy.org <http://docs.sympy.org/>`_ or on the
 `SymPy Wiki <http://wiki.sympy.org/>`_, you can also get info on functions from within the
 Python interpreter that runs SymPy.  The easiest way to do this is to do
 ``help(function)``, or ``function?`` if you are using :command:`ipython`::
 
-    In [1]: help(powsimp) # help() works everywhere
+    In [1]: help(powsimp)  # help() works everywhere
 
     In [2]: # But in ipython, you can also use ?, which is better because it
     In [3]: # it gives you more information
@@ -711,12 +759,13 @@ These will give you the function parameters and docstring for
 
 source()
 --------
+
 Another useful option is the :func:`source` function.  This will print
 the source code of a function, including any docstring that it may have.
 You can also do ``function??`` in :command:`ipython`.  For example,
 from SymPy 0.6.5:
 
-    >>> source(simplify) # simplify() is actually only 2 lines of code. #doctest: +SKIP
+    >>> source(simplify)  # simplify() is actually only 2 lines of code. #doctest: +SKIP
     In file: ./sympy/simplify/simplify.py
     def simplify(expr):
         """Naively simplifies the given expression.
@@ -732,4 +781,3 @@ from SymPy 0.6.5:
         """
         expr = Poly.cancel(powsimp(expr))
         return powsimp(together(expr.expand()), combine='exp', deep=True)
-

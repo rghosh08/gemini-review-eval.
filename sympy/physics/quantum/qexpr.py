@@ -1,8 +1,9 @@
+from __future__ import print_function, division
 
 from sympy import Expr, sympify, Symbol, Matrix
 from sympy.printing.pretty.stringpict import prettyForm
 from sympy.core.containers import Tuple
-from sympy.core.compatibility import is_sequence
+from sympy.core.compatibility import is_sequence, string_types, u
 
 from sympy.physics.quantum.dagger import Dagger
 from sympy.physics.quantum.matrixutils import (
@@ -50,6 +51,7 @@ def _qsympify_sequence(seq):
 
     return tuple(__qsympify_sequence_helper(seq))
 
+
 def __qsympify_sequence_helper(seq):
     """
        Helper function for _qsympify_sequence
@@ -59,7 +61,7 @@ def __qsympify_sequence_helper(seq):
     if not is_sequence(seq):
         if isinstance(seq, Matrix):
             return seq
-        elif isinstance(seq, basestring):
+        elif isinstance(seq, string_types):
             return Symbol(seq)
         else:
             return sympify(seq)
@@ -92,9 +94,11 @@ class QExpr(Expr):
     is_commutative = False
 
     # The separator used in printing the label.
-    _label_separator = u''
+    _label_separator = u('')
 
-    is_commutative = False
+    @property
+    def free_symbols(self):
+        return set([self])
 
     def __new__(cls, *args, **old_assumptions):
         """Construct a new quantum object.
@@ -161,7 +165,7 @@ class QExpr(Expr):
 
         This must be a tuple, rather than a Tuple.
         """
-        if len(self.args) == 0: # If there is no label specified, return the default
+        if len(self.args) == 0:  # If there is no label specified, return the default
             return self._eval_args(list(self.default_args()))
         else:
             return self.args
@@ -319,14 +323,15 @@ class QExpr(Expr):
         return self
 
     def _eval_rewrite(self, pattern, rule, **hints):
-        # TODO: Make Basic.rewrite get the rule using the class name rather
-        # than str(). See L1072 of basic.py.
-        # This will call self.rule(*self.args) for rewriting.
         if hints.get('deep', False):
-            args = [ a._eval_rewrite(pattern, rule, **hints) for a in self.args ]
+            args = [ a._eval_rewrite(pattern, rule, **hints)
+                    for a in self.args ]
         else:
             args = self.args
 
+        # TODO: Make Basic.rewrite use hints in evaluating
+        # self.rule(*args, **hints), not having hints breaks spin state
+        # (un)coupling on rewrite
         if pattern is None or isinstance(self, pattern):
             if hasattr(self, rule):
                 rewritten = getattr(self, rule)(*args, **hints)
@@ -377,7 +382,7 @@ class QExpr(Expr):
             the representation, such as the number of basis functions to
             be used.
         """
-        basis = options.pop('basis',None)
+        basis = options.pop('basis', None)
         if basis is None:
             result = self._represent_default_basis(**options)
         else:
@@ -393,17 +398,19 @@ class QExpr(Expr):
             return to_sympy(result)
         elif format == 'numpy' and not isinstance(result, numpy_ndarray):
             return to_numpy(result)
-        elif format == 'scipy.sparse' and\
-        not isinstance(result, scipy_sparse_matrix):
+        elif format == 'scipy.sparse' and \
+                not isinstance(result, scipy_sparse_matrix):
             return to_scipy_sparse(result)
 
         return result
+
 
 def split_commutative_parts(e):
     """Split into commutative and non-commutative parts."""
     c_part, nc_part = e.args_cnc()
     c_part = list(c_part)
     return c_part, nc_part
+
 
 def split_qexpr_parts(e):
     """Split an expression into Expr and noncommutative QExpr parts."""
@@ -427,6 +434,6 @@ def dispatch_method(self, basename, arg, **options):
         if result is not None:
             return result
     raise NotImplementedError(
-        "%s.%s can't handle: %r" % \
-            (self.__class__.__name__, basename, arg)
+        "%s.%s can't handle: %r" %
+        (self.__class__.__name__, basename, arg)
     )

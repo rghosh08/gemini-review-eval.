@@ -5,7 +5,7 @@
     Allow `SymPy Live <http://live.sympy.org/>`_ to be used for interactive
     evaluation of SymPy's code examples.
 
-    :copyright: Copyright 2011 by the SymPy Development Team, see AUTHORS.
+    :copyright: Copyright 2014 by the SymPy Development Team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
@@ -17,8 +17,6 @@ def builder_inited(app):
 
     app.add_javascript(app.config.sympylive_url + '/static/utilities.js')
     app.add_javascript(app.config.sympylive_url + '/static/external/classy.js')
-    app.add_javascript(
-        'http://ajax.googleapis.com/ajax/libs/jquery/1/jquery.min.js')
 
     app.add_stylesheet(app.config.sympylive_url + '/static/live-core.css')
     app.add_stylesheet(app.config.sympylive_url +

@@ -1,13 +1,16 @@
+from __future__ import print_function, division
+
 import random
 from collections import defaultdict
 
 from sympy.core import Basic
-from sympy.core.compatibility import is_sequence
+from sympy.core.compatibility import is_sequence, reduce, range
 from sympy.utilities.iterables import (flatten, has_variety, minlex,
     has_dups, runs)
 from sympy.polys.polytools import lcm
 from sympy.matrices import zeros
-from sympy.mpmath.libmp.libintmath import ifac
+from mpmath.libmp.libintmath import ifac
+
 
 def _af_rmul(a, b):
     """
@@ -28,7 +31,8 @@ def _af_rmul(a, b):
 
     This handles the operands in reverse order compared to the ``*`` operator:
 
-    >>> a = Permutation(a); b = Permutation(b)
+    >>> a = Permutation(a)
+    >>> b = Permutation(b)
     >>> list(a*b)
     [2, 0, 1]
     >>> [b(a(i)) for i in range(3)]
@@ -39,6 +43,7 @@ def _af_rmul(a, b):
     rmul, _af_rmuln
     """
     return [a[i] for i in b]
+
 
 def _af_rmuln(*abc):
     """
@@ -94,10 +99,12 @@ def _af_rmuln(*abc):
     if m == 2:
         a, b = a
         return [a[i] for i in b]
-    assert m != 0
+    if m == 0:
+        raise ValueError("String must not be empty")
     p0 = _af_rmuln(*a[:m//2])
     p1 = _af_rmuln(*a[m//2:])
     return [p0[i] for i in p1]
+
 
 def _af_parity(pi):
     """
@@ -111,9 +118,9 @@ def _af_parity(pi):
     ========
 
     >>> from sympy.combinatorics.permutations import _af_parity
-    >>> _af_parity([0,1,2,3])
+    >>> _af_parity([0, 1, 2, 3])
     0
-    >>> _af_parity([3,2,0,1])
+    >>> _af_parity([3, 2, 0, 1])
     1
 
     See Also
@@ -133,6 +140,7 @@ def _af_parity(pi):
                 i = pi[i]
                 a[i] = 1
     return (n - c) % 2
+
 
 def _af_invert(a):
     """
@@ -158,6 +166,50 @@ def _af_invert(a):
         inv_form[ai] = i
     return inv_form
 
+def _af_pow(a, n):
+    """
+    Routine for finding powers of a permutation.
+
+    Examples
+    ========
+
+    >>> from sympy.combinatorics.permutations import Permutation, _af_pow
+    >>> Permutation.print_cyclic = False
+    >>> p = Permutation([2, 0, 3, 1])
+    >>> p.order()
+    4
+    >>> _af_pow(p._array_form, 4)
+    [0, 1, 2, 3]
+    """
+    if n == 0:
+        return list(range(len(a)))
+    if n < 0:
+        return _af_pow(_af_invert(a), -n)
+    if n == 1:
+        return a[:]
+    elif n == 2:
+        b = [a[i] for i in a]
+    elif n == 3:
+        b = [a[a[i]] for i in a]
+    elif n == 4:
+        b = [a[a[a[i]]] for i in a]
+    else:
+        # use binary multiplication
+        b = list(range(len(a)))
+        while 1:
+            if n & 1:
+                b = [b[i] for i in a]
+                n -= 1
+                if not n:
+                    break
+            if n % 4 == 0:
+                a = [a[a[a[i]]] for i in a]
+                n = n // 4
+            elif n % 2 == 0:
+                a = [a[i] for i in a]
+                n = n // 2
+    return b
+
 def _af_commutes_with(a, b):
     """
     Checks if the two permutations with array forms
@@ -167,7 +219,7 @@ def _af_commutes_with(a, b):
     ========
 
     >>> from sympy.combinatorics.permutations import _af_commutes_with
-    >>> _af_commutes_with([1,2,0], [0,2,1])
+    >>> _af_commutes_with([1, 2, 0], [0, 2, 1])
     False
 
     See Also
@@ -177,12 +229,13 @@ def _af_commutes_with(a, b):
     """
     return not any(a[b[i]] != b[a[i]] for i in range(len(a) - 1))
 
+
 class Cycle(dict):
     """
     Wrapper around dict which provides the functionality of a disjoint cycle.
 
     A cycle shows the rule to use to move subsets of elements to obtain
-    a permutation. The Cycle class is more flexible that Permutation in
+    a permutation. The Cycle class is more flexible than Permutation in
     that 1) all elements need not be present in order to investigate how
     multiple cycles act in sequence and 2) it can contain singletons:
 
@@ -191,12 +244,12 @@ class Cycle(dict):
     A Cycle will automatically parse a cycle given as a tuple on the rhs:
 
     >>> Cycle(1, 2)(2, 3)
-    Cycle(1, 3, 2)
+    (1 3 2)
 
     The identity cycle, Cycle(), can be used to start a product:
 
-    >>> Cycle()(1, 2)(2,3)
-    Cycle(1, 3, 2)
+    >>> Cycle()(1, 2)(2, 3)
+    (1 3 2)
 
     The array form of a Cycle can be obtained by calling the list
     method (or passing it to the list function) and all elements from
@@ -212,7 +265,7 @@ class Cycle(dict):
     provide the desired size -- but the Cycle cannot be truncated to
     a size smaller than the largest element that is out of place:
 
-    >>> b = Cycle(2,4)(1,2)(3,1,4)(1,3)
+    >>> b = Cycle(2, 4)(1, 2)(3, 1, 4)(1, 3)
     >>> b.list()
     [0, 2, 1, 3, 4]
     >>> b.list(b.size + 1)
@@ -224,25 +277,25 @@ class Cycle(dict):
     element is always shown -- as a singleton if necessary:
 
     >>> Cycle(1, 4, 10)(4, 5)
-    Cycle(1, 5, 4, 10)
+    (1 5 4 10)
     >>> Cycle(1, 2)(4)(5)(10)
-    Cycle(1, 2)(10)
+    (1 2)(10)
 
     The array form can be used to instantiate a Permutation so other
     properties of the permutation can be investigated:
 
-    >>> Perm(Cycle(1,2)(3,4).list()).transpositions()
+    >>> Perm(Cycle(1, 2)(3, 4).list()).transpositions()
     [(1, 2), (3, 4)]
 
     Notes
     =====
 
     The underlying structure of the Cycle is a dictionary and although
-    the __iter__ method has been redefiend to give the array form of the
+    the __iter__ method has been redefined to give the array form of the
     cycle, the underlying dictionary items are still available with the
     such methods as items():
 
-    >>> Cycle(1, 2).items()
+    >>> list(Cycle(1, 2).items())
     [(1, 2), (2, 1)]
 
     See Also
@@ -264,10 +317,11 @@ class Cycle(dict):
 
         Examples
         ========
+
         >>> from sympy.combinatorics.permutations import Cycle as C
         >>> from sympy.combinatorics.permutations import Permutation as Perm
         >>> C(1, 2)(2, 3)
-        Cycle(1, 3, 2)
+        (1 3 2)
 
         An instance of a Cycle will automatically parse list-like
         objects and Permutations that are on the right. It is more
@@ -276,13 +330,13 @@ class Cycle(dict):
 
         >>> a = C(1, 2)
         >>> a(2, 3)
-        Cycle(1, 3, 2)
+        (1 3 2)
         >>> a(2, 3)(4, 5)
-        Cycle(1, 3, 2)(4, 5)
+        (1 3 2)(4 5)
 
         """
         rv = Cycle(*other)
-        for k, v in zip(self.keys(), [rv[self[k]] for k in self.keys()]):
+        for k, v in zip(list(self.keys()), [rv[self[k]] for k in self.keys()]):
             rv[k] = v
         return rv
 
@@ -296,6 +350,7 @@ class Cycle(dict):
 
         Examples
         ========
+
         >>> from sympy.combinatorics.permutations import Cycle
         >>> from sympy.combinatorics.permutations import Permutation
         >>> Permutation.print_cyclic = False
@@ -328,10 +383,10 @@ class Cycle(dict):
 
         >>> from sympy.combinatorics import Cycle
         >>> Cycle(1, 2)
-        Cycle(1, 2)
-        >>> print _
-        Cycle(1, 2)
-        >>> Cycle(1, 2).items()
+        (1 2)
+        >>> print(_)
+        (1 2)
+        >>> list(Cycle(1, 2).items())
         [(1, 2), (2, 1)]
         """
         if not self:
@@ -343,14 +398,38 @@ class Cycle(dict):
             s += '(%s)' % big
         return 'Cycle%s' % s
 
+    def __str__(self):
+        """We want it to be printed in a Cycle notation with no
+        comma in-between.
+
+        Examples
+        ========
+
+        >>> from sympy.combinatorics import Cycle
+        >>> Cycle(1, 2)
+        (1 2)
+        >>> Cycle(1, 2, 4)(5, 6)
+        (1 2 4)(5 6)
+        """
+        if not self:
+            return '()'
+        cycles = Permutation(self).cyclic_form
+        s = ''.join(str(tuple(c)) for c in cycles)
+        big = self.size - 1
+        if not any(i == big for c in cycles for i in c):
+            s += '(%s)' % big
+        s = s.replace(',', '')
+        return s
+
     def __init__(self, *args):
         """Load up a Cycle instance with the values for the cycle.
 
         Examples
         ========
+
         >>> from sympy.combinatorics.permutations import Cycle
         >>> Cycle(1, 2, 6)
-        Cycle(1, 2, 6)
+        (1 2 6)
         """
 
         if not args:
@@ -361,7 +440,7 @@ class Cycle(dict):
                     self.update(self(*c))
                 return
             elif isinstance(args[0], Cycle):
-                for k, v in args[0].iteritems():
+                for k, v in args[0].items():
                     self[k] = v
                 return
         args = [int(a) for a in args]
@@ -382,7 +461,7 @@ class Permutation(Basic):
     A permutation, alternatively known as an 'arrangement number' or 'ordering'
     is an arrangement of the elements of an ordered list into a one-to-one
     mapping with itself. The permutation of a given arrangement is given by
-    indicating the positions of the elements after re-arrangment [2]_. For
+    indicating the positions of the elements after re-arrangement [2]_. For
     example, if one started with elements [x, y, a, b] (in that order) and
     they were reordered as [x, y, b, a] then the permutation would be
     [0, 1, 3, 2]. Notice that (in SymPy) the first element is always referred
@@ -559,7 +638,7 @@ class Permutation(Basic):
 
     >>> Permutation.print_cyclic = True
     >>> p
-    Permutation(1, 2)(3, 4, 5)
+    (1 2)(3 4 5)
     >>> Permutation.print_cyclic = False
 
     2) Regardless of the setting, a list of elements in the array for cyclic
@@ -586,7 +665,7 @@ class Permutation(Basic):
     >>> p = Permutation([1, 0, 2, 3])
     >>> Permutation.print_cyclic = True
     >>> p
-    Permutation(3)(0, 1)
+    (3)(0 1)
     >>> Permutation.print_cyclic = False
 
     The 2 was not printed but it is still there as can be seen with the
@@ -635,7 +714,7 @@ class Permutation(Basic):
     same elements, but what that rank is depends on how the permutations are
     enumerated. (There are a number of different methods of doing so.) The
     lexicographic rank is given by the rank method and this rank is used to
-    increment a partion with addition/subtraction:
+    increment a permutation with addition/subtraction:
 
     >>> p.rank()
     6
@@ -772,37 +851,37 @@ class Permutation(Basic):
         #f) (Cycle) = conversion to permutation
         #g) (Permutation) = adjust size or return copy
         ok = True
-        if not args: # a
-            return Perm._af_new(range(size or 0))
-        elif len(args) > 1: # c
-            return Perm._af_new(Cycle(*args).list(size))
+        if not args:  # a
+            return _af_new(list(range(size or 0)))
+        elif len(args) > 1:  # c
+            return _af_new(Cycle(*args).list(size))
         if len(args) == 1:
             a = args[0]
-            if isinstance(a, Perm): # g
+            if isinstance(a, Perm):  # g
                 if size is None or size == a.size:
                     return a
                 return Perm(a.array_form, size=size)
-            if isinstance(a, Cycle): # f
-                return Perm._af_new(a.list(size))
-            if not is_sequence(a): # b
-                return Perm._af_new(range(a + 1))
+            if isinstance(a, Cycle):  # f
+                return _af_new(a.list(size))
+            if not is_sequence(a):  # b
+                return _af_new(list(range(a + 1)))
             if has_variety(is_sequence(ai) for ai in a):
                 ok = False
         else:
             ok = False
         if not ok:
-             raise ValueError("Permutation argument must be a list of ints, "
-                              "a list of lists, Permutation or Cycle.")
+            raise ValueError("Permutation argument must be a list of ints, "
+                             "a list of lists, Permutation or Cycle.")
 
 
         # safe to assume args are valid; this also makes a copy
         # of the args
         args = list(args[0])
 
-        is_cycle =  args and is_sequence(args[0])
-        if is_cycle: # e
+        is_cycle = args and is_sequence(args[0])
+        if is_cycle:  # e
             args = [[int(i) for i in c] for c in args]
-        else: # d
+        else:  # d
             args = [int(i) for i in args]
 
         # if there are n elements present, 0, 1, ..., n-1 should be present
@@ -820,7 +899,7 @@ class Permutation(Basic):
         temp = set(temp)
 
         if not is_cycle and \
-            any(i not in temp for i in range(len(temp))):
+                any(i not in temp for i in range(len(temp))):
             raise ValueError("Integers 0 through %s must be present." %
                              max(temp))
 
@@ -837,7 +916,7 @@ class Permutation(Basic):
             # don't allow for truncation of permutation which
             # might split a cycle and lead to an invalid aform
             # but do allow the permutation size to be increased
-            aform.extend(range(len(aform), size))
+            aform.extend(list(range(len(aform), size)))
         size = len(aform)
         obj = Basic.__new__(cls, aform)
         obj._array_form = aform
@@ -877,41 +956,47 @@ class Permutation(Basic):
     @property
     def array_form(self):
         """
-        This is used to convert from cyclic notation to the
-        canonical notation.
-
+        Return a copy of the attribute _array_form
         Examples
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
         >>> Permutation.print_cyclic = False
-        >>> p = Permutation([[2,0], [3,1]])
+        >>> p = Permutation([[2, 0], [3, 1]])
         >>> p.array_form
         [2, 3, 0, 1]
-        >>> Permutation([[2,0,3,1]]).array_form
+        >>> Permutation([[2, 0, 3, 1]]).array_form
         [3, 2, 0, 1]
-        >>> Permutation([2,0,3,1]).array_form
+        >>> Permutation([2, 0, 3, 1]).array_form
         [2, 0, 3, 1]
         >>> Permutation([[1, 2], [4, 5]]).array_form
         [0, 2, 1, 3, 5, 4]
-
-        See Also
-        ========
-
-        cyclic_form
         """
-        # watch that given list doesn't shadow the argument:
-        # store a copy; return a copy
-        if self._array_form is not None:
-            return list(self._array_form)
-        cycles = self.args[0]
-        perm = range(self.size)
-        for c in cycles:
-            for i in range(len(c) - 1):
-                perm[c[i]] = c[i + 1]
-            perm[c[-1]] = c[0]
-        self._array_form = perm[:]
-        return self.array_form
+        return self._array_form[:]
+
+    def __repr__(self):
+        from sympy.combinatorics.permutations import Permutation, Cycle
+        if Permutation.print_cyclic:
+            if not self.size:
+                return 'Permutation()'
+            # before taking Cycle notation, see if the last element is
+            # a singleton and move it to the head of the string
+            s = Cycle(self)(self.size - 1).__repr__()[len('Cycle'):]
+            last = s.rfind('(')
+            if not last == 0 and ',' not in s[last:]:
+                s = s[last:] + s[:last]
+            return 'Permutation%s' %s
+        else:
+            s = self.support()
+            if not s:
+                if self.size < 5:
+                    return 'Permutation(%s)' % str(self.array_form)
+                return 'Permutation([], size=%s)' % self.size
+            trim = str(self.array_form[:s[-1] + 1]) + ', size=%s' % self.size
+            use = full = str(self.array_form)
+            if len(trim) < len(full):
+                use = trim
+            return 'Permutation%s' % use
 
     def list(self, size=None):
         """Return the permutation as an explicit list, possibly
@@ -921,6 +1006,7 @@ class Permutation(Basic):
 
         Examples
         ========
+
         >>> from sympy.combinatorics.permutations import Permutation
         >>> Permutation.print_cyclic = False
         >>> p = Permutation(2, 3)(4, 5)
@@ -942,7 +1028,7 @@ class Permutation(Basic):
         rv = self.array_form
         if size is not None:
             if size > self.size:
-                rv.extend(range(self.size, size))
+                rv.extend(list(range(self.size, size)))
             else:
                 # find first value from rhs where rv[i] != i
                 i = self.size - 1
@@ -992,7 +1078,7 @@ class Permutation(Basic):
                     unchecked[j] = False
                 if len(cycle) > 1:
                     cyclic_form.append(cycle)
-                    assert cycle == list(minlex(cycle))
+                    assert cycle == list(minlex(cycle, is_set=True))
         cyclic_form.sort()
         self._cyclic_form = cyclic_form[:]
         return cyclic_form
@@ -1047,7 +1133,7 @@ class Permutation(Basic):
         [0, 1, 2, 3]
         """
         a = self.array_form
-        return [i for i, e in enumerate(self.array_form) if a[i] != i]
+        return [i for i, e in enumerate(a) if a[i] != i]
 
     def __add__(self, other):
         """Return permutation that is other higher in rank than self.
@@ -1092,6 +1178,8 @@ class Permutation(Basic):
         Return product of Permutations [a, b, c, ...] as the Permutation whose
         ith value is a(b(c(i))).
 
+        a, b, c, ... can be Permutation objects or tuples.
+
         Examples
         ========
 
@@ -1129,6 +1217,24 @@ class Permutation(Basic):
         for i in range(1, len(args)):
             rv = args[i]*rv
         return rv
+
+    @staticmethod
+    def rmul_with_af(*args):
+        """
+        same as rmul, but the elements of args are Permutation objects
+        which have _array_form
+        """
+        a = [x._array_form for x in args]
+        rv = _af_new(_af_rmuln(*a))
+        return rv
+
+    def mul_inv(self, other):
+        """
+        other*~self, self and other have _array_form
+        """
+        a = _af_invert(self._array_form)
+        b = other._array_form
+        return _af_new(_af_rmul(a, b))
 
     def __rmul__(self, other):
         """This is needed to coerse other to Permutation in rmul."""
@@ -1182,7 +1288,7 @@ class Permutation(Basic):
         >>> [[1, 2]]*[[2, 3]]*Permutation([]) # doctest: +SKIP
         >>> from sympy.combinatorics.permutations import Cycle
         >>> Cycle(1, 2)(2, 3)
-        Cycle(1, 3, 2)
+        (1 3 2)
 
         """
         a = self.array_form
@@ -1191,9 +1297,9 @@ class Permutation(Basic):
         if not b:
             perm = a
         else:
-            b.extend(range(len(b), len(a)))
+            b.extend(list(range(len(b), len(a))))
             perm = [b[i] for i in a] + b[len(a):]
-        return Perm._af_new(perm)
+        return _af_new(perm)
 
     def commutes_with(self, other):
         """
@@ -1203,11 +1309,11 @@ class Permutation(Basic):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> a = Permutation([1,4,3,0,2,5])
-        >>> b = Permutation([0,1,2,3,4,5])
+        >>> a = Permutation([1, 4, 3, 0, 2, 5])
+        >>> b = Permutation([0, 1, 2, 3, 4, 5])
         >>> a.commutes_with(b)
         True
-        >>> b = Permutation([2,3,5,4,1,0])
+        >>> b = Permutation([2, 3, 5, 4, 1, 0])
         >>> a.commutes_with(b)
         False
         """
@@ -1232,43 +1338,16 @@ class Permutation(Basic):
         """
         if type(n) == Perm:
             raise NotImplementedError(
-            'p**p is not defined; do you mean p^p (conjugate)?')
+                'p**p is not defined; do you mean p^p (conjugate)?')
         n = int(n)
-        if n == 0:
-            return Perm._af_new(range(self.size))
-        if n < 0:
-            return pow(~self, -n)
-        a = self.array_form
-        if n == 1:
-            return Perm._af_new(a) # XXX is `return self` ok?
-        elif n == 2:
-            b = [a[i] for i in a]
-        elif n == 3:
-            b = [a[a[i]] for i in a]
-        elif n == 4:
-            b = [a[a[a[i]]] for i in a]
-        else:
-            # use binary multiplication
-            b = range(len(a))
-            while 1:
-                if n & 1:
-                    b = [b[i] for i in a]
-                    n -= 1
-                    if not n:
-                        break
-                if n % 4 == 0:
-                    a = [a[a[a[i]]] for i in a]
-                    n = n // 4
-                elif n % 2 == 0:
-                    a = [a[i] for i in a]
-                    n = n // 2
-        return Perm._af_new(b)
+        return _af_new(_af_pow(self.array_form, n))
 
     def __rxor__(self, i):
         """Return self(i) when ``i`` is an int.
 
         Examples
         ========
+
         >>> from sympy.combinatorics import Permutation
         >>> p = Permutation(1, 2, 9)
         >>> 2^p == p(2) == 9
@@ -1304,7 +1383,7 @@ class Permutation(Basic):
 
         The expression q^p^r is equivalent to q^(p*r):
 
-        >>> r = Permutation(9)(4,6,8)
+        >>> r = Permutation(9)(4, 6, 8)
         >>> q^p^r == q^(p*r)
         True
 
@@ -1327,9 +1406,9 @@ class Permutation(Basic):
         in general from p^(q^r)
 
         >>> q^p^r
-        Permutation(9)(1, 4, 8)
+        (9)(1 4 8)
         >>> q^(p^r)
-        Permutation(9)(1, 8, 6)
+        (9)(1 8 6)
 
         For a given r and p, both of the following are conjugates of p:
         ~r*p*r and r*p*~r. But these are not necessarily the same:
@@ -1351,12 +1430,12 @@ class Permutation(Basic):
 
         if self.size != h.size:
             raise ValueError("The permutations must be of equal size.")
-        invh = [None]*self.size
-        h = h.array_form
-        p = self.array_form
+        a = [None]*self.size
+        h = h._array_form
+        p = self._array_form
         for i in range(self.size):
-            invh[h[i]] = i
-        return Perm._af_new([h[p[i]] for i in invh])
+            a[h[i]] = h[p[i]]
+        return _af_new(a)
 
     def transpositions(self):
         """
@@ -1373,7 +1452,7 @@ class Permutation(Basic):
         >>> t = p.transpositions()
         >>> t
         [(0, 7), (0, 6), (0, 5), (0, 4), (1, 3), (1, 2)]
-        >>> print ''.join(str(c) for c in t)
+        >>> print(''.join(str(c) for c in t))
         (0, 7)(0, 6)(0, 5)(0, 4)(1, 3)(1, 2)
         >>> Permutation.rmul(*[Permutation([ti], size=p.size) for ti in t]) == p
         True
@@ -1392,8 +1471,8 @@ class Permutation(Basic):
                 res.append(tuple(x))
             elif nx > 2:
                 first = x[0]
-                for y in x[nx-1:0:-1]:
-                    res.append((first,y))
+                for y in x[nx - 1:0:-1]:
+                    res.append((first, y))
         return res
 
     @classmethod
@@ -1408,13 +1487,13 @@ class Permutation(Basic):
         >>> Permutation.print_cyclic = True
 
         >>> Permutation.from_sequence('SymPy')
-        Permutation(4)(0, 1, 3)
+        (4)(0 1 3)
         >>> _(sorted("SymPy"))
         ['S', 'y', 'm', 'P', 'y']
         >>> Permutation.from_sequence('SymPy', key=lambda x: x.lower())
-        Permutation(4)(0, 2)(1, 3)
+        (4)(0 2)(1 3)
         """
-        ic = zip(i, range(len(i)))
+        ic = list(zip(i, list(range(len(i)))))
         if key:
             ic.sort(key=lambda x: key(x[0]))
         else:
@@ -1439,7 +1518,7 @@ class Permutation(Basic):
         >>> p*~p == ~p*p == Permutation([0, 1, 2, 3])
         True
         """
-        return Perm._af_new(_af_invert(self.array_form))
+        return _af_new(_af_invert(self._array_form))
 
     def __iter__(self):
         """Yield elements from array form.
@@ -1462,7 +1541,7 @@ class Permutation(Basic):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> p = Permutation([[2,0], [3,1]])
+        >>> p = Permutation([[2, 0], [3, 1]])
         >>> p.array_form
         [2, 3, 0, 1]
         >>> [p(i) for i in range(4)]
@@ -1482,22 +1561,13 @@ class Permutation(Basic):
             i = i[0]
             try:
                 # P(1)
-                return self.array_form[i]
+                return self._array_form[i]
             except TypeError:
                 try:
                     # P([a, b, c])
-                    return [i[j] for j in self.array_form]
-                except TypeError:
-                    try:
-                        if isinstance(i, Cycle):
-                            i = Permutation(i.list(), size=self.size)
-                        else:
-                            i = Permutation(
-                            i.array_form, size=self.size)
-                        i = i.array_form
-                        return [i[j] for j in self.array_form]
-                    except:
-                        raise TypeError('unrecognized argument')
+                    return [i[j] for j in self._array_form]
+                except Exception:
+                    raise TypeError('unrecognized argument')
         else:
             # P(1, 2, 3)
             return self*Permutation(Cycle(*i), size=self.size)
@@ -1543,7 +1613,7 @@ class Permutation(Basic):
         perm = self.array_form[:]
         n = len(perm)
         i = n - 2
-        while perm[i+1] < perm[i]:
+        while perm[i + 1] < perm[i]:
             i -= 1
         if i == -1:
             return None
@@ -1558,7 +1628,7 @@ class Permutation(Basic):
                 perm[j], perm[i] = perm[i], perm[j]
                 i += 1
                 j -= 1
-        return Perm._af_new(perm)
+        return _af_new(perm)
 
     @classmethod
     def unrank_nonlex(self, n, r):
@@ -1586,13 +1656,13 @@ class Permutation(Basic):
                 a[n - 1], a[r % n] = a[r % n], a[n - 1]
                 _unrank1(n - 1, r//n, a)
 
-        id_perm = range(n)
+        id_perm = list(range(n))
         n = int(n)
         r = r % ifac(n)
         _unrank1(n, r, id_perm)
-        return Perm._af_new(id_perm)
+        return _af_new(id_perm)
 
-    def rank_nonlex(self, inv_perm = None):
+    def rank_nonlex(self, inv_perm=None):
         """
         This is a linear time ranking algorithm that does not
         enforce lexicographic order [3].
@@ -1602,7 +1672,7 @@ class Permutation(Basic):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> p = Permutation([0,1,2,3])
+        >>> p = Permutation([0, 1, 2, 3])
         >>> p.rank_nonlex()
         23
 
@@ -1653,22 +1723,19 @@ class Permutation(Basic):
         r = self.rank_nonlex()
         if r == ifac(self.size) - 1:
             return None
-        return Perm.unrank_nonlex(self.size, r+1)
+        return Perm.unrank_nonlex(self.size, r + 1)
 
-    def rank(self, i=None):
+    def rank(self):
         """
-        Returns the lexicographic rank of the permutation (default) or
-        the ith ranked permutation of self.
+        Returns the lexicographic rank of the permutation.
 
         Examples
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> p = Permutation([0,1,2,3])
+        >>> p = Permutation([0, 1, 2, 3])
         >>> p.rank()
         0
-        >>> p.rank(23) == Permutation([3, 2, 1, 0])
-        True
         >>> p = Permutation([3, 2, 1, 0])
         >>> p.rank()
         23
@@ -1678,8 +1745,6 @@ class Permutation(Basic):
 
         next_lex, unrank_lex, cardinality, length, order, size
         """
-        if i is not None:
-            return self.unrank_lex(self.size, i)
         if not self._rank is None:
             return self._rank
         rank = 0
@@ -1706,7 +1771,7 @@ class Permutation(Basic):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> p = Permutation([0,1,2,3])
+        >>> p = Permutation([0, 1, 2, 3])
         >>> p.cardinality
         24
 
@@ -1729,10 +1794,10 @@ class Permutation(Basic):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> p = Permutation([0,1,2,3])
+        >>> p = Permutation([0, 1, 2, 3])
         >>> p.parity()
         0
-        >>> p = Permutation([3,2,0,1])
+        >>> p = Permutation([3, 2, 0, 1])
         >>> p.parity()
         1
 
@@ -1755,10 +1820,10 @@ class Permutation(Basic):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> p = Permutation([0,1,2,3])
+        >>> p = Permutation([0, 1, 2, 3])
         >>> p.is_even
         True
-        >>> p = Permutation([3,2,1,0])
+        >>> p = Permutation([3, 2, 1, 0])
         >>> p.is_even
         True
 
@@ -1778,10 +1843,10 @@ class Permutation(Basic):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> p = Permutation([0,1,2,3])
+        >>> p = Permutation([0, 1, 2, 3])
         >>> p.is_odd
         False
-        >>> p = Permutation([3,2,0,1])
+        >>> p = Permutation([3, 2, 0, 1])
         >>> p.is_odd
         True
 
@@ -1842,6 +1907,7 @@ class Permutation(Basic):
 
         Examples
         ========
+
         >>> from sympy.combinatorics.permutations import Permutation
         >>> p = Permutation([])
         >>> p.is_Identity
@@ -1862,7 +1928,7 @@ class Permutation(Basic):
         order
         """
         af = self.array_form
-        return not af or all(i == af[i] for i in xrange(self.size))
+        return not af or all(i == af[i] for i in range(self.size))
 
     def ascents(self):
         """
@@ -1873,7 +1939,7 @@ class Permutation(Basic):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> p = Permutation([4,0,1,3,2])
+        >>> p = Permutation([4, 0, 1, 3, 2])
         >>> p.ascents()
         [1, 2]
 
@@ -1883,7 +1949,7 @@ class Permutation(Basic):
         descents, inversions, min, max
         """
         a = self.array_form
-        pos = [i for i in range(len(a)-1) if a[i] < a[i+1]]
+        pos = [i for i in range(len(a) - 1) if a[i] < a[i + 1]]
         return pos
 
     def descents(self):
@@ -1895,7 +1961,7 @@ class Permutation(Basic):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> p = Permutation([4,0,1,3,2])
+        >>> p = Permutation([4, 0, 1, 3, 2])
         >>> p.descents()
         [0, 3]
 
@@ -1905,7 +1971,7 @@ class Permutation(Basic):
         ascents, inversions, min, max
         """
         a = self.array_form
-        pos = [i for i in range(len(a)-1) if a[i] > a[i+1]]
+        pos = [i for i in range(len(a) - 1) if a[i] > a[i + 1]]
         return pos
 
     def max(self):
@@ -1916,7 +1982,7 @@ class Permutation(Basic):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> p = Permutation([1,0,2,3,4])
+        >>> p = Permutation([1, 0, 2, 3, 4])
         >>> p.max()
         1
 
@@ -1940,7 +2006,7 @@ class Permutation(Basic):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> p = Permutation([0,1,4,3,2])
+        >>> p = Permutation([0, 1, 4, 3, 2])
         >>> p.min()
         2
 
@@ -1976,10 +2042,10 @@ class Permutation(Basic):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> p = Permutation([0,1,2,3,4,5])
+        >>> p = Permutation([0, 1, 2, 3, 4, 5])
         >>> p.inversions()
         0
-        >>> Permutation([3,2,1,0]).inversions()
+        >>> Permutation([3, 2, 1, 0]).inversions()
         6
 
         See Also
@@ -2006,9 +2072,9 @@ class Permutation(Basic):
                 while i + k < n:
                     right = i + k * 2 - 1
                     if right >= n:
-                        right = n -1
-                    inversions += _merge(arr, temp, i, i+k, right)
-                    i = i + k * 2;
+                        right = n - 1
+                    inversions += _merge(arr, temp, i, i + k, right)
+                    i = i + k * 2
                 k = k * 2
         return inversions
 
@@ -2058,7 +2124,7 @@ class Permutation(Basic):
         invb = [None]*n
         for i in range(n):
             invb[b[i]] = i
-        return Perm._af_new([a[b[inva[i]]] for i in invb])
+        return _af_new([a[b[inva[i]]] for i in invb])
 
     def signature(self):
         """
@@ -2071,7 +2137,7 @@ class Permutation(Basic):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> p = Permutation([0,1,2])
+        >>> p = Permutation([0, 1, 2])
         >>> p.inversions()
         0
         >>> p.signature()
@@ -2133,7 +2199,7 @@ class Permutation(Basic):
         See Also
         ========
 
-        min, max, suppport, cardinality, order, rank, size
+        min, max, support, cardinality, order, rank, size
         """
 
         return len(self.support())
@@ -2164,7 +2230,7 @@ class Permutation(Basic):
             if singletons:
                 rv[1] = singletons
             self._cycle_structure = rv
-        return dict(rv) # make a copy
+        return dict(rv)  # make a copy
 
     @property
     def cycles(self):
@@ -2182,6 +2248,10 @@ class Permutation(Basic):
         [[0], [1], [2]]
         >>> Permutation(0, 1)(2, 3).cycles
         2
+
+        See Also
+        ========
+        sympy.functions.combinatorial.numbers.stirling
         """
         return len(self.full_cyclic_form)
 
@@ -2202,7 +2272,7 @@ class Permutation(Basic):
         """
         a = self.array_form
 
-        return sum([j for j in range(len(a) - 1) if a[j] > a[j+1]])
+        return sum([j for j in range(len(a) - 1) if a[j] > a[j + 1]])
 
     def runs(self):
         """
@@ -2215,7 +2285,7 @@ class Permutation(Basic):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> p = Permutation([2,5,7,3,6,0,1,4,8])
+        >>> p = Permutation([2, 5, 7, 3, 6, 0, 1, 4, 8])
         >>> p.runs()
         [[2, 5, 7], [3, 6], [0, 1, 4, 8]]
         >>> q = Permutation([1,3,2,0])
@@ -2250,7 +2320,7 @@ class Permutation(Basic):
 
         >>> p = Permutation(2)
         >>> while p:
-        ...     print p, p.inversion_vector(), p.rank()
+        ...     print('%s %s %s' % (p, p.inversion_vector(), p.rank()))
         ...     p = p.next_lex()
         ...
         Permutation([0, 1, 2]) [0, 0] 0
@@ -2270,7 +2340,7 @@ class Permutation(Basic):
 
         for i in range(n - 1):
             val = 0
-            for j in range(i+1, n):
+            for j in range(i + 1, n):
                 if self_array_form[j] < self_array_form[i]:
                     val += 1
             inversion_vector[i] = val
@@ -2285,10 +2355,10 @@ class Permutation(Basic):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> p = Permutation([0,1,2,3])
+        >>> p = Permutation([0, 1, 2, 3])
         >>> p.rank_trotterjohnson()
         0
-        >>> p = Permutation([0,2,1,3])
+        >>> p = Permutation([0, 2, 1, 3])
         >>> p.rank_trotterjohnson()
         7
 
@@ -2339,26 +2409,28 @@ class Permutation(Basic):
         r2 = 0
         n = ifac(size)
         pj = 1
-        for j in range(2, size+1):
+        for j in range(2, size + 1):
             pj *= j
             r1 = (rank * pj) // n
             k = r1 - j*r2
             if r2 % 2 == 0:
-                for i in range(j-1, j-k-1, -1):
-                    perm[i] = perm[i-1]
-                perm[j-k-1] = j-1
+                for i in range(j - 1, j - k - 1, -1):
+                    perm[i] = perm[i - 1]
+                perm[j - k - 1] = j - 1
             else:
-                for i in range(j-1, k, -1):
-                    perm[i] = perm[i-1]
-                perm[k] = j-1
+                for i in range(j - 1, k, -1):
+                    perm[i] = perm[i - 1]
+                perm[k] = j - 1
             r2 = r1
-        return Perm._af_new(perm)
+        return _af_new(perm)
 
     def next_trotterjohnson(self):
         """
         Returns the next permutation in Trotter-Johnson order.
         If self is the last permutation it returns None.
-        See [4] section 2.4.
+        See [4] section 2.4. If it is desired to generate all such
+        permutations, they can be generated in order more quickly
+        with the ``generate_bell`` function.
 
         Examples
         ========
@@ -2376,7 +2448,7 @@ class Permutation(Basic):
         See Also
         ========
 
-        rank_trotterjohnson, unrank_trotterjohnson
+        rank_trotterjohnson, unrank_trotterjohnson, sympy.utilities.iterables.generate_bell
         """
         pi = self.array_form[:]
         n = len(pi)
@@ -2387,24 +2459,24 @@ class Permutation(Basic):
         while m > 0 and not done:
             d = rho.index(m)
             for i in range(d, m):
-                rho[i] = rho[i+1]
+                rho[i] = rho[i + 1]
             par = _af_parity(rho[:m])
             if par == 1:
                 if d == m:
                     m -= 1
                 else:
-                    pi[st+d], pi[st+d+1] = pi[st+d+1], pi[st+d]
+                    pi[st + d], pi[st + d + 1] = pi[st + d + 1], pi[st + d]
                     done = True
             else:
                 if d == 0:
                     m -= 1
                     st += 1
                 else:
-                    pi[st+d], pi[st+d-1] = pi[st+d-1], pi[st+d]
+                    pi[st + d], pi[st + d - 1] = pi[st + d - 1], pi[st + d]
                     done = True
         if m == 0:
             return None
-        return Perm._af_new(pi)
+        return _af_new(pi)
 
     def get_precedence_matrix(self):
         """
@@ -2415,16 +2487,17 @@ class Permutation(Basic):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> p = Permutation.josephus(3,6,1)
+        >>> p = Permutation.josephus(3, 6, 1)
         >>> p
         Permutation([2, 5, 3, 1, 4, 0])
         >>> p.get_precedence_matrix()
-        [0, 0, 0, 0, 0, 0]
-        [1, 0, 0, 0, 1, 0]
-        [1, 1, 0, 1, 1, 1]
-        [1, 1, 0, 0, 1, 0]
-        [1, 0, 0, 0, 0, 0]
-        [1, 1, 0, 1, 1, 0]
+        Matrix([
+        [0, 0, 0, 0, 0, 0],
+        [1, 0, 0, 0, 1, 0],
+        [1, 1, 0, 1, 1, 1],
+        [1, 1, 0, 0, 1, 0],
+        [1, 0, 0, 0, 0, 0],
+        [1, 1, 0, 1, 1, 0]])
 
         See Also
         ========
@@ -2443,7 +2516,7 @@ class Permutation(Basic):
         Computes the precedence distance between two permutations.
 
         Suppose p and p' represent n jobs. The precedence metric
-        counts the number of times a job j is prededed by job i
+        counts the number of times a job j is preceded by job i
         in both p and p'. This metric is commutative.
 
         Examples
@@ -2488,21 +2561,22 @@ class Permutation(Basic):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> p = Permutation.josephus(3,6,1)
+        >>> p = Permutation.josephus(3, 6, 1)
         >>> p.get_adjacency_matrix()
-        [0, 0, 0, 0, 0, 0]
-        [0, 0, 0, 0, 1, 0]
-        [0, 0, 0, 0, 0, 1]
-        [0, 1, 0, 0, 0, 0]
-        [1, 0, 0, 0, 0, 0]
-        [0, 0, 0, 1, 0, 0]
-
+        Matrix([
+        [0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 1, 0],
+        [0, 0, 0, 0, 0, 1],
+        [0, 1, 0, 0, 0, 0],
+        [1, 0, 0, 0, 0, 0],
+        [0, 0, 0, 1, 0, 0]])
         >>> q = Permutation([0, 1, 2, 3])
         >>> q.get_adjacency_matrix()
-        [0, 1, 0, 0]
-        [0, 0, 1, 0]
-        [0, 0, 0, 1]
-        [0, 0, 0, 0]
+        Matrix([
+        [0, 1, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1],
+        [0, 0, 0, 0]])
 
         See Also
         ========
@@ -2586,14 +2660,14 @@ class Permutation(Basic):
         return sum([abs(a[i] - b[i]) for i in range(len(a))])
 
     @classmethod
-    def josephus(self, m, n, s = 1):
+    def josephus(self, m, n, s=1):
         """Return as a permutation the shuffling of range(n) using the Josephus
         scheme in which every m-th item is selected until all have been chosen.
         The returned permutation has elements listed by the order in which they
         were selected.
 
         The parameter ``s`` stops the selection process when there are ``s``
-        items remaining and these are selected by countinuing the selection,
+        items remaining and these are selected by continuing the selection,
         counting by 1 rather than by ``m``.
 
         Consider selecting every 3rd item from 6 until only 2 remain::
@@ -2625,7 +2699,7 @@ class Permutation(Basic):
         """
         from collections import deque
         m -= 1
-        Q = deque(range(n))
+        Q = deque(list(range(n)))
         perm = []
         while len(Q) > max(s, 1):
             for dp in range(m):
@@ -2649,7 +2723,7 @@ class Permutation(Basic):
 
         """
         size = len(inversion)
-        N = range(size + 1)
+        N = list(range(size + 1))
         perm = []
         try:
             for k in range(size):
@@ -2659,14 +2733,14 @@ class Permutation(Basic):
         except IndexError:
             raise ValueError("The inversion vector is not valid.")
         perm.extend(N)
-        return Perm._af_new(perm)
+        return _af_new(perm)
 
     @classmethod
     def random(self, n):
         """
         Generates a random permutation of length ``n``.
 
-        Uses the underlying Python psuedo-random number generator.
+        Uses the underlying Python pseudo-random number generator.
 
         Examples
         ========
@@ -2676,9 +2750,9 @@ class Permutation(Basic):
         True
 
         """
-        perm_array = range(n)
+        perm_array = list(range(n))
         random.shuffle(perm_array)
-        return Perm._af_new(perm_array)
+        return _af_new(perm_array)
 
     @classmethod
     def unrank_lex(self, size, rank):
@@ -2709,15 +2783,16 @@ class Permutation(Basic):
             rank -= d*psize
             perm_array[size - i - 1] = d
             for j in range(size - i, size):
-                if perm_array[j] > d-1:
+                if perm_array[j] > d - 1:
                     perm_array[j] += 1
             psize = new_psize
-        return Perm._af_new(perm_array)
+        return _af_new(perm_array)
 
     # global flag to control how permutations are printed
     # when True, Permutation([0, 2, 1, 3]) -> Cycle(1, 2)
     # when False, Permutation([0, 2, 1, 3]) -> Permutation([0, 2, 1])
     print_cyclic = True
+
 
 def _merge(arr, temp, left, mid, right):
     """
@@ -2752,3 +2827,4 @@ def _merge(arr, temp, left, mid, right):
     return inv_count
 
 Perm = Permutation
+_af_new = Perm._af_new

@@ -1,14 +1,24 @@
 """
 Handlers for predicates related to set membership: integer, rational, etc.
 """
+from __future__ import print_function, division
+
 from sympy.assumptions import Q, ask
-from sympy.assumptions.handlers import CommonHandler
+from sympy.assumptions.handlers import CommonHandler, test_closed_group
+from sympy.core.numbers import pi
+from sympy.functions.elementary.exponential import exp, log
+from sympy import I
+
 
 class AskIntegerHandler(CommonHandler):
     """
     Handler for Q.integer
     Test that an expression belongs to the field of integer numbers
     """
+
+    @staticmethod
+    def Expr(expr, assumptions):
+        return expr.is_integer
 
     @staticmethod
     def _number(expr, assumptions):
@@ -62,13 +72,10 @@ class AskIntegerHandler(CommonHandler):
 
     Pow = Add
 
-    @staticmethod
-    def int(expr, assumptions):
-        return True
+    int, Integer = [staticmethod(CommonHandler.AlwaysTrue)]*2
 
-    @staticmethod
-    def Integer(expr, assumptions):
-        return True
+    Pi, Exp1, GoldenRatio, Infinity, NegativeInfinity, ImaginaryUnit = \
+        [staticmethod(CommonHandler.AlwaysFalse)]*6
 
     @staticmethod
     def Rational(expr, assumptions):
@@ -77,38 +84,26 @@ class AskIntegerHandler(CommonHandler):
         return False
 
     @staticmethod
-    def Float(expr, assumptions):
-        return int(expr) == expr
-
-    @staticmethod
-    def Pi(expr, assumptions):
-        return False
-
-    @staticmethod
-    def Exp1(expr, assumptions):
-        return False
-
-    @staticmethod
-    def Infinity(expr, assumptions):
-        return False
-
-    @staticmethod
-    def NegativeInfinity(expr, assumptions):
-        return False
-
-    @staticmethod
-    def ImaginaryUnit(expr, assumptions):
-        return False
-
-    @staticmethod
     def Abs(expr, assumptions):
         return ask(Q.integer(expr.args[0]), assumptions)
+
+    @staticmethod
+    def MatrixElement(expr, assumptions):
+        return ask(Q.integer_elements(expr.args[0]), assumptions)
+
+    Determinant = Trace = MatrixElement
+
 
 class AskRationalHandler(CommonHandler):
     """
     Handler for Q.rational
     Test that an expression belongs to the field of rational numbers
     """
+
+
+    @staticmethod
+    def Expr(expr, assumptions):
+        return expr.is_rational
 
     @staticmethod
     def Add(expr, assumptions):
@@ -137,45 +132,52 @@ class AskRationalHandler(CommonHandler):
             if ask(Q.prime(expr.base), assumptions):
                 return False
 
-    @staticmethod
-    def Rational(expr, assumptions):
-        return True
+    Rational, Float = \
+        [staticmethod(CommonHandler.AlwaysTrue)]*2 # Float is finite-precision
+
+    ImaginaryUnit, Infinity, NegativeInfinity, Pi, Exp1, GoldenRatio = \
+        [staticmethod(CommonHandler.AlwaysFalse)]*6
 
     @staticmethod
-    def Float(expr, assumptions):
-        # it's finite-precision
-        return True
+    def exp(expr, assumptions):
+        x = expr.args[0]
+        if ask(Q.rational(x), assumptions):
+            return ask(~Q.nonzero(x), assumptions)
 
     @staticmethod
-    def ImaginaryUnit(expr, assumptions):
-        return False
+    def cot(expr, assumptions):
+        x = expr.args[0]
+        if ask(Q.rational(x), assumptions):
+            return False
 
     @staticmethod
-    def Infinity(expr, assumptions):
-        return False
+    def log(expr, assumptions):
+        x = expr.args[0]
+        if ask(Q.rational(x), assumptions):
+            return ask(~Q.nonzero(x - 1), assumptions)
 
-    @staticmethod
-    def NegativeInfinity(expr, assumptions):
-        return False
+    sin, cos, tan, asin, atan = [exp]*5
+    acos, acot = log, cot
 
-    @staticmethod
-    def Pi(expr, assumptions):
-        return False
-
-    @staticmethod
-    def Exp1(expr, assumptions):
-        return False
 
 class AskIrrationalHandler(CommonHandler):
+
+
+    @staticmethod
+    def Expr(expr, assumptions):
+        return expr.is_irrational
 
     @staticmethod
     def Basic(expr, assumptions):
         _real = ask(Q.real(expr), assumptions)
         if _real:
             _rational = ask(Q.rational(expr), assumptions)
-            if _rational is None: return None
+            if _rational is None:
+                return None
             return not _rational
-        else: return _real
+        else:
+            return _real
+
 
 class AskRealHandler(CommonHandler):
     """
@@ -184,8 +186,18 @@ class AskRealHandler(CommonHandler):
     """
 
     @staticmethod
+    def Expr(expr, assumptions):
+        return expr.is_real
+
+    @staticmethod
     def _number(expr, assumptions):
-        return not expr.as_real_imag()[1]
+        # let as_real_imag() work first since the expression may
+        # be simpler to evaluate
+        i = expr.as_real_imag()[1].evalf(2)
+        if i._prec != 1:
+            return not i
+        # allow None to be returned if we couldn't show for sure
+        # that i was 0
 
     @staticmethod
     def Add(expr, assumptions):
@@ -220,69 +232,85 @@ class AskRealHandler(CommonHandler):
     @staticmethod
     def Pow(expr, assumptions):
         """
-        Real**Integer         -> Real
-        Positive**Real        -> Real
-        Real**(Integer/Even)  -> Real if base is nonnegative
-        Real**(Integer/Odd)   -> Real
+        Real**Integer              -> Real
+        Positive**Real             -> Real
+        Real**(Integer/Even)       -> Real if base is nonnegative
+        Real**(Integer/Odd)        -> Real
+        Imaginary**(Integer/Even)  -> Real
+        Imaginary**(Integer/Odd)   -> not Real
+        Imaginary**Real            -> ? since Real could be 0 (giving real) or 1 (giving imaginary)
+        b**Imaginary               -> Real if log(b) is imaginary and b != 0 and exponent != integer multiple of I*pi/log(b)
+        Real**Real                 -> ? e.g. sqrt(-1) is imaginary and sqrt(2) is not
         """
         if expr.is_number:
             return AskRealHandler._number(expr, assumptions)
-        if ask(Q.real(expr.base), assumptions):
-            if ask(Q.integer(expr.exp), assumptions):
-                return True
-            elif expr.exp.is_Rational:
-                if (expr.exp.q % 2 == 0):
-                    return ask(Q.real(expr.base), assumptions) and \
-                       not ask(Q.negative(expr.base), assumptions)
-                else: return True
-            elif ask(Q.real(expr.exp), assumptions):
-                if ask(Q.positive(expr.base), assumptions):
+
+        if expr.base.func == exp:
+            if ask(Q.imaginary(expr.base.args[0]), assumptions):
+                if ask(Q.imaginary(expr.exp), assumptions):
                     return True
+            # If the i = (exp's arg)/(I*pi) is an integer or half-integer
+            # multiple of I*pi then 2*i will be an integer. In addition,
+            # exp(i*I*pi) = (-1)**i so the overall realness of the expr
+            # can be determined by replacing exp(i*I*pi) with (-1)**i.
+            i = expr.base.args[0]/I/pi
+            if ask(Q.integer(2*i), assumptions):
+                return ask(Q.real(((-1)**i)**expr.exp), assumptions)
+            return
 
-    @staticmethod
-    def Rational(expr, assumptions):
-        return True
+        if ask(Q.imaginary(expr.base), assumptions):
+            if ask(Q.integer(expr.exp), assumptions):
+                odd = ask(Q.odd(expr.exp), assumptions)
+                if odd is not None:
+                    return not odd
+                return
 
-    @staticmethod
-    def Float(expr, assumptions):
-        return True
+        if ask(Q.imaginary(expr.exp), assumptions):
+            imlog = ask(Q.imaginary(log(expr.base)), assumptions)
+            if imlog is not None:
+                # I**i -> real, log(I) is imag;
+                # (2*I)**i -> complex, log(2*I) is not imag
+                return imlog
 
-    @staticmethod
-    def Pi(expr, assumptions):
-        return True
+        if ask(Q.real(expr.base), assumptions):
+            if ask(Q.real(expr.exp), assumptions):
+                if expr.exp.is_Rational and \
+                        ask(Q.even(expr.exp.q), assumptions):
+                    return ask(Q.positive(expr.base), assumptions)
+                elif ask(Q.integer(expr.exp), assumptions):
+                    return True
+                elif ask(Q.positive(expr.base), assumptions):
+                    return True
+                elif ask(Q.negative(expr.base), assumptions):
+                    return False
 
-    @staticmethod
-    def Exp1(expr, assumptions):
-        return True
+    Rational, Float, Pi, Exp1, GoldenRatio, Abs, re, im = \
+        [staticmethod(CommonHandler.AlwaysTrue)]*8
 
-    @staticmethod
-    def Abs(expr, assumptions):
-        return True
-
-    @staticmethod
-    def re(expr, assumptions):
-        return True
-
-    im = re
-
-    @staticmethod
-    def ImaginaryUnit(expr, assumptions):
-        return False
-
-    @staticmethod
-    def Infinity(expr, assumptions):
-        return False
-
-    @staticmethod
-    def NegativeInfinity(expr, assumptions):
-        return False
+    ImaginaryUnit, Infinity, NegativeInfinity = \
+        [staticmethod(CommonHandler.AlwaysFalse)]*3
 
     @staticmethod
     def sin(expr, assumptions):
         if ask(Q.real(expr.args[0]), assumptions):
             return True
 
-    cos, exp = sin, sin
+    cos = sin
+
+    @staticmethod
+    def exp(expr, assumptions):
+        return ask(Q.integer(expr.args[0]/I/pi) | Q.real(expr.args[0]), assumptions)
+
+    @staticmethod
+    def log(expr, assumptions):
+        return ask(Q.positive(expr.args[0]), assumptions)
+
+    @staticmethod
+    def MatrixElement(expr, assumptions):
+        return ask(Q.real_elements(expr.args[0]), assumptions)
+
+    Determinant = Trace = MatrixElement
+
 
 class AskExtendedRealHandler(AskRealHandler):
     """
@@ -295,15 +323,10 @@ class AskExtendedRealHandler(AskRealHandler):
     def Add(expr, assumptions):
         return test_closed_group(expr, assumptions, Q.extended_real)
 
-    Mul, Pow = Add, Add
+    Mul, Pow = [Add]*2
 
-    @staticmethod
-    def Infinity(expr, assumptions):
-        return True
+    Infinity, NegativeInfinity = [staticmethod(CommonHandler.AlwaysTrue)]*2
 
-    @staticmethod
-    def NegativeInfinity(expr, assumptions):
-        return True
 
 class AskHermitianHandler(AskRealHandler):
     """
@@ -361,7 +384,8 @@ class AskHermitianHandler(AskRealHandler):
         if ask(Q.hermitian(expr.args[0]), assumptions):
             return True
 
-    cos, exp = sin, sin
+    cos, exp = [sin]*2
+
 
 class AskComplexHandler(CommonHandler):
     """
@@ -370,36 +394,26 @@ class AskComplexHandler(CommonHandler):
     """
 
     @staticmethod
+    def Expr(expr, assumptions):
+        return expr.is_complex
+
+    @staticmethod
     def Add(expr, assumptions):
         return test_closed_group(expr, assumptions, Q.complex)
 
-    Mul, Pow = Add, Add
+    Mul, Pow = [Add]*2
+
+    Number, sin, cos, log, exp, re, im, NumberSymbol, Abs, ImaginaryUnit = \
+        [staticmethod(CommonHandler.AlwaysTrue)]*10 # they are all complex functions or expressions
+
+    Infinity, NegativeInfinity = [staticmethod(CommonHandler.AlwaysFalse)]*2
 
     @staticmethod
-    def Number(expr, assumptions):
-        return True
+    def MatrixElement(expr, assumptions):
+        return ask(Q.complex_elements(expr.args[0]), assumptions)
 
-    @staticmethod
-    def NumberSymbol(expr, assumptions):
-        return True
+    Determinant = Trace = MatrixElement
 
-    @staticmethod
-    def Abs(expr, assumptions):
-        return True
-
-    @staticmethod
-    def ImaginaryUnit(expr, assumptions):
-        return True
-
-    @staticmethod
-    def Infinity(expr, assumptions):
-        return False
-
-    @staticmethod
-    def NegativeInfinity(expr, assumptions):
-        return False
-
-    sin, cos, exp, re, im = [Abs]*5 # they are all complex functions
 
 class AskImaginaryHandler(CommonHandler):
     """
@@ -409,9 +423,18 @@ class AskImaginaryHandler(CommonHandler):
     """
 
     @staticmethod
+    def Expr(expr, assumptions):
+        return expr.is_imaginary
+
+    @staticmethod
     def _number(expr, assumptions):
-        # helper method
-        return not expr.as_real_imag()[0]
+        # let as_real_imag() work first since the expression may
+        # be simpler to evaluate
+        r = expr.as_real_imag()[0].evalf(2)
+        if r._prec != 1:
+            return not r
+        # allow None to be returned if we couldn't show for sure
+        # that r was 0
 
     @staticmethod
     def Add(expr, assumptions):
@@ -422,6 +445,7 @@ class AskImaginaryHandler(CommonHandler):
         """
         if expr.is_number:
             return AskImaginaryHandler._number(expr, assumptions)
+
         reals = 0
         for arg in expr.args:
             if ask(Q.imaginary(arg), assumptions):
@@ -457,7 +481,78 @@ class AskImaginaryHandler(CommonHandler):
                 return False
             return result
 
-    Pow = Add
+    @staticmethod
+    def Pow(expr, assumptions):
+        """
+        Imaginary**Odd        -> Imaginary
+        Imaginary**Even       -> Real
+        b**Imaginary          -> !Imaginary if exponent is an integer multiple of I*pi/log(b)
+        Imaginary**Real       -> ?
+        Positive**Real        -> Real
+        Negative**Integer     -> Real
+        Negative**(Integer/2) -> Imaginary
+        Negative**Real        -> not Imaginary if exponent is not Rational
+        """
+        if expr.is_number:
+            return AskImaginaryHandler._number(expr, assumptions)
+
+        if expr.base.func == exp:
+            if ask(Q.imaginary(expr.base.args[0]), assumptions):
+                if ask(Q.imaginary(expr.exp), assumptions):
+                    return False
+                i = expr.base.args[0]/I/pi
+                if ask(Q.integer(2*i), assumptions):
+                    return ask(Q.imaginary(((-1)**i)**expr.exp), assumptions)
+
+        if ask(Q.imaginary(expr.base), assumptions):
+            if ask(Q.integer(expr.exp), assumptions):
+                odd = ask(Q.odd(expr.exp), assumptions)
+                if odd is not None:
+                    return odd
+                return
+
+        if ask(Q.imaginary(expr.exp), assumptions):
+            imlog = ask(Q.imaginary(log(expr.base)), assumptions)
+            if imlog is not None:
+                return False  # I**i -> real; (2*I)**i -> complex ==> not imaginary
+
+        if ask(Q.real(expr.base) & Q.real(expr.exp), assumptions):
+            if ask(Q.positive(expr.base), assumptions):
+                return False
+            else:
+                rat = ask(Q.rational(expr.exp), assumptions)
+                if not rat:
+                    return rat
+                if ask(Q.integer(expr.exp), assumptions):
+                    return False
+                else:
+                    half = ask(Q.integer(2*expr.exp), assumptions)
+                    if half:
+                        return ask(Q.negative(expr.base), assumptions)
+                    return half
+
+
+    @staticmethod
+    def log(expr, assumptions):
+        if ask(Q.real(expr.args[0]), assumptions):
+            if ask(Q.positive(expr.args[0]), assumptions):
+                return False
+            return
+        # XXX it should be enough to do
+        # return ask(Q.nonpositive(expr.args[0]), assumptions)
+        # but ask(Q.nonpositive(exp(x)), Q.imaginary(x)) -> None;
+        # it should return True since exp(x) will be either 0 or complex
+        if expr.args[0].func == exp:
+            if expr.args[0].args[0] in [I, -I]:
+                return True
+        im = ask(Q.imaginary(expr.args[0]), assumptions)
+        if im is False:
+            return False
+
+    @staticmethod
+    def exp(expr, assumptions):
+        a = expr.args[0]/I/pi
+        return ask(Q.integer(2*a) & ~Q.integer(a), assumptions)
 
     @staticmethod
     def Number(expr, assumptions):
@@ -465,9 +560,8 @@ class AskImaginaryHandler(CommonHandler):
 
     NumberSymbol = Number
 
-    @staticmethod
-    def ImaginaryUnit(expr, assumptions):
-        return True
+    ImaginaryUnit = staticmethod(CommonHandler.AlwaysTrue)
+
 
 class AskAntiHermitianHandler(AskImaginaryHandler):
     """
@@ -528,6 +622,7 @@ class AskAntiHermitianHandler(AskImaginaryHandler):
             elif ask(Q.odd(expr.exp), assumptions):
                 return True
 
+
 class AskAlgebraicHandler(CommonHandler):
     """Handler for Q.algebraic key. """
 
@@ -541,37 +636,36 @@ class AskAlgebraicHandler(CommonHandler):
 
     @staticmethod
     def Pow(expr, assumptions):
-        return expr.exp.is_Rational and ask(Q.algebraic(expr.base), assumptions)
-
-    @staticmethod
-    def Number(expr, assumptions):
-        return False
+        return expr.exp.is_Rational and ask(
+            Q.algebraic(expr.base), assumptions)
 
     @staticmethod
     def Rational(expr, assumptions):
         return expr.q != 0
 
-    @staticmethod
-    def ImaginaryUnit(expr, assumptions):
-        return True
+    Float, GoldenRatio, ImaginaryUnit, AlgebraicNumber = \
+        [staticmethod(CommonHandler.AlwaysTrue)]*4
+
+    Infinity, NegativeInfinity, ComplexInfinity, Pi, Exp1 = \
+        [staticmethod(CommonHandler.AlwaysFalse)]*5
 
     @staticmethod
-    def AlgebraicNumber(expr, assumptions):
-        return True
+    def exp(expr, assumptions):
+        x = expr.args[0]
+        if ask(Q.algebraic(x), assumptions):
+            return ask(~Q.nonzero(x), assumptions)
 
-#### Helper methods
+    @staticmethod
+    def cot(expr, assumptions):
+        x = expr.args[0]
+        if ask(Q.algebraic(x), assumptions):
+            return False
 
-def test_closed_group(expr, assumptions, key):
-    """
-    Test for membership in a group with respect
-    to the current operation
-    """
-    result = True
-    for arg in expr.args:
-        _out = ask(key(arg), assumptions)
-        if _out is None: break
-        elif _out is False:
-            if result: result = False
-            else: break
-    else:
-        return result
+    @staticmethod
+    def log(expr, assumptions):
+        x = expr.args[0]
+        if ask(Q.algebraic(x), assumptions):
+            return ask(~Q.nonzero(x - 1), assumptions)
+
+    sin, cos, tan, asin, atan = [exp]*5
+    acos, acot = log, cot

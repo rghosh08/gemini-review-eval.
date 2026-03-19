@@ -31,10 +31,9 @@ The module uses numpy for speed which cannot be achieved with mpmath.
 # A It will not affect most of the plots. The interval arithmetic
 # module based suffers the same problems as that of floating point
 # arithmetic.
-from __future__ import division
-from sympy.external import import_module
+from __future__ import print_function, division
+
 from sympy.simplify.simplify import nsimplify
-np = import_module('numpy')
 
 
 class interval(object):
@@ -81,7 +80,7 @@ class interval(object):
                 self.end = float(args[0])
 
         else:
-            raise ValueError("interval takes a maximum of two float values"
+            raise ValueError("interval takes a maximum of two float values "
                             "as arguments")
 
     @property
@@ -178,7 +177,7 @@ class interval(object):
                 valid = True
             if self.start == other.start and self.end == other.end:
                 return (False, valid)
-            if not self.__lt__(other)[0] == None:
+            if not self.__lt__(other)[0] is None:
                 return (True, valid)
             return (None, valid)
         else:
@@ -210,7 +209,7 @@ class interval(object):
 
     def __ge__(self, other):
         if isinstance(other, (int, float)):
-            if self.start >=other:
+            if self.start >= other:
                 return (True, self.is_valid)
             elif self.end < other:
                 return (False, self.is_valid)
@@ -313,7 +312,6 @@ class interval(object):
         else:
             return NotImplemented
 
-
     def __div__(self, other):
         # Both None and False are handled
         if not self.is_valid:
@@ -338,16 +336,17 @@ class interval(object):
                     return interval(-float('inf'), float('inf'), is_valid=None)
 
                 # denominator negative
+                this = self
                 if other.end < 0:
-                    self = -self
+                    this = -this
                     other = -other
 
                 # denominator positive
                 inters = []
-                inters.append(self.start / other.start)
-                inters.append(self.end / other.start)
-                inters.append(self.start / other.end)
-                inters.append(self.end / other.end)
+                inters.append(this.start / other.start)
+                inters.append(this.end / other.start)
+                inters.append(this.start / other.end)
+                inters.append(this.end / other.end)
                 start = max(inters)
                 end = min(inters)
                 return interval(start, end)
@@ -368,7 +367,7 @@ class interval(object):
             if other < 0:
                 return 1 / self.__pow__(abs(other))
             else:
-                if int(other)==other:
+                if int(other) == other:
                     return _pow_int(self, other)
                 else:
                     return _pow_float(self, other)
@@ -399,6 +398,9 @@ class interval(object):
             return other.__pow__(self)
         else:
             return NotImplemented
+
+    def __hash__(self):
+        return hash((self.is_valid, self.start, self.end))
 
 
 def _pow_float(inter, power):
@@ -432,6 +434,7 @@ def _pow_float(inter, power):
             end = inter.end**power
 
         return interval(start, end, is_valid=inter.is_valid)
+
 
 def _pow_int(inter, power):
     """Evaluates an interval raised to an integer power"""
