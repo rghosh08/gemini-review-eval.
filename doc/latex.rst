@@ -1,3 +1,7 @@
+.. highlight:: python
+
+.. _latex:
+
 LaTeX customization
 ===================
 
@@ -22,12 +26,24 @@ LaTeX customization
          cautionBgColor={named}{LightCyan}}
    \relax
 
-Unlike :ref:`the HTML builders <html-themes>`, the ``latex`` builder does not
-benefit from prepared themes. The :ref:`latex-options`, and particularly the
-:ref:`latex_elements <latex_elements_confval>` variable, provides much of the
-interface for customization. For example:
+The *latex* target does not benefit from prepared themes.
 
-.. code-block:: python
+The :ref:`latex-options`, and particularly among them the
+:ref:`latex_elements <latex_elements_confval>` variable
+provides much of the interface for customization.
+
+For some details of the LaTeX/PDF builder command line
+invocation, refer to :py:class:`~sphinx.builders.latex.LaTeXBuilder`.
+
+.. _latex-basic:
+
+Example
+-------
+
+Keep in mind that backslashes must be doubled in Python string literals to
+avoid interpretation as escape sequences, or use raw strings (as is done here).
+
+::
 
    # inside conf.py
    latex_engine = 'xelatex'
@@ -49,507 +65,433 @@ interface for customization. For example:
    }
    latex_show_urls = 'footnote'
 
-.. note::
-
-   Keep in mind that backslashes must be doubled in Python string literals to
-   avoid interpretation as escape sequences. Alternatively, you may use raw
-   strings as is done above.
+.. highlight:: latex
 
 .. _latex_elements_confval:
 
-The ``latex_elements`` configuration setting
---------------------------------------------
+The latex_elements configuration setting
+----------------------------------------
 
 A dictionary that contains LaTeX snippets overriding those Sphinx usually puts
 into the generated ``.tex`` files.  Its ``'sphinxsetup'`` key is described
 :ref:`separately <latexsphinxsetup>`.
 
-Keys that you may want to override include:
+* Keys that you may want to override include:
+
+  ``'papersize'``
+     Paper size option of the document class (``'a4paper'`` or
+     ``'letterpaper'``), default ``'letterpaper'``.
+
+  ``'pointsize'``
+     Point size option of the document class (``'10pt'``, ``'11pt'`` or
+     ``'12pt'``), default ``'10pt'``.
+
+  ``'pxunit'``
+     the value of the ``px`` when used in image attributes ``width`` and
+     ``height``. The default value is ``'0.75bp'`` which achieves
+     ``96px=1in`` (in TeX ``1in = 72bp = 72.27pt``.) To obtain for
+     example ``100px=1in`` use ``'0.01in'`` or ``'0.7227pt'`` (the latter
+     leads to TeX computing a more precise value, due to the smaller unit
+     used in the specification); for ``72px=1in``, simply use ``'1bp'``; for
+     ``90px=1in``, use ``'0.8bp'`` or ``'0.803pt'``.
+
+     .. versionadded:: 1.5
+
+  ``'passoptionstopackages'``
+     A string which will be positioned early in the preamble, designed to
+     contain ``\\PassOptionsToPackage{options}{foo}`` commands. Default empty.
+
+     .. versionadded:: 1.4
+
+  ``'babel'``
+     "babel" package inclusion, default ``'\\usepackage{babel}'`` (the
+     suitable document language string is passed as class option, and
+     ``english`` is used if no language.) For Japanese documents, the
+     default is the empty string.
+
+     With XeLaTeX and LuaLaTeX, Sphinx configures the LaTeX document to use
+     `polyglossia`_, but one should be aware that current `babel`_ has
+     improved its support for Unicode engines in recent years and for some
+     languages it may make sense to prefer ``babel`` over ``polyglossia``.
+
+     .. hint::
+
+        After modifiying a core LaTeX key like this one, clean up the LaTeX
+        build repertory before next PDF build, else left-over auxiliary
+        files are likely to break the build.
+
+     .. _`polyglossia`: https://ctan.org/pkg/polyglossia
+     .. _`babel`: https://ctan.org/pkg/babel
+
+     .. versionchanged:: 1.5
+        For :confval:`latex_engine` set to ``'xelatex'``, the default
+        is ``'\\usepackage{polyglossia}\n\\setmainlanguage{<language>}'``.
+     .. versionchanged:: 1.6
+        ``'lualatex'`` uses same default setting as ``'xelatex'``
+     .. versionchanged:: 1.7.6
+        For French, ``xelatex`` and ``lualatex`` default to using
+        ``babel``, not ``polyglossia``.
+
+  ``'fontpkg'``
+     Font package inclusion, the default is ``'\\usepackage{times}'`` which
+     uses Times for text, Helvetica for sans serif and Courier for monospace.
+
+     .. versionchanged:: 1.2
+        Defaults to ``''`` when the :confval:`language` uses the Cyrillic
+        script.
+     .. versionchanged:: 2.0
+        Support for individual Greek and Cyrillic letters:
+
+        - In order to support occasional Cyrillic (физика частиц)
+          or Greek letters (Σωματιδιακή φυσική) in
+          a document whose language is English or a  Latin European
+          one, the default set-up is enhanced (only for ``'pdflatex'``
+          engine) to do:
+
+          .. code-block:: latex
+
+             \substitutefont{LGR}{\rmdefault}{cmr}
+             \substitutefont{LGR}{\sfdefault}{cmss}
+             \substitutefont{LGR}{\ttdefault}{cmtt}
+             \substitutefont{X2}{\rmdefault}{cmr}
+             \substitutefont{X2}{\sfdefault}{cmss}
+             \substitutefont{X2}{\ttdefault}{cmtt}
+
+          but this is activated only under the condition that the
+          ``'fontenc'`` key is configured to load the ``LGR`` (Greek)
+          and/or ``X2`` (Cyrillic) pdflatex-font encodings (if the
+          :confval:`language` is set to a Cyrillic language, this
+          ``'fontpkg'`` key must be used as "times" package has no direct
+          support for it; then keep only ``LGR`` lines from the above,
+          if support is needed for Greek in the text).
+
+          The ``\substitutefont`` command is from the eponymous LaTeX
+          package, which is loaded by Sphinx if needed (on Ubuntu xenial it
+          is part of ``texlive-latex-extra`` which is a Sphinx
+          requirement).
+
+          Only if the document actually does contain Unicode Greek letters
+          (in text) or Cyrillic letters, will the above default set-up
+          cause additional requirements for the PDF build.  On Ubuntu
+          xenial, ``texlive-lang-greek``, ``texlive-lang-cyrillic``, and
+          (with the above choice of fonts) the ``cm-super`` (or
+          ``cm-super-minimal``) package.
+
+        - For ``'xelatex'`` and ``'lualatex'``, the default is to
+          use the FreeFont family:  this OpenType font family
+          supports both Cyrillic and Greek scripts and is available as
+          separate Ubuntu xenial package ``fonts-freefont-otf``, it is not
+          needed to install the big package ``texlive-fonts-extra``.
 
-``'papersize'``
-   Paper size option of the document class (``'a4paper'`` or
-   ``'letterpaper'``)
+        - ``'platex'`` (Japanese documents) engine supports individual
+          Cyrillic and Greek letters with no need of extra user set-up.
 
-   Default: ``'letterpaper'``
+  ``'fncychap'``
+     Inclusion of the "fncychap" package (which makes fancy chapter titles),
+     default ``'\\usepackage[Bjarne]{fncychap}'`` for English documentation
+     (this option is slightly customized by Sphinx),
+     ``'\\usepackage[Sonny]{fncychap}'`` for internationalized docs (because
+     the "Bjarne" style uses numbers spelled out in English).  Other
+     "fncychap" styles you can try are "Lenny", "Glenn", "Conny", "Rejne" and
+     "Bjornstrup".  You can also set this to ``''`` to disable fncychap.
 
-``'pointsize'``
-   Point size option of the document class (``'10pt'``, ``'11pt'`` or
-   ``'12pt'``)
+     The default is ``''`` for Japanese documents.
 
-   Default: ``'10pt'``
+  ``'preamble'``
+     Additional preamble content, default empty.  One may move all needed
+     macros into some file :file:`mystyle.tex.txt` of the project source
+     repertory, and get LaTeX to import it at run time::
 
-``'pxunit'``
-   The value of the ``px`` when used in image attributes ``width`` and
-   ``height``. The default value is ``'0.75bp'`` which achieves
-   ``96px=1in`` (in TeX ``1in = 72bp = 72.27pt``.) To obtain for
-   example ``100px=1in`` use ``'0.01in'`` or ``'0.7227pt'`` (the latter
-   leads to TeX computing a more precise value, due to the smaller unit
-   used in the specification); for ``72px=1in``, simply use ``'1bp'``; for
-   ``90px=1in``, use ``'0.8bp'`` or ``'0.803pt'``.
+       'preamble': r'\input{mystyle.tex.txt}',
+       # or, if the \ProvidesPackage LaTeX macro is used in a file mystyle.sty
+       'preamble': r'\usepackage{mystyle}',
 
-   Default: ``'0.75bp'``
+     It is then needed to set appropriately
+     :confval:`latex_additional_files`, for example::
 
-   .. versionadded:: 1.5
+        latex_additional_files = ["mystyle.sty"]
 
-``'passoptionstopackages'``
-   A string which will be positioned early in the preamble, designed to
-   contain ``\\PassOptionsToPackage{options}{foo}`` commands.
 
-   .. hint::
+  ``'figure_align'``
+     Latex figure float alignment, default 'htbp' (here, top, bottom, page).
+     Whenever an image doesn't fit into the current page, it will be
+     'floated' into the next page but may be preceded by any other text.
+     If you don't like this behavior, use 'H' which will disable floating
+     and position figures strictly in the order they appear in the source.
 
-      It may be also used for loading LaTeX packages very early in the
-      preamble.  For example package ``fancybox`` is incompatible with
-      being loaded via the ``'preamble'`` key, it must be loaded earlier.
+     .. versionadded:: 1.3
 
-   Default: ``''``
+  ``'atendofbody'``
+     Additional document content (right before the indices), default empty.
 
-   .. versionadded:: 1.4
+     .. versionadded:: 1.5
 
-``'babel'``
-   "babel" package inclusion, default ``'\\usepackage{babel}'`` (the
-   suitable document language string is passed as class option, and
-   ``english`` is used if no language.) For Japanese documents, the
-   default is the empty string.
+  ``'extrapackages'``
+     Additional LaTeX packages.  For example:
 
-   With XeLaTeX and LuaLaTeX, Sphinx configures the LaTeX document to use
-   `polyglossia`_, but one should be aware that current `babel`_ has
-   improved its support for Unicode engines in recent years and for some
-   languages it may make sense to prefer ``babel`` over ``polyglossia``.
+     .. code-block:: python
 
-   .. _`polyglossia`: https://ctan.org/pkg/polyglossia
-   .. _`babel`: https://ctan.org/pkg/babel
+         latex_elements = {
+             'packages': r'\usepackage{isodate}'
+         }
 
-   .. hint::
+     It defaults to empty.
 
-      After modifiying a core LaTeX key like this one, clean up the LaTeX
-      build repertory before next PDF build, else left-over auxiliary
-      files are likely to break the build.
+     The specified LaTeX packages will be loaded before
+     hyperref package and packages loaded from Sphinx extensions.
 
-   Default:  ``'\\usepackage{babel}'`` (``''`` for Japanese documents)
+     .. hint:: If you'd like to load additional LaTeX packages after hyperref, use
+               ``'preamble'`` key instead.
 
-   .. versionchanged:: 1.5
-      For :confval:`latex_engine` set to ``'xelatex'``, the default
-      is ``'\\usepackage{polyglossia}\n\\setmainlanguage{<language>}'``.
+     .. versionadded:: 2.3
 
-   .. versionchanged:: 1.6
-      ``'lualatex'`` uses same default setting as ``'xelatex'``
+  ``'footer'``
+     Additional footer content (before the indices), default empty.
 
-   .. versionchanged:: 1.7.6
-      For French, ``xelatex`` and ``lualatex`` default to using
-      ``babel``, not ``polyglossia``.
+     .. deprecated:: 1.5
+        Use ``'atendofbody'`` key instead.
 
-``'fontpkg'``
-   Font package inclusion. The default is::
+* Keys that don't need to be overridden unless in special cases are:
 
-      r"""\usepackage{tgtermes}
-      \usepackage{tgheros}
-      \renewcommand\ttdefault{txtt}
-      """
+  ``'extraclassoptions'``
+     The default is the empty string. Example: ``'extraclassoptions':
+     'openany'`` will allow chapters (for documents of the ``'manual'``
+     type) to start on any page.
 
-   For ``'xelatex'`` and ``'lualatex'`` however the default is to use
-   the GNU FreeFont.
+     .. versionadded:: 1.2
+     .. versionchanged:: 1.6
+        Added this documentation.
 
-   .. versionchanged:: 1.2
-      Defaults to ``''`` when the :confval:`language` uses the Cyrillic
-      script.
+  ``'maxlistdepth'``
+     LaTeX allows by default at most 6 levels for nesting list and
+     quote-like environments, with at most 4 enumerated lists, and 4 bullet
+     lists. Setting this key for example to ``'10'`` (as a string) will
+     allow up to 10 nested levels (of all sorts). Leaving it to the empty
+     string means to obey the LaTeX default.
 
-   .. versionchanged:: 2.0
-      Incorporates some font substitution commands to help support occasional
-      Greek or Cyrillic in a document using ``'pdflatex'`` engine.
+     .. warning::
 
-   .. versionchanged:: 4.0.0
+        - Using this key may prove incompatible with some LaTeX packages
+          or special document classes which do their own list customization.
 
-      - The font substitution commands added at ``2.0`` have been moved
-        to the ``'fontsubstitution'`` key, as their presence here made
-        it complicated for user to customize the value of ``'fontpkg'``.
-      - The default font setting has changed: it still uses Times and
-        Helvetica clones for serif and sans serif, but via better, more
-        complete TeX fonts and associated LaTeX packages.  The
-        monospace font has been changed to better match the Times clone.
+        - The key setting is silently *ignored* if ``\usepackage{enumitem}``
+          is executed inside the document preamble. Use then rather the
+          dedicated commands of this LaTeX package.
 
-``'fncychap'``
-   Inclusion of the "fncychap" package (which makes fancy chapter titles),
-   default ``'\\usepackage[Bjarne]{fncychap}'`` for English documentation
-   (this option is slightly customized by Sphinx),
-   ``'\\usepackage[Sonny]{fncychap}'`` for internationalized docs (because
-   the "Bjarne" style uses numbers spelled out in English).  Other
-   "fncychap" styles you can try are "Lenny", "Glenn", "Conny", "Rejne" and
-   "Bjornstrup".  You can also set this to ``''`` to disable fncychap.
+     .. versionadded:: 1.5
 
-   Default: ``'\\usepackage[Bjarne]{fncychap}'`` for English documents,
-   ``'\\usepackage[Sonny]{fncychap}'`` for internationalized documents, and
-   ``''`` for Japanese documents.
+  ``'inputenc'``
+     "inputenc" package inclusion, defaults to
+     ``'\\usepackage[utf8]{inputenc}'`` when using pdflatex.
+     Otherwise empty.
 
-``'preamble'``
-   Additional preamble content.  One may move all needed macros into some file
-   :file:`mystyle.tex.txt` of the project source repertory, and get LaTeX to
-   import it at run time::
+     .. versionchanged:: 1.4.3
+        Previously ``'\\usepackage[utf8]{inputenc}'`` was used for all
+        compilers.
 
-     'preamble': r'\input{mystyle.tex.txt}',
-     # or, if the \ProvidesPackage LaTeX macro is used in a file mystyle.sty
-     'preamble': r'\usepackage{mystyle}',
+  ``'cmappkg'``
+     "cmap" package inclusion, default ``'\\usepackage{cmap}'``.
 
-   It is then needed to set appropriately :confval:`latex_additional_files`,
-   for example:
+     .. versionadded:: 1.2
 
-   .. code-block:: python
+  ``'fontenc'``
+     "fontenc" package inclusion, defaults to
+     ``'\\usepackage[T1]{fontenc}'``.
 
-      latex_additional_files = ["mystyle.sty"]
+     If ``'pdflatex'`` is the :confval:`latex_engine`, one can add ``LGR``
+     for support of Greek letters in the document, and also ``X2`` (or
+     ``T2A``) for Cyrillic letters, like this:
 
-   Default: ``''``
+     .. code-block:: latex
 
-``'figure_align'``
-   Latex figure float alignment. Whenever an image doesn't fit into the current
-   page, it will be 'floated' into the next page but may be preceded by any
-   other text.  If you don't like this behavior, use 'H' which will disable
-   floating and position figures strictly in the order they appear in the
-   source.
+        r'\usepackage[LGR,X2,T1]{fontenc}'
 
-   Default: ``'htbp'`` (here, top, bottom, page)
+     .. attention::
 
-   .. versionadded:: 1.3
-
-``'atendofbody'``
-   Additional document content (right before the indices).
-
-   Default: ``''``
-
-   .. versionadded:: 1.5
-
-``'extrapackages'``
-   Additional LaTeX packages.  For example:
-
-   .. code-block:: python
-
-       latex_elements = {
-           'packages': r'\usepackage{isodate}'
-       }
-
-   The specified LaTeX packages will be loaded before
-   hyperref package and packages loaded from Sphinx extensions.
-
-   .. hint::
-      If you'd like to load additional LaTeX packages after hyperref, use
-      ``'preamble'`` key instead.
-
-   Default: ``''``
-
-   .. versionadded:: 2.3
-
-``'footer'``
-   Additional footer content (before the indices).
-
-   Default: ``''``
-
-   .. deprecated:: 1.5
-      Use ``'atendofbody'`` key instead.
-
-Keys that don't need to be overridden unless in special cases are:
-
-``'extraclassoptions'``
-   The default is the empty string. Example: ``'extraclassoptions':
-   'openany'`` will allow chapters (for documents of the ``'manual'``
-   type) to start on any page.
-
-   Default: ``''``
-
-   .. versionadded:: 1.2
-
-   .. versionchanged:: 1.6
-      Added this documentation.
-
-``'maxlistdepth'``
-   LaTeX allows by default at most 6 levels for nesting list and
-   quote-like environments, with at most 4 enumerated lists, and 4 bullet
-   lists. Setting this key for example to ``'10'`` (as a string) will
-   allow up to 10 nested levels (of all sorts). Leaving it to the empty
-   string means to obey the LaTeX default.
-
-   .. warning::
-
-      - Using this key may prove incompatible with some LaTeX packages
-        or special document classes which do their own list customization.
-
-      - The key setting is silently *ignored* if ``\usepackage{enumitem}``
-        is executed inside the document preamble. Use then rather the
-        dedicated commands of this LaTeX package.
-
-   Default: ``6``
-
-   .. versionadded:: 1.5
-
-``'inputenc'``
-   "inputenc" package inclusion.
-
-   Default: ``'\\usepackage[utf8]{inputenc}'`` when using pdflatex, else
-   ``''``.
-
-   .. note::
-
-      If using ``utf8x`` in place of ``utf8`` it is mandatory to extend the
-      LaTeX preamble with suitable ``\PreloadUnicodePage{<number>}`` commands,
-      as per the ``utf8x`` documentation (``texdoc ucs`` on a TeXLive based
-      TeX installation).  Else, unexpected and possibly hard-to-spot problems
-      (i.e. not causing a build crash) may arise in the PDF, in particular
-      regarding hyperlinks.
-
-      Even if these precautions are taken, PDF build via ``pdflatex`` engine
-      may crash due to upstream LaTeX not being fully compatible with
-      ``utf8x``.  For example, in certain circumstances related to
-      code-blocks, or attempting to include images whose filenames contain
-      Unicode characters.  Indeed, starting in 2015, upstream LaTeX with
-      ``pdflatex`` engine has somewhat enhanced native support for Unicode and
-      is becoming more and more incompatible with ``utf8x``.  In particular,
-      since the October 2019 LaTeX release, filenames can use Unicode
-      characters, and even spaces.  At Sphinx level this means e.g. that the
-      :dudir:`image` and :dudir:`figure` directives are now compatible with
-      such filenames for PDF via LaTeX output.  But this is broken if
-      ``utf8x`` is in use.
-
-   .. versionchanged:: 1.4.3
-      Previously ``'\\usepackage[utf8]{inputenc}'`` was used for all
-      compilers.
-
-``'cmappkg'``
-   "cmap" package inclusion.
-
-   Default: ``'\\usepackage{cmap}'``
-
-   .. versionadded:: 1.2
-
-``'fontenc'``
-   Customize this from its default ``'\\usepackage[T1]{fontenc}'`` to:
-
-   - ``'\\usepackage[X2,T1]{fontenc}'`` if you need occasional
-     Cyrillic letters (физика частиц),
-
-   - ``'\\usepackage[LGR,T1]{fontenc}'`` if you need occasional
-     Greek letters (Σωματιδιακή φυσική).
-
-   Use ``[LGR,X2,T1]`` rather if both are needed.
-
-   .. attention::
-
-      - Do not use this key for a :confval:`latex_engine` other than 
-        ``'pdflatex'``.
-
-      - If Greek is main language, do not use this key.  Since Sphinx 2.2.1,
+        If Greek is main language, do not use this key.  Since Sphinx 2.2.1,
         ``xelatex`` will be used automatically as :confval:`latex_engine`.
+        Formerly, Sphinx did not support producing PDF via LaTeX with Greek as
+        main language.
 
-      - The TeX installation may need some extra packages. For example,
-        on Ubuntu xenial, packages ``texlive-lang-greek`` and ``cm-super``
-        are needed for ``LGR`` to work. And ``texlive-lang-cyrillic`` and
-        ``cm-super`` are needed for support of Cyrillic.
+        Prior to 2.0, Unicode Greek letters were escaped to use LaTeX math
+        mark-up.  This is not the case anymore, and the above must be used
+        (only in case of ``'pdflatex'`` engine) if the source contains such
+        Unicode Greek.
 
-   .. versionchanged:: 1.5
-      Defaults to ``'\\usepackage{fontspec}'`` when
-      :confval:`latex_engine` is ``'xelatex'``.
+        On Ubuntu xenial, packages ``texlive-lang-greek`` and ``cm-super``
+        (for the latter, only if the ``'fontpkg'`` setting is left to its
+        default) are needed for ``LGR`` to work.  In place of ``cm-super``
+        one can install smaller ``cm-super-minimal``, but it requires the
+        LaTeX document to execute ``\usepackage[10pt]{type1ec}`` before
+        loading ``fontenc``.  Thus, use this key with this extra at its
+        start if needed.
 
-   .. versionchanged:: 1.6
-      ``'lualatex'`` uses ``fontspec`` per default like ``'xelatex'``.
+     .. versionchanged:: 1.5
+        Defaults to ``'\\usepackage{fontspec}'`` when
+        :confval:`latex_engine` is ``'xelatex'``.
+     .. versionchanged:: 1.6
+        ``'lualatex'`` uses ``fontspec`` per default like ``'xelatex'``.
+     .. versionchanged:: 2.0
+        ``'lualatex'`` executes
+        ``\defaultfontfeatures[\rmfamily,\sffamily]{}`` to disable TeX
+        ligatures transforming `<<` and `>>` as escaping working with
+        ``pdflatex/xelatex`` failed with ``lualatex``.
+     .. versionchanged:: 2.0
+        Detection of ``LGR``, ``T2A``, ``X2`` to trigger support of
+        occasional Greek or Cyrillic (``'pdflatex'`` only, as this support
+        is provided natively by ``'platex'`` and only requires suitable
+        font with ``'xelatex'/'lualatex'``).
+     .. versionchanged:: 2.3.0
+        ``'xelatex'`` also executes
+        ``\defaultfontfeatures[\rmfamily,\sffamily]{}`` in order to avoid
+        contractions of ``--`` into en-dash or transforms of straight quotes
+        into curly ones in PDF (in non-literal text paragraphs) despite
+        :confval:`smartquotes` being set to ``False``.
 
-   .. versionchanged:: 2.0
-      ``'lualatex'`` executes
-      ``\defaultfontfeatures[\rmfamily,\sffamily]{}`` to disable TeX
-      ligatures transforming `<<` and `>>` as escaping working with
-      ``pdflatex/xelatex`` failed with ``lualatex``.
+  ``'textgreek'``
+     The default (``'pdflatex'`` only) is
+     ``'\\usepackage{textalpha}'``, but only if ``'fontenc'`` was
+     modified by user to include ``LGR`` option.  If not, the key
+     value will be forced to be the empty string.
 
-   .. versionchanged:: 2.0
-      Detection of ``LGR``, ``T2A``, ``X2`` to trigger support of
-      occasional Greek or Cyrillic letters (``'pdflatex'``).
+     This is needed for ``pdfLaTeX`` to support Unicode input of Greek
+     letters such as φύσις.  Expert users may want to load the ``textalpha``
+     package with its option ``normalize-symbols``.
 
-   .. versionchanged:: 2.3.0
-      ``'xelatex'`` executes
-      ``\defaultfontfeatures[\rmfamily,\sffamily]{}`` in order to avoid
-      contractions of ``--`` into en-dash or transforms of straight quotes
-      into curly ones in PDF (in non-literal text paragraphs) despite
-      :confval:`smartquotes` being set to ``False``.
+     .. hint::
 
-``'fontsubstitution'``
-   Ignored if ``'fontenc'`` was not configured to use ``LGR`` or ``X2`` (or
-   ``T2A``).  In case ``'fontpkg'`` key is configured for usage with some
-   TeX fonts known to be available in the ``LGR`` or ``X2`` encodings, set
-   this one to be the empty string.  Else leave to its default.
+        Unicode Greek (but no further Unicode symbols) in :rst:dir:`math`
+        can be supported by ``'pdflatex'`` from setting this key to
+        ``r'\usepackage{textalpha,alphabeta}'``.  Then ``:math:`α``` (U+03B1)
+        will render as :math:`\alpha`.  For wider Unicode support in math
+        input, see the discussion of :confval:`latex_engine`.
 
-   Ignored with :confval:`latex_engine` other than ``'pdflatex'``.
+     With ``'platex'`` (Japanese),  ``'xelatex'`` or ``'lualatex'``, this
+     key is ignored.
 
-   .. versionadded:: 4.0.0
+     .. versionadded:: 2.0
+  ``'geometry'``
+     "geometry" package inclusion, the default definition is:
 
-``'textgreek'``
-   For the support of occasional Greek letters.
+       ``'\\usepackage{geometry}'``
 
-   It is ignored with ``'platex'``, ``'xelatex'`` or ``'lualatex'`` as
-   :confval:`latex_engine` and defaults to either the empty string or
-   to ``'\\usepackage{textalpha}'`` for ``'pdflatex'`` depending on
-   whether the ``'fontenc'`` key was used with ``LGR`` or not.  Only
-   expert LaTeX users may want to customize this key.
+     with an additional ``[dvipdfm]`` for Japanese documents.
+     The Sphinx LaTeX style file executes:
 
-   It can also be used as ``r'\usepackage{textalpha,alphabeta}'`` to let
-   ``'pdflatex'`` support Greek Unicode input in :rst:dir:`math` context.
-   For example ``:math:`α``` (U+03B1) will render as :math:`\alpha`.
+       ``\PassOptionsToPackage{hmargin=1in,vmargin=1in,marginpar=0.5in}{geometry}``
 
-   Default: ``'\\usepackage{textalpha}'`` or ``''`` if ``fontenc`` does not
-   include the ``LGR`` option.
+     which can be customized via corresponding :ref:`'sphinxsetup' options
+     <latexsphinxsetup>`.
 
-   .. versionadded:: 2.0
+     .. versionadded:: 1.5
 
-``'geometry'``
-   "geometry" package inclusion, the default definition is:
+     .. versionchanged:: 1.5.2
+        ``dvipdfm`` option if :confval:`latex_engine` is ``'platex'``.
 
-     ``'\\usepackage{geometry}'``
+     .. versionadded:: 1.5.3
+        The :ref:`'sphinxsetup' keys for the margins
+        <latexsphinxsetuphmargin>`.
 
-   with an additional ``[dvipdfm]`` for Japanese documents.
-   The Sphinx LaTeX style file executes:
+     .. versionchanged:: 1.5.3
+        The location in the LaTeX file has been moved to after
+        ``\usepackage{sphinx}`` and ``\sphinxsetup{..}``, hence also after
+        insertion of ``'fontpkg'`` key. This is in order to handle the paper
+        layout options in a special way for Japanese documents: the text
+        width will be set to an integer multiple of the *zenkaku* width, and
+        the text height to an integer multiple of the baseline. See the
+        :ref:`hmargin <latexsphinxsetuphmargin>` documentation for more.
 
-     ``\PassOptionsToPackage{hmargin=1in,vmargin=1in,marginpar=0.5in}{geometry}``
+  ``'hyperref'``
+     "hyperref" package inclusion; also loads package "hypcap" and issues
+     ``\urlstyle{same}``. This is done after :file:`sphinx.sty` file is
+     loaded and before executing the contents of ``'preamble'`` key.
 
-   which can be customized via corresponding :ref:`'sphinxsetup' options
-   <latexsphinxsetup>`.
+     .. attention::
 
-   Default: ``'\\usepackage{geometry}'`` (or
-   ``'\\usepackage[dvipdfm]{geometry}'`` for Japanese documents)
+        Loading of packages "hyperref" and "hypcap" is mandatory.
 
-   .. versionadded:: 1.5
+     .. versionadded:: 1.5
+        Previously this was done from inside :file:`sphinx.sty`.
 
-   .. versionchanged:: 1.5.2
-      ``dvipdfm`` option if :confval:`latex_engine` is ``'platex'``.
+  ``'maketitle'``
+     "maketitle" call, default ``'\\sphinxmaketitle'``. Override
+     if you want to generate a differently styled title page.
 
-   .. versionadded:: 1.5.3
-      The :ref:`'sphinxsetup' keys for the margins
-      <latexsphinxsetuphmargin>`.
+     .. hint::
 
-   .. versionchanged:: 1.5.3
-      The location in the LaTeX file has been moved to after
-      ``\usepackage{sphinx}`` and ``\sphinxsetup{..}``, hence also after
-      insertion of ``'fontpkg'`` key. This is in order to handle the paper
-      layout options in a special way for Japanese documents: the text
-      width will be set to an integer multiple of the *zenkaku* width, and
-      the text height to an integer multiple of the baseline. See the
-      :ref:`hmargin <latexsphinxsetuphmargin>` documentation for more.
+        If the key value is set to
+        ``r'\newcommand\sphinxbackoftitlepage{<Extra
+        material>}\sphinxmaketitle'``, then ``<Extra material>`` will be
+        typeset on back of title page (``'manual'`` docclass only).
 
-``'hyperref'``
-   "hyperref" package inclusion; also loads package "hypcap" and issues
-   ``\urlstyle{same}``. This is done after :file:`sphinx.sty` file is
-   loaded and before executing the contents of ``'preamble'`` key.
+     .. versionchanged:: 1.8.3
+        Original ``\maketitle`` from document class is not overwritten,
+        hence is re-usable as part of some custom setting for this key.
+     .. versionadded:: 1.8.3
+        ``\sphinxbackoftitlepage`` optional macro.  It can also be defined
+        inside ``'preamble'`` key rather than this one.
 
-   .. attention::
+  ``'releasename'``
+     value that prefixes ``'release'`` element on title page, default
+     ``'Release'``. As for *title* and *author* used in the tuples of
+     :confval:`latex_documents`, it is inserted as LaTeX markup.
 
-      Loading of packages "hyperref" and "hypcap" is mandatory.
+  ``'tableofcontents'``
+     "tableofcontents" call, default ``'\\sphinxtableofcontents'`` (it is a
+     wrapper of unmodified ``\tableofcontents``, which may itself be
+     customized by user loaded packages.)
+     Override if
+     you want to generate a different table of contents or put content
+     between the title page and the TOC.
 
-   .. versionadded:: 1.5
-      Previously this was done from inside :file:`sphinx.sty`.
+     .. versionchanged:: 1.5
+        Previously the meaning of ``\tableofcontents`` itself was modified
+        by Sphinx. This created an incompatibility with dedicated packages
+        modifying it also such as "tocloft" or "etoc".
 
-``'maketitle'``
-   "maketitle" call. Override if you want to generate a differently styled
-   title page.
+  ``'transition'``
+     Commands used to display transitions, default
+     ``'\n\n\\bigskip\\hrule\\bigskip\n\n'``.  Override if you want to
+     display transitions differently.
 
-   .. hint::
+     .. versionadded:: 1.2
+     .. versionchanged:: 1.6
+        Remove unneeded ``{}`` after ``\\hrule``.
 
-      If the key value is set to
-      ``r'\newcommand\sphinxbackoftitlepage{<Extra
-      material>}\sphinxmaketitle'``, then ``<Extra material>`` will be
-      typeset on back of title page (``'manual'`` docclass only).
+  ``'printindex'``
+     "printindex" call, the last thing in the file, default
+     ``'\\printindex'``.  Override if you want to generate the index
+     differently or append some content after the index. For example
+     ``'\\footnotesize\\raggedright\\printindex'`` is advisable when the
+     index is full of long entries.
 
-   Default: ``'\\sphinxmaketitle'``
+  ``'fvset'``
+     Customization of ``fancyvrb`` LaTeX package.  Sphinx does by default
+     ``'fvset': '\\fvset{fontsize=\\small}'``, to adjust for the large
+     character width of the monospace font, used in code-blocks.
+     You may need to modify this if you use custom fonts.
 
-   .. versionchanged:: 1.8.3
-      Original ``\maketitle`` from document class is not overwritten,
-      hence is re-usable as part of some custom setting for this key.
+     .. versionadded:: 1.8
+     .. versionchanged:: 2.0
+        Due to new default font choice for ``'xelatex'`` and ``'lualatex'``
+        (FreeFont), Sphinx does ``\\fvset{fontsize=\\small}`` also with these
+        engines (and not ``\\fvset{fontsize=auto}``).
 
-   .. versionadded:: 1.8.3
-      ``\sphinxbackoftitlepage`` optional macro.  It can also be defined
-      inside ``'preamble'`` key rather than this one.
+* Keys that are set by other options and therefore should not be overridden
+  are:
 
-``'releasename'``
-   Value that prefixes ``'release'`` element on title page.  As for *title* and
-   *author* used in the tuples of :confval:`latex_documents`, it is inserted as
-   LaTeX markup.
-
-   Default: ``'Release'``
-
-``'tableofcontents'``
-   "tableofcontents" call. The default of ``'\\sphinxtableofcontents'`` is a
-   wrapper of unmodified ``\tableofcontents``, which may itself be customized
-   by user loaded packages. Override if you want to generate a different table
-   of contents or put content between the title page and the TOC.
-
-   Default: ``'\\sphinxtableofcontents'``
-
-   .. versionchanged:: 1.5
-      Previously the meaning of ``\tableofcontents`` itself was modified
-      by Sphinx. This created an incompatibility with dedicated packages
-      modifying it also such as "tocloft" or "etoc".
-
-``'transition'``
-   Commands used to display transitions. Override if you want to display
-   transitions differently.
-
-   Default: ``'\n\n\\bigskip\\hrule\\bigskip\n\n'``
-
-   .. versionadded:: 1.2
-
-   .. versionchanged:: 1.6
-      Remove unneeded ``{}`` after ``\\hrule``.
-
-``'makeindex'``
-   "makeindex" call, the last thing before ``\begin{document}``. With
-   ``'\\usepackage[columns=1]{idxlayout}\\makeindex'`` the index will use
-   only one column. You may have to install ``idxlayout`` LaTeX package.
-
-   Default: ``'\\makeindex'``
-
-``'printindex'``
-   "printindex" call, the last thing in the file. Override if you want to
-   generate the index differently, append some content after the index, or
-   change the font. As LaTeX uses two-column mode for the index it is
-   often advisable to set this key to
-   ``'\\footnotesize\\raggedright\\printindex'``. Or, to obtain a one-column
-   index, use ``'\\def\\twocolumn[#1]{#1}\\printindex'`` (this trick may fail
-   if using a custom document class; then try the ``idxlayout`` approach
-   described in the documentation of the ``'makeindex'`` key).
-
-   Default: ``'\\printindex'``
-
-``'fvset'``
-   Customization of ``fancyvrb`` LaTeX package.
-
-   The default value is ``'\\fvset{fontsize=auto}'`` which means that the
-   font size will adjust correctly if a code-block ends up in a footnote.
-   You may need to modify this if you use custom fonts:
-   ``'\\fvset{fontsize=\\small}'`` if the monospace font is Courier-like.
-
-   Default: ``'\\fvset{fontsize=auto}'``
-
-   .. versionadded:: 1.8
-
-   .. versionchanged:: 2.0
-      For ``'xelatex'`` and ``'lualatex'`` defaults to
-      ``'\\fvset{fontsize=\\small}'`` as this
-      is adapted to the relative widths of the FreeFont family.
-
-   .. versionchanged:: 4.0.0
-      Changed default for ``'pdflatex'``. Previously it was using 
-      ``'\\fvset{fontsize=\\small}'``.
-
-   .. versionchanged:: 4.1.0
-      Changed default for Chinese documents to
-      ``'\\fvset{fontsize=\\small,formatcom=\\xeCJKVerbAddon}'``
-
-Keys that are set by other options and therefore should not be overridden are:
-
-``'docclass'``
-``'classoptions'``
-``'title'``
-``'release'``
-``'author'``
+  ``'docclass'``
+  ``'classoptions'``
+  ``'title'``
+  ``'release'``
+  ``'author'``
+  ``'makeindex'``
 
 
 .. _latexsphinxsetup:
 
-The ``sphinxsetup`` configuration setting
------------------------------------------
-
-.. versionadded:: 1.5
+\\'sphinxsetup\\' key
+---------------------
 
 The ``'sphinxsetup'`` key of :ref:`latex_elements <latex_elements_confval>`
 provides a LaTeX-type customization interface::
@@ -564,64 +506,58 @@ It defaults to empty.  If non-empty, it will be passed as argument to the
    \usepackage{sphinx}
    \sphinxsetup{key1=value1, key2=value2,...}
 
-The colors used in the above are provided by the ``svgnames`` option of the
-"xcolor" package::
+.. versionadded:: 1.5
 
-   latex_elements = {
-       'passoptionstopackages': r'\PassOptionsToPackage{svgnames}{xcolor}',
-   }
+.. hint::
 
-It is possible to insert further uses of the ``\sphinxsetup`` LaTeX macro
-directly into the body of the document, via the help of the :rst:dir:`raw`
-directive. This chapter is styled in the PDF output using the following at the
-start of the chapter::
+   It is possible to insert further uses of the ``\sphinxsetup`` LaTeX macro
+   directly into the body of the document, via the help of the :rst:dir:`raw`
+   directive.  Here is how this present chapter is styled in the PDF output::
 
-  .. raw:: latex
+     .. raw:: latex
 
-     \begingroup
-     \sphinxsetup{%
-           verbatimwithframe=false,
-           VerbatimColor={named}{OldLace},
-           TitleColor={named}{DarkGoldenrod},
-           hintBorderColor={named}{LightCoral},
-           attentionborder=3pt,
-           attentionBorderColor={named}{Crimson},
-           attentionBgColor={named}{FloralWhite},
-           noteborder=2pt,
-           noteBorderColor={named}{Olive},
-           cautionborder=3pt,
-           cautionBorderColor={named}{Cyan},
-           cautionBgColor={named}{LightCyan}}
+        \begingroup
+        \sphinxsetup{%
+              verbatimwithframe=false,
+              VerbatimColor={named}{OldLace},
+              TitleColor={named}{DarkGoldenrod},
+              hintBorderColor={named}{LightCoral},
+              attentionborder=3pt,
+              attentionBorderColor={named}{Crimson},
+              attentionBgColor={named}{FloralWhite},
+              noteborder=2pt,
+              noteBorderColor={named}{Olive},
+              cautionborder=3pt,
+              cautionBorderColor={named}{Cyan},
+              cautionBgColor={named}{LightCyan}}
 
-The below is included at the end of the chapter::
+   at the start of the chapter and::
 
-  .. raw:: latex
+     .. raw:: latex
 
-     \endgroup
+        \endgroup
 
-LaTeX syntax for boolean keys requires *lowercase* ``true`` or ``false``
-e.g ``'sphinxsetup': "verbatimwrapslines=false"``.  If setting the
-boolean key to ``true``, ``=true`` is optional.
+   at its end.
+
+   The colors used in the above are provided by the ``svgnames`` option of the
+   "xcolor" package::
+
+      latex_elements = {
+          'passoptionstopackages': r'\PassOptionsToPackage{svgnames}{xcolor}',
+      }
+
+
+LaTeX boolean keys require *lowercase* ``true`` or ``false`` values.
 Spaces around the commas and equal signs are ignored, spaces inside LaTeX
 macros may be significant.
-Do not use quotes to enclose values, whether numerical or strings.
-
-``bookmarksdepth``
-    Controls the depth of the collapsible bookmarks panel in the PDF.
-    May be either a number (e.g. ``3``) or a LaTeX sectioning name (e.g.
-    ``subsubsection``, i.e. without backslash).
-    For details, refer to the ``hyperref`` LaTeX docs.
-
-    Default: ``5``
-
-    .. versionadded:: 4.0.0
 
 .. _latexsphinxsetuphmargin:
 
 ``hmargin, vmargin``
     The dimensions of the horizontal (resp. vertical) margins, passed as
-    ``hmargin`` (resp. ``vmargin``) option to the ``geometry`` package.
-    Example::
+    ``hmargin`` (resp. ``vmargin``) option to
+    the ``geometry`` package. The default is ``1in``, which is equivalent to
+    ``{1in,1in}``. Example::
 
       'sphinxsetup': 'hmargin={2in,1.5in}, vmargin={1.5in,2in}, marginpar=1in',
 
@@ -630,8 +566,6 @@ Do not use quotes to enclose values, whether numerical or strings.
     to get the text width set to an exact multiple of the *zenkaku* width, and
     the text height set to an integer multiple of the baselineskip, with the
     closest fit for the margins.
-
-    Default: ``1in`` (equivalent to ``{1in,1in}``)
 
     .. hint::
 
@@ -645,122 +579,55 @@ Do not use quotes to enclose values, whether numerical or strings.
     .. versionadded:: 1.5.3
 
 ``marginpar``
-    The ``\marginparwidth`` LaTeX dimension. For Japanese documents, the value
-    is modified to be the closest integer multiple of the *zenkaku* width.
-
-    Default: ``0.5in``
+    The ``\marginparwidth`` LaTeX dimension, defaults to ``0.5in``. For Japanese
+    documents, the value is modified to be the closest integer multiple of the
+    *zenkaku* width.
 
     .. versionadded:: 1.5.3
 
 ``verbatimwithframe``
-    Boolean to specify if :rst:dir:`code-block`\ s and literal includes are
-    framed. Setting it to ``false`` does not deactivate use of package
-    "framed", because it is still in use for the optional background colour.
-
-    Default: ``true``.
+    default ``true``. Boolean to specify if :rst:dir:`code-block`\ s and literal
+    includes are framed. Setting it to ``false`` does not deactivate use of
+    package "framed", because it is still in use for the optional background
+    colour.
 
 ``verbatimwrapslines``
-    Boolean to specify if long lines in :rst:dir:`code-block`\ 's contents are
-    wrapped.
+    default ``true``. Tells whether long lines in :rst:dir:`code-block`\ 's
+    contents should wrap.
 
-    If ``true``, line breaks may happen at spaces (the last space before the
-    line break will be rendered using a special symbol), and at ascii
-    punctuation characters (i.e. not at letters or digits). Whenever a long
-    string has no break points, it is moved to next line. If its length is
-    longer than the line width it will overflow.
+``literalblockcappos``
+    default ``t`` for "top". Decides the caption position. Alternative is
+    ``b`` ("bottom").
 
-    Default: ``true``
-
-.. _latexsphinxsetupforcewraps:
-
-``verbatimforcewraps``
-    Boolean to specify if long lines in :rst:dir:`code-block`\ 's contents
-    should be forcefully wrapped to never overflow due to long strings.
-
-    .. note::
-
-       It is assumed that the Pygments_ LaTeXFormatter has not been used with
-       its ``texcomments`` or similar options which allow additional
-       (arbitrary) LaTeX mark-up.
-
-       Also, in case of :confval:`latex_engine` set to ``'pdflatex'``, only
-       the default LaTeX handling of Unicode code points, i.e. ``utf8`` not
-       ``utf8x`` is allowed.
-
-    .. _Pygments: https://pygments.org/
-
-    Default: ``false``
-
-    .. versionadded:: 3.5.0
-
-``verbatimmaxoverfull``
-    A number. If an unbreakable long string has length larger than the total
-    linewidth plus this number of characters, and if ``verbatimforcewraps``
-    mode is on, the input line will be reset using the forceful algorithm
-    which applies breakpoints at each character.
-
-    Default: ``3``
-
-    .. versionadded:: 3.5.0
-
-``verbatimmaxunderfull``
-    A number. If ``verbatimforcewraps`` mode applies, and if after applying
-    the line wrapping at spaces and punctuation, the first part of the split
-    line is lacking at least that number of characters to fill the available
-    width, then the input line will be reset using the forceful algorithm.
-
-    As the default is set to a high value, the forceful algorithm is triggered
-    only in overfull case, i.e. in presence of a string longer than full
-    linewidth. Set this to ``0`` to force all input lines to be hard wrapped
-    at the current available linewidth::
-
-      latex_elements = {
-          'sphinxsetup': "verbatimforcewraps, verbatimmaxunderfull=0",
-      }
-
-    This can be done locally for a given code-block via the use of raw latex
-    directives to insert suitable ``\sphinxsetup`` (before and after) into the
-    latex file.
-
-    Default: ``100``
-
-    .. versionadded:: 3.5.0
+    .. versionadded:: 1.7
 
 ``verbatimhintsturnover``
-    Boolean to specify if code-blocks display "continued on next page" and
-    "continued from previous page" hints in case of pagebreaks.
-
-    Default: ``true``
+    default ``true``. If ``true``, code-blocks display "continued on next
+    page", "continued from previous page" hints in case of pagebreaks.
 
     .. versionadded:: 1.6.3
     .. versionchanged:: 1.7
        the default changed from ``false`` to ``true``.
 
 ``verbatimcontinuedalign``, ``verbatimcontinuesalign``
-    Horizontal position relative to the framed contents: either ``l`` (left
-    aligned), ``r`` (right aligned) or ``c`` (centered).
-
-    Default: ``r``
+    default ``r``. Horizontal position relative to the framed contents:
+    either ``l`` (left aligned), ``r`` (right aligned) or ``c`` (centered).
 
     .. versionadded:: 1.7
 
 ``parsedliteralwraps``
-    Boolean to specify if long lines in :dudir:`parsed-literal`\ 's contents
-    should wrap.
-
-    Default: ``true``
+    default ``true``. Tells whether long lines in :dudir:`parsed-literal`\ 's
+    contents should wrap.
 
     .. versionadded:: 1.5.2
        set this option value to ``false`` to recover former behaviour.
 
 ``inlineliteralwraps``
-    Boolean to specify if line breaks are allowed inside inline literals: but
-    extra potential break-points (additionally to those allowed by LaTeX at
-    spaces or for hyphenation) are currently inserted only after the characters
+    default ``true``. Allows linebreaks inside inline literals: but extra
+    potential break-points (additionally to those allowed by LaTeX at spaces
+    or for hyphenation) are currently inserted only after the characters
     ``. , ; ? ! /`` and ``\``. Due to TeX internals, white space in the line
-    will be stretched (or shrunk) in order to accommodate the linebreak.
-
-    Default: ``true``
+    will be stretched (or shrunk) in order to accomodate the linebreak.
 
     .. versionadded:: 1.5
        set this option value to ``false`` to recover former behaviour.
@@ -769,10 +636,9 @@ Do not use quotes to enclose values, whether numerical or strings.
        added potential breakpoint at ``\`` characters.
 
 ``verbatimvisiblespace``
-    When a long code line is split, the last space character from the source
-    code line right before the linebreak location is typeset using this.
-
-    Default: ``\textcolor{red}{\textvisiblespace}``
+    default ``\textcolor{red}{\textvisiblespace}``. When a long code line is
+    split, the last space character from the source code line right before the
+    linebreak location is typeset using this.
 
 ``verbatimcontinued``
     A LaTeX macro inserted at start of continuation code lines. Its
@@ -782,125 +648,92 @@ Do not use quotes to enclose values, whether numerical or strings.
 
     .. versionchanged:: 1.5
        The breaking of long code lines was added at 1.4.2. The default
-       definition of the continuation symbol was changed at 1.5 to accommodate
+       definition of the continuation symbol was changed at 1.5 to accomodate
        various font sizes (e.g. code-blocks can be in footnotes).
 
 ``TitleColor``
-    The colour for titles (as configured via use of package "titlesec".)
+    default ``{rgb}{0.126,0.263,0.361}``. The colour for titles (as configured
+    via use of package "titlesec".)
 
-    Default: ``{rgb}{0.126,0.263,0.361}``
+.. warning::
 
-    .. warning::
-
-       Colours set via ``'sphinxsetup'``  must obey the syntax of the
-       argument of the ``color/xcolor`` packages ``\definecolor`` command.
+   Colours set via ``'sphinxsetup'``  must obey the syntax of the
+   argument of the ``color/xcolor`` packages ``\definecolor`` command.
 
 ``InnerLinkColor``
-    A colour passed to ``hyperref`` as value of ``linkcolor``  and
-    ``citecolor``.
-
-    Default: ``{rgb}{0.208,0.374,0.486}``.
+    default ``{rgb}{0.208,0.374,0.486}``. A colour passed to ``hyperref`` as
+    value of ``linkcolor``  and ``citecolor``.
 
 ``OuterLinkColor``
-    A colour passed to ``hyperref`` as value of ``filecolor``, ``menucolor``,
-    and ``urlcolor``.
-
-    Default: ``{rgb}{0.216,0.439,0.388}``
+    default ``{rgb}{0.216,0.439,0.388}``. A colour passed to ``hyperref`` as
+    value of ``filecolor``, ``menucolor``, and ``urlcolor``.
 
 ``VerbatimColor``
-    The background colour for :rst:dir:`code-block`\ s.
-
-    Default: ``{rgb}{1,1,1}`` (white)
+    default ``{rgb}{1,1,1}``. The background colour for
+    :rst:dir:`code-block`\ s. The default is white.
 
 ``VerbatimBorderColor``
-    The frame color.
-
-    Default: ``{rgb}{0,0,0}`` (black)
+    default ``{rgb}{0,0,0}``. The frame color, defaults to black.
 
 ``VerbatimHighlightColor``
-    The color for highlighted lines.
-
-    Default: ``{rgb}{0.878,1,1}``
+    default ``{rgb}{0.878,1,1}``. The color for highlighted lines.
 
     .. versionadded:: 1.6.6
 
-    .. note::
+.. note::
 
-       Starting with this colour, and for all others following, the
-       names declared to "color" or "xcolor" are prefixed with "sphinx".
+   Starting with this colour key, and for all others coming next, the actual
+   names declared to "color" or "xcolor" are prefixed with "sphinx".
 
 ``verbatimsep``
-    The separation between code lines and the frame.
-
-    Default: ``\fboxsep``
+    default ``\fboxsep``. The separation between code lines and the frame.
 
 ``verbatimborder``
-    The width of the frame around :rst:dir:`code-block`\ s.
-
-    Default: ``\fboxrule``
+    default ``\fboxrule``. The width of the frame around
+    :rst:dir:`code-block`\ s.
 
 ``shadowsep``
-    The separation between contents and frame for :dudir:`contents` and
-    :dudir:`topic` boxes.
-
-    Default: ``5pt``
+    default ``5pt``. The separation between contents and frame for
+    :dudir:`contents` and :dudir:`topic` boxes.
 
 ``shadowsize``
-    The width of the lateral "shadow" to the right.
-
-    Default: ``4pt``
+    default ``4pt``. The width of the lateral "shadow" to the right.
 
 ``shadowrule``
-    The width of the frame around :dudir:`topic` boxes.
-
-    Default: ``\fboxrule``
+    default ``\fboxrule``. The width of the frame around :dudir:`topic` boxes.
 
 |notebdcolors|
-    The colour for the two horizontal rules used by Sphinx in LaTeX for styling
-    a :dudir:`note` type admonition.
-
-    Default: ``{rgb}{0,0,0}`` (black)
+    default ``{rgb}{0,0,0}`` (black). The colour for the two horizontal rules
+    used by Sphinx in LaTeX for styling a :dudir:`note` type admonition.
 
 ``noteborder``, ``hintborder``, ``importantborder``, ``tipborder``
-    The width of the two horizontal rules.
-
-    Default: ``0.5pt``
+    default ``0.5pt``. The width of the two horizontal rules.
 
 .. only:: not latex
 
    |warningbdcolors|
-       The colour for the admonition frame.
-
-   Default: ``{rgb}{0,0,0}`` (black)
+       default ``{rgb}{0,0,0}`` (black). The colour for the admonition frame.
 
 .. only:: latex
 
    |wgbdcolorslatex|
-       The colour for the admonition frame.
-
-   Default: ``{rgb}{0,0,0}`` (black)
+       default ``{rgb}{0,0,0}`` (black). The colour for the admonition frame.
 
 |warningbgcolors|
-    The background colours for the respective admonitions.
-
-    Default: ``{rgb}{1,1,1}`` (white)
+    default ``{rgb}{1,1,1}`` (white). The background colours for the respective
+    admonitions.
 
 |warningborders|
-    The width of the frame.
-
-    Default: ``1pt``
+    default ``1pt``. The width of the frame.
 
 ``AtStartFootnote``
-    LaTeX macros inserted at the start of the footnote text at bottom of page,
-    after the footnote number.
-
-    Default: ``\mbox{ }``
+    default ``\mbox{ }``. LaTeX macros inserted at the start of the footnote
+    text at bottom of page, after the footnote number.
 
 ``BeforeFootnote``
-    LaTeX macros inserted before the footnote mark. The default removes
-    possible space before it (else, TeX could insert a line break there).
-
-    Default: ``\leavevmode\unskip``
+    default ``\leavevmode\unskip``. LaTeX macros inserted before the footnote
+    mark. The default removes possible space before it (else, TeX could insert
+    a linebreak there).
 
     .. versionadded:: 1.5
 
@@ -915,8 +748,9 @@ Do not use quotes to enclose values, whether numerical or strings.
                                ``attentionBorderColor``, ``dangerBorderColor``,
                                ``errorBorderColor``
 
-.. |wgbdcolorslatex| replace:: ``warningBorderColor``, and 
-                               ``(caution|attention|danger|error)BorderColor``
+.. |wgbdcolorslatex| replace:: ``warningBorderColor``, ``cautionBorderColor``,
+                               ``attentionB..C..``, ``dangerB..C..``,
+                               ``errorB..C..``
 
 .. else latex goes into right margin, as it does not hyphenate the names
 
@@ -928,47 +762,19 @@ Do not use quotes to enclose values, whether numerical or strings.
                               ``attentionborder``, ``dangerborder``,
                               ``errorborder``
 
-
 LaTeX macros and environments
 -----------------------------
 
-The "LaTeX package" file :file:`sphinx.sty` loads various components
-providing support macros (aka commands), and environments, which are used in
-the mark-up produced on output from the ``latex`` builder, before conversion
-to ``pdf`` via the LaTeX toolchain.  Also the "LaTeX class" files
-:file:`sphinxhowto.cls` and :file:`sphinxmanual.cls` define or customize some
-environments.  All of these files can be found in the latex build repertory.
-
-Some of these provide facilities not available from pre-existing LaTeX
-packages and work around LaTeX limitations with lists, table cells, verbatim
-rendering, footnotes, etc...
-
-Others simply define macros with public names to make overwriting their
-defaults easy via user-added contents to the preamble.  We will survey most of
-those public names here, but defaults have to be looked at in their respective
-definition files.
-
-.. hint::
-
-   Sphinx LaTeX support code is split across multiple smaller-sized files.
-   Rather than adding code to the preamble via
-   `latex_elements <latex_elements_confval_>`_\ [``'preamble'``] it is
-   also possible to replace entirely one of the component files of Sphinx
-   LaTeX code with a custom version, simply by including a modified copy in
-   the project source and adding the filename to the
-   :confval:`latex_additional_files` list.  Check the LaTeX build repertory
-   for the filenames and contents.
-
-.. versionchanged:: 4.0.0
-   split of :file:`sphinx.sty` into multiple smaller units, to facilitate
-   customization of many aspects simultaneously.
+Here are some macros from the package file :file:`sphinx.sty` and class files
+:file:`sphinxhowto.cls`, :file:`sphinxmanual.cls`, which have public names
+thus allowing redefinitions. Check the respective files for the defaults.
 
 .. _latex-macros:
 
 Macros
 ~~~~~~
 
-- Text styling commands:
+- text styling commands:
 
   - ``\sphinxstrong``,
   - ``\sphinxbfcode``,
@@ -980,12 +786,11 @@ Macros
   - ``\sphinxcrossref``,
   - ``\sphinxtermref``,
   - ``\sphinxoptional``.
-
+ 
   .. versionadded:: 1.4.5
      Use of ``\sphinx`` prefixed macro names to limit possibilities of conflict
      with LaTeX packages.
-
-- More text styling:
+- more text styling:
 
   - ``\sphinxstyleindexentry``,
   - ``\sphinxstyleindexextra``,
@@ -1003,66 +808,56 @@ Macros
   - ``\sphinxstyleliteralintitle``,
   - ``\sphinxstylecodecontinued``,
   - ``\sphinxstylecodecontinues``.
-
+ 
   .. versionadded:: 1.5
-     These macros were formerly hard-coded as non customizable ``\texttt``,
+     these macros were formerly hard-coded as non customizable ``\texttt``,
      ``\emph``, etc...
-
   .. versionadded:: 1.6
      ``\sphinxstyletheadfamily`` which defaults to ``\sffamily`` and allows
      multiple paragraphs in header cells of tables.
-
   .. versionadded:: 1.6.3
      ``\sphinxstylecodecontinued`` and ``\sphinxstylecodecontinues``.
-
-  .. versionadded:: 3.0
-     ``\sphinxkeyboard``
-
-- ``\sphinxtableofcontents``: A wrapper (defined differently in
-  :file:`sphinxhowto.cls` and in :file:`sphinxmanual.cls`) of standard
-  ``\tableofcontents``.  The macro ``\sphinxtableofcontentshook`` is executed
-  during its expansion right before ``\tableofcontents`` itself.
+- ``\sphinxtableofcontents``: it is a
+  wrapper (defined differently in :file:`sphinxhowto.cls` and in
+  :file:`sphinxmanual.cls`) of standard ``\tableofcontents``.  The macro
+  ``\sphinxtableofcontentshook`` is executed during its expansion right before
+  ``\tableofcontents`` itself.
 
   .. versionchanged:: 1.5
-     Formerly, the meaning of ``\tableofcontents`` was modified by Sphinx.
-
+     formerly, the meaning of ``\tableofcontents`` was modified by Sphinx.
   .. versionchanged:: 2.0
-     Hard-coded redefinitions of ``\l@section`` and ``\l@subsection`` formerly
+     hard-coded redefinitions of ``\l@section`` and ``\l@subsection`` formerly
      done during loading of ``'manual'`` docclass are now executed later via
      ``\sphinxtableofcontentshook``.  This macro is also executed by the
      ``'howto'`` docclass, but defaults to empty with it.
-
-- ``\sphinxmaketitle``: Used as the default setting of the ``'maketitle'``
-  :confval:`latex_elements` key.
-  Defined in the class files :file:`sphinxmanual.cls` and
-  :file:`sphinxhowto.cls`.
+- ``\sphinxmaketitle``: it is defined in the class files
+  :file:`sphinxmanual.cls` and :file:`sphinxhowto.cls` and is used as
+  default setting of ``'maketitle'`` :confval:`latex_elements` key.
 
   .. versionchanged:: 1.8.3
-     Formerly, ``\maketitle`` from LaTeX document class was modified by
+     formerly, ``\maketitle`` from LaTeX document class was modified by
      Sphinx.
-
-- ``\sphinxbackoftitlepage``: For ``'manual'`` docclass, and if it is
+- ``\sphinxbackoftitlepage``: for ``'manual'`` docclass, and if it is
   defined, it gets executed at end of ``\sphinxmaketitle``, before the final
   ``\clearpage``.  Use either the ``'maketitle'`` key or the ``'preamble'`` key
   of :confval:`latex_elements` to add a custom definition of
   ``\sphinxbackoftitlepage``.
 
   .. versionadded:: 1.8.3
-
-- ``\sphinxcite``: A wrapper of standard ``\cite`` for citation references.
+- ``\sphinxcite``: it is a wrapper of standard ``\cite`` for citation
+  references.
 
 Environments
 ~~~~~~~~~~~~
 
-- A :dudir:`figure` may have an optional legend with arbitrary body
+- a :dudir:`figure` may have an optional legend with arbitrary body
   elements: they are rendered in a ``sphinxlegend`` environment. The default
   definition issues ``\small``, and ends with ``\par``.
 
   .. versionadded:: 1.5.6
-     Formerly, the ``\small`` was hardcoded in LaTeX writer and the ending
+     formerly, the ``\small`` was hardcoded in LaTeX writer and the ending
      ``\par`` was lacking.
-
-- Environments associated with admonitions:
+- environments associated with admonitions:
 
   - ``sphinxnote``,
   - ``sphinxhint``,
@@ -1083,20 +878,17 @@ Environments
   specific to each type, which can be set via ``'sphinxsetup'`` string.
 
   .. versionchanged:: 1.5
-     Use of public environment names, separate customizability of the
+     use of public environment names, separate customizability of the
      parameters, such as ``noteBorderColor``, ``noteborder``,
      ``warningBgColor``, ``warningBorderColor``, ``warningborder``, ...
-
-- The :dudir:`contents` directive (with ``:local:`` option) and the
+- the :dudir:`contents` directive (with ``:local:`` option) and the
   :dudir:`topic` directive are implemented by environment ``sphinxShadowBox``.
 
   .. versionadded:: 1.4.2
-     Former code refactored into an environment allowing page breaks.
-
+     former code refactored into an environment allowing page breaks.
   .. versionchanged:: 1.5
-     Options ``shadowsep``, ``shadowsize``,  ``shadowrule``.
-
-- The literal blocks (via ``::`` or :rst:dir:`code-block`), are
+     options ``shadowsep``, ``shadowsize``,  ``shadowrule``.
+- the literal blocks (via ``::`` or :rst:dir:`code-block`), are
   implemented using ``sphinxVerbatim`` environment which is a wrapper of
   ``Verbatim`` environment from package ``fancyvrb.sty``. It adds the handling
   of the top caption and the wrapping of long lines, and a frame which allows
@@ -1108,68 +900,44 @@ Environments
      ``Verbatim`` keeps exact same meaning as in ``fancyvrb.sty`` (also
      under the name ``OriginalVerbatim``); ``sphinxVerbatimintable`` is used
      inside tables.
-
   .. versionadded:: 1.5
-     Options ``verbatimwithframe``, ``verbatimwrapslines``,
+     options ``verbatimwithframe``, ``verbatimwrapslines``,
      ``verbatimsep``, ``verbatimborder``.
-
   .. versionadded:: 1.6.6
-     Support for ``:emphasize-lines:`` option
-
+     support for ``:emphasize-lines:`` option
   .. versionadded:: 1.6.6
-     Easier customizability of the formatting via exposed to user LaTeX macros
+     easier customizability of the formatting via exposed to user LaTeX macros
      such as ``\sphinxVerbatimHighlightLine``.
-
-- The bibliography uses ``sphinxthebibliography`` and the Python Module index
+- the bibliography uses ``sphinxthebibliography`` and the Python Module index
   as well as the general index both use ``sphinxtheindex``; these environments
   are wrappers of the ``thebibliography`` and respectively ``theindex``
   environments as provided by the document class (or packages).
 
   .. versionchanged:: 1.5
-     Formerly, the original environments were modified by Sphinx.
+     formerly, the original environments were modified by Sphinx.
 
 Miscellany
 ~~~~~~~~~~
 
-- Every text paragraph in document body starts with ``\sphinxAtStartPar``.
-  Currently, this is used to insert a zero width horizontal skip which
-  is a trick to allow TeX hyphenation of the first word of a paragraph
-  in a narrow context (like a table cell). For ``'lualatex'`` which
-  does not need the trick, the ``\sphinxAtStartPar`` does nothing.
-
-  .. versionadded:: 3.5.0
-
-- The section, subsection, ... headings are set using  *titlesec*'s
+- the section, subsection, ...  headings are set using  *titlesec*'s
   ``\titleformat`` command.
-
-- For the ``'manual'`` docclass, the chapter headings can be customized using
+- for the ``'manual'`` docclass, the chapter headings can be customized using
   *fncychap*'s commands ``\ChNameVar``, ``\ChNumVar``, ``\ChTitleVar``. File
   :file:`sphinx.sty` has custom re-definitions in case of *fncychap*
   option ``Bjarne``.
 
   .. versionchanged:: 1.5
-     Formerly, use of *fncychap* with other styles than ``Bjarne`` was
+     formerly, use of *fncychap* with other styles than ``Bjarne`` was
      dysfunctional.
-
-- Docutils :dudir:`container` directives are supported in LaTeX output: to
-  let a container class with name ``foo`` influence the final PDF via LaTeX,
-  it is only needed to define in the preamble an environment
-  ``sphinxclassfoo``.  A simple example would be:
-
-  .. code-block:: latex
-
-     \newenvironment{sphinxclassred}{\color{red}}{}
-
-  Currently the class names must contain only ascii characters and avoid
-  characters special to LaTeX such as ``\``.
-
-  .. versionadded:: 4.1.0
 
 .. hint::
 
    As an experimental feature, Sphinx can use user-defined template file for
    LaTeX source if you have a file named ``_templates/latex.tex_t`` in your
    project.
+
+   .. versionadded:: 1.5
+      currently all template variables are unstable and undocumented.
 
    Additional files ``longtable.tex_t``, ``tabulary.tex_t`` and
    ``tabular.tex_t`` can be added to ``_templates/`` to configure some aspects

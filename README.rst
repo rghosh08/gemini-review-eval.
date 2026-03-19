@@ -10,6 +10,10 @@
    :target: http://www.sphinx-doc.org/
    :alt: Documentation Status
 
+.. image:: https://travis-ci.org/sphinx-doc/sphinx.svg?branch=master
+   :target: https://travis-ci.org/sphinx-doc/sphinx
+   :alt: Build Status (Travis CI)
+
 .. image:: https://ci.appveyor.com/api/projects/status/github/sphinx-doc/sphinx?branch=master&svg=true
    :target: https://ci.appveyor.com/project/sphinxdoc/sphinx
    :alt: Build Status (AppVeyor)
@@ -21,14 +25,6 @@
 .. image:: https://codecov.io/gh/sphinx-doc/sphinx/branch/master/graph/badge.svg
    :target: https://codecov.io/gh/sphinx-doc/sphinx
    :alt: Code Coverage Status (Codecov)
-
-.. image:: https://img.shields.io/badge/License-BSD%203--Clause-blue.svg
-   :target: https://opensource.org/licenses/BSD-3-Clause
-   :alt: BSD 3 Clause
-
-.. image:: https://codetriage.com/sphinx-doc/sphinx/badges/users.svg
-   :target: https://codetriage.com/sphinx-doc/sphinx
-   :alt: Open Source Helpers badge
 
 Sphinx is a tool that makes it easy to create intelligent and beautiful
 documentation for Python projects (or other documents consisting of multiple
@@ -76,7 +72,7 @@ If you wish to install `Sphinx` for development purposes, refer to `the
 contributors guide`__.
 
 __ https://pypi.org/project/Sphinx/
-__ http://www.sphinx-doc.org/en/master/internals/contributing.html
+__ http://www.sphinx-doc.org/en/master/devguide.html
 
 Documentation
 =============
@@ -94,10 +90,6 @@ Get in touch
 .. _on GitHub: https://github.com/sphinx-doc/sphinx
 .. _mailing list: https://groups.google.com/forum/#!forum/sphinx-users
 
-Please adhere to our `code of conduct`__.
-
-__ http://www.sphinx-doc.org/en/master/code_of_conduct.html
-
 Testing
 =======
 
@@ -110,14 +102,14 @@ For information on running tests locally, refer to `the contributors guide`__.
 __ https://travis-ci.org/sphinx-doc/sphinx
 __ https://ci.appveyor.com/project/sphinxdoc/sphinx
 __ https://circleci.com/gh/sphinx-doc/sphinx
-__ http://www.sphinx-doc.org/en/master/internals/contributing.html
+__ http://www.sphinx-doc.org/en/master/devguide.html
 
 Contributing
 ============
 
 Refer to `the contributors guide`__.
 
-__ http://www.sphinx-doc.org/en/master/internals/contributing.html
+__ http://www.sphinx-doc.org/en/master/devguide.html
 
 Release signatures
 ==================

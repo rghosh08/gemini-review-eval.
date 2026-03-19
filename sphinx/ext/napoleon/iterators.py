@@ -1,7 +1,17 @@
-"""A collection of helpful iterators."""
+"""
+    sphinx.ext.napoleon.iterators
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+    A collection of helpful iterators.
+
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import collections
-from typing import Any, Iterable, Optional
+from typing import Any, Iterable
 
 
 class peek_iter:
@@ -39,8 +49,8 @@ class peek_iter:
     """
     def __init__(self, *args: Any) -> None:
         """__init__(o, sentinel=None)"""
-        self._iterable: Iterable = iter(*args)
-        self._cache: collections.deque = collections.deque()
+        self._iterable = iter(*args)        # type: Iterable
+        self._cache = collections.deque()   # type: collections.deque
         if len(args) == 2:
             self.sentinel = args[1]
         else:
@@ -50,9 +60,11 @@ class peek_iter:
         return self
 
     def __next__(self, n: int = None) -> Any:
-        return self.next(n)
+        # note: prevent 2to3 to transform self.next() in next(self) which
+        # causes an infinite loop !
+        return getattr(self, 'next')(n)
 
-    def _fillcache(self, n: Optional[int]) -> None:
+    def _fillcache(self, n: int) -> None:
         """Cache `n` items. If `n` is 0 or None, then 1 item is cached."""
         if not n:
             n = 1
@@ -113,7 +125,7 @@ class peek_iter:
             result = [self._cache.popleft() for i in range(n)]
         return result
 
-    def peek(self, n: Optional[int] = None) -> Any:
+    def peek(self, n: int = None) -> Any:
         """Preview the next item or `n` items of the iterator.
 
         The iterator is not advanced when peek is called.
@@ -210,7 +222,7 @@ class modify_iter(peek_iter):
                             'modifier must be callable')
         super().__init__(*args)
 
-    def _fillcache(self, n: Optional[int]) -> None:
+    def _fillcache(self, n: int) -> None:
         """Cache `n` modified items. If `n` is 0 or None, 1 item is cached.
 
         Each item returned by the iterator is passed through the

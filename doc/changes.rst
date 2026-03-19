@@ -1,15 +1,10 @@
-:tocdepth: 1
+:tocdepth: 2
 
 .. default-role:: any
 
 .. _changes:
 
-=========
-Changelog
-=========
-
-.. raw:: latex
-
-   \addtocontents{toc}{\protect\setcounter{tocdepth}{1}}%
+Changes in Sphinx
+*****************
 
 .. include:: ../CHANGES

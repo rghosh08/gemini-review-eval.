@@ -1,33 +1,41 @@
-"""Mimic doctest in Sphinx.
+"""
+    sphinx.ext.doctest
+    ~~~~~~~~~~~~~~~~~~
 
-The extension automatically execute code snippets and checks their results.
+    Mimic doctest by automatically executing code snippets and checking
+    their results.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
 """
 
 import doctest
 import re
 import sys
 import time
+import warnings
 from io import StringIO
 from os import path
-from typing import (TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Sequence, Set, Tuple,
-                    Type)
+from typing import Any, Callable, Dict, Iterable, List, Sequence, Set, Tuple
 
 from docutils import nodes
 from docutils.nodes import Element, Node, TextElement
 from docutils.parsers.rst import directives
-from packaging.specifiers import InvalidSpecifier, SpecifierSet
+from packaging.specifiers import SpecifierSet, InvalidSpecifier
 from packaging.version import Version
 
 import sphinx
 from sphinx.builders import Builder
+from sphinx.deprecation import RemovedInSphinx40Warning
 from sphinx.locale import __
 from sphinx.util import logging
 from sphinx.util.console import bold  # type: ignore
 from sphinx.util.docutils import SphinxDirective
 from sphinx.util.osutil import relpath
-from sphinx.util.typing import OptionSpec
 
-if TYPE_CHECKING:
+if False:
+    # For type annotation
+    from typing import Type  # for python3.5.1
     from sphinx.application import Sphinx
 
 
@@ -35,6 +43,12 @@ logger = logging.getLogger(__name__)
 
 blankline_re = re.compile(r'^\s*<BLANKLINE>', re.MULTILINE)
 doctestopt_re = re.compile(r'#\s*doctest:.+$', re.MULTILINE)
+
+
+def doctest_encode(text: str, encoding: str) -> str:
+    warnings.warn('doctest_encode() is deprecated.',
+                  RemovedInSphinx40Warning)
+    return text
 
 
 def is_allowed_version(spec: str, version: str) -> bool:
@@ -77,11 +91,11 @@ class TestDirective(SphinxDirective):
                 # convert <BLANKLINE>s to ordinary blank lines for presentation
                 test = code
                 code = blankline_re.sub('', code)
-            if doctestopt_re.search(code) and 'no-trim-doctest-flags' not in self.options:
+            if doctestopt_re.search(code):
                 if not test:
                     test = code
                 code = doctestopt_re.sub('', code)
-        nodetype: Type[TextElement] = nodes.literal_block
+        nodetype = nodes.literal_block  # type: Type[TextElement]
         if self.name in ('testsetup', 'testcleanup') or 'hide' in self.options:
             nodetype = nodes.comment
         if self.arguments:
@@ -137,54 +151,40 @@ class TestDirective(SphinxDirective):
                     line=self.lineno)
         if 'skipif' in self.options:
             node['skipif'] = self.options['skipif']
-        if 'trim-doctest-flags' in self.options:
-            node['trim_flags'] = True
-        elif 'no-trim-doctest-flags' in self.options:
-            node['trim_flags'] = False
         return [node]
 
 
 class TestsetupDirective(TestDirective):
-    option_spec: OptionSpec = {
-        'skipif': directives.unchanged_required
-    }
+    option_spec = {'skipif': directives.unchanged_required}  # type: Dict
 
 
 class TestcleanupDirective(TestDirective):
-    option_spec: OptionSpec = {
-        'skipif': directives.unchanged_required
-    }
+    option_spec = {'skipif': directives.unchanged_required}  # type: Dict
 
 
 class DoctestDirective(TestDirective):
-    option_spec: OptionSpec = {
+    option_spec = {
         'hide': directives.flag,
-        'no-trim-doctest-flags': directives.flag,
         'options': directives.unchanged,
         'pyversion': directives.unchanged_required,
         'skipif': directives.unchanged_required,
-        'trim-doctest-flags': directives.flag,
     }
 
 
 class TestcodeDirective(TestDirective):
-    option_spec: OptionSpec = {
+    option_spec = {
         'hide': directives.flag,
-        'no-trim-doctest-flags': directives.flag,
         'pyversion': directives.unchanged_required,
         'skipif': directives.unchanged_required,
-        'trim-doctest-flags': directives.flag,
     }
 
 
 class TestoutputDirective(TestDirective):
-    option_spec: OptionSpec = {
+    option_spec = {
         'hide': directives.flag,
-        'no-trim-doctest-flags': directives.flag,
         'options': directives.unchanged,
         'pyversion': directives.unchanged_required,
         'skipif': directives.unchanged_required,
-        'trim-doctest-flags': directives.flag,
     }
 
 
@@ -196,9 +196,9 @@ parser = doctest.DocTestParser()
 class TestGroup:
     def __init__(self, name: str) -> None:
         self.name = name
-        self.setup: List[TestCode] = []
-        self.tests: List[List[TestCode]] = []
-        self.cleanup: List[TestCode] = []
+        self.setup = []     # type: List[TestCode]
+        self.tests = []     # type: List[List[TestCode]]
+        self.cleanup = []   # type: List[TestCode]
 
     def add_code(self, code: "TestCode", prepend: bool = False) -> None:
         if code.type == 'testsetup':
@@ -386,7 +386,7 @@ Doctest summary
             return False
         else:
             condition = node['skipif']
-            context: Dict[str, Any] = {}
+            context = {}  # type: Dict[str, Any]
             if self.config.doctest_global_setup:
                 exec(self.config.doctest_global_setup, context)
             should_skip = eval(condition, context)
@@ -395,7 +395,7 @@ Doctest summary
             return should_skip
 
     def test_doc(self, docname: str, doctree: Node) -> None:
-        groups: Dict[str, TestGroup] = {}
+        groups = {}  # type: Dict[str, TestGroup]
         add_to_all_groups = []
         self.setup_runner = SphinxDocTestRunner(verbose=False,
                                                 optionflags=self.opt)
@@ -416,7 +416,7 @@ Doctest summary
             def condition(node: Node) -> bool:
                 return isinstance(node, (nodes.literal_block, nodes.comment)) \
                     and 'testnodetype' in node
-        for node in doctree.findall(condition):  # type: Element
+        for node in doctree.traverse(condition):  # type: Element
             if self.skipped(node):
                 continue
 
@@ -476,7 +476,7 @@ Doctest summary
         return compile(code, name, self.type, flags, dont_inherit)
 
     def test_group(self, group: TestGroup) -> None:
-        ns: Dict = {}
+        ns = {}  # type: Dict
 
         def run_setup_cleanup(runner: Any, testcodes: List[TestCode], what: Any) -> bool:
             examples = []

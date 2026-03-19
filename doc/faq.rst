@@ -48,10 +48,12 @@ Using Sphinx with...
 --------------------
 
 Read the Docs
-    `Read the Docs <https://readthedocs.org>`_ is a documentation hosting
-    service based around Sphinx.  They will host sphinx documentation, along
-    with supporting a number of other features including version support, PDF
-    generation, and more. The `Getting Started`_ guide is a good place to start.
+    https://readthedocs.org is a documentation hosting service based around
+    Sphinx. They will host sphinx documentation, along with supporting a number
+    of other features including version support, PDF generation, and more. The
+    `Getting Started
+    <https://read-the-docs.readthedocs.io/en/latest/getting_started.html>`_
+    guide is a good place to start.
 
 Epydoc
    There's a third-party extension providing an `api role`_ which refers to
@@ -143,46 +145,8 @@ Google Search
 
    3. Add ``searchbox.html`` to the :confval:`html_sidebars` configuration value.
 
-.. _Getting Started: https://docs.readthedocs.io/en/stable/intro/getting-started-with-sphinx.html
 .. _api role: https://git.savannah.gnu.org/cgit/kenozooid.git/tree/doc/extapi.py
-.. _xhtml to reST: https://docutils.sourceforge.io/sandbox/xhtml2rest/xhtml2rest.py
-
-
-Sphinx vs. Docutils
--------------------
-
-tl;dr: *docutils* converts reStructuredText to multiple output formats. Sphinx
-builds upon docutils to allow construction of cross-referenced and indexed
-bodies of documentation.
-
-`docutils`__ is a text processing system for converting plain text
-documentation into other, richer formats. As noted in the `docutils
-documentation`__, docutils uses *readers* to read a document, *parsers* for
-parsing plain text formats into an internal tree representation made up of
-different types of *nodes*, and *writers* to output this tree in various
-document formats.  docutils provides parsers for one plain text format -
-`reStructuredText`__ - though other, *out-of-tree* parsers have been
-implemented including Sphinx's :doc:`Markdown parser </usage/markdown>`. On the
-other hand, it provides writers for many different formats including HTML,
-LaTeX, man pages, Open Document Format and XML.
-
-docutils exposes all of its functionality through a variety of `front-end
-tools`__, such as ``rst2html``, ``rst2odt`` and ``rst2xml``. Crucially though,
-all of these tools, and docutils itself, are concerned with individual
-documents.  They don't support concepts such as cross-referencing, indexing of
-documents, or the construction of a document hierarchy (typically manifesting
-in a table of contents).
-
-Sphinx builds upon docutils by harnessing docutils' readers and parsers and
-providing its own :doc:`/usage/builders/index`. As a result, Sphinx wraps some
-of the *writers* provided by docutils. This allows Sphinx to provide many
-features that would simply not be possible with docutils, such as those
-outlined above.
-
-__ https://docutils.sourceforge.io/
-__ https://docutils.sourceforge.io/docs/dev/hacking.html
-__ https://docutils.sourceforge.io/rst.html
-__ https://docutils.sourceforge.io/docs/user/tools.html
+.. _xhtml to reST: http://docutils.sourceforge.net/sandbox/xhtml2rest/xhtml2rest.py
 
 
 .. _epub-faq:
@@ -259,9 +223,7 @@ The following list gives some hints for the creation of epub files:
 
      ``parent.xhtml`` -> ``child.xhtml`` -> ``parent.xhtml``
 
-  If you get the following error, fix your document structure:
-
-  .. code-block:: none
+  If you get the following error, fix your document structure::
 
      Error(prcgen):E24011: TOC section scope is not included in the parent chapter:(title)
      Error(prcgen):E24001: The table of content could not be built.
@@ -298,10 +260,6 @@ appear in the source.  Emacs, on the other-hand, will by default replace
 ``*note:`` with ``see`` and hide the ``target-id``.  For example:
 
     :ref:`texinfo-links`
-
-One can disable generation of the inline references in a document
-with :confval:`texinfo_cross_references`.  That makes
-an info file more readable with stand-alone reader (``info``).
 
 The exact behavior of how Emacs displays references is dependent on the variable
 ``Info-hide-note-references``.  If set to the value of ``hide``, Emacs will hide

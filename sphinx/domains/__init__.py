@@ -1,13 +1,16 @@
-"""Support for domains.
+"""
+    sphinx.domains
+    ~~~~~~~~~~~~~~
 
-Domains are groupings of description directives
-and roles describing e.g. constructs of one programming language.
+    Support for domains, which are groupings of description directives
+    and roles describing e.g. constructs of one programming language.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
 """
 
 import copy
-from abc import ABC, abstractmethod
-from typing import (TYPE_CHECKING, Any, Callable, Dict, Iterable, List, NamedTuple, Optional,
-                    Tuple, Type, Union, cast)
+from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Tuple, Union
 
 from docutils import nodes
 from docutils.nodes import Element, Node, system_message
@@ -19,7 +22,9 @@ from sphinx.locale import _
 from sphinx.roles import XRefRole
 from sphinx.util.typing import RoleFunction
 
-if TYPE_CHECKING:
+if False:
+    # For type annotation
+    from typing import Type  # for python3.5.1
     from sphinx.builders import Builder
     from sphinx.environment import BuildEnvironment
 
@@ -45,30 +50,26 @@ class ObjType:
 
     def __init__(self, lname: str, *roles: Any, **attrs: Any) -> None:
         self.lname = lname
-        self.roles: Tuple = roles
-        self.attrs: Dict = self.known_attrs.copy()
+        self.roles = roles                      # type: Tuple
+        self.attrs = self.known_attrs.copy()    # type: Dict
         self.attrs.update(attrs)
 
 
-class IndexEntry(NamedTuple):
-    name: str
-    subtype: int
-    docname: str
-    anchor: str
-    extra: str
-    qualifier: str
-    descr: str
+IndexEntry = NamedTuple('IndexEntry', [('name', str),
+                                       ('subtype', int),
+                                       ('docname', str),
+                                       ('anchor', str),
+                                       ('extra', str),
+                                       ('qualifier', str),
+                                       ('descr', str)])
 
 
-class Index(ABC):
+class Index:
     """
     An Index is the description for a domain-specific index.  To add an index to
     a domain, subclass Index, overriding the three name attributes:
 
     * `name` is an identifier used for generating file names.
-      It is also used for a hyperlink target for the index. Therefore, users can
-      refer the index page using ``ref`` role and a string which is combined
-      domain name and ``name`` attribute (ex. ``:ref:`py-modindex```).
     * `localname` is the section title for the index.
     * `shortname` is a short name for the index, for use in the relation bar in
       HTML output.  Can be empty to disable entries in the relation bar.
@@ -76,16 +77,11 @@ class Index(ABC):
     and providing a :meth:`generate()` method.  Then, add the index class to
     your domain's `indices` list.  Extensions can add indices to existing
     domains using :meth:`~sphinx.application.Sphinx.add_index_to_domain()`.
-
-    .. versionchanged:: 3.0
-
-       Index pages can be referred by domain name and index name via
-       :rst:role:`ref` role.
     """
 
-    name: str = None
-    localname: str = None
-    shortname: str = None
+    name = None  # type: str
+    localname = None  # type: str
+    shortname = None  # type: str
 
     def __init__(self, domain: "Domain") -> None:
         if self.name is None or self.localname is None:
@@ -93,7 +89,6 @@ class Index(ABC):
                               % self.__class__.__name__)
         self.domain = domain
 
-    @abstractmethod
     def generate(self, docnames: Iterable[str] = None
                  ) -> Tuple[List[Tuple[str, List[IndexEntry]]], bool]:
         """Get entries for the index.
@@ -176,31 +171,31 @@ class Domain:
     #: domain label: longer, more descriptive (used in messages)
     label = ''
     #: type (usually directive) name -> ObjType instance
-    object_types: Dict[str, ObjType] = {}
+    object_types = {}       # type: Dict[str, ObjType]
     #: directive name -> directive class
-    directives: Dict[str, Any] = {}
+    directives = {}         # type: Dict[str, Any]
     #: role name -> role callable
-    roles: Dict[str, Union[RoleFunction, XRefRole]] = {}
+    roles = {}              # type: Dict[str, Union[RoleFunction, XRefRole]]
     #: a list of Index subclasses
-    indices: List[Type[Index]] = []
+    indices = []            # type: List[Type[Index]]
     #: role name -> a warning message if reference is missing
-    dangling_warnings: Dict[str, str] = {}
+    dangling_warnings = {}  # type: Dict[str, str]
     #: node_class -> (enum_node_type, title_getter)
-    enumerable_nodes: Dict[Type[Node], Tuple[str, Callable]] = {}
+    enumerable_nodes = {}   # type: Dict[Type[Node], Tuple[str, Callable]]
 
     #: data value for a fresh environment
-    initial_data: Dict = {}
+    initial_data = {}       # type: Dict
     #: data value
-    data: Dict
+    data = None             # type: Dict
     #: data version, bump this when the format of `self.data` changes
     data_version = 0
 
     def __init__(self, env: "BuildEnvironment") -> None:
-        self.env: BuildEnvironment = env
-        self._role_cache: Dict[str, Callable] = {}
-        self._directive_cache: Dict[str, Callable] = {}
-        self._role2type: Dict[str, List[str]] = {}
-        self._type2role: Dict[str, str] = {}
+        self.env = env              # type: BuildEnvironment
+        self._role_cache = {}       # type: Dict[str, Callable]
+        self._directive_cache = {}  # type: Dict[str, Callable]
+        self._role2type = {}        # type: Dict[str, List[str]]
+        self._type2role = {}        # type: Dict[str, str]
 
         # convert class variables to instance one (to enhance through API)
         self.object_types = dict(self.object_types)
@@ -221,19 +216,8 @@ class Domain:
             for rolename in obj.roles:
                 self._role2type.setdefault(rolename, []).append(name)
             self._type2role[name] = obj.roles[0] if obj.roles else ''
-        self.objtypes_for_role: Callable[[str], List[str]] = self._role2type.get
-        self.role_for_objtype: Callable[[str], str] = self._type2role.get
-
-    def setup(self) -> None:
-        """Set up domain object."""
-        from sphinx.domains.std import StandardDomain
-
-        # Add special hyperlink target for index pages (ex. py-modindex)
-        std = cast(StandardDomain, self.env.get_domain('std'))
-        for index in self.indices:
-            if index.name and index.localname:
-                docname = "%s-%s" % (self.name, index.name)
-                std.note_hyperlink_target(docname, docname, '', index.localname)
+        self.objtypes_for_role = self._role2type.get    # type: Callable[[str], List[str]]
+        self.role_for_objtype = self._type2role.get     # type: Callable[[str], str]
 
     def add_object_type(self, name: str, objtype: ObjType) -> None:
         """Add an object type."""
@@ -246,7 +230,7 @@ class Domain:
         for role in objtype.roles:
             self._role2type.setdefault(role, []).append(name)
 
-    def role(self, name: str) -> Optional[RoleFunction]:
+    def role(self, name: str) -> RoleFunction:
         """Return a role adapter function that always gives the registered
         role its full name ('domain:name') as the first argument.
         """
@@ -264,7 +248,7 @@ class Domain:
         self._role_cache[name] = role_adapter
         return role_adapter
 
-    def directive(self, name: str) -> Optional[Callable]:
+    def directive(self, name: str) -> Callable:
         """Return a directive adapter class that always gives the registered
         directive its full name ('domain:name') as ``self.name``.
         """
@@ -313,7 +297,7 @@ class Domain:
 
     def resolve_xref(self, env: "BuildEnvironment", fromdocname: str, builder: "Builder",
                      typ: str, target: str, node: pending_xref, contnode: Element
-                     ) -> Optional[Element]:
+                     ) -> Element:
         """Resolve the pending_xref *node* with the given *typ* and *target*.
 
         This method should return a new node, to replace the xref node,
@@ -388,11 +372,11 @@ class Domain:
             return type.lname
         return _('%s %s') % (self.label, type.lname)
 
-    def get_enumerable_node_type(self, node: Node) -> Optional[str]:
+    def get_enumerable_node_type(self, node: Node) -> str:
         """Get type of enumerable nodes (experimental)."""
         enum_node_type, _ = self.enumerable_nodes.get(node.__class__, (None, None))
         return enum_node_type
 
-    def get_full_qualified_name(self, node: Element) -> Optional[str]:
+    def get_full_qualified_name(self, node: Element) -> str:
         """Return full qualified name for given node."""
         return None

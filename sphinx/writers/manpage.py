@@ -1,19 +1,33 @@
-"""Manual page writer, extended for Sphinx custom nodes."""
+"""
+    sphinx.writers.manpage
+    ~~~~~~~~~~~~~~~~~~~~~~
 
-from typing import Any, Dict, Iterable, cast
+    Manual page writer, extended for Sphinx custom nodes.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
+import warnings
+from typing import Any, Dict, Iterable
+from typing import cast
 
 from docutils import nodes
-from docutils.nodes import Element, TextElement
-from docutils.writers.manpage import Translator as BaseTranslator
-from docutils.writers.manpage import Writer
+from docutils.nodes import Element, Node, TextElement
+from docutils.writers.manpage import (
+    Writer,
+    Translator as BaseTranslator
+)
 
 from sphinx import addnodes
 from sphinx.builders import Builder
-from sphinx.locale import _, admonitionlabels
+from sphinx.deprecation import RemovedInSphinx40Warning
+from sphinx.locale import admonitionlabels, _
 from sphinx.util import logging
 from sphinx.util.docutils import SphinxTranslator
 from sphinx.util.i18n import format_date
 from sphinx.util.nodes import NodeMatcher
+
 
 logger = logging.getLogger(__name__)
 
@@ -48,29 +62,33 @@ class NestedInlineTransform:
 
     def apply(self, **kwargs: Any) -> None:
         matcher = NodeMatcher(nodes.literal, nodes.emphasis, nodes.strong)
-        for node in list(self.document.findall(matcher)):  # type: TextElement
+        for node in self.document.traverse(matcher):  # type: TextElement
             if any(matcher(subnode) for subnode in node):
                 pos = node.parent.index(node)
-                for subnode in reversed(list(node)):
+                for subnode in reversed(node[1:]):
                     node.remove(subnode)
                     if matcher(subnode):
                         node.parent.insert(pos + 1, subnode)
                     else:
                         newnode = node.__class__('', '', subnode, **node.attributes)
                         node.parent.insert(pos + 1, newnode)
-                # move node if all children became siblings of the node
-                if not len(node):
-                    node.parent.remove(node)
 
 
 class ManualPageTranslator(SphinxTranslator, BaseTranslator):
     """
-    Custom man page translator.
+    Custom translator.
     """
 
-    _docinfo: Dict[str, Any] = {}
+    _docinfo = {}  # type: Dict[str, Any]
 
-    def __init__(self, document: nodes.document, builder: Builder) -> None:
+    def __init__(self, *args: Any) -> None:
+        if isinstance(args[0], nodes.document) and isinstance(args[1], Builder):
+            document, builder = args
+        else:
+            warnings.warn('The order of arguments for ManualPageTranslator has been changed. '
+                          'Please give "document" as 1st and "builder" as 2nd.',
+                          RemovedInSphinx40Warning, stacklevel=2)
+            builder, document = args
         super().__init__(document, builder)
 
         self.in_productionlist = 0
@@ -99,15 +117,14 @@ class ManualPageTranslator(SphinxTranslator, BaseTranslator):
 
         # Overwrite admonition label translations with our own
         for label, translation in admonitionlabels.items():
-            self.language.labels[label] = self.deunicode(translation)
+            self.language.labels[label] = self.deunicode(translation)  # type: ignore
 
     # overwritten -- added quotes around all .TH arguments
     def header(self) -> str:
         tmpl = (".TH \"%(title_upper)s\" \"%(manual_section)s\""
-                " \"%(date)s\" \"%(version)s\" \"%(manual_group)s\"\n")
-        if self._docinfo['subtitle']:
-            tmpl += (".SH NAME\n"
-                     "%(title)s \\- %(subtitle)s\n")
+                " \"%(date)s\" \"%(version)s\" \"%(manual_group)s\"\n"
+                ".SH NAME\n"
+                "%(title)s \\- %(subtitle)s\n")
         return tmpl % self._docinfo
 
     def visit_start_of_file(self, node: Element) -> None:
@@ -115,13 +132,6 @@ class ManualPageTranslator(SphinxTranslator, BaseTranslator):
 
     def depart_start_of_file(self, node: Element) -> None:
         pass
-
-    #############################################################
-    # Domain-specific object descriptions
-    #############################################################
-
-    # Top-level nodes for descriptions
-    ##################################
 
     def visit_desc(self, node: Element) -> None:
         self.visit_definition_list(node)
@@ -142,27 +152,6 @@ class ManualPageTranslator(SphinxTranslator, BaseTranslator):
     def depart_desc_signature_line(self, node: Element) -> None:
         self.body.append(' ')
 
-    def visit_desc_content(self, node: Element) -> None:
-        self.visit_definition(node)
-
-    def depart_desc_content(self, node: Element) -> None:
-        self.depart_definition(node)
-
-    def visit_desc_inline(self, node: Element) -> None:
-        pass
-
-    def depart_desc_inline(self, node: Element) -> None:
-        pass
-
-    # Nodes for high-level structure in signatures
-    ##############################################
-
-    def visit_desc_name(self, node: Element) -> None:
-        pass
-
-    def depart_desc_name(self, node: Element) -> None:
-        pass
-
     def visit_desc_addname(self, node: Element) -> None:
         pass
 
@@ -179,6 +168,12 @@ class ManualPageTranslator(SphinxTranslator, BaseTranslator):
         self.body.append(' -> ')
 
     def depart_desc_returns(self, node: Element) -> None:
+        pass
+
+    def visit_desc_name(self, node: Element) -> None:
+        pass
+
+    def depart_desc_name(self, node: Element) -> None:
         pass
 
     def visit_desc_parameterlist(self, node: Element) -> None:
@@ -209,7 +204,11 @@ class ManualPageTranslator(SphinxTranslator, BaseTranslator):
     def depart_desc_annotation(self, node: Element) -> None:
         pass
 
-    ##############################################
+    def visit_desc_content(self, node: Element) -> None:
+        self.visit_definition(node)
+
+    def depart_desc_content(self, node: Element) -> None:
+        self.depart_definition(node)
 
     def visit_versionmodified(self, node: Element) -> None:
         self.visit_paragraph(node)
@@ -219,7 +218,7 @@ class ManualPageTranslator(SphinxTranslator, BaseTranslator):
 
     # overwritten -- don't make whole of term bold if it includes strong node
     def visit_term(self, node: Element) -> None:
-        if any(node.findall(nodes.strong)):
+        if node.traverse(nodes.strong):
             self.body.append('\n')
         else:
             super().visit_term(node)
@@ -301,7 +300,8 @@ class ManualPageTranslator(SphinxTranslator, BaseTranslator):
         if uri.startswith('mailto:') or uri.startswith('http:') or \
            uri.startswith('https:') or uri.startswith('ftp:'):
             # if configured, put the URL after the link
-            if self.config.man_show_urls and node.astext() != uri:
+            if self.builder.config.man_show_urls and \
+               node.astext() != uri:
                 if uri.startswith('mailto:'):
                     uri = uri[7:]
                 self.body.extend([
@@ -454,3 +454,6 @@ class ManualPageTranslator(SphinxTranslator, BaseTranslator):
 
     def depart_math_block(self, node: Element) -> None:
         self.depart_centered(node)
+
+    def unknown_visit(self, node: Node) -> None:
+        raise NotImplementedError('Unknown node: ' + node.__class__.__name__)

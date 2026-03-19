@@ -1,3 +1,11 @@
+"""
+    pytest config for sphinx/tests
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
 import os
 import shutil
 
@@ -5,8 +13,8 @@ import docutils
 import pytest
 
 import sphinx
-from sphinx.testing import comparer
 from sphinx.testing.path import path
+from sphinx.testing import comparer
 
 pytest_plugins = 'sphinx.testing.fixtures'
 

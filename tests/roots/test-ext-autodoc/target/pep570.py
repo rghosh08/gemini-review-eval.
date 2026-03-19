@@ -1,11 +1,5 @@
-def foo(*, a, b):
+def foo(a, b, /, c, d):
     pass
 
-def bar(a, b, /, c, d):
-    pass
-
-def baz(a, /, *, b):
-    pass
-
-def qux(a, b, /):
+def bar(a, b, /):
     pass

@@ -1,36 +1,93 @@
-"""Tests util.inspect functions."""
+"""
+    test_util_inspect
+    ~~~~~~~~~~~~~~~
 
-import ast
+    Tests util.inspect functions.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
+import _testcapi
 import datetime
-import enum
 import functools
 import sys
 import types
-from inspect import Parameter
 
 import pytest
 
 from sphinx.util import inspect
-from sphinx.util.inspect import TypeAliasNamespace, stringify_signature
+from sphinx.util.inspect import stringify_signature
 
 
-def test_TypeAliasNamespace():
-    import logging.config
-    type_alias = TypeAliasNamespace({'logging.Filter': 'MyFilter',
-                                     'logging.Handler': 'MyHandler',
-                                     'logging.handlers.SyslogHandler': 'MySyslogHandler'})
+def test_getargspec():
+    def func(a, b, c=1, d=2, *e, **f):
+        pass
 
-    assert type_alias['logging'].Filter == 'MyFilter'
-    assert type_alias['logging'].Handler == 'MyHandler'
-    assert type_alias['logging'].handlers.SyslogHandler == 'MySyslogHandler'
-    assert type_alias['logging'].Logger == logging.Logger
-    assert type_alias['logging'].config == logging.config
+    spec = inspect.getargspec(func)
+    assert spec.args == ['a', 'b', 'c', 'd']
+    assert spec.varargs == 'e'
+    assert spec.varkw == 'f'
+    assert spec.defaults == (1, 2)
+    assert spec.kwonlyargs == []
+    assert spec.kwonlydefaults is None
+    assert spec.annotations == {}
 
-    with pytest.raises(KeyError):
-        assert type_alias['log']
 
-    with pytest.raises(KeyError):
-        assert type_alias['unknown']
+def test_getargspec_partial():
+    def func1(a, b, c=1, d=2, *e, **f):
+        pass
+
+    partial = functools.partial(func1, 10, c=11)
+    spec = inspect.getargspec(partial)
+    assert spec.args == ['b']
+    assert spec.varargs is None
+    assert spec.varkw == 'f'
+    assert spec.defaults is None
+    assert spec.kwonlyargs == ['c', 'd']
+    assert spec.kwonlydefaults == {'c': 11, 'd': 2}
+    assert spec.annotations == {}
+
+
+def test_getargspec_partial2():
+    def fun(a, b, c=1, d=2):
+        pass
+    p = functools.partial(fun, 10, c=11)
+
+    def f_expected(b, *, c=11, d=2):
+        pass
+    expected = inspect.getargspec(f_expected)
+
+    assert expected == inspect.getargspec(p)
+
+
+def test_getargspec_builtin_type():
+    with pytest.raises(TypeError):
+        inspect.getargspec(int)
+
+
+def test_getargspec_bound_methods():
+    def f_expected_unbound(self, arg1, **kwargs):
+        pass
+    expected_unbound = inspect.getargspec(f_expected_unbound)
+
+    def f_expected_bound(arg1, **kwargs):
+        pass
+    expected_bound = inspect.getargspec(f_expected_bound)
+
+    class Foo:
+        def method(self, arg1, **kwargs):
+            pass
+
+    bound_method = Foo().method
+
+    @functools.wraps(bound_method)
+    def wrapped_bound_method(*args, **kwargs):
+        pass
+
+    assert expected_unbound == inspect.getargspec(Foo.method)
+    assert expected_bound == inspect.getargspec(bound_method)
+    assert expected_bound == inspect.getargspec(wrapped_bound_method)
 
 
 def test_signature():
@@ -41,14 +98,12 @@ def test_signature():
     with pytest.raises(TypeError):
         inspect.signature('')
 
-    # builtins are supported on a case-by-case basis, depending on whether
-    # they define __text_signature__
-    if getattr(list, '__text_signature__', None):
-        sig = inspect.stringify_signature(inspect.signature(list))
-        assert sig == '(iterable=(), /)'
-    else:
-        with pytest.raises(ValueError):
-            inspect.signature(list)
+    # builitin classes
+    with pytest.raises(TypeError):
+        inspect.signature(int)
+
+    with pytest.raises(TypeError):
+        inspect.signature(str)
 
     # normal function
     def func(a, b, c=1, d=2, *e, **f):
@@ -140,8 +195,8 @@ def test_signature_partialmethod():
 
 
 def test_signature_annotations():
-    from .typing_test_data import (Node, f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12,
-                                   f13, f14, f15, f16, f17, f18, f19, f20, f21)
+    from typing_test_data import (f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10,
+                                  f11, f12, f13, f14, f15, f16, f17, f18, f19, Node)
 
     # Class annotations
     sig = inspect.signature(f0)
@@ -149,24 +204,15 @@ def test_signature_annotations():
 
     # Generic types with concrete parameters
     sig = inspect.signature(f1)
-    assert stringify_signature(sig) == '(x: typing.List[int]) -> typing.List[int]'
+    assert stringify_signature(sig) == '(x: List[int]) -> List[int]'
 
     # TypeVars and generic types with TypeVars
     sig = inspect.signature(f2)
-    if sys.version_info < (3, 7):
-        assert stringify_signature(sig) == ('(x: typing.List[typing.T],'
-                                            ' y: typing.List[typing.T_co],'
-                                            ' z: typing.T'
-                                            ') -> typing.List[typing.T_contra]')
-    else:
-        assert stringify_signature(sig) == ('(x: typing.List[tests.typing_test_data.T],'
-                                            ' y: typing.List[tests.typing_test_data.T_co],'
-                                            ' z: tests.typing_test_data.T'
-                                            ') -> typing.List[tests.typing_test_data.T_contra]')
+    assert stringify_signature(sig) == '(x: List[T], y: List[T_co], z: T) -> List[T_contra]'
 
     # Union types
     sig = inspect.signature(f3)
-    assert stringify_signature(sig) == '(x: typing.Union[str, numbers.Integral]) -> None'
+    assert stringify_signature(sig) == '(x: Union[str, numbers.Integral]) -> None'
 
     # Quoted annotations
     sig = inspect.signature(f4)
@@ -182,21 +228,18 @@ def test_signature_annotations():
 
     # Space around '=' for defaults
     sig = inspect.signature(f7)
-    if sys.version_info < (3, 11):
-        assert stringify_signature(sig) == '(x: typing.Optional[int] = None, y: dict = {}) -> None'
-    else:
-        assert stringify_signature(sig) == '(x: int = None, y: dict = {}) -> None'
+    assert stringify_signature(sig) == '(x: int = None, y: dict = {}) -> None'
 
     # Callable types
     sig = inspect.signature(f8)
-    assert stringify_signature(sig) == '(x: typing.Callable[[int, str], int]) -> None'
+    assert stringify_signature(sig) == '(x: Callable[[int, str], int]) -> None'
 
     sig = inspect.signature(f9)
-    assert stringify_signature(sig) == '(x: typing.Callable) -> None'
+    assert stringify_signature(sig) == '(x: Callable) -> None'
 
     # Tuple types
     sig = inspect.signature(f10)
-    assert stringify_signature(sig) == '(x: typing.Tuple[int, str], y: typing.Tuple[int, ...]) -> None'
+    assert stringify_signature(sig) == '(x: Tuple[int, str], y: Tuple[int, ...]) -> None'
 
     # Instance annotations
     sig = inspect.signature(f11)
@@ -204,24 +247,19 @@ def test_signature_annotations():
 
     # tuple with more than two items
     sig = inspect.signature(f12)
-    assert stringify_signature(sig) == '() -> typing.Tuple[int, str, int]'
+    assert stringify_signature(sig) == '() -> Tuple[int, str, int]'
 
     # optional
     sig = inspect.signature(f13)
-    assert stringify_signature(sig) == '() -> typing.Optional[str]'
-
-    # optional union
-    sig = inspect.signature(f20)
-    assert stringify_signature(sig) in ('() -> typing.Optional[typing.Union[int, str]]',
-                                        '() -> typing.Optional[typing.Union[str, int]]')
+    assert stringify_signature(sig) == '() -> Optional[str]'
 
     # Any
     sig = inspect.signature(f14)
-    assert stringify_signature(sig) == '() -> typing.Any'
+    assert stringify_signature(sig) == '() -> Any'
 
     # ForwardRef
     sig = inspect.signature(f15)
-    assert stringify_signature(sig) == '(x: Unknown, y: int) -> typing.Any'
+    assert stringify_signature(sig) == '(x: Unknown, y: int) -> Any'
 
     # keyword only arguments (1)
     sig = inspect.signature(f16)
@@ -232,23 +270,21 @@ def test_signature_annotations():
     assert stringify_signature(sig) == '(*, arg3, arg4)'
 
     sig = inspect.signature(f18)
-    assert stringify_signature(sig) == ('(self, arg1: typing.Union[int, typing.Tuple] = 10) -> '
-                                        'typing.List[typing.Dict]')
+    assert stringify_signature(sig) == '(self, arg1: Union[int, Tuple] = 10) -> List[Dict]'
 
     # annotations for variadic and keyword parameters
     sig = inspect.signature(f19)
     assert stringify_signature(sig) == '(*args: int, **kwargs: str)'
 
-    # default value is inspect.Signature.empty
-    sig = inspect.signature(f21)
-    assert stringify_signature(sig) == "(arg1='whatever', arg2)"
-
     # type hints by string
     sig = inspect.signature(Node.children)
-    assert stringify_signature(sig) == '(self) -> typing.List[tests.typing_test_data.Node]'
+    if (3, 5, 0) <= sys.version_info < (3, 5, 3):
+        assert stringify_signature(sig) == '(self) -> List[Node]'
+    else:
+        assert stringify_signature(sig) == '(self) -> List[typing_test_data.Node]'
 
     sig = inspect.signature(Node.__init__)
-    assert stringify_signature(sig) == '(self, parent: typing.Optional[tests.typing_test_data.Node]) -> None'
+    assert stringify_signature(sig) == '(self, parent: Optional[Node]) -> None'
 
     # show_annotation is False
     sig = inspect.signature(f7)
@@ -256,167 +292,21 @@ def test_signature_annotations():
 
     # show_return_annotation is False
     sig = inspect.signature(f7)
-    if sys.version_info < (3, 11):
-        assert stringify_signature(sig, show_return_annotation=False) == '(x: typing.Optional[int] = None, y: dict = {})'
-    else:
-        assert stringify_signature(sig, show_return_annotation=False) == '(x: int = None, y: dict = {})'
-
-    # unqualified_typehints is True
-    sig = inspect.signature(f7)
-    if sys.version_info < (3, 11):
-        assert stringify_signature(sig, unqualified_typehints=True) == '(x: ~typing.Optional[int] = None, y: dict = {}) -> None'
-    else:
-        assert stringify_signature(sig, unqualified_typehints=True) == '(x: int = None, y: dict = {}) -> None'
+    assert stringify_signature(sig, show_return_annotation=False) == '(x: int = None, y: dict = {})'
 
 
 @pytest.mark.skipif(sys.version_info < (3, 8), reason='python 3.8+ is required.')
 @pytest.mark.sphinx(testroot='ext-autodoc')
 def test_signature_annotations_py38(app):
-    from target.pep570 import bar, baz, foo, qux
-
-    # case: separator at head
-    sig = inspect.signature(foo)
-    assert stringify_signature(sig) == '(*, a, b)'
+    from target.pep570 import foo, bar
 
     # case: separator in the middle
-    sig = inspect.signature(bar)
+    sig = inspect.signature(foo)
     assert stringify_signature(sig) == '(a, b, /, c, d)'
 
-    sig = inspect.signature(baz)
-    assert stringify_signature(sig) == '(a, /, *, b)'
-
     # case: separator at tail
-    sig = inspect.signature(qux)
+    sig = inspect.signature(bar)
     assert stringify_signature(sig) == '(a, b, /)'
-
-
-def test_signature_from_str_basic():
-    signature = '(a, b, *args, c=0, d="blah", **kwargs)'
-    sig = inspect.signature_from_str(signature)
-    assert list(sig.parameters.keys()) == ['a', 'b', 'args', 'c', 'd', 'kwargs']
-    assert sig.parameters['a'].name == 'a'
-    assert sig.parameters['a'].kind == Parameter.POSITIONAL_OR_KEYWORD
-    assert sig.parameters['a'].default == Parameter.empty
-    assert sig.parameters['a'].annotation == Parameter.empty
-    assert sig.parameters['b'].name == 'b'
-    assert sig.parameters['b'].kind == Parameter.POSITIONAL_OR_KEYWORD
-    assert sig.parameters['b'].default == Parameter.empty
-    assert sig.parameters['b'].annotation == Parameter.empty
-    assert sig.parameters['args'].name == 'args'
-    assert sig.parameters['args'].kind == Parameter.VAR_POSITIONAL
-    assert sig.parameters['args'].default == Parameter.empty
-    assert sig.parameters['args'].annotation == Parameter.empty
-    assert sig.parameters['c'].name == 'c'
-    assert sig.parameters['c'].kind == Parameter.KEYWORD_ONLY
-    assert sig.parameters['c'].default == '0'
-    assert sig.parameters['c'].annotation == Parameter.empty
-    assert sig.parameters['d'].name == 'd'
-    assert sig.parameters['d'].kind == Parameter.KEYWORD_ONLY
-    assert sig.parameters['d'].default == "'blah'"
-    assert sig.parameters['d'].annotation == Parameter.empty
-    assert sig.parameters['kwargs'].name == 'kwargs'
-    assert sig.parameters['kwargs'].kind == Parameter.VAR_KEYWORD
-    assert sig.parameters['kwargs'].default == Parameter.empty
-    assert sig.parameters['kwargs'].annotation == Parameter.empty
-    assert sig.return_annotation == Parameter.empty
-
-
-def test_signature_from_str_default_values():
-    signature = ('(a=0, b=0.0, c="str", d=b"bytes", e=..., f=True, '
-                 'g=[1, 2, 3], h={"a": 1}, i={1, 2, 3}, '
-                 'j=lambda x, y: None, k=None, l=object(), m=foo.bar.CONSTANT)')
-    sig = inspect.signature_from_str(signature)
-    assert sig.parameters['a'].default == '0'
-    assert sig.parameters['b'].default == '0.0'
-    assert sig.parameters['c'].default == "'str'"
-    assert sig.parameters['d'].default == "b'bytes'"
-    assert sig.parameters['e'].default == '...'
-    assert sig.parameters['f'].default == 'True'
-    assert sig.parameters['g'].default == '[1, 2, 3]'
-    assert sig.parameters['h'].default == "{'a': 1}"
-    assert sig.parameters['i'].default == '{1, 2, 3}'
-    assert sig.parameters['j'].default == 'lambda x, y: ...'
-    assert sig.parameters['k'].default == 'None'
-    assert sig.parameters['l'].default == 'object()'
-    assert sig.parameters['m'].default == 'foo.bar.CONSTANT'
-
-
-def test_signature_from_str_annotations():
-    signature = '(a: int, *args: bytes, b: str = "blah", **kwargs: float) -> None'
-    sig = inspect.signature_from_str(signature)
-    assert list(sig.parameters.keys()) == ['a', 'args', 'b', 'kwargs']
-    assert sig.parameters['a'].annotation == "int"
-    assert sig.parameters['args'].annotation == "bytes"
-    assert sig.parameters['b'].annotation == "str"
-    assert sig.parameters['kwargs'].annotation == "float"
-    assert sig.return_annotation == 'None'
-
-
-def test_signature_from_str_complex_annotations():
-    sig = inspect.signature_from_str('() -> Tuple[str, int, ...]')
-    assert sig.return_annotation == 'Tuple[str, int, ...]'
-
-    sig = inspect.signature_from_str('() -> Callable[[int, int], int]')
-    assert sig.return_annotation == 'Callable[[int, int], int]'
-
-
-def test_signature_from_str_kwonly_args():
-    sig = inspect.signature_from_str('(a, *, b)')
-    assert list(sig.parameters.keys()) == ['a', 'b']
-    assert sig.parameters['a'].kind == Parameter.POSITIONAL_OR_KEYWORD
-    assert sig.parameters['a'].default == Parameter.empty
-    assert sig.parameters['b'].kind == Parameter.KEYWORD_ONLY
-    assert sig.parameters['b'].default == Parameter.empty
-
-
-@pytest.mark.skipif(sys.version_info < (3, 8),
-                    reason='python-3.8 or above is required')
-def test_signature_from_str_positionaly_only_args():
-    sig = inspect.signature_from_str('(a, b=0, /, c=1)')
-    assert list(sig.parameters.keys()) == ['a', 'b', 'c']
-    assert sig.parameters['a'].kind == Parameter.POSITIONAL_ONLY
-    assert sig.parameters['a'].default == Parameter.empty
-    assert sig.parameters['b'].kind == Parameter.POSITIONAL_ONLY
-    assert sig.parameters['b'].default == '0'
-    assert sig.parameters['c'].kind == Parameter.POSITIONAL_OR_KEYWORD
-    assert sig.parameters['c'].default == '1'
-
-
-def test_signature_from_str_invalid():
-    with pytest.raises(SyntaxError):
-        inspect.signature_from_str('')
-
-
-def test_signature_from_ast():
-    signature = 'def func(a, b, *args, c=0, d="blah", **kwargs): pass'
-    tree = ast.parse(signature)
-    sig = inspect.signature_from_ast(tree.body[0])
-    assert list(sig.parameters.keys()) == ['a', 'b', 'args', 'c', 'd', 'kwargs']
-    assert sig.parameters['a'].name == 'a'
-    assert sig.parameters['a'].kind == Parameter.POSITIONAL_OR_KEYWORD
-    assert sig.parameters['a'].default == Parameter.empty
-    assert sig.parameters['a'].annotation == Parameter.empty
-    assert sig.parameters['b'].name == 'b'
-    assert sig.parameters['b'].kind == Parameter.POSITIONAL_OR_KEYWORD
-    assert sig.parameters['b'].default == Parameter.empty
-    assert sig.parameters['b'].annotation == Parameter.empty
-    assert sig.parameters['args'].name == 'args'
-    assert sig.parameters['args'].kind == Parameter.VAR_POSITIONAL
-    assert sig.parameters['args'].default == Parameter.empty
-    assert sig.parameters['args'].annotation == Parameter.empty
-    assert sig.parameters['c'].name == 'c'
-    assert sig.parameters['c'].kind == Parameter.KEYWORD_ONLY
-    assert sig.parameters['c'].default == '0'
-    assert sig.parameters['c'].annotation == Parameter.empty
-    assert sig.parameters['d'].name == 'd'
-    assert sig.parameters['d'].kind == Parameter.KEYWORD_ONLY
-    assert sig.parameters['d'].default == "'blah'"
-    assert sig.parameters['d'].annotation == Parameter.empty
-    assert sig.parameters['kwargs'].name == 'kwargs'
-    assert sig.parameters['kwargs'].kind == Parameter.VAR_KEYWORD
-    assert sig.parameters['kwargs'].default == Parameter.empty
-    assert sig.parameters['kwargs'].annotation == Parameter.empty
-    assert sig.return_annotation == Parameter.empty
 
 
 def test_safe_getattr_with_default():
@@ -522,46 +412,6 @@ def test_dict_customtype():
     assert "<CustomType(2)>: 2" in description
 
 
-def test_object_description_enum():
-    class MyEnum(enum.Enum):
-        FOO = 1
-        BAR = 2
-
-    assert inspect.object_description(MyEnum.FOO) == "MyEnum.FOO"
-
-
-def test_getslots():
-    class Foo:
-        pass
-
-    class Bar:
-        __slots__ = ['attr']
-
-    class Baz:
-        __slots__ = {'attr': 'docstring'}
-
-    class Qux:
-        __slots__ = 'attr'
-
-    assert inspect.getslots(Foo) is None
-    assert inspect.getslots(Bar) == {'attr': None}
-    assert inspect.getslots(Baz) == {'attr': 'docstring'}
-    assert inspect.getslots(Qux) == {'attr': None}
-
-    with pytest.raises(TypeError):
-        inspect.getslots(Bar())
-
-
-@pytest.mark.sphinx(testroot='ext-autodoc')
-def test_isclassmethod(app):
-    from target.methods import Base, Inherited
-
-    assert inspect.isclassmethod(Base.classmeth) is True
-    assert inspect.isclassmethod(Base.meth) is False
-    assert inspect.isclassmethod(Inherited.classmeth) is True
-    assert inspect.isclassmethod(Inherited.meth) is False
-
-
 @pytest.mark.sphinx(testroot='ext-autodoc')
 def test_isstaticmethod(app):
     from target.methods import Base, Inherited
@@ -590,7 +440,8 @@ def test_iscoroutinefunction(app):
 
 @pytest.mark.sphinx(testroot='ext-autodoc')
 def test_isfunction(app):
-    from target.functions import builtin_func, func, partial_builtin_func, partial_func
+    from target.functions import builtin_func, partial_builtin_func
+    from target.functions import func, partial_func
     from target.methods import Base
 
     assert inspect.isfunction(func) is True                     # function
@@ -604,7 +455,8 @@ def test_isfunction(app):
 
 @pytest.mark.sphinx(testroot='ext-autodoc')
 def test_isbuiltin(app):
-    from target.functions import builtin_func, func, partial_builtin_func, partial_func
+    from target.functions import builtin_func, partial_builtin_func
+    from target.functions import func, partial_func
     from target.methods import Base
 
     assert inspect.isbuiltin(builtin_func) is True          # builtin function
@@ -635,6 +487,8 @@ def test_isattributedescriptor(app):
         def __get__(self, obj, typ=None):
             pass
 
+    testinstancemethod = _testcapi.instancemethod(str.__repr__)
+
     assert inspect.isattributedescriptor(Base.prop) is True                    # property
     assert inspect.isattributedescriptor(Base.meth) is False                   # method
     assert inspect.isattributedescriptor(Base.staticmeth) is False             # staticmethod
@@ -645,16 +499,7 @@ def test_isattributedescriptor(app):
     assert inspect.isattributedescriptor(dict.__dict__['fromkeys']) is False   # ClassMethodDescriptorType  # NOQA
     assert inspect.isattributedescriptor(types.FrameType.f_locals) is True     # GetSetDescriptorType       # NOQA
     assert inspect.isattributedescriptor(datetime.timedelta.days) is True      # MemberDescriptorType       # NOQA
-
-    try:
-        # _testcapi module cannot be importable in some distro
-        # refs: https://github.com/sphinx-doc/sphinx/issues/9868
-        import _testcapi
-
-        testinstancemethod = _testcapi.instancemethod(str.__repr__)
-        assert inspect.isattributedescriptor(testinstancemethod) is False      # instancemethod (C-API)     # NOQA
-    except ImportError:
-        pass
+    assert inspect.isattributedescriptor(testinstancemethod) is False          # instancemethod (C-API)     # NOQA
 
 
 def test_isproperty(app):
@@ -668,18 +513,6 @@ def test_isproperty(app):
     assert inspect.isproperty(func) is False            # function
 
 
-@pytest.mark.skipif(sys.version_info < (3, 7), reason='python 3.7+ is required.')
-@pytest.mark.sphinx(testroot='ext-autodoc')
-def test_isgenericalias(app):
-    from target.genericalias import C, T
-    from target.methods import Base
-
-    assert inspect.isgenericalias(C) is True
-    assert inspect.isgenericalias(T) is True
-    assert inspect.isgenericalias(object()) is False
-    assert inspect.isgenericalias(Base) is False
-
-
 def test_unpartial():
     def func1(a, b, c):
         pass
@@ -690,58 +523,3 @@ def test_unpartial():
 
     assert inspect.unpartial(func2) is func1
     assert inspect.unpartial(func3) is func1
-
-
-def test_getdoc_inherited_classmethod():
-    class Foo:
-        @classmethod
-        def meth(self):
-            """
-            docstring
-                indented text
-            """
-
-    class Bar(Foo):
-        @classmethod
-        def meth(self):
-            # inherited classmethod
-            pass
-
-    assert inspect.getdoc(Bar.meth, getattr, False, Bar, "meth") is None
-    assert inspect.getdoc(Bar.meth, getattr, True, Bar, "meth") == Foo.meth.__doc__
-
-
-def test_getdoc_inherited_decorated_method():
-    class Foo:
-        def meth(self):
-            """
-            docstring
-                indented text
-            """
-
-    class Bar(Foo):
-        @functools.lru_cache()
-        def meth(self):
-            # inherited and decorated method
-            pass
-
-    assert inspect.getdoc(Bar.meth, getattr, False, Bar, "meth") is None
-    assert inspect.getdoc(Bar.meth, getattr, True, Bar, "meth") == Foo.meth.__doc__
-
-
-def test_is_builtin_class_method():
-    class MyInt(int):
-        def my_method(self):
-            pass
-
-    assert inspect.is_builtin_class_method(MyInt, 'to_bytes')
-    assert inspect.is_builtin_class_method(MyInt, '__init__')
-    assert not inspect.is_builtin_class_method(MyInt, 'my_method')
-    assert not inspect.is_builtin_class_method(MyInt, 'does_not_exist')
-    assert not inspect.is_builtin_class_method(4, 'still does not crash')
-
-    class ObjectWithMroAttr:
-        def __init__(self, mro_attr):
-            self.__mro__ = mro_attr
-
-    assert not inspect.is_builtin_class_method(ObjectWithMroAttr([1, 2, 3]), 'still does not crash')

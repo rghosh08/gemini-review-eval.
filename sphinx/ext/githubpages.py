@@ -1,4 +1,12 @@
-"""To publish HTML docs at GitHub Pages, create .nojekyll file."""
+"""
+    sphinx.ext.githubpages
+    ~~~~~~~~~~~~~~~~~~~~~~
+
+    To publish HTML docs at GitHub Pages, create .nojekyll file.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import os
 import urllib

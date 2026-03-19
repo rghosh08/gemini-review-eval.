@@ -1,9 +1,7 @@
 .. highlight:: python
 
-.. _html-themes:
-
-HTML Theming
-============
+HTML
+====
 
 Sphinx provides a number of builders for HTML and HTML-based formats.
 
@@ -21,8 +19,7 @@ Themes
 .. note::
 
    This section provides information about using pre-existing HTML themes. If
-   you wish to create your own theme, refer to
-   :doc:`/development/theming`.
+   you wish to create your own theme, refer to :doc:`/theming`.
 
 Sphinx supports changing the appearance of its HTML output via *themes*.  A
 theme is a collection of HTML templates, stylesheet(s) and other static files.
@@ -70,7 +67,7 @@ directory containing :file:`conf.py` and use this configuration::
 The third form is a Python package.  If a theme you want to use is distributed
 as a Python package, you can use it after installing
 
-.. code-block:: console
+.. code-block:: bash
 
     # installing theme package
     $ pip install sphinxjp.themes.dotted
@@ -81,7 +78,7 @@ zipfile-based theme::
     html_theme = "dotted"
 
 For more information on the design of themes, including information about
-writing your own themes, refer to :doc:`/development/theming`.
+writing your own themes, refer to :doc:`/theming`.
 
 .. _builtin-themes:
 
@@ -127,10 +124,6 @@ Builtin themes
 
 Sphinx comes with a selection of themes to choose from.
 
-Note that from these themes only the Alabaster and Scrolls themes are
-mobile-optimated, the other themes resort to horizontal scrolling
-if the screen is too narrow.
-
 .. cssclass:: clear
 
 These themes are:
@@ -157,40 +150,6 @@ These themes are:
     This can be an int, which is interpreted as pixels or a valid CSS
     dimension string such as '70em' or '50%'. Use 'none' if you don't
     want a width limit. Defaults may depend on the theme (often 800px).
-
-  - **navigation_with_keys** (true or false): Allow navigating
-    with the following keyboard shortcuts:
-
-    - :kbd:`Left arrow`: previous page
-    - :kbd:`Right arrow`: next page
-
-    Defaults to ``False``.
-
-  - **enable_search_shortcuts** (true or false): Allow jumping to the search box
-    with :kbd:`/` and allow removal of search highlighting with :kbd:`Esc`.
-
-    Defaults to ``True``.
-
-  - **globaltoc_collapse** (true or false): Only expand subsections
-    of the current document in ``globaltoc.html``
-    (see :confval:`html_sidebars`).
-    Defaults to ``True``.
-
-    .. versionadded:: 3.1
-
-  - **globaltoc_includehidden** (true or false): Show even those
-    subsections in ``globaltoc.html`` (see :confval:`html_sidebars`)
-    which have been included with the ``:hidden:`` flag of the
-    :rst:dir:`toctree` directive.
-    Defaults to ``False``.
-
-    .. versionadded:: 3.1
-
-  - **globaltoc_maxdepth** (int): The maximum depth of the toctree in
-    ``globaltoc.html`` (see :confval:`html_sidebars`).  Set it to -1 to allow
-    unlimited depth. Defaults to the max depth selected in the toctree directive.
-
-    .. versionadded:: 3.2
 
 **alabaster**
   `Alabaster theme`_ is a modified "Kr" Sphinx theme from @kennethreitz
@@ -261,8 +220,7 @@ These themes are:
 
 **scrolls**
   A more lightweight theme, based on `the Jinja documentation
-  <https://jinja.palletsprojects.com/>`_.  The following color options are
-  available:
+  <http://jinja.pocoo.org/>`_.  The following color options are available:
 
   - **headerbordercolor**
   - **subheadlinecolor**
@@ -348,15 +306,36 @@ These themes are:
 Third Party Themes
 ~~~~~~~~~~~~~~~~~~
 
-There are many third-party themes available for Sphinx. Some of these are for
-general use, while others are specific to an individual project.
+.. cssclass:: longtable
 
-sphinx-themes.org__ is a gallery that showcases various themes for Sphinx,
-with demo documentation rendered under each theme. Themes can also be found
-on PyPI__ (using the classifier ``Framework :: Sphinx :: Theme``), GitHub__
-and GitLab__.
++--------------------+--------------------+
+| **Theme overview** |                    |
++--------------------+--------------------+
+| |sphinx_rtd_theme| |                    |
+|                    |                    |
+| *sphinx_rtd_theme* |                    |
++--------------------+--------------------+
 
-.. __: https://sphinx-themes.org/
+.. |sphinx_rtd_theme| image:: /_static/themes/sphinx_rtd_theme.png
+
+There are many third-party themes available. Some of these are general use,
+while others are specific to an individual project. A section of third-party
+themes is listed below. Many more can be found on PyPI__, GitHub__ and
+sphinx-themes.org__.
+
+.. cssclass:: clear
+
+**sphinx_rtd_theme**
+  `Read the Docs Sphinx Theme`_.
+  This is a mobile-friendly sphinx theme that was made for readthedocs.org.
+  View a working demo over on readthedocs.org. You can get install and options
+  information at `Read the Docs Sphinx Theme`_ page.
+
+  .. _Read the Docs Sphinx Theme: https://pypi.org/project/sphinx_rtd_theme/
+
+  .. versionchanged:: 1.4
+     **sphinx_rtd_theme** has become optional.
+
 .. __: https://pypi.org/search/?q=&o=&c=Framework+%3A%3A+Sphinx+%3A%3A+Theme
-.. __: https://github.com/search?utf8=%E2%9C%93&q=sphinx+theme
-.. __: https://gitlab.com/explore?name=sphinx+theme
+.. __: https://github.com/search?utf8=%E2%9C%93&q=sphinx+theme&type=
+.. __: https://sphinx-themes.org/

@@ -1,9 +1,15 @@
-"""Docutils transforms used by Sphinx when reading documents."""
+"""
+    sphinx.transforms
+    ~~~~~~~~~~~~~~~~~
+
+    Docutils transforms used by Sphinx when reading documents.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import re
-import unicodedata
-import warnings
-from typing import TYPE_CHECKING, Any, Dict, Generator, List, Optional, Tuple, cast
+from typing import Any, Dict, Generator, List, Tuple
 
 from docutils import nodes
 from docutils.nodes import Element, Node, Text
@@ -15,14 +21,15 @@ from docutils.utils.smartquotes import smartchars
 
 from sphinx import addnodes
 from sphinx.config import Config
-from sphinx.deprecation import RemovedInSphinx60Warning
+from sphinx.deprecation import RemovedInSphinx40Warning, deprecated_alias
 from sphinx.locale import _, __
-from sphinx.util import docutils, logging
+from sphinx.util import logging
 from sphinx.util.docutils import new_document
 from sphinx.util.i18n import format_date
 from sphinx.util.nodes import NodeMatcher, apply_source_workaround, is_smartquotable
 
-if TYPE_CHECKING:
+if False:
+    # For type annotation
     from sphinx.application import Sphinx
     from sphinx.domain.std import StandardDomain
     from sphinx.environment import BuildEnvironment
@@ -65,8 +72,8 @@ class SphinxTransformer(Transformer):
     A transformer for Sphinx.
     """
 
-    document: nodes.document
-    env: Optional["BuildEnvironment"] = None
+    document = None  # type: nodes.document
+    env = None  # type: BuildEnvironment
 
     def set_environment(self, env: "BuildEnvironment") -> None:
         self.env = env
@@ -100,7 +107,7 @@ class DefaultSubstitutions(SphinxTransform):
     def apply(self, **kwargs: Any) -> None:
         # only handle those not otherwise defined in the document
         to_handle = default_substitutions - set(self.document.substitution_defs)
-        for ref in self.document.findall(nodes.substitution_reference):
+        for ref in self.document.traverse(nodes.substitution_reference):
             refname = ref['refname']
             if refname in to_handle:
                 text = self.config[refname]
@@ -121,7 +128,7 @@ class MoveModuleTargets(SphinxTransform):
     default_priority = 210
 
     def apply(self, **kwargs: Any) -> None:
-        for node in list(self.document.findall(nodes.target)):
+        for node in self.document.traverse(nodes.target):
             if not node['ids']:
                 continue
             if ('ismod' in node and
@@ -140,12 +147,12 @@ class HandleCodeBlocks(SphinxTransform):
 
     def apply(self, **kwargs: Any) -> None:
         # move doctest blocks out of blockquotes
-        for node in self.document.findall(nodes.block_quote):
+        for node in self.document.traverse(nodes.block_quote):
             if all(isinstance(child, nodes.doctest_block) for child
                    in node.children):
                 node.replace_self(node.children)
         # combine successive doctest blocks
-        # for node in self.document.findall(nodes.doctest_block):
+        # for node in self.document.traverse(nodes.doctest_block):
         #    if node not in node.parent.children:
         #        continue
         #    parindex = node.parent.index(node)
@@ -163,23 +170,21 @@ class AutoNumbering(SphinxTransform):
     default_priority = 210
 
     def apply(self, **kwargs: Any) -> None:
-        domain: StandardDomain = self.env.get_domain('std')
+        domain = self.env.get_domain('std')  # type: StandardDomain
 
-        for node in self.document.findall(nodes.Element):
-            if (domain.is_enumerable_node(node) and
-                    domain.get_numfig_title(node) is not None and
-                    node['ids'] == []):
+        for node in self.document.traverse(nodes.Element):
+            if domain.is_enumerable_node(node) and domain.get_numfig_title(node) is not None:
                 self.document.note_implicit_target(node)
 
 
 class SortIds(SphinxTransform):
     """
-    Sort section IDs so that the "id[0-9]+" one comes last.
+    Sort secion IDs so that the "id[0-9]+" one comes last.
     """
     default_priority = 261
 
     def apply(self, **kwargs: Any) -> None:
-        for node in self.document.findall(nodes.section):
+        for node in self.document.traverse(nodes.section):
             if len(node['ids']) > 1 and node['ids'][0].startswith('id'):
                 node['ids'] = node['ids'][1:] + [node['ids'][0]]
 
@@ -195,24 +200,24 @@ TRANSLATABLE_NODES = {
 
 class ApplySourceWorkaround(SphinxTransform):
     """
-    Update source and rawsource attributes
+    update source and rawsource attributes
     """
     default_priority = 10
 
     def apply(self, **kwargs: Any) -> None:
-        for node in self.document.findall():  # type: Node
-            if isinstance(node, (nodes.TextElement, nodes.image, nodes.topic)):
+        for node in self.document.traverse():  # type: Node
+            if isinstance(node, (nodes.TextElement, nodes.image)):
                 apply_source_workaround(node)
 
 
 class AutoIndexUpgrader(SphinxTransform):
     """
-    Detect old style (4 column based indices) and automatically upgrade to new style.
+    Detect old style; 4 column based indices and automatically upgrade to new style.
     """
     default_priority = 210
 
     def apply(self, **kwargs: Any) -> None:
-        for node in self.document.findall(addnodes.index):
+        for node in self.document.traverse(addnodes.index):
             if 'entries' in node and any(len(entry) == 4 for entry in node['entries']):
                 msg = __('4 column based index found. '
                          'It might be a bug of extensions you use: %r') % node['entries']
@@ -224,7 +229,7 @@ class AutoIndexUpgrader(SphinxTransform):
 
 class ExtraTranslatableNodes(SphinxTransform):
     """
-    Make nodes translatable
+    make nodes translatable
     """
     default_priority = 10
 
@@ -237,13 +242,13 @@ class ExtraTranslatableNodes(SphinxTransform):
         def is_translatable_node(node: Node) -> bool:
             return isinstance(node, tuple(target_nodes))
 
-        for node in self.document.findall(is_translatable_node):  # type: Element
+        for node in self.document.traverse(is_translatable_node):  # type: Element
             node['translatable'] = True
 
 
 class UnreferencedFootnotesDetector(SphinxTransform):
     """
-    Detect unreferenced footnotes and emit warnings
+    detect unreferenced footnotes and emit warnings
     """
     default_priority = 200
 
@@ -269,7 +274,7 @@ class DoctestTransform(SphinxTransform):
     default_priority = 500
 
     def apply(self, **kwargs: Any) -> None:
-        for node in self.document.findall(nodes.doctest_block):
+        for node in self.document.traverse(nodes.doctest_block):
             node['classes'].append('doctest')
 
 
@@ -279,14 +284,9 @@ class FigureAligner(SphinxTransform):
     """
     default_priority = 700
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        warnings.warn('FigureAilgner is deprecated.',
-                      RemovedInSphinx60Warning)
-        super().__init__(*args, **kwargs)
-
     def apply(self, **kwargs: Any) -> None:
         matcher = NodeMatcher(nodes.table, nodes.figure)
-        for node in self.document.findall(matcher):  # type: Element
+        for node in self.document.traverse(matcher):  # type: Element
             node.setdefault('align', 'default')
 
 
@@ -296,7 +296,7 @@ class FilterSystemMessages(SphinxTransform):
 
     def apply(self, **kwargs: Any) -> None:
         filterlevel = 2 if self.config.keep_warnings else 5
-        for node in list(self.document.findall(nodes.system_message)):
+        for node in self.document.traverse(nodes.system_message):
             if node['level'] < filterlevel:
                 logger.debug('%s [filtered system message]', node.astext())
                 node.parent.remove(node)
@@ -358,18 +358,12 @@ class SphinxSmartQuotes(SmartQuotes, SphinxTransform):
     def get_tokens(self, txtnodes: List[Text]) -> Generator[Tuple[str, str], None, None]:
         # A generator that yields ``(texttype, nodetext)`` tuples for a list
         # of "Text" nodes (interface to ``smartquotes.educate_tokens()``).
-        for txtnode in txtnodes:
-            if is_smartquotable(txtnode):
-                if docutils.__version_info__ >= (0, 16):
-                    # SmartQuotes uses backslash escapes instead of null-escapes
-                    text = re.sub(r'(?<=\x00)([-\\\'".`])', r'\\\1', str(txtnode))
-                else:
-                    text = txtnode.astext()
 
-                yield ('plain', text)
-            else:
-                # skip smart quotes
-                yield ('literal', txtnode.astext())
+        texttype = {True: 'literal',  # "literal" text is not changed:
+                    False: 'plain'}
+        for txtnode in txtnodes:
+            notsmartquotable = not is_smartquotable(txtnode)
+            yield (texttype[notsmartquotable], txtnode.astext())
 
 
 class DoctreeReadEvent(SphinxTransform):
@@ -385,7 +379,7 @@ class ManpageLink(SphinxTransform):
     default_priority = 999
 
     def apply(self, **kwargs: Any) -> None:
-        for node in self.document.findall(addnodes.manpage):
+        for node in self.document.traverse(addnodes.manpage):
             manpage = ' '.join([str(x) for x in node.children
                                 if isinstance(x, nodes.Text)])
             pattern = r'^(?P<path>(?P<page>.+)[\(\.](?P<section>[1-9]\w*)?\)?)$'  # noqa
@@ -398,22 +392,16 @@ class ManpageLink(SphinxTransform):
             node.attributes.update(info)
 
 
-class GlossarySorter(SphinxTransform):
-    """Sort glossaries that have the ``sorted`` flag."""
-    # This must be done after i18n, therefore not right
-    # away in the glossary directive.
-    default_priority = 500
+from sphinx.domains.citation import (  # NOQA
+    CitationDefinitionTransform, CitationReferenceTransform
+)
 
-    def apply(self, **kwargs: Any) -> None:
-        for glossary in self.document.findall(addnodes.glossary):
-            if glossary["sorted"]:
-                definition_list = cast(nodes.definition_list, glossary[0])
-                definition_list[:] = sorted(
-                    definition_list,
-                    key=lambda item: unicodedata.normalize(
-                        'NFD',
-                        cast(nodes.term, item)[0].astext().lower())
-                )
+deprecated_alias('sphinx.transforms',
+                 {
+                     'CitationReferences': CitationReferenceTransform,
+                     'SmartQuotesSkipper': CitationDefinitionTransform,
+                 },
+                 RemovedInSphinx40Warning)
 
 
 def setup(app: "Sphinx") -> Dict[str, Any]:
@@ -424,6 +412,7 @@ def setup(app: "Sphinx") -> Dict[str, Any]:
     app.add_transform(HandleCodeBlocks)
     app.add_transform(SortIds)
     app.add_transform(DoctestTransform)
+    app.add_transform(FigureAligner)
     app.add_transform(AutoNumbering)
     app.add_transform(AutoIndexUpgrader)
     app.add_transform(FilterSystemMessages)
@@ -431,7 +420,6 @@ def setup(app: "Sphinx") -> Dict[str, Any]:
     app.add_transform(SphinxSmartQuotes)
     app.add_transform(DoctreeReadEvent)
     app.add_transform(ManpageLink)
-    app.add_transform(GlossarySorter)
 
     return {
         'version': 'builtin',

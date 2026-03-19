@@ -1,16 +1,25 @@
-"""Build epub3 files.
+"""
+    sphinx.builders.epub3
+    ~~~~~~~~~~~~~~~~~~~~~
 
-Originally derived from epub.py.
+    Build epub3 files.
+    Originally derived from epub.py.
+
+    :copyright: Copyright 2007-2015 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
 """
 
 import html
+import warnings
+from collections import namedtuple
 from os import path
-from typing import Any, Dict, List, NamedTuple, Set, Tuple
+from typing import Any, Dict, List, Set, Tuple
 
 from sphinx import package_dir
 from sphinx.application import Sphinx
 from sphinx.builders import _epub_base
-from sphinx.config import ENUM, Config
+from sphinx.config import Config, ENUM
+from sphinx.deprecation import RemovedInSphinx40Warning
 from sphinx.locale import __
 from sphinx.util import logging, xmlname_checker
 from sphinx.util.fileutil import copy_asset_file
@@ -20,12 +29,7 @@ from sphinx.util.osutil import make_filename
 logger = logging.getLogger(__name__)
 
 
-class NavPoint(NamedTuple):
-    text: str
-    refuri: str
-    children: List[Any]     # mypy does not support recursive types
-                            # https://github.com/python/mypy/issues/7069
-
+NavPoint = namedtuple('NavPoint', ['text', 'refuri', 'children'])
 
 # writing modes
 PAGE_PROGRESSION_DIRECTIONS = {
@@ -77,6 +81,10 @@ class Epub3Builder(_epub_base.EpubBuilder):
         self.build_toc()
         self.build_epub()
 
+    def validate_config_value(self) -> None:
+        warnings.warn('Epub3Builder.validate_config_value() is deprecated.',
+                      RemovedInSphinx40Warning, stacklevel=2)
+
     def content_metadata(self) -> Dict:
         """Create a dictionary with all metadata for the content.opf
         file properly escaped.
@@ -112,7 +120,7 @@ class Epub3Builder(_epub_base.EpubBuilder):
         The difference from build_navpoints method is templates which are used
         when generating navigation documents.
         """
-        navstack: List[NavPoint] = []
+        navstack = []  # type: List[NavPoint]
         navstack.append(NavPoint('', '', []))
         level = 0
         for node in navnodes:
@@ -148,19 +156,25 @@ class Epub3Builder(_epub_base.EpubBuilder):
         """Create a dictionary with all metadata for the nav.xhtml file
         properly escaped.
         """
-        metadata: Dict = {}
+        metadata = {}  # type: Dict
         metadata['lang'] = html.escape(self.config.epub_language)
         metadata['toc_locale'] = html.escape(self.guide_titles['toc'])
         metadata['navlist'] = navlist
         return metadata
 
-    def build_navigation_doc(self) -> None:
+    def build_navigation_doc(self, outdir: str = None, outname: str = 'nav.xhtml') -> None:
         """Write the metainfo file nav.xhtml."""
-        logger.info(__('writing nav.xhtml file...'))
+        if outdir:
+            warnings.warn('The arguments of Epub3Builder.build_navigation_doc() '
+                          'is deprecated.', RemovedInSphinx40Warning, stacklevel=2)
+        else:
+            outdir = self.outdir
+
+        logger.info(__('writing %s file...'), outname)
 
         if self.config.epub_tocscope == 'default':
             doctree = self.env.get_and_resolve_doctree(
-                self.config.root_doc, self,
+                self.config.master_doc, self,
                 prune_toctrees=False, includehidden=False)
             refnodes = self.get_refnodes(doctree, [])
             self.toc_add_files(refnodes)
@@ -168,12 +182,13 @@ class Epub3Builder(_epub_base.EpubBuilder):
             # 'includehidden'
             refnodes = self.refnodes
         navlist = self.build_navlist(refnodes)
-        copy_asset_file(path.join(self.template_dir, 'nav.xhtml_t'), self.outdir,
+        copy_asset_file(path.join(self.template_dir, 'nav.xhtml_t'),
+                        path.join(outdir, outname),
                         self.navigation_doc_metadata(navlist))
 
         # Add nav.xhtml to epub file
-        if 'nav.xhtml' not in self.files:
-            self.files.append('nav.xhtml')
+        if outname not in self.files:
+            self.files.append(outname)
 
 
 def validate_config_values(app: Sphinx) -> None:
@@ -217,7 +232,7 @@ def validate_config_values(app: Sphinx) -> None:
 
 def convert_epub_css_files(app: Sphinx, config: Config) -> None:
     """This converts string styled epub_css_files to tuple styled one."""
-    epub_css_files: List[Tuple[str, Dict]] = []
+    epub_css_files = []  # type: List[Tuple[str, Dict]]
     for entry in config.epub_css_files:
         if isinstance(entry, str):
             epub_css_files.append((entry, {}))
@@ -267,7 +282,7 @@ def setup(app: Sphinx) -> Dict[str, Any]:
                          ENUM('horizontal', 'vertical'))
 
     # event handlers
-    app.connect('config-inited', convert_epub_css_files, priority=800)
+    app.connect('config-inited', convert_epub_css_files)
     app.connect('builder-inited', validate_config_values)
 
     return {

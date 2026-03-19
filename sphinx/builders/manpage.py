@@ -1,4 +1,12 @@
-"""Manual pages builder."""
+"""
+    sphinx.builders.manpage
+    ~~~~~~~~~~~~~~~~~~~~~~~
+
+    Manual pages builder.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 from os import path
 from typing import Any, Dict, List, Set, Tuple, Union
@@ -12,11 +20,13 @@ from sphinx.builders import Builder
 from sphinx.config import Config
 from sphinx.errors import NoUri
 from sphinx.locale import __
-from sphinx.util import logging, progress_message
+from sphinx.util import logging
+from sphinx.util import progress_message
 from sphinx.util.console import darkgreen  # type: ignore
 from sphinx.util.nodes import inline_all_toctrees
-from sphinx.util.osutil import ensuredir, make_filename_from_project
-from sphinx.writers.manpage import ManualPageTranslator, ManualPageWriter
+from sphinx.util.osutil import make_filename_from_project
+from sphinx.writers.manpage import ManualPageWriter, ManualPageTranslator
+
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +40,7 @@ class ManualPageBuilder(Builder):
     epilog = __('The manual pages are in %(outdir)s.')
 
     default_translator_class = ManualPageTranslator
-    supported_image_types: List[str] = []
+    supported_image_types = []  # type: List[str]
 
     def init(self) -> None:
         if not self.config.man_pages:
@@ -48,10 +58,10 @@ class ManualPageBuilder(Builder):
     @progress_message(__('writing'))
     def write(self, *ignored: Any) -> None:
         docwriter = ManualPageWriter(self)
-        docsettings: Any = OptionParser(
+        docsettings = OptionParser(
             defaults=self.env.settings,
             components=(docwriter,),
-            read_config_files=True).get_default_values()
+            read_config_files=True).get_default_values()  # type: Any
 
         for info in self.config.man_pages:
             docname, name, description, authors, section = info
@@ -70,27 +80,21 @@ class ManualPageBuilder(Builder):
             docsettings.authors = authors
             docsettings.section = section
 
-            if self.config.man_make_section_directory:
-                dirname = 'man%s' % section
-                ensuredir(path.join(self.outdir, dirname))
-                targetname = '%s/%s.%s' % (dirname, name, section)
-            else:
-                targetname = '%s.%s' % (name, section)
-
+            targetname = '%s.%s' % (name, section)
             logger.info(darkgreen(targetname) + ' { ', nonl=True)
             destination = FileOutput(
                 destination_path=path.join(self.outdir, targetname),
                 encoding='utf-8')
 
             tree = self.env.get_doctree(docname)
-            docnames: Set[str] = set()
+            docnames = set()  # type: Set[str]
             largetree = inline_all_toctrees(self, docnames, docname, tree,
                                             darkgreen, [docname])
             largetree.settings = docsettings
             logger.info('} ', nonl=True)
             self.env.resolve_references(largetree, docname, self)
             # remove pending_xref nodes
-            for pendingnode in largetree.findall(addnodes.pending_xref):
+            for pendingnode in largetree.traverse(addnodes.pending_xref):
                 pendingnode.replace_self(pendingnode.children)
 
             docwriter.write(largetree, destination)
@@ -102,7 +106,7 @@ class ManualPageBuilder(Builder):
 def default_man_pages(config: Config) -> List[Tuple[str, str, str, List[str], int]]:
     """ Better default man_pages settings. """
     filename = make_filename_from_project(config.project)
-    return [(config.root_doc, filename, '%s %s' % (config.project, config.release),
+    return [(config.master_doc, filename, '%s %s' % (config.project, config.release),
              [config.author], 1)]
 
 
@@ -111,7 +115,6 @@ def setup(app: Sphinx) -> Dict[str, Any]:
 
     app.add_config_value('man_pages', default_man_pages, None)
     app.add_config_value('man_show_urls', False, None)
-    app.add_config_value('man_make_section_directory', False, None)
 
     return {
         'version': 'builtin',

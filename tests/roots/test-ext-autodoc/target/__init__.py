@@ -3,6 +3,7 @@ from io import StringIO
 
 from sphinx.util import save_traceback  # NOQA
 
+
 __all__ = ['Class']
 
 #: documentation for the integer
@@ -109,25 +110,7 @@ class Outer(object):
     factory = dict
 
 
-class InnerChild(Outer.Inner):
-    """InnerChild docstring"""
-
-
 class DocstringSig(object):
-    def __new__(cls, *new_args, **new_kwargs):
-        """__new__(cls, d, e=1) -> DocstringSig
-First line of docstring
-
-        rest of docstring
-        """
-
-    def __init__(self, *init_args, **init_kwargs):
-        """__init__(self, a, b=1) -> None
-First line of docstring
-
-        rest of docstring
-        """
-
     def meth(self):
         """meth(FOO, BAR=1) -> BAZ
 First line of docstring
@@ -158,8 +141,6 @@ First line of docstring
 
 
 class StrRepr(str):
-    """docstring"""
-
     def __repr__(self):
         return self
 

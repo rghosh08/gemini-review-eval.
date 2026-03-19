@@ -1,4 +1,12 @@
-"""Chinese search language: includes routine to split words."""
+"""
+    sphinx.search.zh
+    ~~~~~~~~~~~~~~~~
+
+    Chinese search language: includes routine to split words.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import os
 import re
@@ -222,7 +230,7 @@ class SearchChinese(SearchLanguage):
     js_stemmer_code = js_porter_stemmer
     stopwords = english_stopwords
     latin1_letters = re.compile(r'[a-zA-Z0-9_]+')
-    latin_terms: List[str] = []
+    latin_terms = []  # type: List[str]
 
     def init(self, options: Dict) -> None:
         if JIEBA:
@@ -233,7 +241,7 @@ class SearchChinese(SearchLanguage):
         self.stemmer = get_stemmer()
 
     def split(self, input: str) -> List[str]:
-        chinese: List[str] = []
+        chinese = []  # type: List[str]
         if JIEBA:
             chinese = list(jieba.cut_for_search(input))
 

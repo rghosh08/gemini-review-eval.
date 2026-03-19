@@ -39,10 +39,6 @@ Options
 
    Document imported members.
 
-.. option:: -a, --respect-module-all
-
-   Document exactly the members in a module's ``__all__`` attribute.
-
 Example
 -------
 
@@ -75,9 +71,9 @@ and assuming ``docs/index.rst`` contained the following:
 
 If you run the following:
 
-.. code-block:: console
+.. code-block:: bash
 
-    $ PYTHONPATH=. sphinx-autogen docs/index.rst
+    $ PYTHONPATH=. sphinx-autodoc doc/index.rst
 
 then the following stub files will be created in ``docs``::
 

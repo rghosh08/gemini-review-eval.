@@ -1,36 +1,28 @@
-import os
-import warnings
-from os import path
-from typing import TYPE_CHECKING, Any, Dict, List, Sequence, Tuple, cast
+"""
+    sphinx.directives.patches
+    ~~~~~~~~~~~~~~~~~~~~~~~~~
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
+from typing import Any, Dict, List, Tuple
+from typing import cast
 
 from docutils import nodes
 from docutils.nodes import Node, make_id, system_message
 from docutils.parsers.rst import directives
-from docutils.parsers.rst.directives import images, tables
-from docutils.parsers.rst.roles import set_classes
+from docutils.parsers.rst.directives import images, html, tables
 
 from sphinx import addnodes
-from sphinx.deprecation import RemovedInSphinx60Warning
 from sphinx.directives import optional_int
 from sphinx.domains.math import MathDomain
-from sphinx.locale import __
-from sphinx.util import logging
 from sphinx.util.docutils import SphinxDirective
 from sphinx.util.nodes import set_source_info
-from sphinx.util.osutil import SEP, os_path, relpath
-from sphinx.util.typing import OptionSpec
 
-try:
-    from docutils.parsers.rst.directives.misc import Meta as MetaBase  # type: ignore
-except ImportError:
-    # docutils-0.17 or older
-    from docutils.parsers.rst.directives.html import Meta as MetaBase
-
-if TYPE_CHECKING:
+if False:
+    # For type annotation
     from sphinx.application import Sphinx
-
-
-logger = logging.getLogger(__name__)
 
 
 class Figure(images.Figure):
@@ -59,21 +51,19 @@ class Figure(images.Figure):
         return [figure_node]
 
 
-class Meta(MetaBase, SphinxDirective):
-    def run(self) -> Sequence[Node]:
+class Meta(html.Meta, SphinxDirective):
+    def run(self) -> List[Node]:
         result = super().run()
         for node in result:
-            # for docutils-0.17 or older.  Since docutils-0.18, patching is no longer needed
-            # because it uses picklable node; ``docutils.nodes.meta``.
             if (isinstance(node, nodes.pending) and
-               isinstance(node.details['nodes'][0], addnodes.docutils_meta)):
+               isinstance(node.details['nodes'][0], html.MetaBody.meta)):
                 meta = node.details['nodes'][0]
                 meta.source = self.env.doc2path(self.env.docname)
                 meta.line = self.lineno
-                meta.rawcontent = meta['content']
+                meta.rawcontent = meta['content']  # type: ignore
 
                 # docutils' meta nodes aren't picklable because the class is nested
-                meta.__class__ = addnodes.meta
+                meta.__class__ = addnodes.meta  # type: ignore
 
         return result
 
@@ -82,11 +72,6 @@ class RSTTable(tables.RSTTable):
     """The table directive which sets source and line information to its caption.
 
     Only for docutils-0.13 or older version."""
-
-    def run(self) -> List[Node]:
-        warnings.warn('RSTTable is deprecated.',
-                      RemovedInSphinx60Warning)
-        return super().run()
 
     def make_title(self) -> Tuple[nodes.title, List[system_message]]:
         title, message = super().make_title()
@@ -97,36 +82,22 @@ class RSTTable(tables.RSTTable):
 
 
 class CSVTable(tables.CSVTable):
-    """The csv-table directive which searches a CSV file from Sphinx project's source
-    directory when an absolute path is given via :file: option.
-    """
+    """The csv-table directive which sets source and line information to its caption.
 
-    def run(self) -> List[Node]:
-        if 'file' in self.options and self.options['file'].startswith((SEP, os.sep)):
-            env = self.state.document.settings.env
-            filename = self.options['file']
-            if path.exists(filename):
-                logger.warning(__('":file:" option for csv-table directive now recognizes '
-                                  'an absolute path as a relative path from source directory. '
-                                  'Please update your document.'),
-                               location=(env.docname, self.lineno))
-            else:
-                abspath = path.join(env.srcdir, os_path(self.options['file'][1:]))
-                docdir = path.dirname(env.doc2path(env.docname))
-                self.options['file'] = relpath(abspath, docdir)
+    Only for docutils-0.13 or older version."""
 
-        return super().run()
+    def make_title(self) -> Tuple[nodes.title, List[system_message]]:
+        title, message = super().make_title()
+        if title:
+            set_source_info(self, title)
+
+        return title, message
 
 
 class ListTable(tables.ListTable):
     """The list-table directive which sets source and line information to its caption.
 
     Only for docutils-0.13 or older version."""
-
-    def run(self) -> List[Node]:
-        warnings.warn('ListTable is deprecated.',
-                      RemovedInSphinx60Warning)
-        return super().run()
 
     def make_title(self) -> Tuple[nodes.title, List[system_message]]:
         title, message = super().make_title()
@@ -142,7 +113,7 @@ class Code(SphinxDirective):
     This is compatible with docutils' :rst:dir:`code` directive.
     """
     optional_arguments = 1
-    option_spec: OptionSpec = {
+    option_spec = {
         'class': directives.class_option,
         'force': directives.flag,
         'name': directives.unchanged,
@@ -153,7 +124,6 @@ class Code(SphinxDirective):
     def run(self) -> List[Node]:
         self.assert_has_content()
 
-        set_classes(self.options)
         code = '\n'.join(self.content)
         node = nodes.literal_block(code, code,
                                    classes=self.options.get('classes', []),
@@ -187,7 +157,7 @@ class MathDirective(SphinxDirective):
     required_arguments = 0
     optional_arguments = 1
     final_argument_whitespace = True
-    option_spec: OptionSpec = {
+    option_spec = {
         'label': directives.unchanged,
         'name': directives.unchanged,
         'class': directives.class_option,
@@ -208,7 +178,7 @@ class MathDirective(SphinxDirective):
         self.add_name(node)
         self.set_source_info(node)
 
-        ret: List[Node] = [node]
+        ret = [node]  # type: List[Node]
         self.add_target(ret)
         return ret
 
@@ -239,7 +209,9 @@ class MathDirective(SphinxDirective):
 def setup(app: "Sphinx") -> Dict[str, Any]:
     directives.register_directive('figure', Figure)
     directives.register_directive('meta', Meta)
+    directives.register_directive('table', RSTTable)
     directives.register_directive('csv-table', CSVTable)
+    directives.register_directive('list-table', ListTable)
     directives.register_directive('code', Code)
     directives.register_directive('math', MathDirective)
 

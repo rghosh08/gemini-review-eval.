@@ -1,10 +1,18 @@
-"""Test the Pygments highlighting bridge."""
+"""
+    test_highlighting
+    ~~~~~~~~~~~~~~~~~
+
+    Test the Pygments highlighting bridge.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 from unittest import mock
 
 from pygments.formatters.html import HtmlFormatter
 from pygments.lexer import RegexLexer
-from pygments.token import Name, Text
+from pygments.token import Text, Name
 
 from sphinx.highlighting import PygmentsBridge
 
@@ -32,7 +40,7 @@ class ComplainOnUnhighlighted(PygmentsBridge):
 
 
 def test_add_lexer(app, status, warning):
-    app.add_lexer('test', MyLexer)
+    app.add_lexer('test', MyLexer())
 
     bridge = PygmentsBridge('html')
     ret = bridge.highlight_block('ab', 'test')

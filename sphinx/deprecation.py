@@ -1,55 +1,52 @@
-"""Sphinx deprecation classes and utilities."""
+"""
+    sphinx.deprecation
+    ~~~~~~~~~~~~~~~~~~
+
+    Sphinx deprecation classes and utilities.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import sys
 import warnings
 from importlib import import_module
-from typing import Any, Dict, Type
+from typing import Any, Dict
+from typing import Type  # for python3.5.1
 
 
-class RemovedInSphinx50Warning(DeprecationWarning):
+class RemovedInSphinx30Warning(DeprecationWarning):
     pass
 
 
-class RemovedInSphinx60Warning(PendingDeprecationWarning):
+class RemovedInSphinx40Warning(PendingDeprecationWarning):
     pass
 
 
-RemovedInNextVersionWarning = RemovedInSphinx50Warning
+RemovedInNextVersionWarning = RemovedInSphinx30Warning
 
 
-def deprecated_alias(modname: str, objects: Dict[str, object],
-                     warning: Type[Warning], names: Dict[str, str] = {}) -> None:
+def deprecated_alias(modname: str, objects: Dict, warning: Type[Warning]) -> None:
     module = import_module(modname)
-    sys.modules[modname] = _ModuleWrapper(  # type: ignore
-        module, modname, objects, warning, names)
+    sys.modules[modname] = _ModuleWrapper(module, modname, objects, warning)  # type: ignore
 
 
 class _ModuleWrapper:
-    def __init__(self, module: Any, modname: str,
-                 objects: Dict[str, object],
-                 warning: Type[Warning],
-                 names: Dict[str, str]) -> None:
+    def __init__(self, module: Any, modname: str, objects: Dict, warning: Type[Warning]
+                 ) -> None:
         self._module = module
         self._modname = modname
         self._objects = objects
         self._warning = warning
-        self._names = names
 
     def __getattr__(self, name: str) -> Any:
-        if name not in self._objects:
-            return getattr(self._module, name)
-
-        canonical_name = self._names.get(name, None)
-        if canonical_name is not None:
-            warnings.warn(
-                "The alias '{}.{}' is deprecated, use '{}' instead. Check CHANGES for "
-                "Sphinx API modifications.".format(self._modname, name, canonical_name),
-                self._warning, stacklevel=3)
-        else:
-            warnings.warn("{}.{} is deprecated. Check CHANGES for Sphinx "
-                          "API modifications.".format(self._modname, name),
+        if name in self._objects:
+            warnings.warn("%s.%s is deprecated. Check CHANGES for Sphinx "
+                          "API modifications." % (self._modname, name),
                           self._warning, stacklevel=3)
-        return self._objects[name]
+            return self._objects[name]
+
+        return getattr(self._module, name)
 
 
 class DeprecatedDict(dict):
@@ -76,6 +73,6 @@ class DeprecatedDict(dict):
         warnings.warn(self.message, self.warning, stacklevel=2)
         return super().get(key, default)
 
-    def update(self, other: Dict) -> None:  # type: ignore
+    def update(self, other: Dict = None) -> None:  # type: ignore
         warnings.warn(self.message, self.warning, stacklevel=2)
         super().update(other)

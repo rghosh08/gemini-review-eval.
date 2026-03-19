@@ -1,17 +1,27 @@
-"""Toctree adapter for sphinx.environment."""
+"""
+    sphinx.environment.adapters.toctree
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-from typing import TYPE_CHECKING, Any, Iterable, List, Optional, cast
+    Toctree adapter for sphinx.environment.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
+from typing import Any, Iterable, List
+from typing import cast
 
 from docutils import nodes
 from docutils.nodes import Element, Node
 
 from sphinx import addnodes
 from sphinx.locale import __
-from sphinx.util import logging, url_re
+from sphinx.util import url_re, logging
 from sphinx.util.matching import Matcher
 from sphinx.util.nodes import clean_astext, process_only_nodes
 
-if TYPE_CHECKING:
+if False:
+    # For type annotation
     from sphinx.builders import Builder
     from sphinx.environment import BuildEnvironment
 
@@ -40,7 +50,7 @@ class TocTree:
 
     def resolve(self, docname: str, builder: "Builder", toctree: addnodes.toctree,
                 prune: bool = True, maxdepth: int = 0, titles_only: bool = False,
-                collapse: bool = False, includehidden: bool = False) -> Optional[Element]:
+                collapse: bool = False, includehidden: bool = False) -> Element:
         """Resolve a *toctree* node into individual bullet lists with titles
         as items, returning None (if no containing titles are found) or
         a new node.
@@ -94,7 +104,7 @@ class TocTree:
                         if not subnode['anchorname']:
                             # give the whole branch a 'current' class
                             # (useful for styling it differently)
-                            branchnode: Element = subnode
+                            branchnode = subnode  # type: Element
                             while branchnode:
                                 branchnode['classes'].append('current')
                                 branchnode = branchnode.parent
@@ -111,7 +121,7 @@ class TocTree:
                                   ) -> List[Element]:
             """Return TOC entries for a toctree node."""
             refs = [(e[0], e[1]) for e in toctreenode['entries']]
-            entries: List[Element] = []
+            entries = []  # type: List[Element]
             for (title, ref) in refs:
                 try:
                     refdoc = None
@@ -143,7 +153,7 @@ class TocTree:
                             logger.warning(__('circular toctree references '
                                               'detected, ignoring: %s <- %s'),
                                            ref, ' <- '.join(parents),
-                                           location=ref, type='toc', subtype='circular')
+                                           location=ref)
                             continue
                         refdoc = ref
                         toc = self.env.tocs[ref].deepcopy()
@@ -153,7 +163,7 @@ class TocTree:
                         process_only_nodes(toc, builder.tags)
                         if title and toc.children and len(toc.children) == 1:
                             child = toc.children[0]
-                            for refnode in child.findall(nodes.reference):
+                            for refnode in child.traverse(nodes.reference):
                                 if refnode['refuri'] == ref and \
                                    not refnode['anchorname']:
                                     refnode.children = [nodes.Text(title)]
@@ -185,13 +195,13 @@ class TocTree:
                         for toplevel in children:
                             # nodes with length 1 don't have any children anyway
                             if len(toplevel) > 1:
-                                subtrees = list(toplevel.findall(addnodes.toctree))
+                                subtrees = toplevel.traverse(addnodes.toctree)
                                 if subtrees:
                                     toplevel[1][:] = subtrees  # type: ignore
                                 else:
                                     toplevel.pop(1)
                     # resolve all sub-toctrees
-                    for subtocnode in list(toc.findall(addnodes.toctree)):
+                    for subtocnode in toc.traverse(addnodes.toctree):
                         if not (subtocnode.get('hidden', False) and
                                 not includehidden):
                             i = subtocnode.parent.index(subtocnode) + 1
@@ -228,7 +238,7 @@ class TocTree:
         newnode = addnodes.compact_paragraph('', '')
         caption = toctree.attributes.get('caption')
         if caption:
-            caption_node = nodes.title(caption, '', *[nodes.Text(caption)])
+            caption_node = nodes.caption(caption, '', *[nodes.Text(caption)])
             caption_node.line = toctree.line
             caption_node.source = toctree.source
             caption_node.rawsource = toctree['rawcaption']
@@ -249,7 +259,7 @@ class TocTree:
 
         # set the target paths in the toctrees (they are not known at TOC
         # generation time)
-        for refnode in newnode.findall(nodes.reference):
+        for refnode in newnode.traverse(nodes.reference):
             if not url_re.match(refnode['refuri']):
                 refnode['refuri'] = builder.get_relative_uri(
                     docname, refnode['refuri']) + refnode['anchorname']
@@ -260,7 +270,7 @@ class TocTree:
         for p, children in self.env.toctree_includes.items():
             for child in children:
                 parent[child] = p
-        ancestors: List[str] = []
+        ancestors = []  # type: List[str]
         d = docname
         while d in parent and d not in ancestors:
             ancestors.append(d)
@@ -300,23 +310,21 @@ class TocTree:
             # renders to nothing
             return nodes.paragraph()
         process_only_nodes(toc, builder.tags)
-        for node in toc.findall(nodes.reference):
+        for node in toc.traverse(nodes.reference):
             node['refuri'] = node['anchorname'] or '#'
         return toc
 
     def get_toctree_for(self, docname: str, builder: "Builder", collapse: bool,
-                        **kwargs: Any) -> Optional[Element]:
+                        **kwargs: Any) -> Element:
         """Return the global TOC nodetree."""
-        doctree = self.env.get_doctree(self.env.config.root_doc)
-        toctrees: List[Element] = []
+        doctree = self.env.get_doctree(self.env.config.master_doc)
+        toctrees = []  # type: List[Element]
         if 'includehidden' not in kwargs:
             kwargs['includehidden'] = True
-        if 'maxdepth' not in kwargs or not kwargs['maxdepth']:
+        if 'maxdepth' not in kwargs:
             kwargs['maxdepth'] = 0
-        else:
-            kwargs['maxdepth'] = int(kwargs['maxdepth'])
         kwargs['collapse'] = collapse
-        for toctreenode in doctree.findall(addnodes.toctree):
+        for toctreenode in doctree.traverse(addnodes.toctree):
             toctree = self.resolve(docname, builder, toctreenode, prune=True, **kwargs)
             if toctree:
                 toctrees.append(toctree)

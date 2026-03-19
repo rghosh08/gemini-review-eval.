@@ -1,17 +1,22 @@
-"""Provides the ``ifconfig`` directive.
+"""
+    sphinx.ext.ifconfig
+    ~~~~~~~~~~~~~~~~~~~
 
-The ``ifconfig`` directive enables writing documentation
-that is included depending on configuration variables.
+    Provides the ``ifconfig`` directive that allows to write documentation
+    that is included depending on configuration variables.
 
-Usage::
+    Usage::
 
-    .. ifconfig:: releaselevel in ('alpha', 'beta', 'rc')
+        .. ifconfig:: releaselevel in ('alpha', 'beta', 'rc')
 
-       This stuff is only included in the built docs for unstable versions.
+           This stuff is only included in the built docs for unstable versions.
 
-The argument for ``ifconfig`` is a plain Python expression, evaluated in the
-namespace of the project configuration (that is, all variables from
-``conf.py`` are available.)
+    The argument for ``ifconfig`` is a plain Python expression, evaluated in the
+    namespace of the project configuration (that is, all variables from
+    ``conf.py`` are available.)
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
 """
 
 from typing import Any, Dict, List
@@ -23,7 +28,6 @@ import sphinx
 from sphinx.application import Sphinx
 from sphinx.util.docutils import SphinxDirective
 from sphinx.util.nodes import nested_parse_with_titles
-from sphinx.util.typing import OptionSpec
 
 
 class ifconfig(nodes.Element):
@@ -36,7 +40,7 @@ class IfConfig(SphinxDirective):
     required_arguments = 1
     optional_arguments = 0
     final_argument_whitespace = True
-    option_spec: OptionSpec = {}
+    option_spec = {}  # type: Dict
 
     def run(self) -> List[Node]:
         node = ifconfig()
@@ -51,14 +55,14 @@ def process_ifconfig_nodes(app: Sphinx, doctree: nodes.document, docname: str) -
     ns = {confval.name: confval.value for confval in app.config}
     ns.update(app.config.__dict__.copy())
     ns['builder'] = app.builder.name
-    for node in doctree.findall(ifconfig):
+    for node in doctree.traverse(ifconfig):
         try:
             res = eval(node['expr'], ns)
         except Exception as err:
             # handle exceptions in a clean fashion
             from traceback import format_exception_only
             msg = ''.join(format_exception_only(err.__class__, err))
-            newnode = doctree.reporter.error('Exception occurred in '
+            newnode = doctree.reporter.error('Exception occured in '
                                              'ifconfig expression: \n%s' %
                                              msg, base_node=node)
             node.replace_self(newnode)

@@ -1,4 +1,12 @@
-"""Japanese search language: includes routine to split words."""
+"""
+    sphinx.search.ja
+    ~~~~~~~~~~~~~~~~
+
+    Japanese search language: includes routine to split words.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 # Python Version of TinySegmenter
 # (http://chasen.org/~taku/software/TinySegmenter/)
@@ -11,6 +19,7 @@
 import os
 import re
 import sys
+import warnings
 from typing import Any, Dict, List
 
 try:
@@ -25,7 +34,8 @@ try:
 except ImportError:
     janome_module = False
 
-from sphinx.errors import ExtensionError, SphinxError
+from sphinx.deprecation import RemovedInSphinx30Warning
+from sphinx.errors import SphinxError, ExtensionError
 from sphinx.search import SearchLanguage
 from sphinx.util import import_object
 
@@ -46,8 +56,8 @@ class BaseSplitter:
 class MecabSplitter(BaseSplitter):
     def __init__(self, options: Dict) -> None:
         super().__init__(options)
-        self.ctypes_libmecab: Any = None
-        self.ctypes_mecab: Any = None
+        self.ctypes_libmecab = None     # type: Any
+        self.ctypes_mecab = None        # type: Any
         if not native_module:
             self.init_ctypes(options)
         else:
@@ -515,14 +525,26 @@ class SearchJapanese(SearchLanguage):
     """
     lang = 'ja'
     language_name = 'Japanese'
+    splitters = {
+        'default': 'sphinx.search.ja.DefaultSplitter',
+        'mecab': 'sphinx.search.ja.MecabSplitter',
+        'janome': 'sphinx.search.ja.JanomeSplitter',
+    }
 
     def init(self, options: Dict) -> None:
-        dotted_path = options.get('type', 'sphinx.search.ja.DefaultSplitter')
+        type = options.get('type', 'sphinx.search.ja.DefaultSplitter')
+        if type in self.splitters:
+            dotted_path = self.splitters[type]
+            warnings.warn('html_search_options["type"]: %s is deprecated. '
+                          'Please give "%s" instead.' % (type, dotted_path),
+                          RemovedInSphinx30Warning, stacklevel=2)
+        else:
+            dotted_path = type
         try:
             self.splitter = import_object(dotted_path)(options)
-        except ExtensionError as exc:
+        except ExtensionError:
             raise ExtensionError("Splitter module %r can't be imported" %
-                                 dotted_path) from exc
+                                 dotted_path)
 
     def split(self, input: str) -> List[str]:
         return self.splitter.split(input)

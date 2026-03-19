@@ -1,4 +1,12 @@
-"""Simple requests package loader"""
+"""
+    sphinx.util.requests
+    ~~~~~~~~~~~~~~~~~~~~
+
+    Simple requests package loader
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import sys
 import warnings
@@ -6,28 +14,50 @@ from contextlib import contextmanager
 from typing import Any, Generator, Union
 from urllib.parse import urlsplit
 
+import pkg_resources
 import requests
 
 import sphinx
 from sphinx.config import Config
-from sphinx.deprecation import RemovedInSphinx50Warning
 
 try:
     from requests.packages.urllib3.exceptions import SSLError
 except ImportError:
     # python-requests package in Debian jessie does not provide ``requests.packages.urllib3``.
     # So try to import the exceptions from urllib3 package.
-    from urllib3.exceptions import SSLError
+    from urllib3.exceptions import SSLError  # type: ignore
 
 try:
     from requests.packages.urllib3.exceptions import InsecureRequestWarning
 except ImportError:
     try:
         # for Debian-jessie
-        from urllib3.exceptions import InsecureRequestWarning
+        from urllib3.exceptions import InsecureRequestWarning  # type: ignore
     except ImportError:
         # for requests < 2.4.0
-        InsecureRequestWarning = None
+        InsecureRequestWarning = None  # type: ignore
+
+try:
+    from requests.packages.urllib3.exceptions import InsecurePlatformWarning
+except ImportError:
+    try:
+        # for Debian-jessie
+        from urllib3.exceptions import InsecurePlatformWarning  # type: ignore
+    except ImportError:
+        # for requests < 2.4.0
+        InsecurePlatformWarning = None  # type: ignore
+
+# try to load requests[security] (but only if SSL is available)
+try:
+    import ssl  # NOQA
+except ImportError:
+    pass
+else:
+    try:
+        pkg_resources.require(['requests[security]'])
+    except (pkg_resources.DistributionNotFound,
+            pkg_resources.VersionConflict):
+        pass  # ignored
 
 
 useragent_header = [('User-Agent',
@@ -36,10 +66,6 @@ useragent_header = [('User-Agent',
 
 def is_ssl_error(exc: Exception) -> bool:
     """Check an exception is SSLError."""
-    warnings.warn(
-        "is_ssl_error() is outdated and likely returns incorrect results "
-        "for modern versions of Requests.",
-        RemovedInSphinx50Warning)
     if isinstance(exc, SSLError):
         return True
     else:
@@ -121,4 +147,4 @@ def head(url: str, **kwargs: Any) -> requests.Response:
         headers.setdefault('User-Agent', useragent_header[0][1])
 
     with ignore_insecure_warning(**kwargs):
-        return requests.head(url, **kwargs)
+        return requests.get(url, **kwargs)

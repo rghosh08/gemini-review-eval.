@@ -1,15 +1,24 @@
-"""Allow reference sections by :ref: role using its title."""
+"""
+    sphinx.ext.autosectionlabel
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-from typing import Any, Dict, cast
+    Allow reference sections by :ref: role using its title.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
+from typing import Any, Dict
+from typing import cast
 
 from docutils import nodes
 from docutils.nodes import Node
 
 from sphinx.application import Sphinx
-from sphinx.domains.std import StandardDomain
 from sphinx.locale import __
 from sphinx.util import logging
 from sphinx.util.nodes import clean_astext
+
 
 logger = logging.getLogger(__name__)
 
@@ -24,8 +33,9 @@ def get_node_depth(node: Node) -> int:
 
 
 def register_sections_as_label(app: Sphinx, document: Node) -> None:
-    domain = cast(StandardDomain, app.env.get_domain('std'))
-    for node in document.findall(nodes.section):
+    labels = app.env.domaindata['std']['labels']
+    anonlabels = app.env.domaindata['std']['anonlabels']
+    for node in document.traverse(nodes.section):
         if (app.config.autosectionlabel_maxdepth and
                 get_node_depth(node) >= app.config.autosectionlabel_maxdepth):
             continue
@@ -39,13 +49,13 @@ def register_sections_as_label(app: Sphinx, document: Node) -> None:
             name = nodes.fully_normalize_name(ref_name)
         sectname = clean_astext(title)
 
-        if name in domain.labels:
+        if name in labels:
             logger.warning(__('duplicate label %s, other instance in %s'),
-                           name, app.env.doc2path(domain.labels[name][0]),
+                           name, app.env.doc2path(labels[name][0]),
                            location=node, type='autosectionlabel', subtype=docname)
 
-        domain.anonlabels[name] = docname, labelid
-        domain.labels[name] = docname, labelid, sectname
+        anonlabels[name] = docname, labelid
+        labels[name] = docname, labelid, sectname
 
 
 def setup(app: Sphinx) -> Dict[str, Any]:

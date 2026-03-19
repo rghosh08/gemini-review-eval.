@@ -1,38 +1,47 @@
-r"""Defines a docutils directive for inserting inheritance diagrams.
+r"""
+    sphinx.ext.inheritance_diagram
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Provide the directive with one or more classes or modules (separated
-by whitespace).  For modules, all of the classes in that module will
-be used.
+    Defines a docutils directive for inserting inheritance diagrams.
 
-Example::
+    Provide the directive with one or more classes or modules (separated
+    by whitespace).  For modules, all of the classes in that module will
+    be used.
 
-   Given the following classes:
+    Example::
 
-   class A: pass
-   class B(A): pass
-   class C(A): pass
-   class D(B, C): pass
-   class E(B): pass
+       Given the following classes:
 
-   .. inheritance-diagram: D E
+       class A: pass
+       class B(A): pass
+       class C(A): pass
+       class D(B, C): pass
+       class E(B): pass
 
-   Produces a graph like the following:
+       .. inheritance-diagram: D E
 
-               A
-              / \
-             B   C
-            / \ /
-           E   D
+       Produces a graph like the following:
 
-The graph is inserted as a PNG+image map into HTML and a PDF in
-LaTeX.
+                   A
+                  / \
+                 B   C
+                / \ /
+               E   D
+
+    The graph is inserted as a PNG+image map into HTML and a PDF in
+    LaTeX.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
 """
 
 import builtins
 import inspect
 import re
+from hashlib import md5
 from importlib import import_module
-from typing import Any, Dict, Iterable, List, Tuple, cast
+from typing import Any, Dict, Iterable, List, Tuple
+from typing import cast
 
 from docutils import nodes
 from docutils.nodes import Node
@@ -42,22 +51,19 @@ import sphinx
 from sphinx import addnodes
 from sphinx.application import Sphinx
 from sphinx.environment import BuildEnvironment
-from sphinx.ext.graphviz import (figure_wrapper, graphviz, render_dot_html, render_dot_latex,
-                                 render_dot_texinfo)
-from sphinx.util import md5
+from sphinx.ext.graphviz import (
+    graphviz, figure_wrapper,
+    render_dot_html, render_dot_latex, render_dot_texinfo
+)
 from sphinx.util.docutils import SphinxDirective
-from sphinx.util.typing import OptionSpec
 from sphinx.writers.html import HTMLTranslator
 from sphinx.writers.latex import LaTeXTranslator
 from sphinx.writers.texinfo import TexinfoTranslator
 
+
 module_sig_re = re.compile(r'''^(?:([\w.]*)\.)?  # module names
                            (\w+)  \s* $          # class/final module name
                            ''', re.VERBOSE)
-
-
-py_builtins = [obj for obj in vars(builtins).values()
-               if inspect.isclass(obj)]
 
 
 def try_import(objname: str) -> Any:
@@ -148,7 +154,7 @@ class InheritanceGraph:
 
     def _import_classes(self, class_names: List[str], currmodule: str) -> List[Any]:
         """Import a list of classes."""
-        classes: List[Any] = []
+        classes = []  # type: List[Any]
         for name in class_names:
             classes.extend(import_classes(name, currmodule))
         return classes
@@ -172,6 +178,7 @@ class InheritanceGraph:
         traverse to. Multiple names can be specified separated by comma.
         """
         all_classes = {}
+        py_builtins = vars(builtins).values()
 
         def recurse(cls: Any) -> None:
             if not show_builtins and cls in py_builtins:
@@ -192,7 +199,7 @@ class InheritanceGraph:
             except Exception:  # might raise AttributeError for strange classes
                 pass
 
-            baselist: List[str] = []
+            baselist = []  # type: List[str]
             all_classes[cls] = (nodename, fullname, baselist, tooltip)
 
             if fullname in top_classes:
@@ -222,7 +229,7 @@ class InheritanceGraph:
         if module in ('__builtin__', 'builtins'):
             fullname = cls.__name__
         else:
-            fullname = '%s.%s' % (module, cls.__qualname__)
+            fullname = '%s.%s' % (module, cls.__name__)
         if parts == 0:
             result = fullname
         else:
@@ -240,7 +247,6 @@ class InheritanceGraph:
     default_graph_attrs = {
         'rankdir': 'LR',
         'size': '"8.0, 12.0"',
-        'bgcolor': 'transparent',
     }
     default_node_attrs = {
         'shape': 'box',
@@ -248,8 +254,7 @@ class InheritanceGraph:
         'height': 0.25,
         'fontname': '"Vera Sans, DejaVu Sans, Liberation Sans, '
                     'Arial, Helvetica, sans"',
-        'style': '"setlinewidth(0.5),filled"',
-        'fillcolor': 'white',
+        'style': '"setlinewidth(0.5)"',
     }
     default_edge_attrs = {
         'arrowsize': 0.5,
@@ -286,7 +291,7 @@ class InheritanceGraph:
             n_attrs.update(env.config.inheritance_node_attrs)
             e_attrs.update(env.config.inheritance_edge_attrs)
 
-        res: List[str] = []
+        res = []  # type: List[str]
         res.append('digraph %s {\n' % name)
         res.append(self._format_graph_attrs(g_attrs))
 
@@ -325,7 +330,7 @@ class InheritanceDiagram(SphinxDirective):
     required_arguments = 1
     optional_arguments = 0
     final_argument_whitespace = True
-    option_spec: OptionSpec = {
+    option_spec = {
         'parts': int,
         'private-bases': directives.flag,
         'caption': directives.unchanged,

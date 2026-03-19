@@ -1,12 +1,21 @@
-"""The data collector components for sphinx.environment."""
+"""
+    sphinx.environment.collectors
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-from typing import TYPE_CHECKING, Dict, List, Optional, Set
+    The data collector components for sphinx.environment.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
+from typing import Dict, List, Set
 
 from docutils import nodes
 
 from sphinx.environment import BuildEnvironment
 
-if TYPE_CHECKING:
+if False:
+    # For type annotation
     from sphinx.application import Sphinx
 
 
@@ -19,7 +28,7 @@ class EnvironmentCollector:
     entries and toctrees, etc.
     """
 
-    listener_ids: Optional[Dict[str, int]] = None
+    listener_ids = None  # type: Dict[str, int]
 
     def enable(self, app: "Sphinx") -> None:
         assert self.listener_ids is None

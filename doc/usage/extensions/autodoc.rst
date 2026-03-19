@@ -89,95 +89,32 @@ inserting them into the page source under a suitable :rst:dir:`py:module`,
 
             Boil the noodle *time* minutes.
 
-   .. rubric:: Options
+   **Options and advanced usage**
 
-   .. rst:directive:option:: members
-      :type: no value or comma separated list
-
-      If set, autodoc will generate document for the members of the target
-      module, class or exception.
-
-      For example::
+   * If you want to automatically document members, there's a ``members``
+     option::
 
         .. automodule:: noodle
            :members:
 
-      will document all module members (recursively), and ::
+     will document all module members (recursively), and ::
 
         .. autoclass:: Noodle
            :members:
 
-      will document all class member methods and properties.
+     will document all non-private member functions and properties (that is,
+     those whose name doesn't start with ``_``).
 
-      By default, autodoc will not generate document for the members that are
-      private, not having docstrings, inherited from super class, or special
-      members.
+     For modules, ``__all__`` will be respected when looking for members unless
+     you give the ``ignore-module-all`` flag option.  Without
+     ``ignore-module-all``, the order of the members will also be the order in
+     ``__all__``.
 
-      For modules, ``__all__`` will be respected when looking for members unless
-      you give the ``ignore-module-all`` flag option.  Without
-      ``ignore-module-all``, the order of the members will also be the order in
-      ``__all__``.
-
-      You can also give an explicit list of members; only these will then be
-      documented::
+     You can also give an explicit list of members; only these will then be
+     documented::
 
         .. autoclass:: Noodle
            :members: eat, slurp
-
-   .. rst:directive:option:: undoc-members
-      :type: no value
-
-      If set, autodoc will also generate document for the members not having
-      docstrings::
-
-        .. automodule:: noodle
-           :members:
-           :undoc-members:
-
-   .. rst:directive:option:: private-members
-      :type: no value or comma separated list
-
-      If set, autodoc will also generate document for the private members
-      (that is, those named like ``_private`` or ``__private``)::
-
-        .. automodule:: noodle
-           :members:
-           :private-members:
-
-      It can also take an explicit list of member names to be documented as
-      arguments::
-
-        .. automodule:: noodle
-           :members:
-           :private-members: _spicy, _garlickly
-
-      .. versionadded:: 1.1
-      .. versionchanged:: 3.2
-         The option can now take arguments.
-
-   .. rst:directive:option:: special-members
-      :type: no value or comma separated list
-
-      If set, autodoc will also generate document for the special members
-      (that is, those named like ``__special__``)::
-
-        .. autoclass:: my.Class
-           :members:
-           :special-members:
-
-      It can also take an explicit list of member names to be documented as
-      arguments::
-
-        .. autoclass:: my.Class
-           :members:
-           :special-members: __init__, __name__
-
-      .. versionadded:: 1.1
-
-      .. versionchanged:: 1.2
-         The option can now take arguments
-
-   **Options and advanced usage**
 
    * If you want to make the ``members`` option (or other options described
      below) the default, see :confval:`autodoc_default_options`.
@@ -190,60 +127,37 @@ inserting them into the page source under a suitable :rst:dir:`py:module`,
            .. automodule:: foo
               :no-undoc-members:
 
-     .. tip::
 
-        You can use autodoc directive options to temporarily override or
-        extend default options which takes list as an input. For example::
+   * Members without docstrings will be left out, unless you give the
+     ``undoc-members`` flag option::
 
-           .. autoclass:: Noodle
-              :members: eat
-              :private-members: +_spicy, _garlickly
+        .. automodule:: noodle
+           :members:
+           :undoc-members:
 
-     .. versionchanged:: 3.5
-        The default options can be overridden or extended temporarily.
+   * "Private" members (that is, those named like ``_private`` or ``__private``)
+     will be included if the ``private-members`` flag option is given.
 
-   * autodoc considers a member private if its docstring contains
-     ``:meta private:`` in its :ref:`info-field-lists`.
-     For example:
+     .. versionadded:: 1.1
 
-     .. code-block:: python
+   * Python "special" members (that is, those named like ``__special__``) will
+     be included if the ``special-members`` flag option is given::
 
-        def my_function(my_arg, my_other_arg):
-            """blah blah blah
+        .. autoclass:: my.Class
+           :members:
+           :private-members:
+           :special-members:
 
-            :meta private:
-            """
+     would document both "private" and "special" members of the class.
 
-     .. versionadded:: 3.0
+     .. versionadded:: 1.1
 
-   * autodoc considers a member public if its docstring contains
-     ``:meta public:`` in its :ref:`info-field-lists`, even if it starts with
-     an underscore.
-     For example:
-
-     .. code-block:: python
-
-        def _my_function(my_arg, my_other_arg):
-            """blah blah blah
-
-            :meta public:
-            """
-
-     .. versionadded:: 3.1
-
-   * autodoc considers a variable member does not have any default value if its
-     docstring contains ``:meta hide-value:`` in its :ref:`info-field-lists`.
-     Example:
-
-     .. code-block:: python
-
-        var1 = None  #: :meta hide-value:
-
-     .. versionadded:: 3.5
+     .. versionchanged:: 1.2
+        The option can now take arguments, i.e. the special members to document.
 
    * For classes and exceptions, members inherited from base classes will be
      left out when documenting all members, unless you give the
-     ``inherited-members`` option, in addition to ``members``::
+     ``inherited-members`` flag option, in addition to ``members``::
 
         .. autoclass:: Noodle
            :members:
@@ -252,28 +166,10 @@ inserting them into the page source under a suitable :rst:dir:`py:module`,
      This can be combined with ``undoc-members`` to document *all* available
      members of the class or module.
 
-     It can take an ancestor class not to document inherited members from it.
-     By default, members of ``object`` class are not documented.  To show them
-     all, give ``None`` to the option.
-
-     For example; If your class ``Foo`` is derived from ``list`` class and
-     you don't want to document ``list.__len__()``, you should specify a
-     option ``:inherited-members: list`` to avoid special members of list
-     class.
-
-     Another example; If your class Foo has ``__str__`` special method and
-     autodoc directive has both ``inherited-members`` and ``special-members``,
-     ``__str__`` will be documented as in the past, but other special method
-     that are not implemented in your class ``Foo``.
-
      Note: this will lead to markup errors if the inherited members come from a
      module whose docstrings are not reST formatted.
 
      .. versionadded:: 0.3
-
-     .. versionchanged:: 3.0
-
-        It takes an ancestor class name as an argument.
 
    * It's possible to override the signature for explicitly documented callable
      objects (functions, methods, classes) with the regular syntax that will
@@ -337,23 +233,12 @@ inserting them into the page source under a suitable :rst:dir:`py:module`,
 
      .. versionadded:: 1.3
 
-   * As a hint to autodoc extension, you can put a ``::`` separator in between
-     module name and object name to let autodoc know the correct module name if
-     it is ambiguous. ::
-
-        .. autoclass:: module.name::Noodle
-
-   * :rst:dir:`autoclass` also recognizes the ``class-doc-from`` option that
-     can be used to override the global value of :confval:`autoclass_content`.
-
-     .. versionadded:: 4.1
 
 .. rst:directive:: autofunction
                    autodecorator
                    autodata
                    automethod
                    autoattribute
-                   autoproperty
 
    These work exactly like :rst:dir:`autoclass` etc.,
    but do not offer the options used for automatic member documentation.
@@ -374,15 +259,6 @@ inserting them into the page source under a suitable :rst:dir:`py:module`,
 
    By default, without ``annotation`` option, Sphinx tries to obtain the value of
    the variable and print it after the name.
-
-   The ``no-value`` option can be used instead of a blank ``annotation`` to show the
-   type hint but not the value::
-
-      .. autodata:: CD_DRIVE
-         :no-value:
-
-   If both the ``annotation`` and ``no-value`` options are used, ``no-value`` has no
-   effect.
 
    For module data members and class attributes, documentation can either be put
    into a comment with special formatting (using a ``#:`` to start the comment
@@ -423,11 +299,6 @@ inserting them into the page source under a suitable :rst:dir:`py:module`,
       option.
    .. versionchanged:: 2.0
       :rst:dir:`autodecorator` added.
-   .. versionchanged:: 2.1
-      :rst:dir:`autoproperty` added.
-   .. versionchanged:: 3.4
-      :rst:dir:`autodata` and :rst:dir:`autoattribute` now have a ``no-value``
-      option.
 
    .. note::
 
@@ -436,6 +307,9 @@ inserting them into the page source under a suitable :rst:dir:`py:module`,
       ``__doc__`` attribute of the given function or method.  That means that if
       a decorator replaces the decorated function with another, it must copy the
       original ``__doc__`` to the new function.
+
+      From Python 2.5, :func:`functools.wraps` can be used to create
+      well-behaved decorating functions.
 
 
 Configuration
@@ -465,20 +339,6 @@ There are also config values that you can set:
    it is used instead.
 
    .. versionadded:: 1.4
-
-.. confval:: autodoc_class_signature
-
-   This value selects how the signautre will be displayed for the class defined
-   by :rst:dir:`autoclass` directive.  The possible values are:
-
-   ``"mixed"``
-      Display the signature with the class name.
-   ``"separated"``
-      Display the signature as a method.
-
-   The default is ``"mixed"``.
-
-   .. versionadded:: 4.1
 
 .. confval:: autodoc_member_order
 
@@ -528,8 +388,7 @@ There are also config values that you can set:
    The supported options are ``'members'``, ``'member-order'``,
    ``'undoc-members'``, ``'private-members'``, ``'special-members'``,
    ``'inherited-members'``, ``'show-inheritance'``, ``'ignore-module-all'``,
-   ``'imported-members'``, ``'exclude-members'``, ``'class-doc-from'`` and
-   ``'no-value'``.
+   ``'imported-members'`` and ``'exclude-members'``.
 
    .. versionadded:: 1.8
 
@@ -538,12 +397,6 @@ There are also config values that you can set:
 
    .. versionchanged:: 2.1
       Added ``'imported-members'``.
-
-   .. versionchanged:: 4.1
-      Added ``'class-doc-from'``.
-
-   .. versionchanged:: 4.5
-      Added ``'no-value'``.
 
 .. confval:: autodoc_docstring_signature
 
@@ -557,18 +410,7 @@ There are also config values that you can set:
    looks like a signature, use the line as the signature and remove it from the
    docstring content.
 
-   autodoc will continue to look for multiple signature lines,
-   stopping at the first line that does not look like a signature.
-   This is useful for declaring overloaded function signatures.
-
    .. versionadded:: 1.1
-   .. versionchanged:: 3.1
-
-      Support overloaded signatures
-
-   .. versionchanged:: 4.0
-
-      Overloaded signatures do not need to be separated by a backslash
 
 .. confval:: autodoc_mock_imports
 
@@ -591,102 +433,13 @@ There are also config values that you can set:
 
 .. confval:: autodoc_typehints
 
-   This value controls how to represent typehints.  The setting takes the
+   This value controls how to represents typehints.  The setting takes the
    following values:
 
-   * ``'signature'`` -- Show typehints in the signature (default)
-   * ``'description'`` -- Show typehints as content of the function or method
-     The typehints of overloaded functions or methods will still be represented
-     in the signature.
+   * ``'signature'`` -- Show typehints as its signature (default)
    * ``'none'`` -- Do not show typehints
-   * ``'both'`` -- Show typehints in the signature and as content of
-     the function or method
-
-   Overloaded functions or methods will not have typehints included in the
-   description because it is impossible to accurately represent all possible
-   overloads as a list of parameters.
 
    .. versionadded:: 2.1
-   .. versionadded:: 3.0
-
-      New option ``'description'`` is added.
-
-   .. versionadded:: 4.1
-
-      New option ``'both'`` is added.
-
-.. confval:: autodoc_typehints_description_target
-
-   This value controls whether the types of undocumented parameters and return
-   values are documented when ``autodoc_typehints`` is set to ``description``.
-
-   The default value is ``"all"``, meaning that types are documented for all
-   parameters and return values, whether they are documented or not.
-
-   When set to ``"documented"``, types will only be documented for a parameter
-   or a return value that is already documented by the docstring.
-
-   .. versionadded:: 4.0
-
-.. confval:: autodoc_type_aliases
-
-   A dictionary for users defined `type aliases`__ that maps a type name to the
-   full-qualified object name.  It is used to keep type aliases not evaluated in
-   the document.  Defaults to empty (``{}``).
-
-   The type aliases are only available if your program enables `Postponed
-   Evaluation of Annotations (PEP 563)`__ feature via ``from __future__ import
-   annotations``.
-
-   For example, there is code using a type alias::
-
-     from __future__ import annotations
-
-     AliasType = Union[List[Dict[Tuple[int, str], Set[int]]], Tuple[str, List[str]]]
-
-     def f() -> AliasType:
-         ...
-
-   If ``autodoc_type_aliases`` is not set, autodoc will generate internal mark-up
-   from this code as following::
-
-     .. py:function:: f() -> Union[List[Dict[Tuple[int, str], Set[int]]], Tuple[str, List[str]]]
-
-        ...
-
-   If you set ``autodoc_type_aliases`` as
-   ``{'AliasType': 'your.module.AliasType'}``, it generates the following document
-   internally::
-
-     .. py:function:: f() -> your.module.AliasType:
-
-        ...
-
-   .. __: https://www.python.org/dev/peps/pep-0563/
-   .. __: https://mypy.readthedocs.io/en/latest/kinds_of_types.html#type-aliases
-   .. versionadded:: 3.3
-
-.. confval:: autodoc_typehints_format
-
-   This value controls the format of typehints.  The setting takes the
-   following values:
-
-   * ``'fully-qualified'`` -- Show the module name and its name of typehints
-     (default)
-   * ``'short'`` -- Suppress the leading module names of the typehints
-     (ex. ``io.StringIO`` -> ``StringIO``)
-
-   .. versionadded:: 4.4
-
-.. confval:: autodoc_preserve_defaults
-
-   If True, the default argument values of functions will be not evaluated on
-   generating document.  It preserves them as is in the source code.
-
-   .. versionadded:: 4.0
-
-      Added as an experimental feature.  This will be integrated into autodoc core
-      in the future.
 
 .. confval:: autodoc_warningiserror
 
@@ -699,7 +452,7 @@ There are also config values that you can set:
 
    This value controls the docstrings inheritance.
    If set to True the docstring for classes or methods, if not explicitly set,
-   is inherited from parents.
+   is inherited form parents.
 
    The default is ``True``.
 
@@ -781,25 +534,6 @@ needed docstring processing in event :event:`autodoc-process-docstring`:
 
 .. autofunction:: cut_lines
 .. autofunction:: between
-
-.. event:: autodoc-process-bases (app, name, obj, options, bases)
-
-   Emitted when autodoc has read and processed a class to determine the
-   base-classes.  *bases* is a list of classes that the event handler can
-   modify **in place** to change what Sphinx puts into the output.  It's
-   emitted only if ``show-inheritance`` option given.
-
-   :param app: the Sphinx application object
-   :param name: the fully qualified name of the object
-   :param obj: the object itself
-   :param options: the options given to the class directive
-   :param bases: the list of base classes signature. see above.
-
-   .. versionadded:: 4.1
-   .. versionchanged:: 4.3
-
-      ``bases`` can contain a string as a base class name.  It will be processed
-      as reST mark-up'ed text.
 
 
 Skipping members

@@ -1,15 +1,24 @@
-"""mock for autodoc"""
+"""
+    sphinx.ext.autodoc.mock
+    ~~~~~~~~~~~~~~~~~~~~~~~
+
+    mock for autodoc
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import contextlib
 import os
 import sys
+import warnings
 from importlib.abc import Loader, MetaPathFinder
 from importlib.machinery import ModuleSpec
-from types import ModuleType
-from typing import Any, Generator, Iterator, List, Optional, Sequence, Tuple, Union
+from types import FunctionType, MethodType, ModuleType
+from typing import Any, Generator, Iterator, List, Sequence, Tuple, Union
 
+from sphinx.deprecation import RemovedInSphinx30Warning
 from sphinx.util import logging
-from sphinx.util.inspect import safe_getattr
 
 logger = logging.getLogger(__name__)
 
@@ -18,9 +27,6 @@ class _MockObject:
     """Used by autodoc_mock_imports."""
 
     __display_name__ = '_MockObject'
-    __name__ = ''
-    __sphinx_mock__ = True
-    __sphinx_decorator_args__: Tuple[Any, ...] = ()
 
     def __new__(cls, *args: Any, **kwargs: Any) -> Any:
         if len(args) == 3 and isinstance(args[1], tuple):
@@ -33,7 +39,7 @@ class _MockObject:
         return super().__new__(cls)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        self.__qualname__ = self.__name__
+        self.__qualname__ = ''
 
     def __len__(self) -> int:
         return 0
@@ -47,27 +53,25 @@ class _MockObject:
     def __mro_entries__(self, bases: Tuple) -> Tuple:
         return (self.__class__,)
 
-    def __getitem__(self, key: Any) -> "_MockObject":
-        return _make_subclass(str(key), self.__display_name__, self.__class__)()
+    def __getitem__(self, key: str) -> "_MockObject":
+        return _make_subclass(key, self.__display_name__, self.__class__)()
 
     def __getattr__(self, key: str) -> "_MockObject":
         return _make_subclass(key, self.__display_name__, self.__class__)()
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
-        call = self.__class__()
-        call.__sphinx_decorator_args__ = args
-        return call
+        if args and type(args[0]) in [type, FunctionType, MethodType]:
+            # Appears to be a decorator, pass through unchanged
+            return args[0]
+        return self
 
     def __repr__(self) -> str:
         return self.__display_name__
 
 
 def _make_subclass(name: str, module: str, superclass: Any = _MockObject,
-                   attributes: Any = None, decorator_args: Tuple = ()) -> Any:
-    attrs = {'__module__': module,
-             '__display_name__': module + '.' + name,
-             '__name__': name,
-             '__sphinx_decorator_args__': decorator_args}
+                   attributes: Any = None) -> Any:
+    attrs = {'__module__': module, '__display_name__': module + '.' + name}
     attrs.update(attributes or {})
 
     return type(name, (superclass,), attrs)
@@ -76,18 +80,59 @@ def _make_subclass(name: str, module: str, superclass: Any = _MockObject,
 class _MockModule(ModuleType):
     """Used by autodoc_mock_imports."""
     __file__ = os.devnull
-    __sphinx_mock__ = True
 
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, loader: "_MockImporter" = None) -> None:
         super().__init__(name)
-        self.__all__: List[str] = []
-        self.__path__: List[str] = []
+        self.__all__ = []  # type: List[str]
+        self.__path__ = []  # type: List[str]
+
+        if loader is not None:
+            warnings.warn('The loader argument for _MockModule is deprecated.',
+                          RemovedInSphinx30Warning)
 
     def __getattr__(self, name: str) -> _MockObject:
         return _make_subclass(name, self.__name__)()
 
     def __repr__(self) -> str:
         return self.__name__
+
+
+class _MockImporter(MetaPathFinder):
+    def __init__(self, names: List[str]) -> None:
+        self.names = names
+        self.mocked_modules = []  # type: List[str]
+        # enable hook by adding itself to meta_path
+        sys.meta_path.insert(0, self)
+
+        warnings.warn('_MockImporter is now deprecated.',
+                      RemovedInSphinx30Warning)
+
+    def disable(self) -> None:
+        # remove `self` from `sys.meta_path` to disable import hook
+        sys.meta_path = [i for i in sys.meta_path if i is not self]
+        # remove mocked modules from sys.modules to avoid side effects after
+        # running auto-documenter
+        for m in self.mocked_modules:
+            if m in sys.modules:
+                del sys.modules[m]
+
+    def find_module(self, name: str, path: Sequence[Union[bytes, str]] = None) -> Any:
+        # check if name is (or is a descendant of) one of our base_packages
+        for n in self.names:
+            if n == name or name.startswith(n + '.'):
+                return self
+        return None
+
+    def load_module(self, name: str) -> ModuleType:
+        if name in sys.modules:
+            # module has already been imported, return it
+            return sys.modules[name]
+        else:
+            logger.debug('[autodoc] adding a mock module %s!', name)
+            module = _MockModule(name, self)
+            sys.modules[name] = module
+            self.mocked_modules.append(name)
+            return module
 
 
 class MockLoader(Loader):
@@ -112,10 +157,10 @@ class MockFinder(MetaPathFinder):
         super().__init__()
         self.modnames = modnames
         self.loader = MockLoader(self)
-        self.mocked_modules: List[str] = []
+        self.mocked_modules = []  # type: List[str]
 
-    def find_spec(self, fullname: str, path: Optional[Sequence[Union[bytes, str]]],
-                  target: ModuleType = None) -> Optional[ModuleSpec]:
+    def find_spec(self, fullname: str, path: Sequence[Union[bytes, str]],
+                  target: ModuleType = None) -> ModuleSpec:
         for modname in self.modnames:
             # check if fullname is (or is a descendant of) one of our targets
             if modname == fullname or fullname.startswith(modname + '.'):
@@ -144,44 +189,3 @@ def mock(modnames: List[str]) -> Generator[None, None, None]:
     finally:
         sys.meta_path.remove(finder)
         finder.invalidate_caches()
-
-
-def ismockmodule(subject: Any) -> bool:
-    """Check if the object is a mocked module."""
-    return isinstance(subject, _MockModule)
-
-
-def ismock(subject: Any) -> bool:
-    """Check if the object is mocked."""
-    # check the object has '__sphinx_mock__' attribute
-    try:
-        if safe_getattr(subject, '__sphinx_mock__', None) is None:
-            return False
-    except AttributeError:
-        return False
-
-    # check the object is mocked module
-    if isinstance(subject, _MockModule):
-        return True
-
-    try:
-        # check the object is mocked object
-        __mro__ = safe_getattr(type(subject), '__mro__', [])
-        if len(__mro__) > 2 and __mro__[-2] is _MockObject:
-            # A mocked object has a MRO that ends with (..., _MockObject, object).
-            return True
-    except AttributeError:
-        pass
-
-    return False
-
-
-def undecorate(subject: _MockObject) -> Any:
-    """Unwrap mock if *subject* is decorated by mocked object.
-
-    If not decorated, returns given *subject* itself.
-    """
-    if ismock(subject) and subject.__sphinx_decorator_args__:
-        return subject.__sphinx_decorator_args__[0]
-    else:
-        return subject

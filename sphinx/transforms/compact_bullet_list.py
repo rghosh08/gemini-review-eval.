@@ -1,6 +1,15 @@
-"""Docutils transforms used by Sphinx when reading documents."""
+"""
+    sphinx.transforms.compact_bullet_list
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-from typing import Any, Dict, List, cast
+    Docutils transforms used by Sphinx when reading documents.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
+from typing import Any, Dict, List
+from typing import cast
 
 from docutils import nodes
 from docutils.nodes import Node
@@ -24,7 +33,7 @@ class RefOnlyListChecker(nodes.GenericNodeVisitor):
         pass
 
     def visit_list_item(self, node: nodes.list_item) -> None:
-        children: List[Node] = []
+        children = []  # type: List[Node]
         for child in node.children:
             if not isinstance(child, nodes.Invisible):
                 children.append(child)
@@ -66,9 +75,9 @@ class RefOnlyBulletListTransform(SphinxTransform):
             else:
                 return True
 
-        for node in self.document.findall(nodes.bullet_list):
+        for node in self.document.traverse(nodes.bullet_list):
             if check_refonly_list(node):
-                for item in node.findall(nodes.list_item):
+                for item in node.traverse(nodes.list_item):
                     para = cast(nodes.paragraph, item[0])
                     ref = cast(nodes.reference, para[0])
                     compact_para = addnodes.compact_paragraph()

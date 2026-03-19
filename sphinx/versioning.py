@@ -1,16 +1,29 @@
-"""Implements the low-level algorithms Sphinx uses for versioning doctrees."""
+"""
+    sphinx.versioning
+    ~~~~~~~~~~~~~~~~~
+
+    Implements the low-level algorithms Sphinx uses for the versioning of
+    doctrees.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 import pickle
+import warnings
 from itertools import product, zip_longest
 from operator import itemgetter
 from os import path
-from typing import TYPE_CHECKING, Any, Dict, Iterator
+from typing import Any, Dict, Iterator
 from uuid import uuid4
 
+from docutils import nodes
 from docutils.nodes import Node
 
+from sphinx.deprecation import RemovedInSphinx30Warning
 from sphinx.transforms import SphinxTransform
 
-if TYPE_CHECKING:
+if False:
+    # For type annotation
     from sphinx.application import Sphinx
 
 try:
@@ -33,7 +46,7 @@ def add_uids(doctree: Node, condition: Any) -> Iterator[Node]:
     :param condition:
         A callable which returns either ``True`` or ``False`` for a given node.
     """
-    for node in doctree.findall(condition):
+    for node in doctree.traverse(condition):
         node.uid = uuid4().hex
         yield node
 
@@ -48,8 +61,8 @@ def merge_doctrees(old: Node, new: Node, condition: Any) -> Iterator[Node]:
     :param condition:
         A callable which returns either ``True`` or ``False`` for a given node.
     """
-    old_iter = old.findall(condition)
-    new_iter = new.findall(condition)
+    old_iter = old.traverse(condition)
+    new_iter = new.traverse(condition)
     old_nodes = []
     new_nodes = []
     ratios = {}
@@ -106,7 +119,7 @@ def merge_doctrees(old: Node, new: Node, condition: Any) -> Iterator[Node]:
 
 
 def get_ratio(old: str, new: str) -> float:
-    """Return a "similarity ratio" (in percent) representing the similarity
+    """Return a "similiarity ratio" (in percent) representing the similarity
     between the two strings where 0 is equal and anything above less than equal.
     """
     if not all([old, new]):
@@ -162,6 +175,14 @@ class UIDTransform(SphinxTransform):
             list(add_uids(self.document, env.versioning_condition))
         else:
             list(merge_doctrees(old_doctree, self.document, env.versioning_condition))
+
+
+def prepare(document: nodes.document) -> None:
+    """Simple wrapper for UIDTransform."""
+    warnings.warn('versioning.prepare() is deprecated. Use UIDTransform instead.',
+                  RemovedInSphinx30Warning, stacklevel=2)
+    transform = UIDTransform(document)
+    transform.apply()
 
 
 def setup(app: "Sphinx") -> Dict[str, Any]:

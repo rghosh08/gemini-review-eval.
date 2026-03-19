@@ -1,11 +1,20 @@
-"""Tests util.utils functions."""
+"""
+    test_util_docutils
+    ~~~~~~~~~~~~~~~~~~
+
+    Tests util.utils functions.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import os
 
 from docutils import nodes
 
-from sphinx.util.docutils import (SphinxFileOutput, SphinxTranslator, docutils_namespace,
-                                  new_document, register_node)
+from sphinx.util.docutils import (
+    SphinxFileOutput, SphinxTranslator, docutils_namespace, new_document, register_node
+)
 
 
 def test_register_node():
@@ -37,7 +46,7 @@ def test_SphinxFileOutput(tmpdir):
     output.write(content)
     os.utime(filename, (0, 0))
 
-    # overwrite it again
+    # overrite it again
     output.write(content)
     assert os.stat(filename).st_mtime != 0  # updated
 
@@ -47,11 +56,11 @@ def test_SphinxFileOutput(tmpdir):
     output.write(content)
     os.utime(filename, (0, 0))
 
-    # overwrite it again
+    # overrite it again
     output.write(content)
     assert os.stat(filename).st_mtime == 0  # not updated
 
-    # overwrite it again (content changed)
+    # overrite it again (content changed)
     output.write(content + "; content change")
     assert os.stat(filename).st_mtime != 0  # updated
 

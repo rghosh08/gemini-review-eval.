@@ -1,3 +1,4 @@
+
 .. _contents:
 
 Sphinx documentation contents
@@ -6,21 +7,34 @@ Sphinx documentation contents
 .. toctree::
    :maxdepth: 2
 
-   usage/index
-   tutorial/index
-   development/index
-   man/index
+   intro
 
+   usage/installation
+   usage/quickstart
+   usage/restructuredtext/index
+   usage/markdown
+   usage/configuration
+   usage/builders/index
+   usage/extensions/index
+   usage/theming
+   usage/advanced/intl
+   usage/advanced/setuptools
+   usage/advanced/websupport/index
+
+   man/index
+   theming
    templating
    latex
    extdev/index
-
-   internals/index
+   development/tutorials/index
 
    faq
    glossary
+   devguide
    changes
    examples
+   authors
+
 
 
 Indices and tables

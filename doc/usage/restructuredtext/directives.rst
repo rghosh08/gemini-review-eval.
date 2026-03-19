@@ -48,12 +48,6 @@ tables of contents.  The ``toctree`` directive is the central element.
    to the source directory.  A numeric ``maxdepth`` option may be given to
    indicate the depth of the tree; by default, all levels are included. [#]_
 
-   The representation of "TOC tree" is changed in each output format.  The
-   builders that output multiple files (ex. HTML) treat it as a collection of
-   hyperlinks.  On the other hand, the builders that output a single file (ex.
-   LaTeX, man page, etc.) replace it with the content of the documents on the
-   TOC tree.
-
    Consider this example (taken from the Python docs' library reference index)::
 
       .. toctree::
@@ -114,9 +108,9 @@ tables of contents.  The ``toctree`` directive is the central element.
 
    **Additional options**
 
-   You can use the ``caption`` option to provide a toctree caption and you can
-   use the ``name`` option to provide an implicit target name that can be
-   referenced by using :rst:role:`ref`::
+   You can use ``caption`` option to provide a toctree caption and you can use
+   ``name`` option to provide implicit target name that can be referenced by
+   using :rst:role:`ref`::
 
       .. toctree::
          :caption: Table of Contents
@@ -197,9 +191,9 @@ tables of contents.  The ``toctree`` directive is the central element.
    <metadata>` to let a document be built, but notify Sphinx that it is not
    reachable via a toctree.
 
-   The "root document" (selected by :confval:`root_doc`) is the "root" of the TOC
-   tree hierarchy.  It can be used as the documentation's main page, or as a
-   "full table of contents" if you don't give a ``maxdepth`` option.
+   The "master document" (selected by :confval:`master_doc`) is the "root" of
+   the TOC tree hierarchy.  It can be used as the documentation's main page, or
+   as a "full table of contents" if you don't give a ``maxdepth`` option.
 
    .. versionchanged:: 0.3
       Added "globbing" option.
@@ -246,7 +240,7 @@ The special document names (and pages generated for them) are:
 
 * every name beginning with ``_``
 
-  Though few such names are currently used by Sphinx, you should not
+  Though only few such names are currently used by Sphinx, you should not
   create documents or document-containing directories with such names.  (Using
   ``_`` as a prefix for a custom template directory is fine.)
 
@@ -404,15 +398,10 @@ Showing code examples
            single: sourcecode
 
 There are multiple ways to show syntax-highlighted literal code blocks in
-Sphinx:
-
-* using :ref:`reST doctest blocks <rst-doctest-blocks>`;
-* using :ref:`reST literal blocks <rst-literal-blocks>`, optionally in
-  combination with the :rst:dir:`highlight` directive;
-* using the :rst:dir:`code-block` directive;
-* and using the :rst:dir:`literalinclude` directive.
-
-Doctest blocks can only be used
+Sphinx: using :ref:`reST doctest blocks <rst-doctest-blocks>`; using :ref:`reST
+literal blocks <rst-literal-blocks>`, optionally in combination with the
+:rst:dir:`highlight` directive; using the :rst:dir:`code-block` directive; and
+using the :rst:dir:`literalinclude` directive. Doctest blocks can only be used
 to show interactive Python sessions, while the remaining three can be used for
 other languages. Of these three, literal blocks are useful when an entire
 document, or at least large sections of it, use code blocks with the same
@@ -424,7 +413,7 @@ code blocks using multiple varied syntaxes. Finally, the
 in your documentation.
 
 In all cases, Syntax highlighting is provided by `Pygments
-<https://pygments.org>`_. When using literal blocks, this is configured using
+<http://pygments.org>`_. When using literal blocks, this is configured using
 any :rst:dir:`highlight` directives in the source file. When a ``highlight``
 directive is encountered, it is used until the next ``highlight`` directive is
 encountered. If there is no ``highlight`` directive in the file, the global
@@ -452,7 +441,7 @@ If highlighting with the selected language fails (i.e. Pygments emits an
    want to ensure consistent highlighting, you should fix your version of
    Pygments.
 
-__ https://pygments.org/docs/lexers
+__ http://pygments.org/docs/lexers/
 
 .. rst:directive:: .. highlight:: language
 
@@ -497,12 +486,10 @@ __ https://pygments.org/docs/lexers
          Some Ruby code.
 
    The directive's alias name :rst:dir:`sourcecode` works as well.  This
-   directive takes a language name as an argument.  It can be `any lexer alias
-   supported by Pygments <https://pygments.org/docs/lexers/>`_.  If it is not
-   given, the setting of :rst:dir:`highlight` directive will be used.  If not
-   set, :confval:`highlight_language` will be used.  To display a code example
-   *inline* within other text, rather than as a separate block, you can use the
-   :rst:role:`code` role instead.
+   directive takes a language name as an argument.  It can be any lexer alias
+   supported by Pygments.  If it is not given, the setting of
+   :rst:dir:`highlight` directive will be used.  If not set,
+   :confval:`highlight_language` will be used.
 
    .. versionchanged:: 2.0
       The ``language`` argument becomes optional.
@@ -576,38 +563,19 @@ __ https://pygments.org/docs/lexers
 
            print 'Explicit is better than implicit.'
 
-      In order to cross-reference a code-block using either the
-      :rst:role:`ref` or the :rst:role:`numref` role, it is necessary
-      that both :strong:`name` and :strong:`caption` be defined. The
-      argument of :strong:`name` can then be given to :rst:role:`numref`
-      to generate the cross-reference. Example::
-
-        See :numref:`this-py` for an example.
-
-      When using :rst:role:`ref`, it is possible to generate a cross-reference
-      with only :strong:`name` defined, provided an explicit title is
-      given. Example::
-
-        See :ref:`this code snippet <this-py>` for an example.
-
       .. versionadded:: 1.3
 
    .. rst:directive:option:: dedent: number
-      :type: number or no value
+      :type: number
 
-      Strip indentation characters from the code block.  When number given,
-      leading N characters are removed.  When no argument given, leading spaces
-      are removed via :func:`textwrap.dedent()`.  For example::
+      Strip indentation characters from the code block. For example::
 
          .. code-block:: ruby
-            :linenos:
             :dedent: 4
 
                 some ruby code
 
       .. versionadded:: 1.3
-      .. versionchanged:: 3.5
-         Support automatic dedent.
 
    .. rst:directive:option:: force
       :type: no value
@@ -682,43 +650,9 @@ __ https://pygments.org/docs/lexers
    string are included. The ``start-at`` and ``end-at`` options behave in a
    similar way, but the lines containing the matched string are included.
 
-   ``start-after``/``start-at`` and ``end-before``/``end-at`` can have same string.
-   ``start-after``/``start-at`` filter lines before the line that contains
-   option string (``start-at`` will keep the line). Then ``end-before``/``end-at``
-   filter lines after the line that contains option string (``end-at`` will keep
-   the line and ``end-before`` skip the first line).
-
-   .. note::
-
-      If you want to select only ``[second-section]`` of ini file like the
-      following, you can use ``:start-at: [second-section]`` and
-      ``:end-before: [third-section]``:
-
-      .. code-block:: ini
-
-         [first-section]
-
-         var_in_first=true
-
-         [second-section]
-
-         var_in_second=true
-
-         [third-section]
-
-         var_in_third=true
-
-      Useful cases of these option is working with tag comments.
-      ``:start-after: [initialized]`` and ``:end-before: [initialized]`` options
-      keep lines between comments:
-
-      .. code-block:: py
-
-         if __name__ == "__main__":
-             # [initialize]
-             app.start(":8000")
-             # [initialize]
-
+   With lines selected using ``start-after`` it is still possible to use
+   ``lines``, the first allowed line having by convention the line number
+   ``1``.
 
    When lines have been selected in any of the ways described above, the line
    numbers in ``emphasize-lines`` refer to those selected lines, counted
@@ -767,9 +701,6 @@ __ https://pygments.org/docs/lexers
 
    .. versionchanged:: 2.1
       Added the ``force`` option.
-
-   .. versionchanged:: 3.5
-      Support automatic dedent.
 
 .. _glossary-directive:
 
@@ -834,9 +765,6 @@ Glossary
    .. versionchanged:: 1.4
       Index key for glossary term should be considered *experimental*.
 
-   .. versionchanged:: 4.4
-      In internationalized documentation, the ``:sorted:`` flag sorts
-      according to translated terms.
 
 Meta-information markup
 -----------------------
@@ -945,19 +873,6 @@ mainly contained in information units, such as the language reference.
 
    .. versionchanged:: 1.1
       Added ``see`` and ``seealso`` types, as well as marking main entries.
-
-   .. rubric:: options
-
-   .. rst:directive:option:: name: a label for hyperlink
-      :type: text
-
-      Define implicit target name that can be referenced by using
-      :rst:role:`ref`.  For example::
-
-        .. index:: Python
-           :name: py-index
-
-   .. versionadded:: 3.0
 
 .. rst:role:: index
 
@@ -1224,41 +1139,24 @@ derived forms), but provides enough to allow context-free grammars to be
 displayed in a way that causes uses of a symbol to be rendered as hyperlinks to
 the definition of the symbol.  There is this directive:
 
-.. rst:directive:: .. productionlist:: [productionGroup]
+.. rst:directive:: .. productionlist:: [name]
 
    This directive is used to enclose a group of productions.  Each production
    is given on a single line and consists of a name, separated by a colon from
    the following definition.  If the definition spans multiple lines, each
    continuation line must begin with a colon placed at the same column as in
    the first line.
+
+   The argument to :rst:dir:`productionlist` serves to distinguish different
+   sets of production lists that belong to different grammars.
+
    Blank lines are not allowed within ``productionlist`` directive arguments.
 
    The definition can contain token names which are marked as interpreted text
-   (e.g., "``sum ::= `integer` "+" `integer```") -- this generates
+   (e.g. ``sum ::= `integer` "+" `integer```) -- this generates
    cross-references to the productions of these tokens.  Outside of the
    production list, you can reference to token productions using
    :rst:role:`token`.
-
-   The *productionGroup* argument to :rst:dir:`productionlist` serves to
-   distinguish different sets of production lists that belong to different
-   grammars.  Multiple production lists with the same *productionGroup* thus
-   define rules in the same scope.
-
-   Inside of the production list, tokens implicitly refer to productions
-   from the current group. You can refer to the production of another
-   grammar by prefixing the token with its group name and a colon, e.g,
-   "``otherGroup:sum``". If the group of the token should not be shown in
-   the production, it can be prefixed by a tilde, e.g.,
-   "``~otherGroup:sum``". To refer to a production from an unnamed
-   grammar, the token should be prefixed by a colon, e.g., "``:sum``".
-
-   Outside of the production list,
-   if you have given a *productionGroup* argument you must prefix the
-   token name in the cross-reference with the group name and a colon,
-   e.g., "``myGroup:sum``" instead of just "``sum``".
-   If the group should not be shown in the title of the link either
-   an explicit title can be given (e.g., "``myTitle <myGroup:sum>``"),
-   or the target can be prefixed with a tilde (e.g., "``~myGroup:sum``").
 
    Note that no further reST parsing is done in the production, so that you
    don't have to escape ``*`` or ``|`` characters.

@@ -57,29 +57,29 @@ Once configured, call this by calling the relevant command on ``setup.py``::
 Options for setuptools integration
 ----------------------------------
 
-.. setuptools-confval:: fresh-env
+.. confval:: fresh-env
 
    A boolean that determines whether the saved environment should be discarded
    on build. Default is false.
 
    This can also be set by passing the `-E` flag to ``setup.py``:
 
-   .. code-block:: console
+   .. code-block:: bash
 
       $ python setup.py build_sphinx -E
 
-.. setuptools-confval:: all-files
+.. confval:: all-files
 
    A boolean that determines whether all files should be built from scratch.
    Default is false.
 
    This can also be set by passing the `-a` flag to ``setup.py``:
 
-   .. code-block:: console
+   .. code-block:: bash
 
       $ python setup.py build_sphinx -a
 
-.. setuptools-confval:: source-dir
+.. confval:: source-dir
 
    The target source directory. This can be relative to the ``setup.py`` or
    ``setup.cfg`` file, or it can be absolute.  It defaults to ``./doc`` or
@@ -88,16 +88,16 @@ Options for setuptools integration
 
    This can also be set by passing the `-s` flag to ``setup.py``:
 
-   .. code-block:: console
+   .. code-block:: bash
 
       $ python setup.py build_sphinx -s $SOURCE_DIR
 
-.. setuptools-confval:: build-dir
+.. confval:: build-dir
 
    The target build directory. This can be relative to the ``setup.py`` or
    ``setup.cfg`` file, or it can be absolute. Default is ``./build/sphinx``.
 
-.. setuptools-confval:: config-dir
+.. confval:: config-dir
 
    Location of the configuration directory. This can be relative to the
    ``setup.py`` or ``setup.cfg`` file, or it can be absolute. Default is to use
@@ -105,83 +105,83 @@ Options for setuptools integration
 
    This can also be set by passing the `-c` flag to ``setup.py``:
 
-   .. code-block:: console
+   .. code-block:: bash
 
       $ python setup.py build_sphinx -c $CONFIG_DIR
 
    .. versionadded:: 1.0
 
-.. setuptools-confval:: builder
+.. confval:: builder
 
    The builder or list of builders to use. Default is ``html``.
 
    This can also be set by passing the `-b` flag to ``setup.py``:
 
-   .. code-block:: console
+   .. code-block:: bash
 
       $ python setup.py build_sphinx -b $BUILDER
 
    .. versionchanged:: 1.6
       This can now be a comma- or space-separated list of builders
 
-.. setuptools-confval:: warning-is-error
+.. confval:: warning-is-error
 
    A boolean that ensures Sphinx warnings will result in a failed build.
    Default is false.
 
    This can also be set by passing the `-W` flag to ``setup.py``:
 
-   .. code-block:: console
+   .. code-block:: bash
 
       $ python setup.py build_sphinx -W
 
    .. versionadded:: 1.5
 
-.. setuptools-confval:: project
+.. confval:: project
 
    The documented project's name. Default is ``''``.
 
    .. versionadded:: 1.0
 
-.. setuptools-confval:: version
+.. confval:: version
 
    The short X.Y version. Default is ``''``.
 
    .. versionadded:: 1.0
 
-.. setuptools-confval:: release
+.. confval:: release
 
    The full version, including alpha/beta/rc tags. Default is ``''``.
 
    .. versionadded:: 1.0
 
-.. setuptools-confval:: today
+.. confval:: today
 
    How to format the current date, used as the replacement for ``|today|``.
    Default is ``''``.
 
    .. versionadded:: 1.0
 
-.. setuptools-confval:: link-index
+.. confval:: link-index
 
-   A boolean that ensures index.html will be linked to the root doc. Default
+   A boolean that ensures index.html will be linked to the master doc. Default
    is false.
 
    This can also be set by passing the `-i` flag to ``setup.py``:
 
-   .. code-block:: console
+   .. code-block:: bash
 
       $ python setup.py build_sphinx -i
 
    .. versionadded:: 1.0
 
-.. setuptools-confval:: copyright
+.. confval:: copyright
 
    The copyright string. Default is ``''``.
 
    .. versionadded:: 1.3
 
-.. setuptools-confval:: nitpicky
+.. confval:: nitpicky
 
    Run in nit-picky mode.  Currently, this generates warnings for all missing
    references.  See the config value :confval:`nitpick_ignore` for a way to
@@ -189,7 +189,7 @@ Options for setuptools integration
 
    .. versionadded:: 1.8
 
-.. setuptools-confval:: pdb
+.. confval:: pdb
 
    A boolean to configure ``pdb`` on exception. Default is false.
 

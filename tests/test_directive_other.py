@@ -1,4 +1,12 @@
-"""Test the other directives."""
+"""
+    test_directive_other
+    ~~~~~~~~~~~~~~~~~~~~
+
+    Test the other directives.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import pytest
 from docutils import nodes
@@ -116,23 +124,6 @@ def test_toctree_glob_and_url(app):
     assert_node(doctree[0][0],
                 entries=[(None, 'https://example.com/?q=sphinx')],
                 includefiles=[])
-
-
-@pytest.mark.sphinx(testroot='toctree-glob')
-def test_reversed_toctree(app):
-    text = (".. toctree::\n"
-            "   :reversed:\n"
-            "\n"
-            "   foo\n"
-            "   bar/index\n"
-            "   baz\n")
-
-    app.env.find_files(app.config, app.builder)
-    doctree = restructuredtext.parse(app, text, 'index')
-    assert_node(doctree, [nodes.document, nodes.compound, addnodes.toctree])
-    assert_node(doctree[0][0],
-                entries=[(None, 'baz'), (None, 'bar/index'), (None, 'foo')],
-                includefiles=['baz', 'bar/index', 'foo'])
 
 
 @pytest.mark.sphinx(testroot='toctree-glob')

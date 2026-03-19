@@ -1,17 +1,30 @@
-"""The changeset domain."""
+"""
+    sphinx.domains.changeset
+    ~~~~~~~~~~~~~~~~~~~~~~~~
 
-from typing import TYPE_CHECKING, Any, Dict, List, NamedTuple, cast
+    The changeset domain.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
+from collections import namedtuple
+from typing import Any, Dict, List
+from typing import cast
 
 from docutils import nodes
 from docutils.nodes import Node
 
 from sphinx import addnodes
+from sphinx import locale
+from sphinx.deprecation import DeprecatedDict, RemovedInSphinx30Warning
 from sphinx.domains import Domain
 from sphinx.locale import _
 from sphinx.util.docutils import SphinxDirective
-from sphinx.util.typing import OptionSpec
 
-if TYPE_CHECKING:
+
+if False:
+    # For type annotation
     from sphinx.application import Sphinx
     from sphinx.environment import BuildEnvironment
 
@@ -28,14 +41,17 @@ versionlabel_classes = {
     'deprecated':       'deprecated',
 }
 
+locale.versionlabels = DeprecatedDict(
+    versionlabels,
+    'sphinx.locale.versionlabels is deprecated. '
+    'Please use sphinx.domains.changeset.versionlabels instead.',
+    RemovedInSphinx30Warning
+)
 
-class ChangeSet(NamedTuple):
-    type: str
-    docname: str
-    lineno: int
-    module: str
-    descname: str
-    content: str
+
+# TODO: move to typing.NamedTuple after dropping py35 support (see #5958)
+ChangeSet = namedtuple('ChangeSet',
+                       ['type', 'docname', 'lineno', 'module', 'descname', 'content'])
 
 
 class VersionChange(SphinxDirective):
@@ -46,7 +62,7 @@ class VersionChange(SphinxDirective):
     required_arguments = 1
     optional_arguments = 1
     final_argument_whitespace = True
-    option_spec: OptionSpec = {}
+    option_spec = {}  # type: Dict
 
     def run(self) -> List[Node]:
         node = addnodes.versionmodified()
@@ -66,10 +82,8 @@ class VersionChange(SphinxDirective):
         if self.content:
             self.state.nested_parse(self.content, self.content_offset, node)
         classes = ['versionmodified', versionlabel_classes[self.name]]
-        if len(node) > 0 and isinstance(node[0], nodes.paragraph):
-            # the contents start with a paragraph
-            if node[0].rawsource:
-                # make the first paragraph translatable
+        if len(node):
+            if isinstance(node[0], nodes.paragraph) and node[0].rawsource:
                 content = nodes.inline(node[0].rawsource, translatable=True)
                 content.source = node[0].source
                 content.line = node[0].line
@@ -78,23 +92,17 @@ class VersionChange(SphinxDirective):
 
             para = cast(nodes.paragraph, node[0])
             para.insert(0, nodes.inline('', '%s: ' % text, classes=classes))
-        elif len(node) > 0:
-            # the contents do not starts with a paragraph
-            para = nodes.paragraph('', '',
-                                   nodes.inline('', '%s: ' % text, classes=classes),
-                                   translatable=False)
-            node.insert(0, para)
         else:
-            # the contents are empty
             para = nodes.paragraph('', '',
-                                   nodes.inline('', '%s.' % text, classes=classes),
+                                   nodes.inline('', '%s.' % text,
+                                                classes=classes),
                                    translatable=False)
             node.append(para)
 
         domain = cast(ChangeSetDomain, self.env.get_domain('changeset'))
         domain.note_changeset(node)
 
-        ret: List[Node] = [node]
+        ret = [node]  # type: List[Node]
         ret += messages
         return ret
 
@@ -105,9 +113,9 @@ class ChangeSetDomain(Domain):
     name = 'changeset'
     label = 'changeset'
 
-    initial_data: Dict = {
+    initial_data = {
         'changes': {},      # version -> list of ChangeSet
-    }
+    }  # type: Dict
 
     @property
     def changesets(self) -> Dict[str, List[ChangeSet]]:
@@ -122,7 +130,7 @@ class ChangeSetDomain(Domain):
         self.changesets.setdefault(version, []).append(changeset)
 
     def clear_doc(self, docname: str) -> None:
-        for changes in self.changesets.values():
+        for version, changes in self.changesets.items():
             for changeset in changes[:]:
                 if changeset.docname == docname:
                     changes.remove(changeset)

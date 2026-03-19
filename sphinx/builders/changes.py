@@ -1,8 +1,17 @@
-"""Changelog builder."""
+"""
+    sphinx.builders.changes
+    ~~~~~~~~~~~~~~~~~~~~~~~
+
+    Changelog builder.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import html
 from os import path
-from typing import Any, Dict, List, Tuple, cast
+from typing import Any, Dict, List, Tuple
+from typing import cast
 
 from sphinx import package_dir
 from sphinx.application import Sphinx
@@ -14,6 +23,7 @@ from sphinx.util import logging
 from sphinx.util.console import bold  # type: ignore
 from sphinx.util.fileutil import copy_asset_file
 from sphinx.util.osutil import ensuredir, os_path
+
 
 logger = logging.getLogger(__name__)
 
@@ -43,9 +53,9 @@ class ChangesBuilder(Builder):
     def write(self, *ignored: Any) -> None:
         version = self.config.version
         domain = cast(ChangeSetDomain, self.env.get_domain('changeset'))
-        libchanges: Dict[str, List[Tuple[str, str, int]]] = {}
-        apichanges: List[Tuple[str, str, int]] = []
-        otherchanges: Dict[Tuple[str, str], List[Tuple[str, str, int]]] = {}
+        libchanges = {}     # type: Dict[str, List[Tuple[str, str, int]]]
+        apichanges = []     # type: List[Tuple[str, str, int]]
+        otherchanges = {}   # type: Dict[Tuple[str, str], List[Tuple[str, str, int]]]
 
         changesets = domain.get_changesets_for(version)
         if not changesets:
@@ -140,7 +150,7 @@ class ChangesBuilder(Builder):
 
     def hl(self, text: str, version: str) -> str:
         text = html.escape(text)
-        for directive in ('versionchanged', 'versionadded', 'deprecated'):
+        for directive in ['versionchanged', 'versionadded', 'deprecated']:
             text = text.replace('.. %s:: %s' % (directive, version),
                                 '<b>.. %s:: %s</b>' % (directive, version))
         return text

@@ -7,9 +7,3 @@
 
 .. automodule:: autodoc_dummy_bar
    :members:
-
-.. autofunction:: target.typehints.incr
-
-.. autofunction:: target.overload.sum
-
-.. autofunction:: target.typehints.tuple_args

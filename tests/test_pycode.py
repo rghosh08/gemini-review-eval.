@@ -1,16 +1,22 @@
-"""Test pycode."""
+"""
+    test_pycode
+    ~~~~~~~~~~~
+
+    Test pycode.
+
+    :copyright: Copyright 2007-2016 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import os
 import sys
-
 import pytest
 
 import sphinx
-from sphinx.errors import PycodeError
 from sphinx.pycode import ModuleAnalyzer
+from sphinx.errors import PycodeError
 
 SPHINX_MODULE_PATH = os.path.splitext(sphinx.__file__)[0] + '.py'
-
 
 def test_ModuleAnalyzer_get_module_source():
     assert ModuleAnalyzer.get_module_source('sphinx') == (sphinx.__file__, sphinx.__loader__.get_source('sphinx'))
@@ -20,7 +26,7 @@ def test_ModuleAnalyzer_get_module_source():
         ModuleAnalyzer.get_module_source('builtins')
     with pytest.raises(PycodeError):
         ModuleAnalyzer.get_module_source('itertools')
-
+        
 
 def test_ModuleAnalyzer_for_string():
     analyzer = ModuleAnalyzer.for_string('print("Hello world")', 'module_name')
@@ -183,18 +189,3 @@ def test_ModuleAnalyzer_find_attr_docs():
                                  'Qux': 15,
                                  'Qux.attr1': 16,
                                  'Qux.attr2': 17}
-
-
-@pytest.mark.skipif(sys.version_info < (3, 8),
-                    reason='posonlyargs are available since python3.8.')
-def test_ModuleAnalyzer_find_attr_docs_for_posonlyargs_method():
-    code = ('class Foo(object):\n'
-            '    def __init__(self, /):\n'
-            '       self.attr = None  #: attribute comment\n')
-    analyzer = ModuleAnalyzer.for_string(code, 'module')
-    docs = analyzer.find_attr_docs()
-    assert set(docs) == {('Foo', 'attr')}
-    assert docs[('Foo', 'attr')] == ['attribute comment', '']
-    assert analyzer.tagorder == {'Foo': 0,
-                                 'Foo.__init__': 1,
-                                 'Foo.attr': 2}

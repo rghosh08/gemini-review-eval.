@@ -1,9 +1,17 @@
-"""Docutils node-related utility functions for Sphinx."""
+"""
+    sphinx.util.nodes
+    ~~~~~~~~~~~~~~~~~
+
+    Docutils node-related utility functions for Sphinx.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import re
-import unicodedata
-from typing import (TYPE_CHECKING, Any, Callable, Iterable, List, Optional, Set, Tuple, Type,
-                    Union, cast)
+import warnings
+from typing import Any, Callable, Iterable, List, Set, Tuple
+from typing import cast
 
 from docutils import nodes
 from docutils.nodes import Element, Node
@@ -12,14 +20,16 @@ from docutils.parsers.rst.states import Inliner
 from docutils.statemachine import StringList
 
 from sphinx import addnodes
+from sphinx.deprecation import RemovedInSphinx40Warning
 from sphinx.locale import __
 from sphinx.util import logging
 
-if TYPE_CHECKING:
+if False:
+    # For type annotation
+    from typing import Type  # for python3.5.1
     from sphinx.builders import Builder
-    from sphinx.domain import IndexEntry
     from sphinx.environment import BuildEnvironment
-    from sphinx.util.tags import Tags
+    from sphinx.utils.tags import Tags
 
 logger = logging.getLogger(__name__)
 
@@ -30,16 +40,16 @@ caption_ref_re = explicit_title_re  # b/w compat alias
 
 
 class NodeMatcher:
-    """A helper class for Node.findall().
+    """A helper class for Node.traverse().
 
-    It checks that the given node is an instance of the specified node-classes and
-    has the specified node-attributes.
+    It checks that given node is an instance of specified node-classes and it has
+    specified node-attributes.
 
     For example, following example searches ``reference`` node having ``refdomain``
     and ``reftype`` attributes::
 
         matcher = NodeMatcher(nodes.reference, refdomain='std', reftype='citation')
-        doctree.findall(matcher)
+        doctree.traverse(matcher)
         # => [<reference ...>, <reference ...>, ...]
 
     A special value ``typing.Any`` matches any kind of node-attributes.  For example,
@@ -47,12 +57,12 @@ class NodeMatcher:
 
         from typing import Any
         matcher = NodeMatcher(nodes.reference, refdomain=Any)
-        doctree.findall(matcher)
+        doctree.traverse(matcher)
         # => [<reference ...>, <reference ...>, ...]
     """
 
-    def __init__(self, *node_classes: Type[Node], **attrs: Any) -> None:
-        self.classes = node_classes
+    def __init__(self, *classes: "Type[Node]", **attrs: Any) -> None:
+        self.classes = classes
         self.attrs = attrs
 
     def match(self, node: Node) -> bool:
@@ -83,7 +93,7 @@ class NodeMatcher:
 
 def get_full_module_name(node: Node) -> str:
     """
-    Return full module dotted path like: 'docutils.nodes.paragraph'
+    return full module dotted path like: 'docutils.nodes.paragraph'
 
     :param nodes.Node node: target node
     :return: full module dotted path
@@ -139,14 +149,9 @@ def apply_source_workaround(node: Element) -> None:
         logger.debug('[i18n] PATCH: %r to have rawsource: %s',
                      get_full_module_name(node), repr_domxml(node))
         # strip classifier from rawsource of term
-        for classifier in reversed(list(node.parent.findall(nodes.classifier))):
+        for classifier in reversed(list(node.parent.traverse(nodes.classifier))):
             node.rawsource = re.sub(r'\s*:\s*%s' % re.escape(classifier.astext()),
                                     '', node.rawsource)
-    if isinstance(node, nodes.topic) and node.source is None:
-        # docutils-0.18 does not fill the source attribute of topic
-        logger.debug('[i18n] PATCH: %r to have source, line: %s',
-                     get_full_module_name(node), repr_domxml(node))
-        node.source, node.line = node.parent.source, node.parent.line
 
     # workaround: literal_block under bullet list (#4913)
     if isinstance(node, nodes.literal_block) and node.source is None:
@@ -168,7 +173,7 @@ def apply_source_workaround(node: Element) -> None:
     ))):
         logger.debug('[i18n] PATCH: %r to have source and line: %s',
                      get_full_module_name(node), repr_domxml(node))
-        node.source = get_node_source(node) or ''
+        node.source = get_node_source(node)
         node.line = 0  # need fix docutils to get `node.line`
         return
 
@@ -194,11 +199,7 @@ def is_translatable(node: Node) -> bool:
     if isinstance(node, addnodes.translatable):
         return True
 
-    # image node marked as translatable or having alt text
-    if isinstance(node, nodes.image) and (node.get('translatable') or node.get('alt')):
-        return True
-
-    if isinstance(node, nodes.Inline) and 'translatable' not in node:  # type: ignore
+    if isinstance(node, nodes.Inline) and 'translatable' not in node:
         # inline node must not be translated if 'translatable' is not set
         return False
 
@@ -225,11 +226,12 @@ def is_translatable(node: Node) -> bool:
             return False
         return True
 
-    if is_pending_meta(node) or isinstance(node, addnodes.meta):
-        # docutils-0.17 or older
+    if isinstance(node, nodes.image) and node.get('translatable'):
         return True
-    elif isinstance(node, addnodes.docutils_meta):
-        # docutils-0.18+
+
+    if isinstance(node, addnodes.meta):
+        return True
+    if is_pending_meta(node):
         return True
 
     return False
@@ -238,7 +240,6 @@ def is_translatable(node: Node) -> bool:
 LITERAL_TYPE_NODES = (
     nodes.literal_block,
     nodes.doctest_block,
-    nodes.math_block,
     nodes.raw,
 )
 IMAGE_TYPE_NODES = (
@@ -251,7 +252,7 @@ META_TYPE_NODES = (
 
 def extract_messages(doctree: Element) -> Iterable[Tuple[Element, str]]:
     """Extract translatable messages from a document tree."""
-    for node in doctree.findall(is_translatable):  # type: Element
+    for node in doctree.traverse(is_translatable):  # type: nodes.Element
         if isinstance(node, addnodes.translatable):
             for msg in node.extract_original_messages():
                 yield node, msg
@@ -260,22 +261,14 @@ def extract_messages(doctree: Element) -> Iterable[Tuple[Element, str]]:
             msg = node.rawsource
             if not msg:
                 msg = node.astext()
-        elif isinstance(node, nodes.image):
+        elif isinstance(node, IMAGE_TYPE_NODES):
+            msg = '.. image:: %s' % node['uri']
             if node.get('alt'):
-                yield node, node['alt']
-            if node.get('translatable'):
-                msg = '.. image:: %s' % node['uri']
-            else:
-                msg = ''
+                msg += '\n   :alt: %s' % node['alt']
         elif isinstance(node, META_TYPE_NODES):
-            # docutils-0.17 or older
             msg = node.rawcontent
         elif isinstance(node, nodes.pending) and is_pending_meta(node):
-            # docutils-0.17 or older
             msg = node.details['nodes'][0].rawcontent
-        elif isinstance(node, addnodes.docutils_meta):
-            # docutils-0.18+
-            msg = node["content"]
         else:
             msg = node.rawsource.replace('\n', ' ').strip()
 
@@ -284,14 +277,20 @@ def extract_messages(doctree: Element) -> Iterable[Tuple[Element, str]]:
             yield node, msg
 
 
-def get_node_source(node: Element) -> Optional[str]:
+def find_source_node(node: Element) -> str:
+    warnings.warn('find_source_node() is deprecated.',
+                  RemovedInSphinx40Warning)
+    return get_node_source(node)
+
+
+def get_node_source(node: Element) -> str:
     for pnode in traverse_parent(node):
         if pnode.source:
             return pnode.source
     return None
 
 
-def get_node_line(node: Element) -> Optional[int]:
+def get_node_line(node: Element) -> int:
     for pnode in traverse_parent(node):
         if pnode.line:
             return pnode.line
@@ -305,7 +304,7 @@ def traverse_parent(node: Element, cls: Any = None) -> Iterable[Element]:
         node = node.parent
 
 
-def get_prev_node(node: Node) -> Optional[Node]:
+def get_prev_node(node: Node) -> Node:
     pos = node.parent.index(node)
     if pos > 0:
         return node.parent[pos - 1]
@@ -313,10 +312,9 @@ def get_prev_node(node: Node) -> Optional[Node]:
         return None
 
 
-def traverse_translatable_index(doctree: Element) -> Iterable[Tuple[Element, List["IndexEntry"]]]:  # NOQA
+def traverse_translatable_index(doctree: Element) -> Iterable[Tuple[Element, List[str]]]:
     """Traverse translatable index node from a document tree."""
-    matcher = NodeMatcher(addnodes.index, inline=False)
-    for node in doctree.findall(matcher):  # type: addnodes.index
+    for node in doctree.traverse(NodeMatcher(addnodes.index, inline=False)):  # type: addnodes.index  # NOQA
         if 'raw_entries' in node:
             entries = node['raw_entries']
         else:
@@ -346,9 +344,9 @@ def nested_parse_with_titles(state: Any, content: StringList, node: Node) -> str
 def clean_astext(node: Element) -> str:
     """Like node.astext(), but ignore images."""
     node = node.deepcopy()
-    for img in node.findall(nodes.image):
+    for img in node.traverse(nodes.image):
         img['alt'] = ''
-    for raw in list(node.findall(nodes.raw)):
+    for raw in node.traverse(nodes.raw):
         raw.parent.remove(raw)
     return node.astext()
 
@@ -366,11 +364,10 @@ indextypes = [
 ]
 
 
-def process_index_entry(entry: str, targetid: str
-                        ) -> List[Tuple[str, str, str, str, Optional[str]]]:
+def process_index_entry(entry: str, targetid: str) -> List[Tuple[str, str, str, str, str]]:
     from sphinx.domains.python import pairindextypes
 
-    indexentries: List[Tuple[str, str, str, str, Optional[str]]] = []
+    indexentries = []  # type: List[Tuple[str, str, str, str, str]]
     entry = entry.strip()
     oentry = entry
     main = ''
@@ -413,7 +410,7 @@ def inline_all_toctrees(builder: "Builder", docnameset: Set[str], docname: str,
     Record all docnames in *docnameset*, and output docnames with *colorfunc*.
     """
     tree = cast(nodes.document, tree.deepcopy())
-    for toctreenode in list(tree.findall(addnodes.toctree)):
+    for toctreenode in tree.traverse(addnodes.toctree):
         newnodes = []
         includefiles = map(str, toctreenode['includefiles'])
         for includefile in includefiles:
@@ -431,85 +428,12 @@ def inline_all_toctrees(builder: "Builder", docnameset: Set[str], docname: str,
                 else:
                     sof = addnodes.start_of_file(docname=includefile)
                     sof.children = subtree.children
-                    for sectionnode in sof.findall(nodes.section):
+                    for sectionnode in sof.traverse(nodes.section):
                         if 'docname' not in sectionnode:
                             sectionnode['docname'] = includefile
                     newnodes.append(sof)
         toctreenode.parent.replace(toctreenode, newnodes)
     return tree
-
-
-def _make_id(string: str) -> str:
-    """Convert `string` into an identifier and return it.
-
-    This function is a modified version of ``docutils.nodes.make_id()`` of
-    docutils-0.16.
-
-    Changes:
-
-    * Allow to use capital alphabet characters
-    * Allow to use dots (".") and underscores ("_") for an identifier
-      without a leading character.
-
-    # Author: David Goodger <goodger@python.org>
-    # Maintainer: docutils-develop@lists.sourceforge.net
-    # Copyright: This module has been placed in the public domain.
-    """
-    id = string.translate(_non_id_translate_digraphs)
-    id = id.translate(_non_id_translate)
-    # get rid of non-ascii characters.
-    # 'ascii' lowercase to prevent problems with turkish locale.
-    id = unicodedata.normalize('NFKD', id).encode('ascii', 'ignore').decode('ascii')
-    # shrink runs of whitespace and replace by hyphen
-    id = _non_id_chars.sub('-', ' '.join(id.split()))
-    id = _non_id_at_ends.sub('', id)
-    return str(id)
-
-
-_non_id_chars = re.compile('[^a-zA-Z0-9._]+')
-_non_id_at_ends = re.compile('^[-0-9._]+|-+$')
-_non_id_translate = {
-    0x00f8: 'o',       # o with stroke
-    0x0111: 'd',       # d with stroke
-    0x0127: 'h',       # h with stroke
-    0x0131: 'i',       # dotless i
-    0x0142: 'l',       # l with stroke
-    0x0167: 't',       # t with stroke
-    0x0180: 'b',       # b with stroke
-    0x0183: 'b',       # b with topbar
-    0x0188: 'c',       # c with hook
-    0x018c: 'd',       # d with topbar
-    0x0192: 'f',       # f with hook
-    0x0199: 'k',       # k with hook
-    0x019a: 'l',       # l with bar
-    0x019e: 'n',       # n with long right leg
-    0x01a5: 'p',       # p with hook
-    0x01ab: 't',       # t with palatal hook
-    0x01ad: 't',       # t with hook
-    0x01b4: 'y',       # y with hook
-    0x01b6: 'z',       # z with stroke
-    0x01e5: 'g',       # g with stroke
-    0x0225: 'z',       # z with hook
-    0x0234: 'l',       # l with curl
-    0x0235: 'n',       # n with curl
-    0x0236: 't',       # t with curl
-    0x0237: 'j',       # dotless j
-    0x023c: 'c',       # c with stroke
-    0x023f: 's',       # s with swash tail
-    0x0240: 'z',       # z with swash tail
-    0x0247: 'e',       # e with stroke
-    0x0249: 'j',       # j with stroke
-    0x024b: 'q',       # q with hook tail
-    0x024d: 'r',       # r with stroke
-    0x024f: 'y',       # y with stroke
-}
-_non_id_translate_digraphs = {
-    0x00df: 'sz',      # ligature sz
-    0x00e6: 'ae',      # ae
-    0x0153: 'oe',      # ligature oe
-    0x0238: 'db',      # db digraph
-    0x0239: 'qp',      # qp digraph
-}
 
 
 def make_id(env: "BuildEnvironment", document: nodes.document,
@@ -519,18 +443,14 @@ def make_id(env: "BuildEnvironment", document: nodes.document,
     if prefix:
         idformat = prefix + "-%s"
     else:
-        idformat = (document.settings.id_prefix or "id") + "%s"
+        idformat = document.settings.id_prefix + "%s"
 
     # try to generate node_id by *term*
     if prefix and term:
-        node_id = _make_id(idformat % term)
+        node_id = nodes.make_id(idformat % term)
         if node_id == prefix:
             # *term* is not good to generate a node_id.
             node_id = None
-    elif term:
-        node_id = _make_id(term)
-        if node_id == '':
-            node_id = None  # fallback to None
 
     while node_id is None or node_id in document.ids:
         node_id = idformat % env.new_serialno(prefix)
@@ -538,19 +458,8 @@ def make_id(env: "BuildEnvironment", document: nodes.document,
     return node_id
 
 
-def find_pending_xref_condition(node: addnodes.pending_xref, condition: str
-                                ) -> Optional[Element]:
-    """Pick matched pending_xref_condition node up from the pending_xref."""
-    for subnode in node:
-        if (isinstance(subnode, addnodes.pending_xref_condition) and
-                subnode.get('condition') == condition):
-            return subnode
-    else:
-        return None
-
-
 def make_refnode(builder: "Builder", fromdocname: str, todocname: str, targetid: str,
-                 child: Union[Node, List[Node]], title: str = None) -> nodes.reference:
+                 child: Node, title: str = None) -> nodes.reference:
     """Shortcut to create a reference node."""
     node = nodes.reference('', '', internal=True)
     if fromdocname == todocname and targetid:
@@ -563,7 +472,7 @@ def make_refnode(builder: "Builder", fromdocname: str, todocname: str, targetid:
             node['refuri'] = builder.get_relative_uri(fromdocname, todocname)
     if title:
         node['reftitle'] = title
-    node += child
+    node.append(child)
     return node
 
 
@@ -593,22 +502,20 @@ NON_SMARTQUOTABLE_PARENT_NODES = (
 
 
 def is_smartquotable(node: Node) -> bool:
-    """Check whether the node is smart-quotable or not."""
-    for pnode in traverse_parent(node.parent):
-        if isinstance(pnode, NON_SMARTQUOTABLE_PARENT_NODES):
-            return False
-        elif pnode.get('support_smartquotes', None) is False:
-            return False
-
-    if getattr(node, 'support_smartquotes', None) is False:
+    """Check the node is smart-quotable or not."""
+    if isinstance(node.parent, NON_SMARTQUOTABLE_PARENT_NODES):
         return False
-
-    return True
+    elif node.parent.get('support_smartquotes', None) is False:
+        return False
+    elif getattr(node, 'support_smartquotes', None) is False:
+        return False
+    else:
+        return True
 
 
 def process_only_nodes(document: Node, tags: "Tags") -> None:
-    """Filter ``only`` nodes which do not match *tags*."""
-    for node in document.findall(addnodes.only):
+    """Filter ``only`` nodes which does not match *tags*."""
+    for node in document.traverse(addnodes.only):
         try:
             ret = tags.eval_condition(node['expr'])
         except Exception as err:
@@ -626,12 +533,10 @@ def process_only_nodes(document: Node, tags: "Tags") -> None:
                 node.replace_self(nodes.comment())
 
 
-def _new_copy(self: Element) -> Element:
-    """monkey-patch Element.copy to copy the rawsource and line
-    for docutils-0.16 or older versions.
+# monkey-patch Element.copy to copy the rawsource and line
+# for docutils-0.14 or older versions.
 
-    refs: https://sourceforge.net/p/docutils/patches/165/
-    """
+def _new_copy(self: Element) -> Element:
     newnode = self.__class__(self.rawsource, **self.attributes)
     if isinstance(self, nodes.Element):
         newnode.source = self.source

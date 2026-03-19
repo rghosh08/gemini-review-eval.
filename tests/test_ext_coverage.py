@@ -1,4 +1,12 @@
-"""Test the coverage builder."""
+"""
+    test_coverage
+    ~~~~~~~~~~~~~
+
+    Test the coverage builder.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import pickle
 
@@ -9,7 +17,7 @@ import pytest
 def test_build(app, status, warning):
     app.builder.build_all()
 
-    py_undoc = (app.outdir / 'python.txt').read_text()
+    py_undoc = (app.outdir / 'python.txt').text()
     assert py_undoc.startswith('Undocumented Python objects\n'
                                '===========================\n')
     assert 'autodoc_target\n--------------\n' in py_undoc
@@ -20,15 +28,13 @@ def test_build(app, status, warning):
 
     assert ' * mod -- No module named mod'  # in the "failed import" section
 
-    assert "undocumented  py" not in status.getvalue()
-
-    c_undoc = (app.outdir / 'c.txt').read_text()
+    c_undoc = (app.outdir / 'c.txt').text()
     assert c_undoc.startswith('Undocumented C API elements\n'
                               '===========================\n')
     assert 'api.h' in c_undoc
     assert ' * Py_SphinxTest' in c_undoc
 
-    undoc_py, undoc_c = pickle.loads((app.outdir / 'undoc.pickle').read_bytes())
+    undoc_py, undoc_c = pickle.loads((app.outdir / 'undoc.pickle').bytes())
     assert len(undoc_c) == 1
     # the key is the full path to the header file, which isn't testable
     assert list(undoc_c.values())[0] == {('function', 'Py_SphinxTest')}
@@ -40,13 +46,11 @@ def test_build(app, status, warning):
     assert 'Class' in undoc_py['autodoc_target']['classes']
     assert 'undocmeth' in undoc_py['autodoc_target']['classes']['Class']
 
-    assert "undocumented  c" not in status.getvalue()
-
 
 @pytest.mark.sphinx('coverage', testroot='ext-coverage')
 def test_coverage_ignore_pyobjects(app, status, warning):
     app.builder.build_all()
-    actual = (app.outdir / 'python.txt').read_text()
+    actual = (app.outdir / 'python.txt').text()
     expected = '''Undocumented Python objects
 ===========================
 coverage_not_ignored
@@ -60,28 +64,3 @@ Classes:
 
 '''
     assert actual == expected
-
-
-@pytest.mark.sphinx('coverage', confoverrides={'coverage_show_missing_items': True})
-def test_show_missing_items(app, status, warning):
-    app.builder.build_all()
-
-    assert "undocumented" in status.getvalue()
-
-    assert "py  function  raises" in status.getvalue()
-    assert "py  class     Base" in status.getvalue()
-    assert "py  method    Class.roger" in status.getvalue()
-
-    assert "c   api       Py_SphinxTest [ function]" in status.getvalue()
-
-
-@pytest.mark.sphinx('coverage', confoverrides={'coverage_show_missing_items': True})
-def test_show_missing_items_quiet(app, status, warning):
-    app.quiet = True
-    app.builder.build_all()
-
-    assert "undocumented python function: autodoc_target :: raises" in warning.getvalue()
-    assert "undocumented python class: autodoc_target :: Base" in warning.getvalue()
-    assert "undocumented python method: autodoc_target :: Class :: roger" in warning.getvalue()
-
-    assert "undocumented c api: Py_SphinxTest [function]" in warning.getvalue()

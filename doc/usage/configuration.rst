@@ -18,13 +18,13 @@ and output behavior.
   directory to adjust `Docutils`_ configuration if not otherwise overridden or
   set by Sphinx.
 
-  .. _`docutils`: https://docutils.sourceforge.io/
-  .. _`docutils.conf`: https://docutils.sourceforge.io/docs/user/config.html
+  .. _`docutils`: http://docutils.sourceforge.net/
+  .. _`docutils.conf`: http://docutils.sourceforge.net/docs/user/config.html
 
 The configuration file is executed as Python code at build time (using
-:func:`importlib.import_module`, and with the current directory set to its
-containing directory), and therefore can execute arbitrarily complex code.
-Sphinx then reads simple names from the file's namespace as its configuration.
+:func:`execfile`, and with the current directory set to its containing
+directory), and therefore can execute arbitrarily complex code.  Sphinx then
+reads simple names from the file's namespace as its configuration.
 
 Important points to note:
 
@@ -72,12 +72,6 @@ Project information
 .. confval:: copyright
 
    A copyright statement in the style ``'2008, Author Name'``.
-
-.. confval:: project_copyright
-
-   An alias of :confval:`copyright`.
-
-   .. versionadded:: 3.5
 
 .. confval:: version
 
@@ -183,20 +177,11 @@ General configuration
 
 .. confval:: master_doc
 
-   Same as :confval:`root_doc`.
-
-   .. versionchanged:: 4.0
-      Renamed ``master_doc`` to ``root_doc``.
-
-.. confval:: root_doc
-
-   The document name of the "root" document, that is, the document that
+   The document name of the "master" document, that is, the document that
    contains the root :rst:dir:`toctree` directive.  Default is ``'index'``.
 
    .. versionchanged:: 2.0
       The default is changed to ``'index'`` from ``'contents'``.
-   .. versionchanged:: 4.0
-      Renamed ``root_doc`` from ``master_doc``.
 
 .. confval:: exclude_patterns
 
@@ -328,12 +313,8 @@ General configuration
    * ``ref.doc``
    * ``ref.python``
    * ``misc.highlighting_failure``
-   * ``toc.circular``
-   * ``toc.excluded``
-   * ``toc.not_readable``
    * ``toc.secnum``
    * ``epub.unknown_project_files``
-   * ``epub.duplicated_toc_entry``
    * ``autosectionlabel.*``
 
    You can choose from these types.
@@ -357,14 +338,6 @@ General configuration
    .. versionchanged:: 2.1
 
       Added ``autosectionlabel.*``
-
-   .. versionchanged:: 3.3.0
-
-      Added ``epub.duplicated_toc_entry``
-
-   .. versionchanged:: 4.3
-
-      Added ``toc.excluded`` and ``toc.not_readable``
 
 .. confval:: needs_sphinx
 
@@ -425,20 +398,6 @@ General configuration
 
    .. versionadded:: 1.1
 
-.. confval:: nitpick_ignore_regex
-
-   An extended version of :confval:`nitpick_ignore`, which instead interprets
-   the ``type`` and ``target`` strings as regular expressions. Note, that the
-   regular expression must match the whole string (as if the ``^`` and ``$``
-   markers were inserted).
-
-   For example, ``(r'py:.*', r'foo.*bar\.B.*')`` will ignore nitpicky warnings
-   for all python entities that start with ``'foo'`` and have ``'bar.B'`` in
-   them, such as ``('py:const', 'foo_package.bar.BAZ_VALUE')`` or
-   ``('py:class', 'food.bar.Barman')``.
-
-   .. versionadded:: 4.1
-
 .. confval:: numfig
 
    If true, figures, tables and code-blocks are automatically numbered if they
@@ -459,7 +418,7 @@ General configuration
    As a special character, ``%s`` will be replaced to figure number.
 
    Default is to use ``'Fig. %s'`` for ``'figure'``, ``'Table %s'`` for
-   ``'table'``, ``'Listing %s'`` for ``'code-block'`` and ``'Section %s'`` for
+   ``'table'``, ``'Listing %s'`` for ``'code-block'`` and ``'Section'`` for
    ``'section'``.
 
    .. versionadded:: 1.3
@@ -490,7 +449,7 @@ General configuration
    languages, will be used to convert quotes and dashes to typographically
    correct entities.  Default: ``True``.
 
-   __ https://docutils.sourceforge.io/docs/user/smartquotes.html
+   __ http://docutils.sourceforge.net/docs/user/smartquotes.html
    __ https://daringfireball.net/projects/smartypants/
 
    .. versionadded:: 1.6.6
@@ -503,15 +462,16 @@ General configuration
    *deactivates* smart quotes via the corresponding `Docutils option`__.  But
    if it *activates* them, then :confval:`smartquotes` does prevail.
 
-   __ https://docutils.sourceforge.io/docs/user/config.html
-   __ https://docutils.sourceforge.io/docs/user/config.html#smart-quotes
+   __ http://docutils.sourceforge.net/docs/user/config.html
+   __ http://docutils.sourceforge.net/docs/user/config.html#smart-quotes
 
 .. confval:: smartquotes_action
 
-   This string customizes the Smart Quotes transform.  See the file
-   :file:`smartquotes.py` at the `Docutils repository`__ for details.  The
-   default ``'qDe'`` educates normal **q**\ uote characters ``"``, ``'``,
-   em- and en-**D**\ ashes ``---``, ``--``, and **e**\ llipses ``...``.
+   This string, for use with Docutils ``0.14`` or later, customizes the Smart
+   Quotes transform.  See the file :file:`smartquotes.py` at the `Docutils
+   repository`__ for details.  The default ``'qDe'`` educates normal **q**\
+   uote characters ``"``, ``'``, em- and en-**D**\ ashes ``---``, ``--``, and
+   **e**\ llipses ``...``.
 
    .. versionadded:: 1.6.6
 
@@ -590,49 +550,33 @@ General configuration
    * Otherwise, the current time is formatted using :func:`time.strftime` and
      the format given in :confval:`today_fmt`.
 
-   The default is now :confval:`today` and a :confval:`today_fmt` of ``'%b %d,
+   The default is now :confval:`today` and a :confval:`today_fmt` of ``'%B %d,
    %Y'`` (or, if translation is enabled with :confval:`language`, an equivalent
    format for the selected locale).
 
 .. confval:: highlight_language
 
    The default language to highlight source code in.  The default is
-   ``'default'``.  It is similar to ``'python3'``; it is mostly a superset of
-   ``'python'`` but it fallbacks to ``'none'`` without warning if failed.
-   ``'python3'`` and other languages will emit warning if failed.
-
-   The value should be a valid Pygments lexer name, see
+   ``'python3'``.  The value should be a valid Pygments lexer name, see
    :ref:`code-examples` for more details.
 
    .. versionadded:: 0.5
 
    .. versionchanged:: 1.4
-      The default is now ``'default'``.  If you prefer Python 2 only
-      highlighting, you can set it back to ``'python'``.
+      The default is now ``'default'``. It is similar to ``'python3'``;
+      it is mostly a superset of ``'python'`` but it fallbacks to
+      ``'none'`` without warning if failed.  ``'python3'`` and other
+      languages will emit warning if failed.  If you prefer Python 2
+      only highlighting, you can set it back to ``'python'``.
 
 .. confval:: highlight_options
 
-   A dictionary that maps language names to options for the lexer modules of
-   Pygments.  These are lexer-specific; for the options understood by each,
-   see the `Pygments documentation <https://pygments.org/docs/lexers>`_.
-
-   Example::
-
-     highlight_options = {
-       'default': {'stripall': True},
-       'php': {'startinline': True},
-     }
-
-   A single dictionary of options are also allowed.  Then it is recognized
-   as options to the lexer specified by :confval:`highlight_language`::
-
-     # configuration for the ``highlight_language``
-     highlight_options = {'stripall': True}
+   A dictionary of options that modify how the lexer specified by
+   :confval:`highlight_language` generates highlighted source code. These are
+   lexer-specific; for the options understood by each, see the
+   `Pygments documentation <http://pygments.org/docs/lexers/>`_.
 
    .. versionadded:: 1.3
-   .. versionchanged:: 3.5
-
-      Allow to configure highlight options for multiple languages
 
 .. confval:: pygments_style
 
@@ -690,16 +634,6 @@ General configuration
    .. versionchanged:: 1.1
       Now also removes ``<BLANKLINE>``.
 
-.. confval:: strip_signature_backslash
-
-   Default is ``False``.
-   When backslash stripping is enabled then every occurrence of ``\\`` in a
-   domain directive will be changed to ``\``, even within string literals.
-   This was the behaviour before version 3.0, and setting this variable to
-   ``True`` will reinstate that behaviour.
-
-    .. versionadded:: 3.0
-
 
 .. _intl-options:
 
@@ -715,11 +649,10 @@ documentation on :ref:`intl` for details.
    generated by Sphinx will be in that language.  Also, Sphinx will try to
    substitute individual paragraphs from your documents with the translation
    sets obtained from :confval:`locale_dirs`.  Sphinx will search
-   language-specific figures named by :confval:`figure_language_filename`
-   (e.g. the German version of ``myfigure.png`` will be ``myfigure.de.png``
-   by default setting) and substitute them for original figures.  In the LaTeX
-   builder, a suitable language will be selected as an option for the *Babel*
-   package.  Default is ``None``, which means that no translation will be done.
+   language-specific figures named by `figure_language_filename` and substitute
+   them for original figures.  In the LaTeX builder, a suitable language will
+   be selected as an option for the *Babel* package.  Default is ``None``,
+   which means that no translation will be done.
 
    .. versionadded:: 0.5
 
@@ -730,7 +663,6 @@ documentation on :ref:`intl` for details.
    Currently supported languages by Sphinx are:
 
    * ``ar`` -- Arabic
-   * ``bg`` -- Bulgarian
    * ``bn`` -- Bengali
    * ``ca`` -- Catalan
    * ``cak`` -- Kaqchikel
@@ -749,7 +681,6 @@ documentation on :ref:`intl` for details.
    * ``fr`` -- French
    * ``he`` -- Hebrew
    * ``hi`` -- Hindi
-   * ``hi_IN`` -- Hindi (India)
    * ``hr`` -- Croatian
    * ``hu`` -- Hungarian
    * ``id`` -- Indonesian
@@ -771,13 +702,9 @@ documentation on :ref:`intl` for details.
    * ``si`` -- Sinhala
    * ``sk`` -- Slovak
    * ``sl`` -- Slovenian
-   * ``sq`` -- Albanian
    * ``sr`` -- Serbian
-   * ``sr@latin`` -- Serbian (Latin)
-   * ``sr_RS`` -- Serbian (Cyrillic)
    * ``sv`` -- Swedish
    * ``ta`` -- Tamil
-   * ``te`` -- Telugu
    * ``tr`` -- Turkish
    * ``uk_UA`` -- Ukrainian
    * ``ur`` -- Urdu
@@ -801,19 +728,8 @@ documentation on :ref:`intl` for details.
 
    The default is ``['locales']``.
 
-   .. note:: The :option:`-v option for sphinx-build command <sphinx-build -v>`
-             is useful to check the locale_dirs config works as expected.  It
-             emits debug messages if message catalog directory not found.
-
    .. versionchanged:: 1.5
       Use ``locales`` directory as a default value
-
-.. confval:: gettext_allow_fuzzy_translations
-
-   If true, "fuzzy" messages in the message catalogs are used for translation.
-   The default is ``False``.
-
-   .. versionadded:: 4.3
 
 .. confval:: gettext_compact
 
@@ -822,14 +738,8 @@ documentation on :ref:`intl` for details.
    If true, a document's text domain is its docname if it is a top-level
    project file and its very base directory otherwise.
 
-   If set to string, all document's text domain is this string, making all
-   documents use single text domain.
-
    By default, the document ``markup/code.rst`` ends up in the ``markup`` text
    domain.  With this option set to ``False``, it is ``markup/code``.
-
-   .. versionchanged:: 3.3
-      The string value is now accepted.
 
 .. confval:: gettext_uuid
 
@@ -871,19 +781,16 @@ documentation on :ref:`intl` for details.
    i18n additionally. You can specify below names:
 
    :index: index terms
-   :literal-block: literal blocks (``::`` annotation and ``code-block`` directive)
+   :literal-block: literal blocks: ``::`` and ``code-block``.
    :doctest-block: doctest block
    :raw: raw content
-   :image: image/figure uri
+   :image: image/figure uri and alt
 
    For example: ``gettext_additional_targets = ['literal-block', 'image']``.
 
    The default is ``[]``.
 
    .. versionadded:: 1.3
-   .. versionchanged:: 4.0
-
-      The alt text for image is translated by default.
 
 .. confval:: figure_language_filename
 
@@ -896,8 +803,6 @@ documentation on :ref:`intl` for details.
      extension, e.g. ``dirname/filename``
    * ``{path}`` - the directory path component of the filename, with a trailing
      slash if non-empty, e.g. ``dirname/``
-   * ``{docpath}`` - the directory path component for the current document, with
-     a trailing slash if non-empty.
    * ``{basename}`` - the filename without the directory path or file extension
      components, e.g. ``filename``
    * ``{ext}`` - the file extension, e.g. ``.png``
@@ -910,9 +815,6 @@ documentation on :ref:`intl` for details.
 
    .. versionchanged:: 1.5
       Added ``{path}`` and ``{basename}`` tokens.
-
-   .. versionchanged:: 3.2
-      Added ``{docpath}`` token.
 
 
 .. _math-options:
@@ -993,7 +895,7 @@ that use Sphinx's HTMLWriter class.
 
 .. confval:: html_short_title
 
-   A shorter "title" for the HTML docs.  This is used for links in the
+   A shorter "title" for the HTML docs.  This is used in for links in the
    header and in the HTML Help docs.  If not given, it defaults to the value of
    :confval:`html_title`.
 
@@ -1001,27 +903,10 @@ that use Sphinx's HTMLWriter class.
 
 .. confval:: html_baseurl
 
-   The base URL which points to the root of the HTML documentation.  It is used
-   to indicate the location of document using `The Canonical Link Relation`_.
-   Default: ``''``.
-
-   .. _The Canonical Link Relation: https://datatracker.ietf.org/doc/html/rfc6596
+   The URL which points to the root of the HTML documentation.  It is used to
+   indicate the location of document like ``canonical_url``.
 
    .. versionadded:: 1.8
-
-.. confval:: html_codeblock_linenos_style
-
-   The style of line numbers for code-blocks.
-
-   * ``'table'`` -- display line numbers using ``<table>`` tag
-   * ``'inline'`` -- display line numbers using ``<span>`` tag (default)
-
-   .. versionadded:: 3.2
-   .. versionchanged:: 4.0
-
-      It defaults to ``'inline'``.
-
-   .. deprecated:: 4.0
 
 .. confval:: html_context
 
@@ -1034,61 +919,48 @@ that use Sphinx's HTMLWriter class.
 .. confval:: html_logo
 
    If given, this must be the name of an image file (path relative to the
-   :term:`configuration directory`) that is the logo of the docs, or URL that
-   points an image file for the logo.  It is placed at the top of the sidebar;
-   its width should therefore not exceed 200 pixels.  Default: ``None``.
+   :term:`configuration directory`) that is the logo of the docs.  It is placed
+   at the top of the sidebar; its width should therefore not exceed 200 pixels.
+   Default: ``None``.
 
    .. versionadded:: 0.4.1
       The image file will be copied to the ``_static`` directory of the output
       HTML, but only if the file does not already exist there.
 
-   .. versionchanged:: 4.0
-      Also accepts the URL for the logo file.
-
 .. confval:: html_favicon
 
    If given, this must be the name of an image file (path relative to the
-   :term:`configuration directory`) that is the favicon of the docs, or URL that
-   points an image file for the favicon.  Modern browsers use this as the icon
-   for tabs, windows and bookmarks.  It should be a Windows-style icon file
-   (``.ico``), which is 16x16 or 32x32 pixels large.  Default: ``None``.
+   :term:`configuration directory`) that is the favicon of the docs.  Modern
+   browsers use this as the icon for tabs, windows and bookmarks.  It should
+   be a Windows-style icon file (``.ico``), which is 16x16 or 32x32
+   pixels large.  Default: ``None``.
 
    .. versionadded:: 0.4
       The image file will be copied to the ``_static`` directory of the output
       HTML, but only if the file does not already exist there.
-
-   .. versionchanged:: 4.0
-      Also accepts the URL for the favicon.
 
 .. confval:: html_css_files
 
    A list of CSS files.  The entry must be a *filename* string or a tuple
    containing the *filename* string and the *attributes* dictionary.  The
    *filename* must be relative to the :confval:`html_static_path`, or a full URI
-   with scheme like ``https://example.org/style.css``.  The *attributes* is used
+   with scheme like ``http://example.org/style.css``.  The *attributes* is used
    for attributes of ``<link>`` tag.  It defaults to an empty list.
 
    Example::
 
-       html_css_files = ['custom.css',
+       html_css_files = ['custom.css'
                          'https://example.com/css/custom.css',
                          ('print.css', {'media': 'print'})]
 
-   As a special attribute, *priority* can be set as an integer to load the CSS
-   file earlier or lazier step.  For more information, refer
-   :meth:`Sphinx.add_css_files()`.
-
    .. versionadded:: 1.8
-   .. versionchanged:: 3.5
-
-      Support priority attribute
 
 .. confval:: html_js_files
 
    A list of JavaScript *filename*.  The entry must be a *filename* string or a
    tuple containing the *filename* string and the *attributes* dictionary.  The
    *filename* must be relative to the :confval:`html_static_path`, or a full
-   URI with scheme like ``https://example.org/script.js``.  The *attributes* is
+   URI with scheme like ``http://example.org/script.js``.  The *attributes* is
    used for attributes of ``<script>`` tag.  It defaults to an empty list.
 
    Example::
@@ -1097,14 +969,7 @@ that use Sphinx's HTMLWriter class.
                         'https://example.com/scripts/custom.js',
                         ('custom.js', {'async': 'async'})]
 
-   As a special attribute, *priority* can be set as an integer to load the CSS
-   file earlier or lazier step.  For more information, refer
-   :meth:`Sphinx.add_css_files()`.
-
    .. versionadded:: 1.8
-   .. versionchanged:: 3.5
-
-      Support priority attribute
 
 .. confval:: html_static_path
 
@@ -1187,23 +1052,6 @@ that use Sphinx's HTMLWriter class.
    .. versionchanged:: 1.1
       This can now be a string to select the actual text of the link.
       Previously, only boolean values were accepted.
-
-   .. deprecated:: 3.5
-      This has been replaced by :confval:`html_permalinks`
-
-.. confval:: html_permalinks
-
-   If true, Sphinx will add "permalinks" for each heading and description
-   environment.  Default: ``True``.
-
-   .. versionadded:: 3.5
-
-.. confval:: html_permalinks_icon
-
-   A text for permalinks for each heading and description environment.  HTML
-   tags are allowed.  Default: a paragraph sign; ``¶``
-
-   .. versionadded:: 3.5
 
 .. confval:: html_sidebars
 
@@ -1322,11 +1170,11 @@ that use Sphinx's HTMLWriter class.
 
 .. confval:: html_use_opensearch
 
-   If nonempty, an `OpenSearch <https://github.com/dewitt/opensearch>`_
-   description file will be output, and all pages will contain a ``<link>``
-   tag referring to it.  Since OpenSearch doesn't support relative URLs for
-   its search page location, the value of this option must be the base URL
-   from which these documents are served (without trailing slash), e.g.
+   If nonempty, an `OpenSearch <http://www.opensearch.org/Home>`_ description
+   file will be output, and all pages will contain a ``<link>`` tag referring
+   to it.  Since OpenSearch doesn't support relative URLs for its search page
+   location, the value of this option must be the base URL from which these
+   documents are served (without trailing slash), e.g.
    ``"https://docs.python.org"``.  The default is ``''``.
 
 .. confval:: html_file_suffix
@@ -1350,13 +1198,6 @@ that use Sphinx's HTMLWriter class.
    ``True``.
 
    .. versionadded:: 1.0
-
-.. confval:: html_show_search_summary
-
-   If true, the text around the keyword is shown as summary of each search result.
-   Default is ``True``.
-
-   .. versionadded:: 4.5
 
 .. confval:: html_show_sphinx
 
@@ -1516,20 +1357,7 @@ that use Sphinx's HTMLWriter class.
    'target' option or scale related options: 'scale', 'width', 'height'.
    The default is ``True``.
 
-   Document authors can this feature manually with giving ``no-scaled-link``
-   class to the image:
-
-   .. code-block:: rst
-
-      .. image:: sphinx.png
-         :scale: 50%
-         :class: no-scaled-link
-
    .. versionadded:: 1.3
-
-   .. versionchanged:: 3.0
-
-      It is disabled for images having ``no-scaled-link`` class
 
 .. confval:: html_math_renderer
 
@@ -1540,7 +1368,8 @@ that use Sphinx's HTMLWriter class.
 
 .. confval:: html_experimental_html5_writer
 
-   Output is processed with HTML5 writer.  Default is ``False``.
+   Output is processed with HTML5 writer.  This feature needs docutils 0.13 or
+   newer.  Default is ``False``.
 
    .. versionadded:: 1.6
 
@@ -1756,7 +1585,7 @@ Options for epub output
 These options influence the epub output.  As this builder derives from the HTML
 builder, the HTML options also apply where appropriate.  The actual values for
 some of the options is not really important, they just have to be entered into
-the `Dublin Core metadata <https://dublincore.org/>`_.
+the `Dublin Core metadata <http://dublincore.org/>`_.
 
 .. confval:: epub_basename
 
@@ -2017,8 +1846,8 @@ These options influence LaTeX output.
    * ``'pdflatex'`` -- PDFLaTeX (default)
    * ``'xelatex'`` -- XeLaTeX
    * ``'lualatex'`` -- LuaLaTeX
-   * ``'platex'`` -- pLaTeX
-   * ``'uplatex'`` -- upLaTeX (default if :confval:`language` is ``'ja'``)
+   * ``'platex'`` -- pLaTeX (default if :confval:`language` is ``'ja'``)
+   * ``'uplatex'`` -- upLaTeX (experimental)
 
    ``'pdflatex'``\ 's support for Unicode characters is limited.
 
@@ -2048,10 +1877,6 @@ These options influence LaTeX output.
 
       Add ``uplatex`` support.
 
-   .. versionchanged:: 4.0
-
-      ``uplatex`` becomes the default setting of Japanese documents.
-
    Contrarily to :ref:`MathJaX math rendering in HTML output <math-support>`,
    LaTeX requires some extra configuration to support Unicode literals in
    :rst:dir:`math`: the only comprehensive solution (as far as we know) is to
@@ -2066,13 +1891,13 @@ These options influence LaTeX output.
 
    This value determines how to group the document tree into LaTeX source files.
    It must be a list of tuples ``(startdocname, targetname, title, author,
-   theme, toctree_only)``, where the items are:
+   documentclass, toctree_only)``, where the items are:
 
    *startdocname*
      String that specifies the :term:`document name` of the LaTeX file's master
      document.  All documents referenced by the *startdoc* document in TOC trees
-     will be included in the LaTeX file.  (If you want to use the default root
-     document for your LaTeX build, provide your :confval:`root_doc` here.)
+     will be included in the LaTeX file.  (If you want to use the default master
+     document for your LaTeX build, provide your :confval:`master_doc` here.)
 
    *targetname*
      File name of the LaTeX file in the output directory.
@@ -2088,8 +1913,13 @@ These options influence LaTeX output.
      applies.  Use ``\\and`` to separate multiple authors, as in:
      ``'John \\and Sarah'`` (backslashes must be Python-escaped to reach LaTeX).
 
-   *theme*
-     LaTeX theme.  See :confval:`latex_theme`.
+   *documentclass*
+     Normally, one of ``'manual'`` or ``'howto'`` (provided by Sphinx and based
+     on ``'report'``, resp. ``'article'``; Japanese documents use ``'jsbook'``,
+     resp. ``'jreport'``.) "howto" (non-Japanese) documents will not get
+     appendices. Also they have a simpler title page.  Other document classes
+     can be given. Independently of the document class, the "sphinx" package is
+     always loaded in order to define Sphinx's custom LaTeX commands.
 
    *toctree_only*
      Must be ``True`` or ``False``.  If true, the *startdoc* document itself is
@@ -2244,40 +2074,6 @@ These options influence LaTeX output.
       This overrides the files which is provided from Sphinx such as
       ``sphinx.sty``.
 
-.. confval:: latex_theme
-
-   The "theme" that the LaTeX output should use.  It is a collection of settings
-   for LaTeX output (ex. document class, top level sectioning unit and so on).
-
-   As a built-in LaTeX themes, ``manual`` and ``howto`` are bundled.
-
-   ``manual``
-     A LaTeX theme for writing a manual.  It imports the ``report`` document
-     class (Japanese documents use ``jsbook``).
-
-   ``howto``
-     A LaTeX theme for writing an article.  It imports the ``article`` document
-     class (Japanese documents use ``jreport`` rather).  :confval:`latex_appendices`
-     is available only for this theme.
-
-   It defaults to ``'manual'``.
-
-   .. versionadded:: 3.0
-
-.. confval:: latex_theme_options
-
-   A dictionary of options that influence the look and feel of the selected
-   theme.
-
-   .. versionadded:: 3.1
-
-.. confval:: latex_theme_path
-
-   A list of paths that contain custom LaTeX themes as subdirectories.  Relative
-   paths are taken as relative to the configuration directory.
-
-   .. versionadded:: 3.0
-
 
 .. _text-options:
 
@@ -2341,7 +2137,7 @@ These options influence manual page output.
      String that specifies the :term:`document name` of the manual page's master
      document. All documents referenced by the *startdoc* document in TOC trees
      will be included in the manual file.  (If you want to use the default
-     root document for your manual pages build, use your :confval:`root_doc`
+     master document for your manual pages build, use your :confval:`master_doc`
      here.)
 
    *name*
@@ -2351,8 +2147,6 @@ These options influence manual page output.
 
    *description*
      Description of the manual page.  This is used in the NAME section.
-     Can be an empty string if you do not want to automatically generate
-     the NAME section.
 
    *authors*
      A list of strings with authors, or a single string.  Can be an empty
@@ -2371,18 +2165,6 @@ These options influence manual page output.
 
    .. versionadded:: 1.1
 
-.. confval:: man_make_section_directory
-
-   If true, make a section directory on build man page.  Default is True.
-
-   .. versionadded:: 3.3
-   .. versionchanged:: 4.0
-
-      The default is changed to ``False`` from ``True``.
-
-   .. versionchanged:: 4.0.2
-
-      The default is changed to ``True`` from ``False`` again.
 
 .. _texinfo-options:
 
@@ -2403,7 +2185,7 @@ These options influence Texinfo output.
      master document.  All documents referenced by the *startdoc* document in
      TOC trees will be included in the Texinfo file.  (If you want to use the
      default master document for your Texinfo build, provide your
-     :confval:`root_doc` here.)
+     :confval:`master_doc` here.)
 
    *targetname*
      File name (no extension) of the Texinfo file in the output directory.
@@ -2506,13 +2288,6 @@ These options influence Texinfo output.
 
    .. versionadded:: 1.1
 
-.. confval:: texinfo_cross_references
-
-  If false, do not generate inline references in a document.  That makes
-  an info file more readable with stand-alone reader (``info``).
-  Default is ``True``.
-
-  .. versionadded:: 4.4
 
 .. _qthelp-options:
 
@@ -2555,55 +2330,6 @@ Options for the linkcheck builder
       linkcheck_ignore = [r'http://localhost:\d+/']
 
    .. versionadded:: 1.1
-
-.. confval:: linkcheck_allowed_redirects
-
-   A dictionary that maps a pattern of the source URI to a pattern of the canonical
-   URI. The linkcheck builder treats the redirected link as "working" when:
-
-   - the link in the document matches the source URI pattern, and
-   - the redirect location matches the canonical URI pattern.
-
-   Example:
-
-   .. code-block:: python
-
-      linkcheck_allowed_redirects = {
-          # All HTTP redirections from the source URI to the canonical URI will be treated as "working".
-          r'https://sphinx-doc\.org/.*': r'https://sphinx-doc\.org/en/master/.*'
-      }
-
-   If set, linkcheck builder will emit a warning when disallowed redirection
-   found.  It's useful to detect unexpected redirects under :option:`the
-   warn-is-error mode <sphinx-build -W>`.
-
-   .. versionadded:: 4.1
-
-.. confval:: linkcheck_request_headers
-
-   A dictionary that maps baseurls to HTTP request headers.
-
-   The key is a URL base string like ``"https://www.sphinx-doc.org/"``.  To specify
-   headers for other hosts, ``"*"`` can be used.  It matches all hosts only when
-   the URL does not match other settings.
-
-   The value is a dictionary that maps header name to its value.
-
-   Example:
-
-   .. code-block:: python
-
-      linkcheck_request_headers = {
-          "https://www.sphinx-doc.org/": {
-              "Accept": "text/html",
-              "Accept-Encoding": "utf-8",
-          },
-          "*": {
-              "Accept": "text/html,application/xhtml+xml",
-          }
-      }
-
-   .. versionadded:: 3.1
 
 .. confval:: linkcheck_retries
 
@@ -2649,7 +2375,7 @@ Options for the linkcheck builder
       as follows::
 
          linkcheck_ignore = [
-            'https://www.sphinx-doc.org/en/1.7/intro.html#'
+            'http://www.sphinx-doc.org/en/1.7/intro.html#'
          ]
 
    .. versionadded:: 1.5
@@ -2664,8 +2390,10 @@ Options for the linkcheck builder
      A regular expression that matches a URI.
    *auth_info*
      Authentication information to use for that URI. The value can be anything
-     that is understood by the ``requests`` library (see :ref:`requests
-     Authentication <requests:authentication>` for details).
+     that is understood by the ``requests`` library (see `requests
+     Authentication <requests-auth>`_ for details).
+
+     .. _requests-auth: https://requests.readthedocs.io/en/master/user/authentication/
 
    The ``linkcheck`` builder will use the first matching ``auth_info`` value
    it can find in the :confval:`linkcheck_auth` list, so values earlier in the
@@ -2679,36 +2407,6 @@ Options for the linkcheck builder
       ]
 
    .. versionadded:: 2.3
-
-.. confval:: linkcheck_rate_limit_timeout
-
-   The ``linkcheck`` builder may issue a large number of requests to the same
-   site over a short period of time. This setting controls the builder behavior
-   when servers indicate that requests are rate-limited.
-
-   If a server indicates when to retry (using the `Retry-After`_ header),
-   ``linkcheck`` always follows the server indication.
-
-   Otherwise, ``linkcheck`` waits for a minute before to retry and keeps
-   doubling the wait time between attempts until it succeeds or exceeds the
-   ``linkcheck_rate_limit_timeout``. By default, the timeout is 5 minutes.
-
-   .. _Retry-After: https://datatracker.ietf.org/doc/html/rfc7231#section-7.1.3
-
-   .. versionadded:: 3.4
-
-.. confval:: linkcheck_exclude_documents
-
-   A list of regular expressions that match documents in which Sphinx should
-   not check the validity of links. This can be used for permitting link decay
-   in legacy or historical sections of the documentation.
-
-   Example::
-
-      # ignore all links in documents located in a subfolder named 'legacy'
-      linkcheck_exclude_documents = [r'.*/legacy/.*']
-
-   .. versionadded:: 4.4
 
 
 Options for the XML builder
@@ -2728,55 +2426,6 @@ Options for the XML builder
        these all don't match slashes.  A double star ``**`` can be used to
        match any sequence of characters *including* slashes.
 
-
-.. _c-config:
-
-Options for the C domain
-------------------------
-
-.. confval:: c_id_attributes
-
-   A list of strings that the parser additionally should accept as attributes.
-   This can for example be used when attributes have been ``#define`` d for
-   portability.
-
-   .. versionadded:: 3.0
-
-.. confval:: c_paren_attributes
-
-   A list of strings that the parser additionally should accept as attributes
-   with one argument.  That is, if ``my_align_as`` is in the list, then
-   ``my_align_as(X)`` is parsed as an attribute for all strings ``X`` that have
-   balanced braces (``()``, ``[]``, and ``{}``).  This can for example be used
-   when attributes have been ``#define`` d for portability.
-
-   .. versionadded:: 3.0
-
-.. confval:: c_extra_keywords
-
-  A list of identifiers to be recognized as keywords by the C parser.
-  It defaults to ``['alignas', 'alignof', 'bool', 'complex', 'imaginary',
-  'noreturn', 'static_assert', 'thread_local']``.
-
-  .. versionadded:: 4.0.3
-
-.. confval:: c_allow_pre_v3
-
-   A boolean (default ``False``) controlling whether to parse and try to
-   convert pre-v3 style type directives and type roles.
-
-   .. versionadded:: 3.2
-   .. deprecated:: 3.2
-      Use the directives and roles added in v3.
-
-.. confval:: c_warn_on_allowed_pre_v3
-
-   A boolean (default ``True``) controlling whether to warn when a pre-v3
-   style type directive/role is parsed and converted.
-
-   .. versionadded:: 3.2
-   .. deprecated:: 3.2
-      Use the directives and roles added in v3.
 
 .. _cpp-config:
 
@@ -2808,17 +2457,6 @@ Options for the C++ domain
 
    .. versionadded:: 1.5
 
-Options for the Python domain
------------------------------
-
-.. confval:: python_use_unqualified_type_names
-
-   If true, suppress the module name of the python reference if it can be
-   resolved.  The default is ``False``.
-
-   .. versionadded:: 4.0
-
-   .. note:: This configuration is still in experimental
 
 Example of configuration file
 =============================

@@ -1,17 +1,22 @@
-"""Theming support for HTML builders."""
+"""
+    sphinx.theming
+    ~~~~~~~~~~~~~~
+
+    Theming support for HTML builders.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import configparser
 import os
 import shutil
 import tempfile
 from os import path
-from typing import TYPE_CHECKING, Any, Dict, List
+from typing import Any, Dict, List
 from zipfile import ZipFile
 
-try:  # Python < 3.10 (backport)
-    from importlib_metadata import entry_points
-except ImportError:
-    from importlib.metadata import entry_points
+import pkg_resources
 
 from sphinx import package_dir
 from sphinx.errors import ThemeError
@@ -19,7 +24,8 @@ from sphinx.locale import __
 from sphinx.util import logging
 from sphinx.util.osutil import ensuredir
 
-if TYPE_CHECKING:
+if False:
+    # For type annotation
     from sphinx.application import Sphinx
 
 
@@ -68,17 +74,17 @@ class Theme:
 
         try:
             inherit = self.config.get('theme', 'inherit')
-        except configparser.NoSectionError as exc:
-            raise ThemeError(__('theme %r doesn\'t have "theme" setting') % name) from exc
-        except configparser.NoOptionError as exc:
-            raise ThemeError(__('theme %r doesn\'t have "inherit" setting') % name) from exc
+        except configparser.NoSectionError:
+            raise ThemeError(__('theme %r doesn\'t have "theme" setting') % name)
+        except configparser.NoOptionError:
+            raise ThemeError(__('theme %r doesn\'t have "inherit" setting') % name)
 
         if inherit != 'none':
             try:
                 self.base = factory.create(inherit)
-            except ThemeError as exc:
+            except ThemeError:
                 raise ThemeError(__('no theme named %r found, inherited by %r') %
-                                 (inherit, name)) from exc
+                                 (inherit, name))
 
     def get_theme_dirs(self) -> List[str]:
         """Return a list of theme directories, beginning with this theme's,
@@ -95,13 +101,13 @@ class Theme:
         """
         try:
             return self.config.get(section, name)
-        except (configparser.NoOptionError, configparser.NoSectionError) as exc:
+        except (configparser.NoOptionError, configparser.NoSectionError):
             if self.base:
                 return self.base.get_config(section, name, default)
 
             if default is NODEFAULT:
                 raise ThemeError(__('setting %s.%s occurs in none of the '
-                                    'searched theme configs') % (section, name)) from exc
+                                    'searched theme configs') % (section, name))
             else:
                 return default
 
@@ -137,7 +143,7 @@ class Theme:
 
 
 def is_archived_theme(filename: str) -> bool:
-    """Check whether the specified file is an archived theme file or not."""
+    """Check the specified file is an archived theme file or not."""
     try:
         with ZipFile(filename) as f:
             return THEMECONF in f.namelist()
@@ -150,7 +156,7 @@ class HTMLThemeFactory:
 
     def __init__(self, app: "Sphinx") -> None:
         self.app = app
-        self.themes = app.registry.html_themes
+        self.themes = app.html_themes
         self.load_builtin_themes()
         if getattr(app.config, 'html_theme_path', None):
             self.load_additional_themes(app.config.html_theme_path)
@@ -170,9 +176,11 @@ class HTMLThemeFactory:
                 self.themes[name] = theme
 
     def load_extra_theme(self, name: str) -> None:
-        """Try to load a theme with the specified name."""
+        """Try to load a theme having specifed name."""
         if name == 'alabaster':
             self.load_alabaster_theme()
+        elif name == 'sphinx_rtd_theme':
+            self.load_sphinx_rtd_theme()
         else:
             self.load_external_theme(name)
 
@@ -182,7 +190,7 @@ class HTMLThemeFactory:
         self.themes['alabaster'] = path.join(alabaster.get_path(), 'alabaster')
 
     def load_sphinx_rtd_theme(self) -> None:
-        """Load sphinx_rtd_theme theme (if installed)."""
+        """Load sphinx_rtd_theme theme (if exists)."""
         try:
             import sphinx_rtd_theme
             theme_path = sphinx_rtd_theme.get_html_theme_path()
@@ -196,18 +204,17 @@ class HTMLThemeFactory:
         Sphinx refers to ``sphinx_themes`` entry_points.
         """
         # look up for new styled entry_points at first
-        theme_entry_points = entry_points(group='sphinx.html_themes')
+        entry_points = pkg_resources.iter_entry_points('sphinx.html_themes', name)
         try:
-            entry_point = theme_entry_points[name]
-            self.app.registry.load_extension(self.app, entry_point.module)
-            self.app.config.post_init_values()
+            entry_point = next(entry_points)
+            self.app.registry.load_extension(self.app, entry_point.module_name)
             return
-        except KeyError:
+        except StopIteration:
             pass
 
     def find_themes(self, theme_path: str) -> Dict[str, str]:
         """Search themes from specified directory."""
-        themes: Dict[str, str] = {}
+        themes = {}  # type: Dict[str, str]
         if not path.isdir(theme_path):
             return themes
 
@@ -231,13 +238,13 @@ class HTMLThemeFactory:
         if name not in self.themes:
             self.load_extra_theme(name)
 
-        if name not in self.themes and name == 'sphinx_rtd_theme':
-            # sphinx_rtd_theme (< 0.2.5)  # RemovedInSphinx60Warning
-            logger.warning(__('sphinx_rtd_theme (< 0.3.0) found. '
-                              'It will not be available since Sphinx-6.0'))
-            self.load_sphinx_rtd_theme()
-
         if name not in self.themes:
-            raise ThemeError(__('no theme named %r found (missing theme.conf?)') % name)
+            if name == 'sphinx_rtd_theme':
+                raise ThemeError(__('sphinx_rtd_theme is no longer a hard dependency '
+                                    'since version 1.4.0. Please install it manually.'
+                                    '(pip install sphinx_rtd_theme)'))
+            else:
+                raise ThemeError(__('no theme named %r found '
+                                    '(missing theme.conf?)') % name)
 
         return Theme(name, self.themes[name], factory=self)

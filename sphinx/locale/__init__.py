@@ -1,15 +1,26 @@
-"""Locale utilities."""
+"""
+    sphinx.locale
+    ~~~~~~~~~~~~~
+
+    Locale utilities.
+
+    :copyright: Copyright 2007-2016 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import gettext
 import locale
+import warnings
 from collections import UserString, defaultdict
 from gettext import NullTranslations
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Iterable, List, Tuple, Union
+
+from sphinx.deprecation import RemovedInSphinx30Warning
 
 
 class _TranslationProxy(UserString):
     """
-    Class for proxy strings from gettext translations. This is a helper for the
+    Class for proxy strings from gettext translations.  This is a helper for the
     lazy_* functions from this module.
 
     The proxy implementation attempts to be as complete as possible, so that
@@ -95,13 +106,31 @@ class _TranslationProxy(UserString):
             return '<%s broken>' % self.__class__.__name__
 
 
-translators: Dict[Tuple[str, str], NullTranslations] = defaultdict(NullTranslations)
+def mygettext(string: str) -> str:
+    """Used instead of _ when creating TranslationProxies, because _ is
+    not bound yet at that time.
+    """
+    warnings.warn('sphinx.locale.mygettext() is deprecated.  Please use `_()` instead.',
+                  RemovedInSphinx30Warning, stacklevel=2)
+    return _(string)
 
 
-def init(locale_dirs: List[Optional[str]], language: Optional[str],
+def lazy_gettext(string: str) -> str:
+    """A lazy version of `gettext`."""
+    # if isinstance(string, _TranslationProxy):
+    #     return string
+    warnings.warn('sphinx.locale.laxy_gettext() is deprecated.  Please use `_()` instead.',
+                  RemovedInSphinx30Warning, stacklevel=2)
+    return _TranslationProxy(mygettext, string)  # type: ignore
+
+
+translators = defaultdict(NullTranslations)  # type: Dict[Tuple[str, str], NullTranslations]
+
+
+def init(locale_dirs: List[str], language: str,
          catalog: str = 'sphinx', namespace: str = 'general') -> Tuple[NullTranslations, bool]:
     """Look for message catalogs in `locale_dirs` and *ensure* that there is at
-    least a NullTranslations catalog set in `translators`. If called multiple
+    least a NullTranslations catalog set in `translators`.  If called multiple
     times or if several ``.mo`` files are found, their contents are merged
     together (thus making ``init`` reentrant).
     """
@@ -115,11 +144,9 @@ def init(locale_dirs: List[Optional[str]], language: Optional[str],
 
     if language and '_' in language:
         # for language having country code (like "de_AT")
-        languages: Optional[List[str]] = [language, language.split('_')[0]]
-    elif language:
-        languages = [language]
+        languages = [language, language.split('_')[0]]
     else:
-        languages = None
+        languages = [language]
 
     # loading
     for dir_ in locale_dirs:
@@ -167,7 +194,7 @@ def init_console(locale_dir: str, catalog: str) -> Tuple[NullTranslations, bool]
     """
     try:
         # encoding is ignored
-        language, _ = locale.getlocale(locale.LC_MESSAGES)  # type: Tuple[Optional[str], Any]
+        language, _ = locale.getlocale(locale.LC_MESSAGES)
     except AttributeError:
         # LC_MESSAGES is not always defined. Fallback to the default language
         # in case it is not.
@@ -191,7 +218,7 @@ def _lazy_translate(catalog: str, namespace: str, message: str) -> str:
     return translator.gettext(message)
 
 
-def get_translation(catalog: str, namespace: str = 'general') -> Callable:
+def get_translation(catalog, namespace='general'):
     """Get a translation function based on the *catalog* and *namespace*.
 
     The extension can use this API to translate the messages on the
@@ -206,7 +233,7 @@ def get_translation(catalog: str, namespace: str = 'general') -> Callable:
 
 
         def setup(app):
-            package_dir = os.path.abspath(os.path.dirname(__file__))
+            package_dir = path.abspath(path.dirname(__file__))
             locale_dir = os.path.join(package_dir, 'locales')
             app.add_message_catalog(MESSAGE_CATALOG_NAME, locale_dir)
 
@@ -239,6 +266,12 @@ _ = get_translation('sphinx')
 __ = get_translation('sphinx', 'console')
 
 
+def l_(*args):
+    warnings.warn('sphinx.locale.l_() is deprecated.  Please use `_()` instead.',
+                  RemovedInSphinx30Warning, stacklevel=2)
+    return _(*args)
+
+
 # labels
 admonitionlabels = {
     'attention': _('Attention'),
@@ -253,8 +286,8 @@ admonitionlabels = {
     'warning':   _('Warning'),
 }
 
-# Moved to sphinx.directives.other (will be overridden later)
-versionlabels: Dict[str, str] = {}
+# Moved to sphinx.directives.other (will be overriden later)
+versionlabels = {}  # type: Dict[str, str]
 
-# Moved to sphinx.domains.python (will be overridden later)
-pairindextypes: Dict[str, str] = {}
+# Moved to sphinx.domains.python (will be overriden later)
+pairindextypes = {}  # type: Dict[str, str]

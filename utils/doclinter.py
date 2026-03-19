@@ -1,9 +1,18 @@
-"""A linter for Sphinx docs"""
+"""
+    utils.doclinter
+    ~~~~~~~~~~~~~~~
+
+    A linter for Sphinx docs
+
+    :copyright: Copyright 2007-2019 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import os
 import re
 import sys
 from typing import List
+
 
 MAX_LINE_LENGTH = 85
 LONG_INTERPRETED_TEXT = re.compile(r'^\s*\W*(:(\w+:)+)?`.*`\W*$')
@@ -33,19 +42,13 @@ def lint(path: str) -> int:
                 pass
             else:
                 spaces = LEADING_SPACES.match(line).group(1)
-                if len(spaces) <= code_block_depth:
+                if len(spaces) < code_block_depth:
                     in_code_block = False
         elif LONG_INTERPRETED_TEXT.match(line):
             pass
         elif len(line) > MAX_LINE_LENGTH:
             if re.match(r'^\s*\.\. ', line):
                 # ignore directives and hyperlink targets
-                pass
-            elif re.match(r'^\s*__ ', line):
-                # ignore anonymous hyperlink targets
-                pass
-            elif re.match(r'^\s*``[^`]+``$', line):
-                # ignore a very long literal string
                 pass
             else:
                 print('%s:%d: the line is too long (%d > %d).' %
@@ -61,7 +64,7 @@ def main(args: List[str]) -> int:
         if os.path.isfile(path):
             errors += lint(path)
         elif os.path.isdir(path):
-            for root, _dirs, files in os.walk(path):
+            for root, dirs, files in os.walk(path):
                 for filename in files:
                     if filename.endswith('.rst'):
                         path = os.path.join(root, filename)

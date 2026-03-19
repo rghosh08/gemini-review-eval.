@@ -1,7 +1,15 @@
-"""Pattern-matching utility functions for Sphinx."""
+"""
+    sphinx.util.matching
+    ~~~~~~~~~~~~~~~~~~~~
+
+    Pattern-matching utility functions for Sphinx.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import re
-from typing import Callable, Dict, Iterable, List, Match, Optional, Pattern
+from typing import Callable, Dict, Iterable, List, Match, Pattern
 
 from sphinx.util.osutil import canon_path
 
@@ -13,7 +21,7 @@ def _translate_pattern(pat: str) -> str:
     match slashes.
     """
     i, n = 0, len(pat)
-    res = ''
+    res = ''  # type: str
     while i < n:
         c = pat[i]
         i += 1
@@ -52,7 +60,7 @@ def _translate_pattern(pat: str) -> str:
     return res + '$'
 
 
-def compile_matchers(patterns: List[str]) -> List[Callable[[str], Optional[Match[str]]]]:
+def compile_matchers(patterns: List[str]) -> List[Callable[[str], Match[str]]]:
     return [re.compile(_translate_pattern(pat)).match for pat in patterns]
 
 
@@ -78,20 +86,18 @@ class Matcher:
 DOTFILES = Matcher(['**/.*'])
 
 
-_pat_cache: Dict[str, Pattern] = {}
+_pat_cache = {}  # type: Dict[str, Pattern]
 
 
-def patmatch(name: str, pat: str) -> Optional[Match[str]]:
-    """Return if name matches the regular expression (pattern)
-    ``pat```. Adapted from fnmatch module."""
+def patmatch(name: str, pat: str) -> Match[str]:
+    """Return if name matches pat.  Adapted from fnmatch module."""
     if pat not in _pat_cache:
         _pat_cache[pat] = re.compile(_translate_pattern(pat))
     return _pat_cache[pat].match(name)
 
 
 def patfilter(names: Iterable[str], pat: str) -> List[str]:
-    """Return the subset of the list ``names`` that match
-    the regular expression (pattern) ``pat``.
+    """Return the subset of the list NAMES that match PAT.
 
     Adapted from fnmatch module.
     """

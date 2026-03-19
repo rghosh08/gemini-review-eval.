@@ -1,4 +1,13 @@
-"""Contains SphinxError and a few subclasses."""
+"""
+    sphinx.errors
+    ~~~~~~~~~~~~~
+
+    Contains SphinxError and a few subclasses (in an extra module to avoid
+    circular import problems).
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 from typing import Any
 
@@ -38,19 +47,12 @@ class ApplicationError(SphinxError):
 
 class ExtensionError(SphinxError):
     """Extension error."""
+    category = 'Extension error'
 
-    def __init__(self, message: str, orig_exc: Exception = None, modname: str = None) -> None:
+    def __init__(self, message: str, orig_exc: Exception = None) -> None:
         super().__init__(message)
         self.message = message
         self.orig_exc = orig_exc
-        self.modname = modname
-
-    @property
-    def category(self) -> str:  # type: ignore
-        if self.modname:
-            return 'Extension error (%s)' % self.modname
-        else:
-            return 'Extension error'
 
     def __repr__(self) -> str:
         if self.orig_exc:
@@ -114,11 +116,10 @@ class PycodeError(Exception):
 
 
 class NoUri(Exception):
-    """Raised by builder.get_relative_uri() or from missing-reference handlers
-    if there is no URI available."""
+    """Raised by builder.get_relative_uri() if there is no URI available."""
     pass
 
 
 class FiletypeNotFoundError(Exception):
-    """Raised by get_filetype() if a filename matches no source suffix."""
+    "Raised by get_filetype() if a filename matches no source suffix."
     pass

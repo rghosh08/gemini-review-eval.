@@ -75,7 +75,7 @@ The first thing to examine is the ``RecipeDirective`` directive:
 .. literalinclude:: examples/recipe.py
    :language: python
    :linenos:
-   :pyobject: RecipeDirective
+   :lines: 17-37
 
 Unlike :doc:`helloworld` and :doc:`todo`, this directive doesn't derive from
 :class:`docutils.parsers.rst.Directive` and doesn't define a ``run`` method.
@@ -103,12 +103,7 @@ reStructuredText in the body.
 .. literalinclude:: examples/recipe.py
    :language: python
    :linenos:
-   :pyobject: IngredientIndex
-
-.. literalinclude:: examples/recipe.py
-   :language: python
-   :linenos:
-   :pyobject: RecipeIndex
+   :lines: 40-102
 
 Both ``IngredientIndex`` and ``RecipeIndex`` are derived from :class:`Index`.
 They implement custom logic to generate a tuple of values that define the
@@ -122,10 +117,6 @@ all it really is is a list of tuples like ``('tomato', 'TomatoSoup', 'test',
 'rec-TomatoSoup',...)``. Refer to the :doc:`domain API guide
 </extdev/domainapi>` for more information on this API.
 
-These index pages can be referred by combination of domain name and its
-``name`` using :rst:role:`ref` role.  For example, ``RecipeIndex`` can be
-referred by ``:ref:`recipe-recipe```.
-
 .. rubric:: The domain
 
 A Sphinx domain is a specialized container that ties together roles,
@@ -135,7 +126,7 @@ creating here.
 .. literalinclude:: examples/recipe.py
    :language: python
    :linenos:
-   :pyobject: RecipeDomain
+   :lines: 105-155
 
 There are some interesting things to note about this ``recipe`` domain and domains
 in general. Firstly, we actually register our directives, roles and indices
@@ -173,7 +164,7 @@ hook the various parts of our extension into Sphinx. Let's look at the
 .. literalinclude:: examples/recipe.py
    :language: python
    :linenos:
-   :pyobject: setup
+   :lines: 158-
 
 This looks a little different to what we're used to seeing. There are no calls
 to :meth:`~Sphinx.add_directive` or even :meth:`~Sphinx.add_role`. Instead, we
@@ -207,10 +198,10 @@ You can now use the extension throughout your project. For example:
    The recipe contains `tomato` and `cilantro`.
 
    .. recipe:recipe:: TomatoSoup
-      :contains: tomato, cilantro, salt, pepper
+     :contains: tomato cilantro salt pepper
 
-      This recipe is a tasty tomato soup, combine all ingredients
-      and cook.
+    This recipe is a tasty tomato soup, combine all ingredients
+    and cook.
 
 The important things to note are the use of the ``:recipe:ref:`` role to
 cross-reference the recipe actually defined elsewhere (using the
@@ -223,4 +214,4 @@ Further reading
 For more information, refer to the `docutils`_ documentation and
 :doc:`/extdev/index`.
 
-.. _docutils: https://docutils.sourceforge.io/docs/
+.. _docutils: http://docutils.sourceforge.net/docs/

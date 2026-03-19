@@ -1,15 +1,22 @@
-"""Utilities for Sphinx extensions."""
+"""
+    sphinx.extension
+    ~~~~~~~~~~~~~~~~
 
-from typing import TYPE_CHECKING, Any, Dict
+    Utilities for Sphinx extensions.
 
-from packaging.version import InvalidVersion, Version
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
+from typing import Any, Dict
 
 from sphinx.config import Config
 from sphinx.errors import VersionRequirementError
 from sphinx.locale import __
 from sphinx.util import logging
 
-if TYPE_CHECKING:
+if False:
+    # For type annotation
     from sphinx.application import Sphinx
 
 logger = logging.getLogger(__name__)
@@ -45,18 +52,7 @@ def verify_needs_extensions(app: "Sphinx", config: Config) -> None:
                               'but it is not loaded.'), extname)
             continue
 
-        fulfilled = True
-        if extension.version == 'unknown version':
-            fulfilled = False
-        else:
-            try:
-                if Version(reqversion) > Version(extension.version):
-                    fulfilled = False
-            except InvalidVersion:
-                if reqversion > extension.version:
-                    fulfilled = False
-
-        if not fulfilled:
+        if extension.version == 'unknown version' or reqversion > extension.version:
             raise VersionRequirementError(__('This project needs the extension %s at least in '
                                              'version %s and therefore cannot be built with '
                                              'the loaded version (%s).') %
@@ -64,7 +60,7 @@ def verify_needs_extensions(app: "Sphinx", config: Config) -> None:
 
 
 def setup(app: "Sphinx") -> Dict[str, Any]:
-    app.connect('config-inited', verify_needs_extensions, priority=800)
+    app.connect('config-inited', verify_needs_extensions)
 
     return {
         'version': 'builtin',

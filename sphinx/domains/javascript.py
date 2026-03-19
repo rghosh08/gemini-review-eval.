@@ -1,6 +1,15 @@
-"""The JavaScript domain."""
+"""
+    sphinx.domains.javascript
+    ~~~~~~~~~~~~~~~~~~~~~~~~~
 
-from typing import Any, Dict, Iterator, List, Optional, Tuple, cast
+    The JavaScript domain.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
+from typing import Any, Dict, Iterator, List, Tuple
+from typing import cast
 
 from docutils import nodes
 from docutils.nodes import Element, Node
@@ -19,13 +28,13 @@ from sphinx.roles import XRefRole
 from sphinx.util import logging
 from sphinx.util.docfields import Field, GroupedField, TypedField
 from sphinx.util.docutils import SphinxDirective
-from sphinx.util.nodes import make_id, make_refnode
-from sphinx.util.typing import OptionSpec
+from sphinx.util.nodes import make_refnode
+
 
 logger = logging.getLogger(__name__)
 
 
-class JSObject(ObjectDescription[Tuple[str, str]]):
+class JSObject(ObjectDescription):
     """
     Description of a JavaScript object.
     """
@@ -33,18 +42,12 @@ class JSObject(ObjectDescription[Tuple[str, str]]):
     #: added
     has_arguments = False
 
+    #: what is displayed right before the documentation entry
+    display_prefix = None  # type: str
+
     #: If ``allow_nesting`` is ``True``, the object prefixes will be accumulated
     #: based on directive nesting
     allow_nesting = False
-
-    option_spec: OptionSpec = {
-        'noindex': directives.flag,
-        'noindexentry': directives.flag,
-    }
-
-    def get_display_prefix(self) -> List[Node]:
-        #: what is displayed right before the documentation entry
-        return []
 
     def handle_signature(self, sig: str, signode: desc_signature) -> Tuple[str, str]:
         """Breaks down construct signatures
@@ -64,7 +67,6 @@ class JSObject(ObjectDescription[Tuple[str, str]]):
         # If construct is nested, prefix the current prefix
         prefix = self.env.ref_context.get('js:object', None)
         mod_name = self.env.ref_context.get('js:module')
-
         name = member
         try:
             member_prefix, member_name = member.rsplit('.', 1)
@@ -85,22 +87,14 @@ class JSObject(ObjectDescription[Tuple[str, str]]):
         signode['object'] = prefix
         signode['fullname'] = fullname
 
-        display_prefix = self.get_display_prefix()
-        if display_prefix:
-            signode += addnodes.desc_annotation('', '', *display_prefix)
-
-        actual_prefix = None
+        if self.display_prefix:
+            signode += addnodes.desc_annotation(self.display_prefix,
+                                                self.display_prefix)
         if prefix:
-            actual_prefix = prefix
+            signode += addnodes.desc_addname(prefix + '.', prefix + '.')
         elif mod_name:
-            actual_prefix = mod_name
-        if actual_prefix:
-            addName = addnodes.desc_addname('', '')
-            for p in actual_prefix.split('.'):
-                addName += addnodes.desc_sig_name(p, p)
-                addName += addnodes.desc_sig_punctuation('.', '.')
-            signode += addName
-        signode += addnodes.desc_name('', '', addnodes.desc_sig_name(name, name))
+            signode += addnodes.desc_addname(mod_name + '.', mod_name + '.')
+        signode += addnodes.desc_name(name, name)
         if self.has_arguments:
             if not arglist:
                 signode += addnodes.desc_parameterlist()
@@ -112,24 +106,21 @@ class JSObject(ObjectDescription[Tuple[str, str]]):
                              signode: desc_signature) -> None:
         mod_name = self.env.ref_context.get('js:module')
         fullname = (mod_name + '.' if mod_name else '') + name_obj[0]
-        node_id = make_id(self.env, self.state.document, '', fullname)
-        signode['ids'].append(node_id)
+        if fullname not in self.state.document.ids:
+            signode['names'].append(fullname)
+            signode['ids'].append(fullname.replace('$', '_S_'))
+            signode['first'] = not self.names
+            self.state.document.note_explicit_target(signode)
 
-        # Assign old styled node_id not to break old hyperlinks (if possible)
-        # Note: Will be removed in Sphinx-5.0 (RemovedInSphinx50Warning)
-        old_node_id = self.make_old_id(fullname)
-        if old_node_id not in self.state.document.ids and old_node_id not in signode['ids']:
-            signode['ids'].append(old_node_id)
+            domain = cast(JavaScriptDomain, self.env.get_domain('js'))
+            domain.note_object(fullname, self.objtype,
+                               location=(self.env.docname, self.lineno))
 
-        self.state.document.note_explicit_target(signode)
-
-        domain = cast(JavaScriptDomain, self.env.get_domain('js'))
-        domain.note_object(fullname, self.objtype, node_id, location=signode)
-
-        if 'noindexentry' not in self.options:
-            indextext = self.get_index_text(mod_name, name_obj)
-            if indextext:
-                self.indexnode['entries'].append(('single', indextext, node_id, '', None))
+        indextext = self.get_index_text(mod_name, name_obj)
+        if indextext:
+            self.indexnode['entries'].append(('single', indextext,
+                                              fullname.replace('$', '_S_'),
+                                              '', None))
 
     def get_index_text(self, objectname: str, name_obj: Tuple[str, str]) -> str:
         name, obj = name_obj
@@ -150,7 +141,7 @@ class JSObject(ObjectDescription[Tuple[str, str]]):
 
         :py:class:`JSObject` represents JavaScript language constructs. For
         constructs that are nestable, this method will build up a stack of the
-        nesting hierarchy so that it can be later de-nested correctly, in
+        nesting heirarchy so that it can be later de-nested correctly, in
         :py:meth:`after_content`.
 
         For constructs that aren't nestable, the stack is bypassed, and instead
@@ -200,14 +191,6 @@ class JSObject(ObjectDescription[Tuple[str, str]]):
         self.env.ref_context['js:object'] = (objects[-1] if len(objects) > 0
                                              else None)
 
-    def make_old_id(self, fullname: str) -> str:
-        """Generate old styled node_id for JS objects.
-
-        .. note:: Old Styled node_id was used until Sphinx-3.0.
-                  This will be removed in Sphinx-5.0.
-        """
-        return fullname.replace('$', '_S_')
-
 
 class JSCallable(JSObject):
     """Description of a JavaScript function, method or constructor."""
@@ -217,7 +200,7 @@ class JSCallable(JSObject):
         TypedField('arguments', label=_('Arguments'),
                    names=('argument', 'arg', 'parameter', 'param'),
                    typerolename='func', typenames=('paramtype', 'type')),
-        GroupedField('errors', label=_('Throws'), rolename='func',
+        GroupedField('errors', label=_('Throws'), rolename='err',
                      names=('throws', ),
                      can_collapse=True),
         Field('returnvalue', label=_('Returns'), has_arg=False,
@@ -229,12 +212,8 @@ class JSCallable(JSObject):
 
 class JSConstructor(JSCallable):
     """Like a callable but with a different prefix."""
-
+    display_prefix = 'class '
     allow_nesting = True
-
-    def get_display_prefix(self) -> List[Node]:
-        return [addnodes.desc_sig_keyword('class', 'class'),
-                addnodes.desc_sig_space()]
 
 
 class JSModule(SphinxDirective):
@@ -260,7 +239,7 @@ class JSModule(SphinxDirective):
     required_arguments = 1
     optional_arguments = 0
     final_argument_whitespace = False
-    option_spec: OptionSpec = {
+    option_spec = {
         'noindex': directives.flag
     }
 
@@ -268,39 +247,24 @@ class JSModule(SphinxDirective):
         mod_name = self.arguments[0].strip()
         self.env.ref_context['js:module'] = mod_name
         noindex = 'noindex' in self.options
-        ret: List[Node] = []
+        ret = []  # type: List[Node]
         if not noindex:
             domain = cast(JavaScriptDomain, self.env.get_domain('js'))
 
-            node_id = make_id(self.env, self.state.document, 'module', mod_name)
-            domain.note_module(mod_name, node_id)
+            domain.note_module(mod_name)
             # Make a duplicate entry in 'objects' to facilitate searching for
             # the module in JavaScriptDomain.find_obj()
-            domain.note_object(mod_name, 'module', node_id,
-                               location=(self.env.docname, self.lineno))
+            domain.note_object(mod_name, 'module', location=(self.env.docname, self.lineno))
 
-            target = nodes.target('', '', ids=[node_id], ismod=True)
-
-            # Assign old styled node_id not to break old hyperlinks (if possible)
-            # Note: Will be removed in Sphinx-5.0 (RemovedInSphinx50Warning)
-            old_node_id = self.make_old_id(mod_name)
-            if old_node_id not in self.state.document.ids and old_node_id not in target['ids']:
-                target['ids'].append(old_node_id)
-
-            self.state.document.note_explicit_target(target)
-            ret.append(target)
+            targetnode = nodes.target('', '', ids=['module-' + mod_name],
+                                      ismod=True)
+            self.state.document.note_explicit_target(targetnode)
+            ret.append(targetnode)
             indextext = _('%s (module)') % mod_name
-            inode = addnodes.index(entries=[('single', indextext, node_id, '', None)])
+            inode = addnodes.index(entries=[('single', indextext,
+                                             'module-' + mod_name, '', None)])
             ret.append(inode)
         return ret
-
-    def make_old_id(self, modname: str) -> str:
-        """Generate old styled node_id for JS modules.
-
-        .. note:: Old Styled node_id was used until Sphinx-3.0.
-                  This will be removed in Sphinx-5.0.
-        """
-        return 'module-' + modname
 
 
 class JSXRefRole(XRefRole):
@@ -352,49 +316,48 @@ class JavaScriptDomain(Domain):
         'attr':  JSXRefRole(),
         'mod':   JSXRefRole(),
     }
-    initial_data: Dict[str, Dict[str, Tuple[str, str]]] = {
-        'objects': {},  # fullname -> docname, node_id, objtype
-        'modules': {},  # modname  -> docname, node_id
-    }
+    initial_data = {
+        'objects': {},  # fullname -> docname, objtype
+        'modules': {},  # modname  -> docname
+    }  # type: Dict[str, Dict[str, Tuple[str, str]]]
 
     @property
-    def objects(self) -> Dict[str, Tuple[str, str, str]]:
-        return self.data.setdefault('objects', {})  # fullname -> docname, node_id, objtype
+    def objects(self) -> Dict[str, Tuple[str, str]]:
+        return self.data.setdefault('objects', {})  # fullname -> docname, objtype
 
-    def note_object(self, fullname: str, objtype: str, node_id: str,
-                    location: Any = None) -> None:
+    def note_object(self, fullname: str, objtype: str, location: Any = None) -> None:
         if fullname in self.objects:
             docname = self.objects[fullname][0]
-            logger.warning(__('duplicate %s description of %s, other %s in %s'),
-                           objtype, fullname, objtype, docname, location=location)
-        self.objects[fullname] = (self.env.docname, node_id, objtype)
+            logger.warning(__('duplicate object description of %s, other instance in %s'),
+                           fullname, docname, location=location)
+        self.objects[fullname] = (self.env.docname, objtype)
 
     @property
-    def modules(self) -> Dict[str, Tuple[str, str]]:
-        return self.data.setdefault('modules', {})  # modname -> docname, node_id
+    def modules(self) -> Dict[str, str]:
+        return self.data.setdefault('modules', {})  # modname -> docname
 
-    def note_module(self, modname: str, node_id: str) -> None:
-        self.modules[modname] = (self.env.docname, node_id)
+    def note_module(self, modname: str) -> None:
+        self.modules[modname] = self.env.docname
 
     def clear_doc(self, docname: str) -> None:
-        for fullname, (pkg_docname, _node_id, _l) in list(self.objects.items()):
+        for fullname, (pkg_docname, _l) in list(self.objects.items()):
             if pkg_docname == docname:
                 del self.objects[fullname]
-        for modname, (pkg_docname, _node_id) in list(self.modules.items()):
+        for modname, pkg_docname in list(self.modules.items()):
             if pkg_docname == docname:
                 del self.modules[modname]
 
     def merge_domaindata(self, docnames: List[str], otherdata: Dict) -> None:
         # XXX check duplicates
-        for fullname, (fn, node_id, objtype) in otherdata['objects'].items():
+        for fullname, (fn, objtype) in otherdata['objects'].items():
             if fn in docnames:
-                self.objects[fullname] = (fn, node_id, objtype)
-        for mod_name, (pkg_docname, node_id) in otherdata['modules'].items():
+                self.objects[fullname] = (fn, objtype)
+        for mod_name, pkg_docname in otherdata['modules'].items():
             if pkg_docname in docnames:
-                self.modules[mod_name] = (pkg_docname, node_id)
+                self.modules[mod_name] = pkg_docname
 
     def find_obj(self, env: BuildEnvironment, mod_name: str, prefix: str, name: str,
-                 typ: str, searchorder: int = 0) -> Tuple[str, Tuple[str, str, str]]:
+                 typ: str, searchorder: int = 0) -> Tuple[str, Tuple[str, str]]:
         if name[-2:] == '()':
             name = name[:-2]
 
@@ -419,14 +382,15 @@ class JavaScriptDomain(Domain):
 
     def resolve_xref(self, env: BuildEnvironment, fromdocname: str, builder: Builder,
                      typ: str, target: str, node: pending_xref, contnode: Element
-                     ) -> Optional[Element]:
+                     ) -> Element:
         mod_name = node.get('js:module')
         prefix = node.get('js:object')
         searchorder = 1 if node.hasattr('refspecific') else 0
         name, obj = self.find_obj(env, mod_name, prefix, target, typ, searchorder)
         if not obj:
             return None
-        return make_refnode(builder, fromdocname, obj[0], obj[1], contnode, name)
+        return make_refnode(builder, fromdocname, obj[0],
+                            name.replace('$', '_S_'), contnode, name)
 
     def resolve_any_xref(self, env: BuildEnvironment, fromdocname: str, builder: Builder,
                          target: str, node: pending_xref, contnode: Element
@@ -436,12 +400,13 @@ class JavaScriptDomain(Domain):
         name, obj = self.find_obj(env, mod_name, prefix, target, None, 1)
         if not obj:
             return []
-        return [('js:' + self.role_for_objtype(obj[2]),
-                 make_refnode(builder, fromdocname, obj[0], obj[1], contnode, name))]
+        return [('js:' + self.role_for_objtype(obj[1]),
+                 make_refnode(builder, fromdocname, obj[0],
+                              name.replace('$', '_S_'), contnode, name))]
 
     def get_objects(self) -> Iterator[Tuple[str, str, str, str, str, int]]:
-        for refname, (docname, node_id, typ) in list(self.objects.items()):
-            yield refname, refname, typ, docname, node_id, 1
+        for refname, (docname, type) in list(self.objects.items()):
+            yield refname, refname, type, docname, refname.replace('$', '_S_'), 1
 
     def get_full_qualified_name(self, node: Element) -> str:
         modname = node.get('js:module')
@@ -458,7 +423,7 @@ def setup(app: Sphinx) -> Dict[str, Any]:
 
     return {
         'version': 'builtin',
-        'env_version': 2,
+        'env_version': 1,
         'parallel_read_safe': True,
         'parallel_write_safe': True,
     }

@@ -1,5 +1,6 @@
 import os
 import sys
+from distutils import log
 from io import StringIO
 
 from setuptools import find_packages, setup
@@ -9,27 +10,27 @@ import sphinx
 with open('README.rst') as f:
     long_desc = f.read()
 
-if sys.version_info < (3, 6):
-    print('ERROR: Sphinx requires at least Python 3.6 to run.')
+if sys.version_info < (3, 5):
+    print('ERROR: Sphinx requires at least Python 3.5 to run.')
     sys.exit(1)
 
 install_requires = [
     'sphinxcontrib-applehelp',
     'sphinxcontrib-devhelp',
     'sphinxcontrib-jsmath',
-    'sphinxcontrib-htmlhelp>=2.0.0',
-    'sphinxcontrib-serializinghtml>=1.1.5',
+    'sphinxcontrib-htmlhelp',
+    'sphinxcontrib-serializinghtml',
     'sphinxcontrib-qthelp',
     'Jinja2>=2.3',
     'Pygments>=2.0',
-    'docutils>=0.14,<0.18',
+    'docutils>=0.12',
     'snowballstemmer>=1.1',
-    'babel>=1.3',
+    'babel>=1.3,!=2.0',
     'alabaster>=0.7,<0.8',
     'imagesize',
     'requests>=2.5.0',
+    'setuptools',
     'packaging',
-    "importlib-metadata>=4.4; python_version < '3.10'",
 ]
 
 extras_require = {
@@ -40,20 +41,14 @@ extras_require = {
     'docs': [
         'sphinxcontrib-websupport',
     ],
-    'lint': [
-        'flake8>=3.5.0',
-        'isort',
-        'mypy>=0.931',
-        'docutils-stubs',
-        "types-typed-ast",
-        "types-requests",
-    ],
     'test': [
-        'pytest',
+        'pytest < 5.3.3',
         'pytest-cov',
         'html5lib',
-        "typed_ast; python_version < '3.8'",
-        'cython',
+        'flake8>=3.5.0',
+        'flake8-import-order',
+        'mypy>=0.761',
+        'docutils-stubs',
     ],
 }
 
@@ -77,10 +72,9 @@ class Tee:
 
 
 try:
-    from json import dump
-
-    from babel.messages.frontend import compile_catalog
     from babel.messages.pofile import read_po
+    from babel.messages.frontend import compile_catalog
+    from json import dump
 except ImportError:
     pass
 else:
@@ -141,14 +135,14 @@ else:
                                                  domain + '.js'))
 
             for js_file, (locale, po_file) in zip(js_files, po_files):
-                with open(po_file, encoding='utf8') as infile:
+                with open(po_file) as infile:
                     catalog = read_po(infile, locale)
 
                 if catalog.fuzzy and not self.use_fuzzy:
                     continue
 
-                self.log.info('writing JavaScript strings in catalog %r to %r',
-                              po_file, js_file)
+                log.info('writing JavaScript strings in catalog %r to %r',
+                         po_file, js_file)
 
                 jscatalog = {}
                 for message in catalog:
@@ -159,13 +153,13 @@ else:
                             msgid = msgid[0]
                         jscatalog[msgid] = message.string
 
-                with open(js_file, 'wt', encoding='utf8') as outfile:
+                with open(js_file, 'wt') as outfile:
                     outfile.write('Documentation.addTranslations(')
                     dump({
                         'messages': jscatalog,
                         'plural_expr': catalog.plural_expr,
                         'locale': str(catalog.locale)
-                    }, outfile, sort_keys=True, indent=4)
+                    }, outfile, sort_keys=True)
                     outfile.write(');')
 
     cmdclass['compile_catalog'] = compile_catalog_plusjs
@@ -174,7 +168,7 @@ else:
 setup(
     name='Sphinx',
     version=sphinx.__version__,
-    url='https://www.sphinx-doc.org/',
+    url='http://sphinx-doc.org/',
     download_url='https://pypi.org/project/Sphinx/',
     license='BSD',
     author='Georg Brandl',
@@ -201,11 +195,9 @@ setup(
         'Programming Language :: Python',
         'Programming Language :: Python :: 3',
         'Programming Language :: Python :: 3 :: Only',
+        'Programming Language :: Python :: 3.5',
         'Programming Language :: Python :: 3.6',
         'Programming Language :: Python :: 3.7',
-        'Programming Language :: Python :: 3.8',
-        'Programming Language :: Python :: 3.9',
-        'Programming Language :: Python :: 3.10',
         'Programming Language :: Python :: Implementation :: CPython',
         'Programming Language :: Python :: Implementation :: PyPy',
         'Framework :: Setuptools Plugin',
@@ -243,7 +235,7 @@ setup(
             'build_sphinx = sphinx.setup_command:BuildDoc',
         ],
     },
-    python_requires=">=3.6",
+    python_requires=">=3.5",
     install_requires=install_requires,
     extras_require=extras_require,
     cmdclass=cmdclass,

@@ -1,9 +1,17 @@
-"""Format colored console output."""
+"""
+    sphinx.util.console
+    ~~~~~~~~~~~~~~~~~~~
+
+    Format colored console output.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import os
 import re
 import sys
-from typing import Dict, Pattern
+from typing import Dict
 
 try:
     # check if colorama is installed to support color on Windows
@@ -12,22 +20,23 @@ except ImportError:
     colorama = None
 
 
-_ansi_re: Pattern = re.compile('\x1b\\[(\\d\\d;){0,2}\\d\\dm')
-codes: Dict[str, str] = {}
+_ansi_re = re.compile('\x1b\\[(\\d\\d;){0,2}\\d\\dm')
+codes = {}  # type: Dict[str, str]
 
 
 def terminal_safe(s: str) -> str:
-    """Safely encode a string for printing to the terminal."""
+    """safely encode a string for printing to the terminal."""
     return s.encode('ascii', 'backslashreplace').decode('ascii')
 
 
 def get_terminal_width() -> int:
     """Borrowed from the py lib."""
     try:
+        import termios
         import fcntl
         import struct
-        import termios
-        call = fcntl.ioctl(0, termios.TIOCGWINSZ, struct.pack('hhhh', 0, 0, 0, 0))
+        call = fcntl.ioctl(0, termios.TIOCGWINSZ,
+                           struct.pack('hhhh', 0, 0, 0, 0))
         height, width = struct.unpack('hhhh', call)[:2]
         terminal_width = width
     except Exception:
@@ -36,7 +45,7 @@ def get_terminal_width() -> int:
     return terminal_width
 
 
-_tw: int = get_terminal_width()
+_tw = get_terminal_width()
 
 
 def term_width_line(text: str) -> str:
@@ -49,12 +58,8 @@ def term_width_line(text: str) -> str:
 
 
 def color_terminal() -> bool:
-    if 'NO_COLOR' in os.environ:
-        return False
     if sys.platform == 'win32' and colorama is not None:
         colorama.init()
-        return True
-    if 'FORCE_COLOR' in os.environ:
         return True
     if not hasattr(sys.stdout, 'isatty'):
         return False
@@ -127,9 +132,9 @@ _colors = [
     ('lightgray', 'white'),
 ]
 
-for i, (dark, light) in enumerate(_colors, 30):
-    codes[dark] = '\x1b[%im' % i
-    codes[light] = '\x1b[%im' % (i + 60)
+for i, (dark, light) in enumerate(_colors):
+    codes[dark] = '\x1b[%im' % (i + 30)
+    codes[light] = '\x1b[%i;01m' % (i + 30)
 
 _orig_codes = codes.copy()
 

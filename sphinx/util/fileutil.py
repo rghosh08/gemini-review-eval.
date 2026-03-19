@@ -1,15 +1,24 @@
-"""File utility functions for Sphinx."""
+"""
+    sphinx.util.fileutil
+    ~~~~~~~~~~~~~~~~~~~~
+
+    File utility functions for Sphinx.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import os
 import posixpath
-from typing import TYPE_CHECKING, Callable, Dict
+from typing import Dict
 
 from docutils.utils import relative_path
 
 from sphinx.util.osutil import copyfile, ensuredir
 from sphinx.util.typing import PathMatcher
 
-if TYPE_CHECKING:
+if False:
+    # For type annotation
     from sphinx.util.template import BaseRenderer
 
 
@@ -47,8 +56,7 @@ def copy_asset_file(source: str, destination: str,
 
 
 def copy_asset(source: str, destination: str, excluded: PathMatcher = lambda path: False,
-               context: Dict = None, renderer: "BaseRenderer" = None,
-               onerror: Callable[[str, Exception], None] = None) -> None:
+               context: Dict = None, renderer: "BaseRenderer" = None) -> None:
     """Copy asset files to destination recursively.
 
     On copying, it expands the template variables if context argument is given and
@@ -59,7 +67,6 @@ def copy_asset(source: str, destination: str, excluded: PathMatcher = lambda pat
     :param excluded: The matcher to determine the given path should be copied or not
     :param context: The template variables.  If not given, template files are simply copied
     :param renderer: The template engine.  If not given, SphinxRenderer is used by default
-    :param onerror: The error handler.
     """
     if not os.path.exists(source):
         return
@@ -83,12 +90,6 @@ def copy_asset(source: str, destination: str, excluded: PathMatcher = lambda pat
 
         for filename in files:
             if not excluded(posixpath.join(reldir, filename)):
-                try:
-                    copy_asset_file(posixpath.join(root, filename),
-                                    posixpath.join(destination, reldir),
-                                    context, renderer)
-                except Exception as exc:
-                    if onerror:
-                        onerror(posixpath.join(root, filename), exc)
-                    else:
-                        raise
+                copy_asset_file(posixpath.join(root, filename),
+                                posixpath.join(destination, reldir),
+                                context, renderer)

@@ -1,4 +1,12 @@
-"""Test setup_command for distutils."""
+"""
+    test_setup_command
+    ~~~~~~~~~~~~~~~~~~~
+
+    Test setup_command for distutils.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import os
 import subprocess
@@ -85,12 +93,12 @@ def nonascii_srcdir(request, setup_command):
         ==========================
         """))
 
-    root_doc = srcdir / 'index.txt'
-    root_doc.write_bytes((root_doc.read_text() + dedent("""
-                          .. toctree::
+    master_doc = srcdir / 'index.txt'
+    master_doc.write_bytes((master_doc.text() + dedent("""
+                            .. toctree::
 
-                             %(mb_name)s/%(mb_name)s
-                          """ % locals())).encode())
+                               %(mb_name)s/%(mb_name)s
+                            """ % locals())).encode())
 
 
 @pytest.mark.usefixtures('nonascii_srcdir')

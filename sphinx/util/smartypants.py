@@ -1,39 +1,37 @@
-"""Deprecated backport of docutils.utils.smartquotes.
+"""
+    sphinx.util.smartypants
+    ~~~~~~~~~~~~~~~~~~~~~~~
 
-This is extracted (with minor adaptations for flake8 compliance) from
-docutils’ docutils/utils/smartquotes.py as of revision 8097 (30 May 2017),
-in order to backport for Sphinx usage with Docutils < 0.14 extra language
-configurations and fixes. Replaces earlier smartypants version as used up
-to Sphinx 1.5.6.
+    This is extracted (with minor adaptations for flake8 compliance) from
+    docutils’ docutils/utils/smartquotes.py as of revision 8097 (30 May 2017),
+    in order to backport for Sphinx usage with Docutils < 0.14 extra language
+    configurations and fixes. Replaces earlier smartypants version as used up
+    to Sphinx 1.5.6.
 
-:copyright: © 2010 Günter Milde,
-            original `SmartyPants`_: © 2003 John Gruber
-            smartypants.py:          © 2004, 2007 Chad Miller
-:license: Released under the terms of the `2-Clause BSD license`_, in short:
+    :copyright: © 2010 Günter Milde,
+                original `SmartyPants`_: © 2003 John Gruber
+                smartypants.py:          © 2004, 2007 Chad Miller
+    :license: Released under the terms of the `2-Clause BSD license`_, in short:
 
-   Copying and distribution of this file, with or without modification,
-   are permitted in any medium without royalty provided the copyright
-   notices and this notice are preserved.
-   This file is offered as-is, without any warranty.
+       Copying and distribution of this file, with or without modification,
+       are permitted in any medium without royalty provided the copyright
+       notices and this notice are preserved.
+       This file is offered as-is, without any warranty.
 
-.. _SmartyPants: https://daringfireball.net/projects/smartypants/
-.. _2-Clause BSD license: https://spdx.org/licenses/BSD-2-Clause
+    .. _SmartyPants: https://daringfireball.net/projects/smartypants/
+    .. _2-Clause BSD license: https://spdx.org/licenses/BSD-2-Clause
 
-See the LICENSE file and the original docutils code for details.
+    See the LICENSE file and the original docutils code for details.
 
 """
 
 import re
-import warnings
 from typing import Generator, Iterable, Tuple
 
 from docutils.utils import smartquotes
 
-from sphinx.deprecation import RemovedInSphinx60Warning
 from sphinx.util.docutils import __version_info__ as docutils_version
 
-warnings.warn('sphinx.util.smartypants is deprecated.',
-              RemovedInSphinx60Warning)
 
 langquotes = {'af':           '“”‘’',
               'af-x-altquot': '„”‚’',
@@ -322,7 +320,7 @@ def educate_tokens(text_tokens: Iterable[Tuple[str, str]],
 
     for (ttype, text) in text_tokens:
 
-        # skip HTML and/or XML tags as well as empty text tokens
+        # skip HTML and/or XML tags as well as emtpy text tokens
         # without updating the last character
         if ttype == 'tag' or not text:
             yield text
@@ -359,7 +357,7 @@ def educate_tokens(text_tokens: Iterable[Tuple[str, str]],
             text = smartquotes.educateSingleBackticks(text, language)
 
         if do_quotes:
-            # Replace plain quotes to prevent conversion to
+            # Replace plain quotes to prevent converstion to
             # 2-character sequence in French.
             context = prev_token_last_char.replace('"', ';').replace("'", ';')
             text = educateQuotes(context + text, language)[1:]

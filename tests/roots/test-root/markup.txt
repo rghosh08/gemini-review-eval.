@@ -22,9 +22,7 @@ Meta markup
 Generic reST
 ------------
 
-A |subst|!
-
-.. |subst| replace:: global substitution
+A |subst| (the definition is in rst_epilog).
 
 .. highlight:: none
 
@@ -243,7 +241,7 @@ Figures
 
    My description paragraph of the figure.
 
-   Description paragraph is wrapped with legend node.
+   Description paragraph is wraped with legend node.
 
 .. figure:: rimg.png
    :align: right

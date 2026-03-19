@@ -8,10 +8,6 @@ def func():
 async def coroutinefunc():
     pass
 
-
-async def asyncgenerator():
-    yield
-
 partial_func = partial(func)
 partial_coroutinefunc = partial(coroutinefunc)
 

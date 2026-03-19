@@ -1,4 +1,12 @@
-"""Test the sphinx.apidoc module."""
+"""
+    test_apidoc
+    ~~~~~~~~~~~
+
+    Test the sphinx.apidoc module.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 from collections import namedtuple
 
@@ -113,15 +121,15 @@ def test_pep_0420_enabled_separate(make_app, apidoc):
 
     with open(outdir / 'a.b.c.rst') as f:
         rst = f.read()
-        assert ".. toctree::\n   :maxdepth: 4\n\n   a.b.c.d\n" in rst
+        assert ".. toctree::\n\n   a.b.c.d\n" in rst
 
     with open(outdir / 'a.b.e.rst') as f:
         rst = f.read()
-        assert ".. toctree::\n   :maxdepth: 4\n\n   a.b.e.f\n" in rst
+        assert ".. toctree::\n\n   a.b.e.f\n" in rst
 
     with open(outdir / 'a.b.x.rst') as f:
         rst = f.read()
-        assert ".. toctree::\n   :maxdepth: 4\n\n   a.b.x.y\n" in rst
+        assert ".. toctree::\n\n   a.b.x.y\n" in rst
 
     app = make_app('text', srcdir=outdir)
     app.build()
@@ -208,8 +216,6 @@ def test_trailing_underscore(make_app, apidoc):
 def test_excludes(apidoc):
     outdir = apidoc.outdir
     assert (outdir / 'conf.py').isfile()
-    assert (outdir / 'a.rst').isfile()
-    assert (outdir / 'a.b.rst').isfile()
     assert (outdir / 'a.b.c.rst').isfile()  # generated because not empty
     assert not (outdir / 'a.b.e.rst').isfile()  # skipped because of empty after excludes
     assert (outdir / 'a.b.x.rst').isfile()
@@ -225,8 +231,6 @@ def test_excludes_subpackage_should_be_skipped(apidoc):
     """Subpackage exclusion should work."""
     outdir = apidoc.outdir
     assert (outdir / 'conf.py').isfile()
-    assert (outdir / 'a.rst').isfile()
-    assert (outdir / 'a.b.rst').isfile()
     assert (outdir / 'a.b.c.rst').isfile()  # generated because not empty
     assert not (outdir / 'a.b.e.f.rst').isfile()  # skipped because 'b/e' subpackage is skipped
 
@@ -240,8 +244,6 @@ def test_excludes_module_should_be_skipped(apidoc):
     """Module exclusion should work."""
     outdir = apidoc.outdir
     assert (outdir / 'conf.py').isfile()
-    assert (outdir / 'a.rst').isfile()
-    assert (outdir / 'a.b.rst').isfile()
     assert (outdir / 'a.b.c.rst').isfile()  # generated because not empty
     assert not (outdir / 'a.b.e.f.rst').isfile()  # skipped because of empty after excludes
 
@@ -255,8 +257,6 @@ def test_excludes_module_should_not_be_skipped(apidoc):
     """Module should be included if no excludes are used."""
     outdir = apidoc.outdir
     assert (outdir / 'conf.py').isfile()
-    assert (outdir / 'a.rst').isfile()
-    assert (outdir / 'a.b.rst').isfile()
     assert (outdir / 'a.b.c.rst').isfile()  # generated because not empty
     assert (outdir / 'a.b.e.f.rst').isfile()  # skipped because of empty after excludes
 
@@ -275,7 +275,7 @@ def test_multibyte_parameters(make_app, apidoc):
     assert (outdir / 'conf.py').isfile()
     assert (outdir / 'index.rst').isfile()
 
-    conf_py = (outdir / 'conf.py').read_text()
+    conf_py = (outdir / 'conf.py').text()
     assert "project = 'プロジェクト名'" in conf_py
     assert "author = '著者名'" in conf_py
     assert "version = 'バージョン'" in conf_py
@@ -408,13 +408,11 @@ def test_private(tempdir):
     # without --private option
     apidoc_main(['-o', tempdir, tempdir])
     assert (tempdir / 'hello.rst').exists()
-    assert ':private-members:' not in (tempdir / 'hello.rst').read_text()
     assert not (tempdir / '_world.rst').exists()
 
     # with --private option
-    apidoc_main(['--private', '-f', '-o', tempdir, tempdir])
+    apidoc_main(['--private', '-o', tempdir, tempdir])
     assert (tempdir / 'hello.rst').exists()
-    assert ':private-members:' in (tempdir / 'hello.rst').read_text()
     assert (tempdir / '_world.rst').exists()
 
 
@@ -426,7 +424,7 @@ def test_toc_file(tempdir):
     apidoc_main(['-o', tempdir, tempdir])
     assert (outdir / 'modules.rst').exists()
 
-    content = (outdir / 'modules.rst').read_text()
+    content = (outdir / 'modules.rst').text()
     assert content == ("test_toc_file0\n"
                        "==============\n"
                        "\n"
@@ -442,7 +440,7 @@ def test_module_file(tempdir):
     apidoc_main(['-o', tempdir, tempdir])
     assert (outdir / 'example.rst').exists()
 
-    content = (outdir / 'example.rst').read_text()
+    content = (outdir / 'example.rst').text()
     assert content == ("example module\n"
                        "==============\n"
                        "\n"
@@ -458,7 +456,7 @@ def test_module_file_noheadings(tempdir):
     apidoc_main(['--no-headings', '-o', tempdir, tempdir])
     assert (outdir / 'example.rst').exists()
 
-    content = (outdir / 'example.rst').read_text()
+    content = (outdir / 'example.rst').text()
     assert content == (".. automodule:: example\n"
                        "   :members:\n"
                        "   :undoc-members:\n"
@@ -477,7 +475,7 @@ def test_package_file(tempdir):
     assert (outdir / 'testpkg.rst').exists()
     assert (outdir / 'testpkg.subpkg.rst').exists()
 
-    content = (outdir / 'testpkg.rst').read_text()
+    content = (outdir / 'testpkg.rst').text()
     assert content == ("testpkg package\n"
                        "===============\n"
                        "\n"
@@ -485,7 +483,6 @@ def test_package_file(tempdir):
                        "-----------\n"
                        "\n"
                        ".. toctree::\n"
-                       "   :maxdepth: 4\n"
                        "\n"
                        "   testpkg.subpkg\n"
                        "\n"
@@ -508,6 +505,7 @@ def test_package_file(tempdir):
                        "   :undoc-members:\n"
                        "   :show-inheritance:\n"
                        "\n"
+                       "\n"
                        "Module contents\n"
                        "---------------\n"
                        "\n"
@@ -516,7 +514,7 @@ def test_package_file(tempdir):
                        "   :undoc-members:\n"
                        "   :show-inheritance:\n")
 
-    content = (outdir / 'testpkg.subpkg.rst').read_text()
+    content = (outdir / 'testpkg.subpkg.rst').text()
     assert content == ("testpkg.subpkg package\n"
                        "======================\n"
                        "\n"
@@ -538,7 +536,7 @@ def test_package_file_separate(tempdir):
     assert (outdir / 'testpkg.rst').exists()
     assert (outdir / 'testpkg.example.rst').exists()
 
-    content = (outdir / 'testpkg.rst').read_text()
+    content = (outdir / 'testpkg.rst').text()
     assert content == ("testpkg package\n"
                        "===============\n"
                        "\n"
@@ -546,7 +544,6 @@ def test_package_file_separate(tempdir):
                        "----------\n"
                        "\n"
                        ".. toctree::\n"
-                       "   :maxdepth: 4\n"
                        "\n"
                        "   testpkg.example\n"
                        "\n"
@@ -558,7 +555,7 @@ def test_package_file_separate(tempdir):
                        "   :undoc-members:\n"
                        "   :show-inheritance:\n")
 
-    content = (outdir / 'testpkg.example.rst').read_text()
+    content = (outdir / 'testpkg.example.rst').text()
     assert content == ("testpkg.example module\n"
                        "======================\n"
                        "\n"
@@ -575,7 +572,7 @@ def test_package_file_module_first(tempdir):
     (outdir / 'testpkg' / 'example.py').write_text('')
     apidoc_main(['--module-first', '-o', tempdir, tempdir])
 
-    content = (outdir / 'testpkg.rst').read_text()
+    content = (outdir / 'testpkg.rst').text()
     assert content == ("testpkg package\n"
                        "===============\n"
                        "\n"
@@ -593,7 +590,8 @@ def test_package_file_module_first(tempdir):
                        ".. automodule:: testpkg.example\n"
                        "   :members:\n"
                        "   :undoc-members:\n"
-                       "   :show-inheritance:\n")
+                       "   :show-inheritance:\n"
+                       "\n")
 
 
 def test_package_file_without_submodules(tempdir):
@@ -603,7 +601,7 @@ def test_package_file_without_submodules(tempdir):
     apidoc_main(['-o', tempdir, tempdir / 'testpkg'])
     assert (outdir / 'testpkg.rst').exists()
 
-    content = (outdir / 'testpkg.rst').read_text()
+    content = (outdir / 'testpkg.rst').text()
     assert content == ("testpkg package\n"
                        "===============\n"
                        "\n"
@@ -623,11 +621,9 @@ def test_namespace_package_file(tempdir):
     apidoc_main(['--implicit-namespace', '-o', tempdir, tempdir / 'testpkg'])
     assert (outdir / 'testpkg.rst').exists()
 
-    content = (outdir / 'testpkg.rst').read_text()
+    content = (outdir / 'testpkg.rst').text()
     assert content == ("testpkg namespace\n"
                        "=================\n"
-                       "\n"
-                       ".. py:module:: testpkg\n"
                        "\n"
                        "Submodules\n"
                        "----------\n"
@@ -638,4 +634,5 @@ def test_namespace_package_file(tempdir):
                        ".. automodule:: testpkg.example\n"
                        "   :members:\n"
                        "   :undoc-members:\n"
-                       "   :show-inheritance:\n")
+                       "   :show-inheritance:\n"
+                       "\n")

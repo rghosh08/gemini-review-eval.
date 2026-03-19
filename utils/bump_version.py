@@ -61,7 +61,7 @@ def parse_version(version):
         release = RELEASE_TYPE.get(typ, typ)
         return (int(major), int(minor), int(rev), release, int(relver))
 
-    raise RuntimeError('Unknown version: %s' % version)
+    raise RuntimeError('Unknown vesion: %s' % version)
 
 
 class Skip(Exception):
@@ -114,7 +114,7 @@ class Changes:
             f.truncate(0)
             f.write(heading + '\n')
             f.write('=' * len(heading) + '\n')
-            f.write(self.filter_empty_sections(body))
+            f.write(body)
 
     def add_release(self, version_info):
         if version_info[-2:] in (('beta', 0), ('final', 0)):
@@ -141,9 +141,6 @@ class Changes:
             f.write(tmpl)
             f.write('\n')
             f.write(body)
-
-    def filter_empty_sections(self, body):
-        return re.sub('^\n.+\n-{3,}\n+(?=\n.+\n[-=]{3,}\n)', '', body, flags=re.M)
 
 
 def parse_options(argv):

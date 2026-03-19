@@ -6,14 +6,14 @@ Internationalization
 .. versionadded:: 1.1
 
 Complementary to translations provided for Sphinx-generated messages such as
-navigation bars, Sphinx provides mechanisms facilitating the translation of
-*documents*.  See the :ref:`intl-options` for details on configuration.
+navigation bars, Sphinx provides mechanisms facilitating *document* translations
+in itself.  See the :ref:`intl-options` for details on configuration.
 
-.. figure:: /_static/translation.*
+.. figure:: /_static/translation.png
    :width: 100%
 
-   Workflow visualization of translations in Sphinx.  (The figure is created by
-   `plantuml <https://plantuml.com>`_.)
+   Workflow visualization of translations in Sphinx.  (The stick-figure is taken
+   from an `XKCD comic <https://xkcd.com/779/>`_.)
 
 .. contents::
    :local:
@@ -90,9 +90,9 @@ section describe an easy way to translate with *sphinx-intl*.
       locale_dirs = ['locale/']   # path is example but recommended.
       gettext_compact = False     # optional.
 
-   This case-study assumes that BUILDDIR is set to ``_build``,
-   :confval:`locale_dirs` is set to ``locale/`` and :confval:`gettext_compact`
-   is set to ``False`` (the Sphinx document is already configured as such).
+   This case-study assumes that :confval:`locale_dirs` is set to ``locale/`` and
+   :confval:`gettext_compact` is set to ``False`` (the Sphinx document is
+   already configured as such).
 
 #. Extract translatable messages into pot files.
 
@@ -118,7 +118,7 @@ section describe an easy way to translate with *sphinx-intl*.
 
 #. Translate po files.
 
-   As noted above, these are located in the ``./locale/<lang>/LC_MESSAGES``
+   AS noted above, these are located in the ``./locale/<lang>/LC_MESSAGES``
    directory.  An example of one such file, from Sphinx, ``builders.po``, is
    given below.
 
@@ -193,7 +193,7 @@ pot file to the po file, use the :command:`sphinx-intl update` command.
 
 .. code-block:: console
 
-   $ sphinx-intl update -p _build/gettext
+   $ sphinx-intl update -p _build/locale
 
 
 Using Transifex service for team translation
@@ -306,15 +306,13 @@ Contributing to Sphinx reference translation
 The recommended way for new contributors to translate Sphinx reference is to
 join the translation team on Transifex.
 
-There is a `sphinx translation page`_ for Sphinx (master) documentation.
+There is `sphinx translation page`_ for Sphinx (master) documentation.
 
 1. Login to transifex_ service.
 2. Go to `sphinx translation page`_.
 3. Click ``Request language`` and fill form.
 4. Wait acceptance by transifex sphinx translation maintainers.
 5. (After acceptance) Translate on transifex.
-
-Detail is here: https://docs.transifex.com/getting-started-1/translators
 
 .. rubric:: Footnotes
 

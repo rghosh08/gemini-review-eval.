@@ -1,7 +1,14 @@
-"""Test sphinx.ext.duration extension."""
+"""
+    test_ext_duration
+    ~~~~~~~~~~~~~~~~~
+
+    Test sphinx.ext.duration extension.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import re
-
 import pytest
 
 

@@ -1,11 +1,20 @@
-"""Allow graphviz-formatted graphs to be included inline in generated documents.
+"""
+    sphinx.ext.graphviz
+    ~~~~~~~~~~~~~~~~~~~
+
+    Allow graphviz-formatted graphs to be included in Sphinx-generated
+    documents inline.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
 """
 
 import posixpath
 import re
 import subprocess
+from hashlib import sha1
 from os import path
-from subprocess import PIPE, CalledProcessError
+from subprocess import CalledProcessError, PIPE
 from typing import Any, Dict, List, Tuple
 
 from docutils import nodes
@@ -16,13 +25,12 @@ import sphinx
 from sphinx.application import Sphinx
 from sphinx.errors import SphinxError
 from sphinx.locale import _, __
-from sphinx.util import logging, sha1
+from sphinx.util import logging
 from sphinx.util.docutils import SphinxDirective, SphinxTranslator
 from sphinx.util.fileutil import copy_asset
 from sphinx.util.i18n import search_image_for_language
 from sphinx.util.nodes import set_source_info
 from sphinx.util.osutil import ensuredir
-from sphinx.util.typing import OptionSpec
 from sphinx.writers.html import HTMLTranslator
 from sphinx.writers.latex import LaTeXTranslator
 from sphinx.writers.manpage import ManualPageTranslator
@@ -42,10 +50,10 @@ class ClickableMapDefinition:
     href_re = re.compile('href=".*?"')
 
     def __init__(self, filename: str, content: str, dot: str = '') -> None:
-        self.id: str = None
+        self.id = None  # type: str
         self.filename = filename
         self.content = content.splitlines()
-        self.clickable: List[str] = []
+        self.clickable = []  # type: List[str]
 
         self.parse(dot=dot)
 
@@ -106,7 +114,7 @@ class Graphviz(SphinxDirective):
     required_arguments = 0
     optional_arguments = 1
     final_argument_whitespace = False
-    option_spec: OptionSpec = {
+    option_spec = {
         'alt': directives.unchanged,
         'align': align_spec,
         'caption': directives.unchanged,
@@ -135,7 +143,6 @@ class Graphviz(SphinxDirective):
                        'it failed') % filename, line=self.lineno)]
         else:
             dotcode = '\n'.join(self.content)
-            rel_filename = None
             if not dotcode.strip():
                 return [self.state_machine.reporter.warning(
                     __('Ignoring "graphviz" directive without content.'),
@@ -154,8 +161,6 @@ class Graphviz(SphinxDirective):
             node['align'] = self.options['align']
         if 'class' in self.options:
             node['classes'] = self.options['class']
-        if rel_filename:
-            node['filename'] = rel_filename
 
         if 'caption' not in self.options:
             self.add_name(node)
@@ -174,12 +179,11 @@ class GraphvizSimple(SphinxDirective):
     required_arguments = 1
     optional_arguments = 0
     final_argument_whitespace = False
-    option_spec: OptionSpec = {
+    option_spec = {
         'alt': directives.unchanged,
         'align': align_spec,
         'caption': directives.unchanged,
-        'layout': directives.unchanged,
-        'graphviz_dot': directives.unchanged,  # an old alias of `layout` option
+        'graphviz_dot': directives.unchanged,
         'name': directives.unchanged,
         'class': directives.class_option,
     }
@@ -191,8 +195,6 @@ class GraphvizSimple(SphinxDirective):
         node['options'] = {'docname': self.env.docname}
         if 'graphviz_dot' in self.options:
             node['options']['graphviz_dot'] = self.options['graphviz_dot']
-        if 'layout' in self.options:
-            node['options']['graphviz_dot'] = self.options['layout']
         if 'alt' in self.options:
             node['alt'] = self.options['alt']
         if 'align' in self.options:
@@ -209,8 +211,8 @@ class GraphvizSimple(SphinxDirective):
             return [figure]
 
 
-def render_dot(self: SphinxTranslator, code: str, options: Dict, format: str,
-               prefix: str = 'graphviz', filename: str = None) -> Tuple[str, str]:
+def render_dot(self: SphinxTranslator, code: str, options: Dict,
+               format: str, prefix: str = 'graphviz') -> Tuple[str, str]:
     """Render graphviz code into a PNG or PDF output file."""
     graphviz_dot = options.get('graphviz_dot', self.builder.config.graphviz_dot)
     hashkey = (code + str(options) + str(graphviz_dot) +
@@ -234,10 +236,7 @@ def render_dot(self: SphinxTranslator, code: str, options: Dict, format: str,
     dot_args.extend(['-T' + format, '-o' + outfn])
 
     docname = options.get('docname', 'index')
-    if filename:
-        cwd = path.dirname(path.join(self.builder.srcdir, filename))
-    else:
-        cwd = path.dirname(path.join(self.builder.srcdir, docname))
+    cwd = path.dirname(path.join(self.builder.srcdir, docname))
 
     if format == 'png':
         dot_args.extend(['-Tcmapx', '-o%s.map' % outfn])
@@ -258,21 +257,21 @@ def render_dot(self: SphinxTranslator, code: str, options: Dict, format: str,
         return None, None
     except CalledProcessError as exc:
         raise GraphvizError(__('dot exited with error:\n[stderr]\n%r\n'
-                               '[stdout]\n%r') % (exc.stderr, exc.stdout)) from exc
+                               '[stdout]\n%r') % (exc.stderr, exc.stdout))
 
 
 def render_dot_html(self: HTMLTranslator, node: graphviz, code: str, options: Dict,
-                    prefix: str = 'graphviz', imgcls: str = None, alt: str = None,
-                    filename: str = None) -> Tuple[str, str]:
+                    prefix: str = 'graphviz', imgcls: str = None, alt: str = None
+                    ) -> Tuple[str, str]:
     format = self.builder.config.graphviz_output_format
     try:
         if format not in ('png', 'svg'):
             raise GraphvizError(__("graphviz_output_format must be one of 'png', "
                                    "'svg', but is %r") % format)
-        fname, outfn = render_dot(self, code, options, format, prefix, filename)
+        fname, outfn = render_dot(self, code, options, format, prefix)
     except GraphvizError as exc:
         logger.warning(__('dot code %r: %s'), code, exc)
-        raise nodes.SkipNode from exc
+        raise nodes.SkipNode
 
     classes = [imgcls, 'graphviz'] + node.get('classes', [])
     imgcls = ' '.join(filter(None, classes))
@@ -314,17 +313,16 @@ def render_dot_html(self: HTMLTranslator, node: graphviz, code: str, options: Di
 
 
 def html_visit_graphviz(self: HTMLTranslator, node: graphviz) -> None:
-    render_dot_html(self, node, node['code'], node['options'], filename=node.get('filename'))
+    render_dot_html(self, node, node['code'], node['options'])
 
 
 def render_dot_latex(self: LaTeXTranslator, node: graphviz, code: str,
-                     options: Dict, prefix: str = 'graphviz', filename: str = None
-                     ) -> None:
+                     options: Dict, prefix: str = 'graphviz') -> None:
     try:
-        fname, outfn = render_dot(self, code, options, 'pdf', prefix, filename)
+        fname, outfn = render_dot(self, code, options, 'pdf', prefix)
     except GraphvizError as exc:
         logger.warning(__('dot code %r: %s'), code, exc)
-        raise nodes.SkipNode from exc
+        raise nodes.SkipNode
 
     is_inline = self.is_inline(node)
 
@@ -352,7 +350,7 @@ def render_dot_latex(self: LaTeXTranslator, node: graphviz, code: str,
 
 
 def latex_visit_graphviz(self: LaTeXTranslator, node: graphviz) -> None:
-    render_dot_latex(self, node, node['code'], node['options'], filename=node.get('filename'))
+    render_dot_latex(self, node, node['code'], node['options'])
 
 
 def render_dot_texinfo(self: TexinfoTranslator, node: graphviz, code: str,
@@ -361,7 +359,7 @@ def render_dot_texinfo(self: TexinfoTranslator, node: graphviz, code: str,
         fname, outfn = render_dot(self, code, options, 'png', prefix)
     except GraphvizError as exc:
         logger.warning(__('dot code %r: %s'), code, exc)
-        raise nodes.SkipNode from exc
+        raise nodes.SkipNode
     if fname is not None:
         self.body.append('@image{%s,,,[graphviz],png}\n' % fname[:-4])
     raise nodes.SkipNode
@@ -388,7 +386,7 @@ def man_visit_graphviz(self: ManualPageTranslator, node: graphviz) -> None:
 
 
 def on_build_finished(app: Sphinx, exc: Exception) -> None:
-    if exc is None and app.builder.format == 'html':
+    if exc is None:
         src = path.join(sphinx.package_dir, 'templates', 'graphviz', 'graphviz.css')
         dst = path.join(app.outdir, '_static')
         copy_asset(src, dst)

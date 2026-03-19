@@ -5,7 +5,7 @@ Synopsis
 --------
 
 **sphinx-apidoc** [*OPTIONS*] -o <*OUTPUT_PATH*> <*MODULE_PATH*>
-[*EXCLUDE_PATTERN* ...]
+[*EXCLUDE_PATTERN*, ...]
 
 Description
 -----------
@@ -38,11 +38,6 @@ Options
 .. option:: -o <OUTPUT_PATH>
 
    Directory to place the output files. If it does not exist, it is created.
-
-.. option:: -q
-
-   Do not output anything on standard output, only write warnings and errors to
-   standard error.
 
 .. option:: -f, --force
 
@@ -145,7 +140,7 @@ These options are used when :option:`--full` is specified:
    * ``module.rst_t``
    * ``package.rst_t``
    * ``toc.rst_t``
-   * ``root_doc.rst_t``
+   * ``master_doc.rst_t``
    * ``conf.py_t``
    * ``Makefile_t``
    * ``Makefile.new_t``

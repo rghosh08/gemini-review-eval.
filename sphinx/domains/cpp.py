@@ -1,40 +1,44 @@
-"""The C++ language domain."""
+"""
+    sphinx.domains.cpp
+    ~~~~~~~~~~~~~~~~~~
+
+    The C++ language domain.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import re
-from typing import (Any, Callable, Dict, Generator, Iterator, List, Optional, Tuple, TypeVar,
-                    Union, cast)
+import warnings
+from copy import deepcopy
+from typing import Any, Callable, Dict, Iterator, List, Match, Pattern, Tuple, Type, Union
 
-from docutils import nodes
-from docutils.nodes import Element, Node, TextElement, system_message
+from docutils import nodes, utils
+from docutils.nodes import Element, Node, TextElement
 from docutils.parsers.rst import directives
 
 from sphinx import addnodes
 from sphinx.addnodes import desc_signature, pending_xref
 from sphinx.application import Sphinx
 from sphinx.builders import Builder
+from sphinx.config import Config
+from sphinx.deprecation import RemovedInSphinx40Warning
 from sphinx.directives import ObjectDescription
 from sphinx.domains import Domain, ObjType
 from sphinx.environment import BuildEnvironment
 from sphinx.errors import NoUri
 from sphinx.locale import _, __
-from sphinx.roles import SphinxRole, XRefRole
+from sphinx.roles import XRefRole
 from sphinx.transforms import SphinxTransform
 from sphinx.transforms.post_transforms import ReferencesResolver
 from sphinx.util import logging
-from sphinx.util.cfamily import (ASTAttribute, ASTBaseBase, ASTBaseParenExprList, BaseParser,
-                                 DefinitionError, NoOldIdError, StringifyTransform,
-                                 UnsupportedMultiCharacterCharLiteral, anon_identifier_re,
-                                 binary_literal_re, char_literal_re, float_literal_re,
-                                 float_literal_suffix_re, hex_literal_re, identifier_re,
-                                 integer_literal_re, integers_literal_suffix_re,
-                                 octal_literal_re, verify_description_mode)
 from sphinx.util.docfields import Field, GroupedField
 from sphinx.util.docutils import SphinxDirective
 from sphinx.util.nodes import make_refnode
-from sphinx.util.typing import OptionSpec
+
 
 logger = logging.getLogger(__name__)
-T = TypeVar('T')
+StringifyTransform = Callable[[Any], str]
 
 """
     Important note on ids
@@ -57,7 +61,7 @@ T = TypeVar('T')
 
     Each signature is in a desc_signature node, where all children are
     desc_signature_line nodes. Each of these lines will have the attribute
-    'sphinx_line_type' set to one of the following (prioritized):
+    'sphinx_cpp_tagname' set to one of the following (prioritized):
     - 'declarator', if the line contains the name of the declared object.
     - 'templateParams', if the line starts a template parameter list,
     - 'templateParams', if the line has template parameters
@@ -100,8 +104,7 @@ T = TypeVar('T')
         simple-declaration ->
             attribute-specifier-seq[opt] decl-specifier-seq[opt]
                 init-declarator-list[opt] ;
-        # Make the semicolon optional.
-        # For now: drop the attributes (TODO).
+        # Drop the semi-colon. For now: drop the attributes (TODO).
         # Use at most 1 init-declarator.
         -> decl-specifier-seq init-declarator
         -> decl-specifier-seq declarator initializer
@@ -130,13 +133,13 @@ T = TypeVar('T')
             visibility storage-class-specifier function-specifier "friend"
             "constexpr" "volatile" "const" trailing-type-specifier
             # where trailing-type-specifier can no be cv-qualifier
-        # Inside e.g., template parameters a strict subset is used
+        # Inside e.g., template paramters a strict subset is used
         # (see type-specifier-seq)
         trailing-type-specifier ->
               simple-type-specifier ->
                 ::[opt] nested-name-specifier[opt] type-name
               | ::[opt] nested-name-specifier "template" simple-template-id
-              | "char" | "bool" | etc.
+              | "char" | "bool" | ect.
               | decltype-specifier
             | elaborated-type-specifier ->
                 class-key attribute-specifier-seq[opt] ::[opt]
@@ -154,7 +157,7 @@ T = TypeVar('T')
         trailing-type-specifier ->
             rest-of-trailing
             ("class" | "struct" | "union" | "typename") rest-of-trailing
-            built-in -> "char" | "bool" | etc.
+            build-in -> "char" | "bool" | ect.
             decltype-specifier
         rest-of-trailing -> (with some simplification)
             "::"[opt] list-of-elements-separated-by-::
@@ -172,6 +175,7 @@ T = TypeVar('T')
         declarator ->
               ptr-declarator
             | noptr-declarator parameters-and-qualifiers trailing-return-type
+              (TODO: for now we don't support trailing-eturn-type)
         ptr-declarator ->
               noptr-declarator
             | ptr-operator ptr-declarator
@@ -190,7 +194,7 @@ T = TypeVar('T')
             | "::"[opt] nested-name-specifier "*" attribute-specifier-seq[opt]
                 cv-qualifier-seq[opt]
         # function_object must use a parameters-and-qualifiers, the others may
-        # use it (e.g., function pointers)
+        # use it (e.g., function poitners)
         parameters-and-qualifiers ->
             "(" parameter-clause ")" attribute-specifier-seq[opt]
             cv-qualifier-seq[opt] ref-qualifier[opt]
@@ -259,8 +263,7 @@ T = TypeVar('T')
     class_object:
         goal: a class declaration, but with specification of a base class
         grammar:
-              attribute-specifier-seq[opt]
-                  nested-name "final"[opt] (":" base-specifier-list)[opt]
+              nested-name "final"[opt] (":" base-specifier-list)[opt]
             base-specifier-list ->
               base-specifier "..."[opt]
             | base-specifier-list, base-specifier "..."[opt]
@@ -274,8 +277,7 @@ T = TypeVar('T')
         goal: an unscoped enum or a scoped enum, optionally with the underlying
               type specified
         grammar:
-            ("class" | "struct")[opt] visibility[opt]
-                attribute-specifier-seq[opt] nested-name (":" type)[opt]
+            ("class" | "struct")[opt] visibility[opt] nested-name (":" type)[opt]
     enumerator_object:
         goal: an element in a scoped or unscoped enum. The name should be
               injected according to the scopedness.
@@ -288,9 +290,47 @@ T = TypeVar('T')
             nested-name
 """
 
-udl_identifier_re = re.compile(r'''(?x)
-    [a-zA-Z_][a-zA-Z0-9_]*\b   # note, no word boundary in the beginning
+_integer_literal_re = re.compile(r'[1-9][0-9]*')
+_octal_literal_re = re.compile(r'0[0-7]*')
+_hex_literal_re = re.compile(r'0[xX][0-9a-fA-F][0-9a-fA-F]*')
+_binary_literal_re = re.compile(r'0[bB][01][01]*')
+_integer_suffix_re = re.compile(r'')
+_float_literal_re = re.compile(r'''(?x)
+    [+-]?(
+    # decimal
+      ([0-9]+[eE][+-]?[0-9]+)
+    | ([0-9]*\.[0-9]+([eE][+-]?[0-9]+)?)
+    | ([0-9]+\.([eE][+-]?[0-9]+)?)
+    # hex
+    | (0[xX][0-9a-fA-F]+[pP][+-]?[0-9a-fA-F]+)
+    | (0[xX][0-9a-fA-F]*\.[0-9a-fA-F]+([pP][+-]?[0-9a-fA-F]+)?)
+    | (0[xX][0-9a-fA-F]+\.([pP][+-]?[0-9a-fA-F]+)?)
+    )
 ''')
+_char_literal_re = re.compile(r'''(?x)
+    ((?:u8)|u|U|L)?
+    '(
+      (?:[^\\'])
+    | (\\(
+        (?:['"?\\abfnrtv])
+      | (?:[0-7]{1,3})
+      | (?:x[0-9a-fA-F]{2})
+      | (?:u[0-9a-fA-F]{4})
+      | (?:U[0-9a-fA-F]{8})
+      ))
+    )'
+''')
+
+_anon_identifier_re = re.compile(r'(@[a-zA-Z0-9_])[a-zA-Z0-9_]*\b')
+_identifier_re = re.compile(r'''(?x)
+    (   # This 'extends' _anon_identifier_re with the ordinary identifiers,
+        # make sure they are in sync.
+        (~?\b[a-zA-Z_])  # ordinary identifiers
+    |   (@[a-zA-Z0-9_])  # our extension for names of anonymous entities
+    )
+    [a-zA-Z0-9_]*\b
+''')
+_whitespace_re = re.compile(r'(?u)\s+')
 _string_re = re.compile(r"[LuU8]?('([^'\\]*(?:\\.[^'\\]*)*)'"
                         r'|"([^"\\]*(?:\\.[^"\\]*)*)")', re.S)
 _visibility_re = re.compile(r'\b(public|private|protected)\b')
@@ -300,9 +340,7 @@ _operator_re = re.compile(r'''(?x)
     |   \+\+ | --
     |   ->\*? | \,
     |   (<<|>>)=? | && | \|\|
-    |   <=>
     |   [!<>=/*%+|&^~-]=?
-    |   (\b(and|and_eq|bitand|bitor|compl|not|not_eq|or|or_eq|xor|xor_eq)\b)
 ''')
 _fold_operator_re = re.compile(r'''(?x)
         ->\*    |    \.\*    |    \,
@@ -313,9 +351,8 @@ _fold_operator_re = re.compile(r'''(?x)
 # see https://en.cppreference.com/w/cpp/keyword
 _keywords = [
     'alignas', 'alignof', 'and', 'and_eq', 'asm', 'auto', 'bitand', 'bitor',
-    'bool', 'break', 'case', 'catch', 'char', 'char8_t', 'char16_t', 'char32_t',
-    'class', 'compl', 'concept', 'const', 'consteval', 'constexpr', 'constinit',
-    'const_cast', 'continue',
+    'bool', 'break', 'case', 'catch', 'char', 'char16_t', 'char32_t', 'class',
+    'compl', 'concept', 'const', 'constexpr', 'const_cast', 'continue',
     'decltype', 'default', 'delete', 'do', 'double', 'dynamic_cast', 'else',
     'enum', 'explicit', 'export', 'extern', 'false', 'float', 'for', 'friend',
     'goto', 'if', 'inline', 'int', 'long', 'mutable', 'namespace', 'new',
@@ -328,25 +365,8 @@ _keywords = [
     'while', 'xor', 'xor_eq'
 ]
 
-
-_simple_type_specifiers_re = re.compile(r"""(?x)
-    \b(
-    auto|void|bool
-    |signed|unsigned
-    |short|long
-    |char|wchar_t|char(8|16|32)_t
-    |int
-    |__int(64|128)  # extension
-    |float|double
-    |__float80|_Float64x|__float128|_Float128  # extension
-    |_Complex|_Imaginary  # extension
-    )\b
-""")
-
 _max_id = 4
 _id_prefix = [None, '', '_CPPv2', '_CPPv3', '_CPPv4']
-# Ids are used in lookup keys which are used across pickled files,
-# so when _max_id changes, make sure to update the ENV_VERSION.
 
 # ------------------------------------------------------------------------------
 # Id v1 constants
@@ -436,7 +456,6 @@ _id_fundamental_v2 = {
     'wchar_t': 'w',
     'char32_t': 'Di',
     'char16_t': 'Ds',
-    'char8_t': 'Du',
     'short': 's',
     'short int': 's',
     'signed short': 's',
@@ -458,23 +477,11 @@ _id_fundamental_v2 = {
     'long long int': 'x',
     'signed long long': 'x',
     'signed long long int': 'x',
-    '__int64': 'x',
     'unsigned long long': 'y',
     'unsigned long long int': 'y',
-    '__int128': 'n',
-    'signed __int128': 'n',
-    'unsigned __int128': 'o',
     'float': 'f',
     'double': 'd',
     'long double': 'e',
-    '__float80': 'e', '_Float64x': 'e',
-    '__float128': 'g', '_Float128': 'g',
-    '_Complex float': 'Cf',
-    '_Complex double': 'Cd',
-    '_Complex long double': 'Ce',
-    '_Imaginary float': 'f',
-    '_Imaginary double': 'd',
-    '_Imaginary long double': 'e',
     'auto': 'Da',
     'decltype(auto)': 'Dc',
     'std::nullptr_t': 'Dn'
@@ -490,38 +497,37 @@ _id_operator_v2 = {
     # '-(unary)' : 'ng',
     # '&(unary)' : 'ad',
     # '*(unary)' : 'de',
-    '~': 'co', 'compl': 'co',
+    '~': 'co',
     '+': 'pl',
     '-': 'mi',
     '*': 'ml',
     '/': 'dv',
     '%': 'rm',
-    '&': 'an', 'bitand': 'an',
-    '|': 'or', 'bitor': 'or',
-    '^': 'eo', 'xor': 'eo',
+    '&': 'an',
+    '|': 'or',
+    '^': 'eo',
     '=': 'aS',
     '+=': 'pL',
     '-=': 'mI',
     '*=': 'mL',
     '/=': 'dV',
     '%=': 'rM',
-    '&=': 'aN', 'and_eq': 'aN',
-    '|=': 'oR', 'or_eq': 'oR',
-    '^=': 'eO', 'xor_eq': 'eO',
+    '&=': 'aN',
+    '|=': 'oR',
+    '^=': 'eO',
     '<<': 'ls',
     '>>': 'rs',
     '<<=': 'lS',
     '>>=': 'rS',
     '==': 'eq',
-    '!=': 'ne', 'not_eq': 'ne',
+    '!=': 'ne',
     '<': 'lt',
     '>': 'gt',
     '<=': 'le',
     '>=': 'ge',
-    '<=>': 'ss',
-    '!': 'nt', 'not': 'nt',
-    '&&': 'aa', 'and': 'aa',
-    '||': 'oo', 'or': 'oo',
+    '!': 'nt',
+    '&&': 'aa',
+    '||': 'oo',
     '++': 'pp',
     '--': 'mm',
     ',': 'cm',
@@ -538,30 +544,30 @@ _id_operator_unary_v2 = {
     '&': 'ad',
     '+': 'ps',
     '-': 'ng',
-    '!': 'nt', 'not': 'nt',
-    '~': 'co', 'compl': 'co'
+    '!': 'nt',
+    '~': 'co'
 }
-_id_char_from_prefix: Dict[Optional[str], str] = {
+_id_char_from_prefix = {
     None: 'c', 'u8': 'c',
     'u': 'Ds', 'U': 'Di', 'L': 'w'
-}
+}  # type: Dict[Any, str]
 # these are ordered by preceedence
 _expression_bin_ops = [
-    ['||', 'or'],
-    ['&&', 'and'],
-    ['|', 'bitor'],
-    ['^', 'xor'],
-    ['&', 'bitand'],
-    ['==', '!=', 'not_eq'],
-    ['<=>', '<=', '>=', '<', '>'],
+    ['||'],
+    ['&&'],
+    ['|'],
+    ['^'],
+    ['&'],
+    ['==', '!='],
+    ['<=', '>=', '<', '>'],
     ['<<', '>>'],
     ['+', '-'],
     ['*', '/', '%'],
     ['.*', '->*']
 ]
-_expression_unary_ops = ["++", "--", "*", "&", "+", "-", "!", "not", "~", "compl"]
+_expression_unary_ops = ["++", "--", "*", "&", "+", "-", "!", "~"]
 _expression_assignment_ops = ["=", "*=", "/=", "%=", "+=", "-=",
-                              ">>=", "<<=", "&=", "and_eq", "^=", "|=", "xor_eq", "or_eq"]
+                              ">>=", "<<=", "&=", "^=", "|="]
 _id_explicit_cast = {
     'dynamic_cast': 'dc',
     'static_cast': 'sc',
@@ -570,8 +576,27 @@ _id_explicit_cast = {
 }
 
 
+class NoOldIdError(Exception):
+    # Used to avoid implementing unneeded id generation for old id schemes.
+    @property
+    def description(self) -> str:
+        warnings.warn('%s.description is deprecated. '
+                      'Coerce the instance to a string instead.' % self.__class__.__name__,
+                      RemovedInSphinx40Warning, stacklevel=2)
+        return str(self)
+
+
+class DefinitionError(Exception):
+    @property
+    def description(self) -> str:
+        warnings.warn('%s.description is deprecated. '
+                      'Coerce the instance to a string instead.' % self.__class__.__name__,
+                      RemovedInSphinx40Warning, stacklevel=2)
+        return str(self)
+
+
 class _DuplicateSymbolError(Exception):
-    def __init__(self, symbol: "Symbol", declaration: "ASTDeclaration") -> None:
+    def __init__(self, symbol: "Symbol", declaration: Any) -> None:
         assert symbol
         assert declaration
         self.symbol = symbol
@@ -581,11 +606,765 @@ class _DuplicateSymbolError(Exception):
         return "Internal C++ duplicate symbol error:\n%s" % self.symbol.dump(0)
 
 
-class ASTBase(ASTBaseBase):
-    pass
+class ASTBase:
+    def __eq__(self, other: Any) -> bool:
+        if type(self) is not type(other):
+            return False
+        try:
+            for key, value in self.__dict__.items():
+                if value != getattr(other, key):
+                    return False
+        except AttributeError:
+            return False
+        return True
+
+    __hash__ = None  # type: Callable[[], int]
+
+    def clone(self) -> Any:
+        """Clone a definition expression node."""
+        return deepcopy(self)
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        raise NotImplementedError(repr(self))
+
+    def __str__(self) -> str:
+        return self._stringify(lambda ast: str(ast))
+
+    def get_display_string(self) -> str:
+        return self._stringify(lambda ast: ast.get_display_string())
+
+    def __repr__(self) -> str:
+        return '<%s>' % self.__class__.__name__
 
 
-# Names
+def _verify_description_mode(mode: str) -> None:
+    if mode not in ('lastIsName', 'noneIsName', 'markType', 'markName', 'param'):
+        raise Exception("Description mode '%s' is invalid." % mode)
+
+
+################################################################################
+# Attributes
+################################################################################
+
+class ASTCPPAttribute(ASTBase):
+    def __init__(self, arg: str) -> None:
+        self.arg = arg
+
+    def _stringify(self, transform):
+        return "[[" + self.arg + "]]"
+
+    def describe_signature(self, signode: desc_signature) -> None:
+        txt = str(self)
+        signode.append(nodes.Text(txt, txt))
+
+
+class ASTGnuAttribute(ASTBase):
+    def __init__(self, name: str, args: Any) -> None:
+        self.name = name
+        self.args = args
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        res = [self.name]
+        if self.args:
+            res.append('(')
+            res.append(transform(self.args))
+            res.append(')')
+        return ''.join(res)
+
+
+class ASTGnuAttributeList(ASTBase):
+    def __init__(self, attrs: List[Any]) -> None:
+        self.attrs = attrs
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        res = ['__attribute__((']
+        first = True
+        for attr in self.attrs:
+            if not first:
+                res.append(', ')
+            first = False
+            res.append(transform(attr))
+        res.append('))')
+        return ''.join(res)
+
+    def describe_signature(self, signode: desc_signature) -> None:
+        txt = str(self)
+        signode.append(nodes.Text(txt, txt))
+
+
+class ASTIdAttribute(ASTBase):
+    """For simple attributes defined by the user."""
+
+    def __init__(self, id: str) -> None:
+        self.id = id
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return self.id
+
+    def describe_signature(self, signode: desc_signature) -> None:
+        signode.append(nodes.Text(self.id, self.id))
+
+
+class ASTParenAttribute(ASTBase):
+    """For paren attributes defined by the user."""
+
+    def __init__(self, id: str, arg: str) -> None:
+        self.id = id
+        self.arg = arg
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return self.id + '(' + self.arg + ')'
+
+    def describe_signature(self, signode: desc_signature) -> None:
+        txt = str(self)
+        signode.append(nodes.Text(txt, txt))
+
+
+################################################################################
+# Expressions and Literals
+################################################################################
+
+class ASTPointerLiteral(ASTBase):
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return 'nullptr'
+
+    def get_id(self, version: int) -> str:
+        return 'LDnE'
+
+    def describe_signature(self, signode, mode, env, symbol):
+        signode.append(nodes.Text('nullptr'))
+
+
+class ASTBooleanLiteral(ASTBase):
+    def __init__(self, value):
+        self.value = value
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        if self.value:
+            return 'true'
+        else:
+            return 'false'
+
+    def get_id(self, version: int) -> str:
+        if self.value:
+            return 'L1E'
+        else:
+            return 'L0E'
+
+    def describe_signature(self, signode, mode, env, symbol):
+        signode.append(nodes.Text(str(self)))
+
+
+class ASTNumberLiteral(ASTBase):
+    def __init__(self, data: str) -> None:
+        self.data = data
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return self.data
+
+    def get_id(self, version: int) -> str:
+        return "L%sE" % self.data
+
+    def describe_signature(self, signode, mode, env, symbol):
+        txt = str(self)
+        signode.append(nodes.Text(txt, txt))
+
+
+class UnsupportedMultiCharacterCharLiteral(Exception):
+    @property
+    def decoded(self) -> str:
+        warnings.warn('%s.decoded is deprecated. '
+                      'Coerce the instance to a string instead.' % self.__class__.__name__,
+                      RemovedInSphinx40Warning, stacklevel=2)
+        return str(self)
+
+
+class ASTCharLiteral(ASTBase):
+    def __init__(self, prefix: str, data: str) -> None:
+        self.prefix = prefix  # may be None when no prefix
+        self.data = data
+        assert prefix in _id_char_from_prefix
+        self.type = _id_char_from_prefix[prefix]
+        decoded = data.encode().decode('unicode-escape')
+        if len(decoded) == 1:
+            self.value = ord(decoded)
+        else:
+            raise UnsupportedMultiCharacterCharLiteral(decoded)
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        if self.prefix is None:
+            return "'" + self.data + "'"
+        else:
+            return self.prefix + "'" + self.data + "'"
+
+    def get_id(self, version: int) -> str:
+        return self.type + str(self.value)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        txt = str(self)
+        signode.append(nodes.Text(txt, txt))
+
+
+class ASTStringLiteral(ASTBase):
+    def __init__(self, data: str) -> None:
+        self.data = data
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return self.data
+
+    def get_id(self, version: int) -> str:
+        # note: the length is not really correct with escaping
+        return "LA%d_KcE" % (len(self.data) - 2)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        txt = str(self)
+        signode.append(nodes.Text(txt, txt))
+
+
+class ASTThisLiteral(ASTBase):
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return "this"
+
+    def get_id(self, version: int) -> str:
+        return "fpT"
+
+    def describe_signature(self, signode, mode, env, symbol):
+        signode.append(nodes.Text("this"))
+
+
+class ASTParenExpr(ASTBase):
+    def __init__(self, expr):
+        self.expr = expr
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return '(' + transform(self.expr) + ')'
+
+    def get_id(self, version: int) -> str:
+        return self.expr.get_id(version)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        signode.append(nodes.Text('(', '('))
+        self.expr.describe_signature(signode, mode, env, symbol)
+        signode.append(nodes.Text(')', ')'))
+
+
+class ASTFoldExpr(ASTBase):
+    def __init__(self, leftExpr: Any, op: str, rightExpr: Any) -> None:
+        assert leftExpr is not None or rightExpr is not None
+        self.leftExpr = leftExpr
+        self.op = op
+        self.rightExpr = rightExpr
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        res = ['(']
+        if self.leftExpr:
+            res.append(transform(self.leftExpr))
+            res.append(' ')
+            res.append(transform(self.op))
+            res.append(' ')
+        res.append('...')
+        if self.rightExpr:
+            res.append(' ')
+            res.append(transform(self.op))
+            res.append(' ')
+            res.append(transform(self.rightExpr))
+        res.append(')')
+        return ''.join(res)
+
+    def get_id(self, version: int) -> str:
+        assert version >= 3
+        if version == 3:
+            return str(self)
+        # https://github.com/itanium-cxx-abi/cxx-abi/pull/67
+        res = []
+        if self.leftExpr is None:  # (... op expr)
+            res.append('fl')
+        elif self.rightExpr is None:  # (expr op ...)
+            res.append('fr')
+        else:  # (expr op ... op expr)
+            # we don't check where the parameter pack is,
+            # we just always call this a binary left fold
+            res.append('fL')
+        res.append(_id_operator_v2[self.op])
+        if self.leftExpr:
+            res.append(self.leftExpr.get_id(version))
+        if self.rightExpr:
+            res.append(self.rightExpr.get_id(version))
+        return ''.join(res)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        signode.append(nodes.Text('('))
+        if self.leftExpr:
+            self.leftExpr.describe_signature(signode, mode, env, symbol)
+            signode.append(nodes.Text(' '))
+            signode.append(nodes.Text(self.op))
+            signode.append(nodes.Text(' '))
+        signode.append(nodes.Text('...'))
+        if self.rightExpr:
+            signode.append(nodes.Text(' '))
+            signode.append(nodes.Text(self.op))
+            signode.append(nodes.Text(' '))
+            self.rightExpr.describe_signature(signode, mode, env, symbol)
+        signode.append(nodes.Text(')'))
+
+
+class ASTBinOpExpr(ASTBase):
+    def __init__(self, exprs, ops):
+        assert len(exprs) > 0
+        assert len(exprs) == len(ops) + 1
+        self.exprs = exprs
+        self.ops = ops
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        res = []
+        res.append(transform(self.exprs[0]))
+        for i in range(1, len(self.exprs)):
+            res.append(' ')
+            res.append(self.ops[i - 1])
+            res.append(' ')
+            res.append(transform(self.exprs[i]))
+        return ''.join(res)
+
+    def get_id(self, version: int) -> str:
+        assert version >= 2
+        res = []
+        for i in range(len(self.ops)):
+            res.append(_id_operator_v2[self.ops[i]])
+            res.append(self.exprs[i].get_id(version))
+        res.append(self.exprs[-1].get_id(version))
+        return ''.join(res)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        self.exprs[0].describe_signature(signode, mode, env, symbol)
+        for i in range(1, len(self.exprs)):
+            signode.append(nodes.Text(' '))
+            signode.append(nodes.Text(self.ops[i - 1]))
+            signode.append(nodes.Text(' '))
+            self.exprs[i].describe_signature(signode, mode, env, symbol)
+
+
+class ASTAssignmentExpr(ASTBase):
+    def __init__(self, exprs, ops):
+        assert len(exprs) > 0
+        assert len(exprs) == len(ops) + 1
+        self.exprs = exprs
+        self.ops = ops
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        res = []
+        res.append(transform(self.exprs[0]))
+        for i in range(1, len(self.exprs)):
+            res.append(' ')
+            res.append(self.ops[i - 1])
+            res.append(' ')
+            res.append(transform(self.exprs[i]))
+        return ''.join(res)
+
+    def get_id(self, version: int) -> str:
+        res = []
+        for i in range(len(self.ops)):
+            res.append(_id_operator_v2[self.ops[i]])
+            res.append(self.exprs[i].get_id(version))
+        res.append(self.exprs[-1].get_id(version))
+        return ''.join(res)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        self.exprs[0].describe_signature(signode, mode, env, symbol)
+        for i in range(1, len(self.exprs)):
+            signode.append(nodes.Text(' '))
+            signode.append(nodes.Text(self.ops[i - 1]))
+            signode.append(nodes.Text(' '))
+            self.exprs[i].describe_signature(signode, mode, env, symbol)
+
+
+class ASTCastExpr(ASTBase):
+    def __init__(self, typ, expr):
+        self.typ = typ
+        self.expr = expr
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        res = ['(']
+        res.append(transform(self.typ))
+        res.append(')')
+        res.append(transform(self.expr))
+        return ''.join(res)
+
+    def get_id(self, version: int) -> str:
+        return 'cv' + self.typ.get_id(version) + self.expr.get_id(version)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        signode.append(nodes.Text('('))
+        self.typ.describe_signature(signode, mode, env, symbol)
+        signode.append(nodes.Text(')'))
+        self.expr.describe_signature(signode, mode, env, symbol)
+
+
+class ASTUnaryOpExpr(ASTBase):
+    def __init__(self, op, expr):
+        self.op = op
+        self.expr = expr
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return transform(self.op) + transform(self.expr)
+
+    def get_id(self, version: int) -> str:
+        return _id_operator_unary_v2[self.op] + self.expr.get_id(version)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        signode.append(nodes.Text(self.op))
+        self.expr.describe_signature(signode, mode, env, symbol)
+
+
+class ASTSizeofParamPack(ASTBase):
+    def __init__(self, identifier):
+        self.identifier = identifier
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return "sizeof...(" + transform(self.identifier) + ")"
+
+    def get_id(self, version: int) -> str:
+        return 'sZ' + self.identifier.get_id(version)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        signode.append(nodes.Text('sizeof...('))
+        self.identifier.describe_signature(signode, mode, env,
+                                           symbol=symbol, prefix="", templateArgs="")
+        signode.append(nodes.Text(')'))
+
+
+class ASTSizeofType(ASTBase):
+    def __init__(self, typ):
+        self.typ = typ
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return "sizeof(" + transform(self.typ) + ")"
+
+    def get_id(self, version: int) -> str:
+        return 'st' + self.typ.get_id(version)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        signode.append(nodes.Text('sizeof('))
+        self.typ.describe_signature(signode, mode, env, symbol)
+        signode.append(nodes.Text(')'))
+
+
+class ASTSizeofExpr(ASTBase):
+    def __init__(self, expr):
+        self.expr = expr
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return "sizeof " + transform(self.expr)
+
+    def get_id(self, version: int) -> str:
+        return 'sz' + self.expr.get_id(version)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        signode.append(nodes.Text('sizeof '))
+        self.expr.describe_signature(signode, mode, env, symbol)
+
+
+class ASTAlignofExpr(ASTBase):
+    def __init__(self, typ):
+        self.typ = typ
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return "alignof(" + transform(self.typ) + ")"
+
+    def get_id(self, version: int) -> str:
+        return 'at' + self.typ.get_id(version)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        signode.append(nodes.Text('alignof('))
+        self.typ.describe_signature(signode, mode, env, symbol)
+        signode.append(nodes.Text(')'))
+
+
+class ASTNoexceptExpr(ASTBase):
+    def __init__(self, expr):
+        self.expr = expr
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return "noexcept(" + transform(self.expr) + ")"
+
+    def get_id(self, version: int) -> str:
+        return 'nx' + self.expr.get_id(version)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        signode.append(nodes.Text('noexcept('))
+        self.expr.describe_signature(signode, mode, env, symbol)
+        signode.append(nodes.Text(')'))
+
+
+class ASTNewExpr(ASTBase):
+    def __init__(self, rooted: bool, isNewTypeId: bool, typ: "ASTType", initList: Any) -> None:
+        self.rooted = rooted
+        self.isNewTypeId = isNewTypeId
+        self.typ = typ
+        self.initList = initList
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        res = []
+        if self.rooted:
+            res.append('::')
+        res.append('new ')
+        # TODO: placement
+        if self.isNewTypeId:
+            res.append(transform(self.typ))
+        else:
+            assert False
+        if self.initList is not None:
+            res.append(transform(self.initList))
+        return ''.join(res)
+
+    def get_id(self, version: int) -> str:
+        # the array part will be in the type mangling, so na is not used
+        res = ['nw']
+        # TODO: placement
+        res.append('_')
+        res.append(self.typ.get_id(version))
+        if self.initList is not None:
+            res.append(self.initList.get_id(version))
+        else:
+            res.append('E')
+        return ''.join(res)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        if self.rooted:
+            signode.append(nodes.Text('::'))
+        signode.append(nodes.Text('new '))
+        # TODO: placement
+        if self.isNewTypeId:
+            self.typ.describe_signature(signode, mode, env, symbol)
+        else:
+            assert False
+        if self.initList is not None:
+            self.initList.describe_signature(signode, mode, env, symbol)
+
+
+class ASTDeleteExpr(ASTBase):
+    def __init__(self, rooted, array, expr):
+        self.rooted = rooted
+        self.array = array
+        self.expr = expr
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        res = []
+        if self.rooted:
+            res.append('::')
+        res.append('delete ')
+        if self.array:
+            res.append('[] ')
+        res.append(transform(self.expr))
+        return ''.join(res)
+
+    def get_id(self, version: int) -> str:
+        if self.array:
+            id = "da"
+        else:
+            id = "dl"
+        return id + self.expr.get_id(version)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        if self.rooted:
+            signode.append(nodes.Text('::'))
+        signode.append(nodes.Text('delete '))
+        if self.array:
+            signode.append(nodes.Text('[] '))
+        self.expr.describe_signature(signode, mode, env, symbol)
+
+
+class ASTExplicitCast(ASTBase):
+    def __init__(self, cast, typ, expr):
+        assert cast in _id_explicit_cast
+        self.cast = cast
+        self.typ = typ
+        self.expr = expr
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        res = [self.cast]
+        res.append('<')
+        res.append(transform(self.typ))
+        res.append('>(')
+        res.append(transform(self.expr))
+        res.append(')')
+        return ''.join(res)
+
+    def get_id(self, version: int) -> str:
+        return (_id_explicit_cast[self.cast] +
+                self.typ.get_id(version) +
+                self.expr.get_id(version))
+
+    def describe_signature(self, signode, mode, env, symbol):
+        signode.append(nodes.Text(self.cast))
+        signode.append(nodes.Text('<'))
+        self.typ.describe_signature(signode, mode, env, symbol)
+        signode.append(nodes.Text('>'))
+        signode.append(nodes.Text('('))
+        self.expr.describe_signature(signode, mode, env, symbol)
+        signode.append(nodes.Text(')'))
+
+
+class ASTTypeId(ASTBase):
+    def __init__(self, typeOrExpr, isType):
+        self.typeOrExpr = typeOrExpr
+        self.isType = isType
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return 'typeid(' + transform(self.typeOrExpr) + ')'
+
+    def get_id(self, version: int) -> str:
+        prefix = 'ti' if self.isType else 'te'
+        return prefix + self.typeOrExpr.get_id(version)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        signode.append(nodes.Text('typeid'))
+        signode.append(nodes.Text('('))
+        self.typeOrExpr.describe_signature(signode, mode, env, symbol)
+        signode.append(nodes.Text(')'))
+
+
+class ASTPostfixCallExpr(ASTBase):
+    def __init__(self, lst: Union["ASTParenExprList", "ASTBracedInitList"]) -> None:
+        self.lst = lst
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return transform(self.lst)
+
+    def get_id(self, idPrefix: str, version: int) -> str:
+        res = ['cl', idPrefix]
+        for e in self.lst.exprs:
+            res.append(e.get_id(version))
+        res.append('E')
+        return ''.join(res)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        self.lst.describe_signature(signode, mode, env, symbol)
+
+
+class ASTPostfixArray(ASTBase):
+    def __init__(self, expr):
+        self.expr = expr
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return '[' + transform(self.expr) + ']'
+
+    def get_id(self, idPrefix: str, version: int) -> str:
+        return 'ix' + idPrefix + self.expr.get_id(version)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        signode.append(nodes.Text('['))
+        self.expr.describe_signature(signode, mode, env, symbol)
+        signode.append(nodes.Text(']'))
+
+
+class ASTPostfixInc(ASTBase):
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return '++'
+
+    def get_id(self, idPrefix: str, version: int) -> str:
+        return 'pp' + idPrefix
+
+    def describe_signature(self, signode, mode, env, symbol):
+        signode.append(nodes.Text('++'))
+
+
+class ASTPostfixDec(ASTBase):
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return '--'
+
+    def get_id(self, idPrefix: str, version: int) -> str:
+        return 'mm' + idPrefix
+
+    def describe_signature(self, signode, mode, env, symbol):
+        signode.append(nodes.Text('--'))
+
+
+class ASTPostfixMember(ASTBase):
+    def __init__(self, name):
+        self.name = name
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return '.' + transform(self.name)
+
+    def get_id(self, idPrefix: str, version: int) -> str:
+        return 'dt' + idPrefix + self.name.get_id(version)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        signode.append(nodes.Text('.'))
+        self.name.describe_signature(signode, 'noneIsName', env, symbol)
+
+
+class ASTPostfixMemberOfPointer(ASTBase):
+    def __init__(self, name):
+        self.name = name
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return '->' + transform(self.name)
+
+    def get_id(self, idPrefix: str, version: int) -> str:
+        return 'pt' + idPrefix + self.name.get_id(version)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        signode.append(nodes.Text('->'))
+        self.name.describe_signature(signode, 'noneIsName', env, symbol)
+
+
+class ASTPostfixExpr(ASTBase):
+    def __init__(self, prefix, postFixes):
+        assert len(postFixes) > 0
+        self.prefix = prefix
+        self.postFixes = postFixes
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        res = [transform(self.prefix)]
+        for p in self.postFixes:
+            res.append(transform(p))
+        return ''.join(res)
+
+    def get_id(self, version: int) -> str:
+        id = self.prefix.get_id(version)
+        for p in self.postFixes:
+            id = p.get_id(id, version)
+        return id
+
+    def describe_signature(self, signode, mode, env, symbol):
+        self.prefix.describe_signature(signode, mode, env, symbol)
+        for p in self.postFixes:
+            p.describe_signature(signode, mode, env, symbol)
+
+
+class ASTPackExpansionExpr(ASTBase):
+    def __init__(self, expr):
+        self.expr = expr
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return transform(self.expr) + '...'
+
+    def get_id(self, version: int) -> str:
+        id = self.expr.get_id(version)
+        return 'sp' + id
+
+    def describe_signature(self, signode, mode, env, symbol):
+        self.expr.describe_signature(signode, mode, env, symbol)
+        signode += nodes.Text('...')
+
+
+class ASTFallbackExpr(ASTBase):
+    def __init__(self, expr):
+        self.expr = expr
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return self.expr
+
+    def get_id(self, version: int) -> str:
+        return str(self.expr)
+
+    def describe_signature(self, signode, mode, env, symbol):
+        signode += nodes.Text(self.expr)
+
+
+################################################################################
+# The Rest
 ################################################################################
 
 class ASTIdentifier(ASTBase):
@@ -624,51 +1403,557 @@ class ASTIdentifier(ASTBase):
     def get_display_string(self) -> str:
         return "[anonymous]" if self.is_anon() else self.identifier
 
-    def describe_signature(self, signode: TextElement, mode: str, env: "BuildEnvironment",
+    def describe_signature(self, signode: Any, mode: str, env: "BuildEnvironment",
                            prefix: str, templateArgs: str, symbol: "Symbol") -> None:
-        verify_description_mode(mode)
-        if self.is_anon():
-            node = addnodes.desc_sig_name(text="[anonymous]")
-        else:
-            node = addnodes.desc_sig_name(self.identifier, self.identifier)
+        _verify_description_mode(mode)
         if mode == 'markType':
             targetText = prefix + self.identifier + templateArgs
             pnode = addnodes.pending_xref('', refdomain='cpp',
                                           reftype='identifier',
                                           reftarget=targetText, modname=None,
                                           classname=None)
-            pnode['cpp:parent_key'] = symbol.get_lookup_key()
-            pnode += node
+            key = symbol.get_lookup_key()
+            pnode['cpp:parent_key'] = key
+            if self.is_anon():
+                pnode += nodes.strong(text="[anonymous]")
+            else:
+                pnode += nodes.Text(self.identifier)
             signode += pnode
         elif mode == 'lastIsName':
-            nameNode = addnodes.desc_name()
-            nameNode += node
-            signode += nameNode
+            if self.is_anon():
+                signode += nodes.strong(text="[anonymous]")
+            else:
+                signode += addnodes.desc_name(self.identifier, self.identifier)
         elif mode == 'noneIsName':
-            signode += node
-        elif mode == 'param':
-            node['classes'].append('sig-param')
-            signode += node
-        elif mode == 'udl':
-            # the target is 'operator""id' instead of just 'id'
-            assert len(prefix) == 0
-            assert len(templateArgs) == 0
-            assert not self.is_anon()
-            targetText = 'operator""' + self.identifier
-            pnode = addnodes.pending_xref('', refdomain='cpp',
-                                          reftype='identifier',
-                                          reftarget=targetText, modname=None,
-                                          classname=None)
-            pnode['cpp:parent_key'] = symbol.get_lookup_key()
-            pnode += node
-            signode += pnode
+            if self.is_anon():
+                signode += nodes.strong(text="[anonymous]")
+            else:
+                signode += nodes.Text(self.identifier)
         else:
             raise Exception('Unknown description mode: %s' % mode)
 
 
+class ASTTemplateKeyParamPackIdDefault(ASTBase):
+    def __init__(self, key: str, identifier: ASTIdentifier,
+                 parameterPack: bool, default: "ASTType") -> None:
+        assert key
+        if parameterPack:
+            assert default is None
+        self.key = key
+        self.identifier = identifier
+        self.parameterPack = parameterPack
+        self.default = default
+
+    def get_identifier(self) -> ASTIdentifier:
+        return self.identifier
+
+    def get_id(self, version: int) -> str:
+        assert version >= 2
+        # this is not part of the normal name mangling in C++
+        res = []
+        if self.parameterPack:
+            res.append('Dp')
+        else:
+            res.append('0')  # we need to put something
+        return ''.join(res)
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        res = [self.key]
+        if self.parameterPack:
+            if self.identifier:
+                res.append(' ')
+            res.append('...')
+        if self.identifier:
+            if not self.parameterPack:
+                res.append(' ')
+            res.append(transform(self.identifier))
+        if self.default:
+            res.append(' = ')
+            res.append(transform(self.default))
+        return ''.join(res)
+
+    def describe_signature(self, signode: desc_signature, mode: str,
+                           env: "BuildEnvironment", symbol: "Symbol") -> None:
+        signode += nodes.Text(self.key)
+        if self.parameterPack:
+            if self.identifier:
+                signode += nodes.Text(' ')
+            signode += nodes.Text('...')
+        if self.identifier:
+            if not self.parameterPack:
+                signode += nodes.Text(' ')
+            self.identifier.describe_signature(signode, mode, env, '', '', symbol)
+        if self.default:
+            signode += nodes.Text(' = ')
+            self.default.describe_signature(signode, 'markType', env, symbol)
+
+
+class ASTTemplateParamType(ASTBase):
+    def __init__(self, data: ASTTemplateKeyParamPackIdDefault) -> None:
+        assert data
+        self.data = data
+
+    @property
+    def name(self) -> "ASTNestedName":
+        id = self.get_identifier()
+        return ASTNestedName([ASTNestedNameElement(id, None)], [False], rooted=False)
+
+    @property
+    def isPack(self) -> bool:
+        return self.data.parameterPack
+
+    def get_identifier(self) -> ASTIdentifier:
+        return self.data.get_identifier()
+
+    def get_id(self, version: int, objectType: str = None, symbol: "Symbol" = None) -> str:
+        # this is not part of the normal name mangling in C++
+        assert version >= 2
+        if symbol:
+            # the anchor will be our parent
+            return symbol.parent.declaration.get_id(version, prefixed=False)
+        else:
+            return self.data.get_id(version)
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return transform(self.data)
+
+    def describe_signature(self, signode: desc_signature, mode: str,
+                           env: "BuildEnvironment", symbol: "Symbol") -> None:
+        self.data.describe_signature(signode, mode, env, symbol)
+
+
+class ASTTemplateParamConstrainedTypeWithInit(ASTBase):
+    def __init__(self, type: Any, init: Any) -> None:
+        assert type
+        self.type = type
+        self.init = init
+
+    @property
+    def name(self) -> "ASTNestedName":
+        return self.type.name
+
+    @property
+    def isPack(self) -> bool:
+        return self.type.isPack
+
+    def get_id(self, version: int, objectType: str = None, symbol: "Symbol" = None) -> str:
+        # this is not part of the normal name mangling in C++
+        assert version >= 2
+        if symbol:
+            # the anchor will be our parent
+            return symbol.parent.declaration.get_id(version, prefixed=False)
+        else:
+            return self.type.get_id(version)
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        res = transform(self.type)
+        if self.init:
+            res += " = "
+            res += transform(self.init)
+        return res
+
+    def describe_signature(self, signode: desc_signature, mode: str,
+                           env: "BuildEnvironment", symbol: "Symbol") -> None:
+        self.type.describe_signature(signode, mode, env, symbol)
+        if self.init:
+            signode += nodes.Text(" = ")
+            self.init.describe_signature(signode, mode, env, symbol)
+
+
+class ASTTemplateParamTemplateType(ASTBase):
+    def __init__(self, nestedParams: Any, data: ASTTemplateKeyParamPackIdDefault) -> None:
+        assert nestedParams
+        assert data
+        self.nestedParams = nestedParams
+        self.data = data
+
+    @property
+    def name(self) -> "ASTNestedName":
+        id = self.get_identifier()
+        return ASTNestedName([ASTNestedNameElement(id, None)], [False], rooted=False)
+
+    @property
+    def isPack(self) -> bool:
+        return self.data.parameterPack
+
+    def get_identifier(self) -> ASTIdentifier:
+        return self.data.get_identifier()
+
+    def get_id(self, version: int, objectType: str = None, symbol: "Symbol" = None) -> str:
+        assert version >= 2
+        # this is not part of the normal name mangling in C++
+        if symbol:
+            # the anchor will be our parent
+            return symbol.parent.declaration.get_id(version, prefixed=None)
+        else:
+            return self.nestedParams.get_id(version) + self.data.get_id(version)
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return transform(self.nestedParams) + transform(self.data)
+
+    def describe_signature(self, signode: desc_signature, mode: str,
+                           env: "BuildEnvironment", symbol: "Symbol") -> None:
+        self.nestedParams.describe_signature(signode, 'noneIsName', env, symbol)
+        signode += nodes.Text(' ')
+        self.data.describe_signature(signode, mode, env, symbol)
+
+
+class ASTTemplateParamNonType(ASTBase):
+    def __init__(self, param: Any) -> None:
+        assert param
+        self.param = param
+
+    @property
+    def name(self) -> "ASTNestedName":
+        id = self.get_identifier()
+        return ASTNestedName([ASTNestedNameElement(id, None)], [False], rooted=False)
+
+    @property
+    def isPack(self) -> bool:
+        return self.param.isPack
+
+    def get_identifier(self) -> ASTIdentifier:
+        name = self.param.name
+        if name:
+            assert len(name.names) == 1
+            assert name.names[0].identOrOp
+            assert not name.names[0].templateArgs
+            return name.names[0].identOrOp
+        else:
+            return None
+
+    def get_id(self, version: int, objectType: str = None, symbol: "Symbol" = None) -> str:
+        assert version >= 2
+        # this is not part of the normal name mangling in C++
+        if symbol:
+            # the anchor will be our parent
+            return symbol.parent.declaration.get_id(version, prefixed=None)
+        else:
+            return '_' + self.param.get_id(version)
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return transform(self.param)
+
+    def describe_signature(self, signode: desc_signature, mode: str,
+                           env: "BuildEnvironment", symbol: "Symbol") -> None:
+        self.param.describe_signature(signode, mode, env, symbol)
+
+
+class ASTTemplateParams(ASTBase):
+    def __init__(self, params: Any) -> None:
+        assert params is not None
+        self.params = params
+        self.isNested = False  # whether it's a template template param
+
+    def get_id(self, version: int) -> str:
+        assert version >= 2
+        res = []
+        res.append("I")
+        for param in self.params:
+            res.append(param.get_id(version))
+        res.append("E")
+        return ''.join(res)
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        res = []
+        res.append("template<")
+        res.append(", ".join(transform(a) for a in self.params))
+        res.append("> ")
+        return ''.join(res)
+
+    def describe_signature(self, parentNode: desc_signature, mode: str,
+                           env: "BuildEnvironment", symbol: "Symbol", lineSpec: bool = None
+                           ) -> None:
+        # 'lineSpec' is defaulted becuase of template template parameters
+        def makeLine(parentNode=parentNode):
+            signode = addnodes.desc_signature_line()
+            parentNode += signode
+            signode.sphinx_cpp_tagname = 'templateParams'
+            return signode
+        if self.isNested:
+            lineNode = parentNode
+        else:
+            lineNode = makeLine()
+        lineNode += nodes.Text("template<")
+        first = True
+        for param in self.params:
+            if not first:
+                lineNode += nodes.Text(", ")
+            first = False
+            if lineSpec:
+                lineNode = makeLine()
+            param.describe_signature(lineNode, mode, env, symbol)
+        if lineSpec and not first:
+            lineNode = makeLine()
+        lineNode += nodes.Text(">")
+
+
+class ASTTemplateIntroductionParameter(ASTBase):
+    def __init__(self, identifier: ASTIdentifier, parameterPack: bool) -> None:
+        self.identifier = identifier
+        self.parameterPack = parameterPack
+
+    @property
+    def name(self) -> "ASTNestedName":
+        id = self.get_identifier()
+        return ASTNestedName([ASTNestedNameElement(id, None)], [False], rooted=False)
+
+    @property
+    def isPack(self) -> bool:
+        return self.parameterPack
+
+    def get_identifier(self) -> ASTIdentifier:
+        return self.identifier
+
+    def get_id(self, version: int, objectType: str = None, symbol: "Symbol" = None) -> str:
+        assert version >= 2
+        # this is not part of the normal name mangling in C++
+        if symbol:
+            # the anchor will be our parent
+            return symbol.parent.declaration.get_id(version, prefixed=None)
+        else:
+            if self.parameterPack:
+                return 'Dp'
+            else:
+                return '0'  # we need to put something
+
+    def get_id_as_arg(self, version: int) -> str:
+        assert version >= 2
+        # used for the implicit requires clause
+        res = self.identifier.get_id(version)
+        if self.parameterPack:
+            return 'sp' + res
+        else:
+            return res
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        res = []
+        if self.parameterPack:
+            res.append('...')
+        res.append(transform(self.identifier))
+        return ''.join(res)
+
+    def describe_signature(self, signode: desc_signature, mode: str,
+                           env: "BuildEnvironment", symbol: "Symbol") -> None:
+        if self.parameterPack:
+            signode += nodes.Text('...')
+        self.identifier.describe_signature(signode, mode, env, '', '', symbol)
+
+
+class ASTTemplateIntroduction(ASTBase):
+    def __init__(self, concept: Any, params: List[Any]) -> None:
+        assert len(params) > 0
+        self.concept = concept
+        self.params = params
+
+    def get_id(self, version: int) -> str:
+        assert version >= 2
+        # first do the same as a normal template parameter list
+        res = []
+        res.append("I")
+        for param in self.params:
+            res.append(param.get_id(version))
+        res.append("E")
+        # let's use X expr E, which is otherwise for constant template args
+        res.append("X")
+        res.append(self.concept.get_id(version))
+        res.append("I")
+        for param in self.params:
+            res.append(param.get_id_as_arg(version))
+        res.append("E")
+        res.append("E")
+        return ''.join(res)
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        res = []
+        res.append(transform(self.concept))
+        res.append('{')
+        res.append(', '.join(transform(param) for param in self.params))
+        res.append('} ')
+        return ''.join(res)
+
+    def describe_signature(self, parentNode: desc_signature, mode: str,
+                           env: "BuildEnvironment", symbol: "Symbol", lineSpec: bool) -> None:
+        # Note: 'lineSpec' has no effect on template introductions.
+        signode = addnodes.desc_signature_line()
+        parentNode += signode
+        signode.sphinx_cpp_tagname = 'templateIntroduction'
+        self.concept.describe_signature(signode, 'markType', env, symbol)
+        signode += nodes.Text('{')
+        first = True
+        for param in self.params:
+            if not first:
+                signode += nodes.Text(', ')
+            first = False
+            param.describe_signature(signode, mode, env, symbol)
+        signode += nodes.Text('}')
+
+
+class ASTTemplateDeclarationPrefix(ASTBase):
+    def __init__(self, templates: List[Any]) -> None:
+        # templates is None means it's an explicit instantiation of a variable
+        self.templates = templates
+
+    def get_id(self, version: int) -> str:
+        assert version >= 2
+        # this is not part of a normal name mangling system
+        res = []
+        for t in self.templates:
+            res.append(t.get_id(version))
+        return ''.join(res)
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        res = []
+        for t in self.templates:
+            res.append(transform(t))
+        return ''.join(res)
+
+    def describe_signature(self, signode: desc_signature, mode: str,
+                           env: "BuildEnvironment", symbol: "Symbol", lineSpec: bool) -> None:
+        _verify_description_mode(mode)
+        for t in self.templates:
+            t.describe_signature(signode, 'lastIsName', env, symbol, lineSpec)
+
+
+##############################################################################################
+
+
+class ASTOperator(ASTBase):
+    def is_anon(self):
+        return False
+
+    def is_operator(self) -> bool:
+        return True
+
+    def get_id(self, version: int) -> str:
+        raise NotImplementedError()
+
+    def describe_signature(self, signode: desc_signature, mode: str,
+                           env: "BuildEnvironment", prefix: str, templateArgs: str,
+                           symbol: "Symbol") -> None:
+        _verify_description_mode(mode)
+        identifier = str(self)
+        if mode == 'lastIsName':
+            signode += addnodes.desc_name(identifier, identifier)
+        else:
+            signode += addnodes.desc_addname(identifier, identifier)
+
+
+class ASTOperatorBuildIn(ASTOperator):
+    def __init__(self, op: str) -> None:
+        self.op = op
+
+    def get_id(self, version: int) -> str:
+        if version == 1:
+            ids = _id_operator_v1
+        else:
+            ids = _id_operator_v2
+        if self.op not in ids:
+            raise Exception('Internal error: Build-in operator "%s" can not '
+                            'be mapped to an id.' % self.op)
+        return ids[self.op]
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        if self.op in ('new', 'new[]', 'delete', 'delete[]'):
+            return 'operator ' + self.op
+        else:
+            return 'operator' + self.op
+
+
+class ASTOperatorType(ASTOperator):
+    def __init__(self, type: Any) -> None:
+        self.type = type
+
+    def get_id(self, version: int) -> str:
+        if version == 1:
+            return 'castto-%s-operator' % self.type.get_id(version)
+        else:
+            return 'cv' + self.type.get_id(version)
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return ''.join(['operator ', transform(self.type)])
+
+    def get_name_no_template(self) -> str:
+        return str(self)
+
+
+class ASTOperatorLiteral(ASTOperator):
+    def __init__(self, identifier: Any) -> None:
+        self.identifier = identifier
+
+    def get_id(self, version: int) -> str:
+        if version == 1:
+            raise NoOldIdError()
+        else:
+            return 'li' + self.identifier.get_id(version)
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return 'operator""' + transform(self.identifier)
+
+
+##############################################################################################
+
+
+class ASTTemplateArgConstant(ASTBase):
+    def __init__(self, value: Any) -> None:
+        self.value = value
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return transform(self.value)
+
+    def get_id(self, version: int) -> str:
+        if version == 1:
+            return str(self).replace(' ', '-')
+        if version == 2:
+            return 'X' + str(self) + 'E'
+        return 'X' + self.value.get_id(version) + 'E'
+
+    def describe_signature(self, signode: desc_signature, mode: str,
+                           env: "BuildEnvironment", symbol: "Symbol") -> None:
+        _verify_description_mode(mode)
+        self.value.describe_signature(signode, mode, env, symbol)
+
+
+class ASTTemplateArgs(ASTBase):
+    def __init__(self, args: List[Any]) -> None:
+        assert args is not None
+        self.args = args
+
+    def get_id(self, version: int) -> str:
+        if version == 1:
+            res = []
+            res.append(':')
+            res.append('.'.join(a.get_id(version) for a in self.args))
+            res.append(':')
+            return ''.join(res)
+
+        res = []
+        res.append('I')
+        for a in self.args:
+            res.append(a.get_id(version))
+        res.append('E')
+        return ''.join(res)
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        res = ', '.join(transform(a) for a in self.args)
+        return '<' + res + '>'
+
+    def describe_signature(self, signode: desc_signature, mode: str,
+                           env: "BuildEnvironment", symbol: "Symbol") -> None:
+        _verify_description_mode(mode)
+        signode += nodes.Text('<')
+        first = True
+        for a in self.args:
+            if not first:
+                signode += nodes.Text(', ')
+            first = False
+            a.describe_signature(signode, 'markType', env, symbol=symbol)
+        signode += nodes.Text('>')
+
+
 class ASTNestedNameElement(ASTBase):
-    def __init__(self, identOrOp: Union[ASTIdentifier, "ASTOperator"],
-                 templateArgs: "ASTTemplateArgs") -> None:
+    def __init__(self, identOrOp: Union["ASTIdentifier", "ASTOperator"],
+                 templateArgs: ASTTemplateArgs) -> None:
         self.identOrOp = identOrOp
         self.templateArgs = templateArgs
 
@@ -687,12 +1972,12 @@ class ASTNestedNameElement(ASTBase):
             res += transform(self.templateArgs)
         return res
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", prefix: str, symbol: "Symbol") -> None:
         tArgs = str(self.templateArgs) if self.templateArgs is not None else ''
         self.identOrOp.describe_signature(signode, mode, env, prefix, tArgs, symbol)
         if self.templateArgs is not None:
-            self.templateArgs.describe_signature(signode, 'markType', env, symbol)
+            self.templateArgs.describe_signature(signode, mode, env, symbol)
 
 
 class ASTNestedName(ASTBase):
@@ -741,41 +2026,28 @@ class ASTNestedName(ASTBase):
             res.append('')
         for i in range(len(self.names)):
             n = self.names[i]
-            if self.templates[i]:
+            t = self.templates[i]
+            if t:
                 res.append("template " + transform(n))
             else:
                 res.append(transform(n))
         return '::'.join(res)
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
+        _verify_description_mode(mode)
         # just print the name part, with template args, not template params
         if mode == 'noneIsName':
-            if self.rooted:
-                assert False, "Can this happen?"  # TODO
-                signode += nodes.Text('::')
-            for i in range(len(self.names)):
-                if i != 0:
-                    assert False, "Can this happen?"  # TODO
-                    signode += nodes.Text('::blah')
-                n = self.names[i]
-                if self.templates[i]:
-                    assert False, "Can this happen?"  # TODO
-                    signode += nodes.Text("template")
-                    signode += nodes.Text(" ")
-                n.describe_signature(signode, mode, env, '', symbol)
+            signode += nodes.Text(str(self))
         elif mode == 'param':
-            assert not self.rooted, str(self)
-            assert len(self.names) == 1
-            assert not self.templates[0]
-            self.names[0].describe_signature(signode, 'param', env, '', symbol)
-        elif mode in ('markType', 'lastIsName', 'markName'):
+            name = str(self)
+            signode += nodes.emphasis(name, name)
+        elif mode == 'markType' or mode == 'lastIsName' or mode == 'markName':
             # Each element should be a pending xref targeting the complete
             # prefix. however, only the identifier part should be a link, such
             # that template args can be a link as well.
             # For 'lastIsName' we should also prepend template parameter lists.
-            templateParams: List[Any] = []
+            templateParams = []  # type: List[Any]
             if mode == 'lastIsName':
                 assert symbol is not None
                 if symbol.declaration.templatePrefix is not None:
@@ -787,26 +2059,19 @@ class ASTNestedName(ASTBase):
             names = self.names[:-1] if mode == 'lastIsName' else self.names
             # If lastIsName, then wrap all of the prefix in a desc_addname,
             # else append directly to signode.
-            # NOTE: Breathe previously relied on the prefix being in the desc_addname node,
+            # NOTE: Breathe relies on the prefix being in the desc_addname node,
             #       so it can remove it in inner declarations.
             dest = signode
             if mode == 'lastIsName':
-                dest = addnodes.desc_addname()
-            if self.rooted:
-                prefix += '::'
-                if mode == 'lastIsName' and len(names) == 0:
-                    signode += addnodes.desc_sig_punctuation('::', '::')
-                else:
-                    dest += addnodes.desc_sig_punctuation('::', '::')
+                dest = addnodes.desc_addname()  # type: ignore
             for i in range(len(names)):
                 nne = names[i]
                 template = self.templates[i]
                 if not first:
-                    dest += addnodes.desc_sig_punctuation('::', '::')
+                    dest += nodes.Text('::')
                     prefix += '::'
                 if template:
-                    dest += addnodes.desc_sig_keyword('template', 'template')
-                    dest += addnodes.desc_sig_space()
+                    dest += nodes.Text("template ")
                 first = False
                 txt_nne = str(nne)
                 if txt_nne != '':
@@ -818,1107 +2083,48 @@ class ASTNestedName(ASTBase):
                 prefix += txt_nne
             if mode == 'lastIsName':
                 if len(self.names) > 1:
-                    dest += addnodes.desc_sig_punctuation('::', '::')
+                    dest += addnodes.desc_addname('::', '::')
                     signode += dest
                 if self.templates[-1]:
-                    signode += addnodes.desc_sig_keyword('template', 'template')
-                    signode += addnodes.desc_sig_space()
+                    signode += nodes.Text("template ")
                 self.names[-1].describe_signature(signode, mode, env, '', symbol)
         else:
             raise Exception('Unknown description mode: %s' % mode)
 
 
-################################################################################
-# Expressions
-################################################################################
-
-class ASTExpression(ASTBase):
-    def get_id(self, version: int) -> str:
-        raise NotImplementedError(repr(self))
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        raise NotImplementedError(repr(self))
-
-
-# Primary expressions
-################################################################################
-
-class ASTLiteral(ASTExpression):
-    pass
-
-
-class ASTPointerLiteral(ASTLiteral):
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return 'nullptr'
-
-    def get_id(self, version: int) -> str:
-        return 'LDnE'
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_keyword('nullptr', 'nullptr')
-
-
-class ASTBooleanLiteral(ASTLiteral):
-    def __init__(self, value: bool) -> None:
-        self.value = value
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        if self.value:
-            return 'true'
-        else:
-            return 'false'
-
-    def get_id(self, version: int) -> str:
-        if self.value:
-            return 'L1E'
-        else:
-            return 'L0E'
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_keyword(str(self), str(self))
-
-
-class ASTNumberLiteral(ASTLiteral):
-    def __init__(self, data: str) -> None:
-        self.data = data
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return self.data
-
-    def get_id(self, version: int) -> str:
-        # TODO: floats should be mangled by writing the hex of the binary representation
-        return "L%sE" % self.data.replace("'", "")
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_literal_number(self.data, self.data)
-
-
-class ASTStringLiteral(ASTLiteral):
-    def __init__(self, data: str) -> None:
-        self.data = data
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return self.data
-
-    def get_id(self, version: int) -> str:
-        # note: the length is not really correct with escaping
-        return "LA%d_KcE" % (len(self.data) - 2)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_literal_string(self.data, self.data)
-
-
-class ASTCharLiteral(ASTLiteral):
-    def __init__(self, prefix: str, data: str) -> None:
-        self.prefix = prefix  # may be None when no prefix
-        self.data = data
-        assert prefix in _id_char_from_prefix
-        self.type = _id_char_from_prefix[prefix]
-        decoded = data.encode().decode('unicode-escape')
-        if len(decoded) == 1:
-            self.value = ord(decoded)
-        else:
-            raise UnsupportedMultiCharacterCharLiteral(decoded)
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        if self.prefix is None:
-            return "'" + self.data + "'"
-        else:
-            return self.prefix + "'" + self.data + "'"
-
-    def get_id(self, version: int) -> str:
-        # TODO: the ID should be have L E around it
-        return self.type + str(self.value)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        if self.prefix is not None:
-            signode += addnodes.desc_sig_keyword(self.prefix, self.prefix)
-        txt = "'" + self.data + "'"
-        signode += addnodes.desc_sig_literal_char(txt, txt)
-
-
-class ASTUserDefinedLiteral(ASTLiteral):
-    def __init__(self, literal: ASTLiteral, ident: ASTIdentifier):
-        self.literal = literal
-        self.ident = ident
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return transform(self.literal) + transform(self.ident)
-
-    def get_id(self, version: int) -> str:
-        # mangle as if it was a function call: ident(literal)
-        return 'clL_Zli{}E{}E'.format(self.ident.get_id(version), self.literal.get_id(version))
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        self.literal.describe_signature(signode, mode, env, symbol)
-        self.ident.describe_signature(signode, "udl", env, "", "", symbol)
-
-
-################################################################################
-
-class ASTThisLiteral(ASTExpression):
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return "this"
-
-    def get_id(self, version: int) -> str:
-        return "fpT"
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_keyword('this', 'this')
-
-
-class ASTFoldExpr(ASTExpression):
-    def __init__(self, leftExpr: ASTExpression,
-                 op: str, rightExpr: ASTExpression) -> None:
-        assert leftExpr is not None or rightExpr is not None
-        self.leftExpr = leftExpr
-        self.op = op
-        self.rightExpr = rightExpr
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        res = ['(']
-        if self.leftExpr:
-            res.append(transform(self.leftExpr))
-            res.append(' ')
-            res.append(self.op)
-            res.append(' ')
-        res.append('...')
-        if self.rightExpr:
-            res.append(' ')
-            res.append(self.op)
-            res.append(' ')
-            res.append(transform(self.rightExpr))
-        res.append(')')
-        return ''.join(res)
-
-    def get_id(self, version: int) -> str:
-        assert version >= 3
-        if version == 3:
-            return str(self)
-        # https://github.com/itanium-cxx-abi/cxx-abi/pull/67
-        res = []
-        if self.leftExpr is None:  # (... op expr)
-            res.append('fl')
-        elif self.rightExpr is None:  # (expr op ...)
-            res.append('fr')
-        else:  # (expr op ... op expr)
-            # we don't check where the parameter pack is,
-            # we just always call this a binary left fold
-            res.append('fL')
-        res.append(_id_operator_v2[self.op])
-        if self.leftExpr:
-            res.append(self.leftExpr.get_id(version))
-        if self.rightExpr:
-            res.append(self.rightExpr.get_id(version))
-        return ''.join(res)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_punctuation('(', '(')
-        if self.leftExpr:
-            self.leftExpr.describe_signature(signode, mode, env, symbol)
-            signode += addnodes.desc_sig_space()
-            signode += addnodes.desc_sig_operator(self.op, self.op)
-            signode += addnodes.desc_sig_space()
-        signode += addnodes.desc_sig_punctuation('...', '...')
-        if self.rightExpr:
-            signode += addnodes.desc_sig_space()
-            signode += addnodes.desc_sig_operator(self.op, self.op)
-            signode += addnodes.desc_sig_space()
-            self.rightExpr.describe_signature(signode, mode, env, symbol)
-        signode += addnodes.desc_sig_punctuation(')', ')')
-
-
-class ASTParenExpr(ASTExpression):
-    def __init__(self, expr: ASTExpression):
-        self.expr = expr
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return '(' + transform(self.expr) + ')'
-
-    def get_id(self, version: int) -> str:
-        return self.expr.get_id(version)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_punctuation('(', '(')
-        self.expr.describe_signature(signode, mode, env, symbol)
-        signode += addnodes.desc_sig_punctuation(')', ')')
-
-
-class ASTIdExpression(ASTExpression):
-    def __init__(self, name: ASTNestedName):
-        # note: this class is basically to cast a nested name as an expression
+class ASTTrailingTypeSpecFundamental(ASTBase):
+    def __init__(self, name: str) -> None:
         self.name = name
 
     def _stringify(self, transform: StringifyTransform) -> str:
-        return transform(self.name)
-
-    def get_id(self, version: int) -> str:
-        return self.name.get_id(version)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        self.name.describe_signature(signode, mode, env, symbol)
-
-
-# Postfix expressions
-################################################################################
-
-class ASTPostfixOp(ASTBase):
-    def get_id(self, idPrefix: str, version: int) -> str:
-        raise NotImplementedError(repr(self))
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        raise NotImplementedError(repr(self))
-
-
-class ASTPostfixArray(ASTPostfixOp):
-    def __init__(self, expr: ASTExpression):
-        self.expr = expr
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return '[' + transform(self.expr) + ']'
-
-    def get_id(self, idPrefix: str, version: int) -> str:
-        return 'ix' + idPrefix + self.expr.get_id(version)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_punctuation('[', '[')
-        self.expr.describe_signature(signode, mode, env, symbol)
-        signode += addnodes.desc_sig_punctuation(']', ']')
-
-
-class ASTPostfixMember(ASTPostfixOp):
-    def __init__(self, name: ASTNestedName):
-        self.name = name
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return '.' + transform(self.name)
-
-    def get_id(self, idPrefix: str, version: int) -> str:
-        return 'dt' + idPrefix + self.name.get_id(version)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_punctuation('.', '.')
-        self.name.describe_signature(signode, 'noneIsName', env, symbol)
-
-
-class ASTPostfixMemberOfPointer(ASTPostfixOp):
-    def __init__(self, name: ASTNestedName):
-        self.name = name
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return '->' + transform(self.name)
-
-    def get_id(self, idPrefix: str, version: int) -> str:
-        return 'pt' + idPrefix + self.name.get_id(version)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_operator('->', '->')
-        self.name.describe_signature(signode, 'noneIsName', env, symbol)
-
-
-class ASTPostfixInc(ASTPostfixOp):
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return '++'
-
-    def get_id(self, idPrefix: str, version: int) -> str:
-        return 'pp' + idPrefix
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_operator('++', '++')
-
-
-class ASTPostfixDec(ASTPostfixOp):
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return '--'
-
-    def get_id(self, idPrefix: str, version: int) -> str:
-        return 'mm' + idPrefix
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_operator('--', '--')
-
-
-class ASTPostfixCallExpr(ASTPostfixOp):
-    def __init__(self, lst: Union["ASTParenExprList", "ASTBracedInitList"]) -> None:
-        self.lst = lst
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return transform(self.lst)
-
-    def get_id(self, idPrefix: str, version: int) -> str:
-        res = ['cl', idPrefix]
-        for e in self.lst.exprs:
-            res.append(e.get_id(version))
-        res.append('E')
-        return ''.join(res)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        self.lst.describe_signature(signode, mode, env, symbol)
-
-
-class ASTPostfixExpr(ASTExpression):
-    def __init__(self, prefix: "ASTType", postFixes: List[ASTPostfixOp]):
-        self.prefix = prefix
-        self.postFixes = postFixes
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        res = [transform(self.prefix)]
-        for p in self.postFixes:
-            res.append(transform(p))
-        return ''.join(res)
-
-    def get_id(self, version: int) -> str:
-        id = self.prefix.get_id(version)
-        for p in self.postFixes:
-            id = p.get_id(id, version)
-        return id
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        self.prefix.describe_signature(signode, mode, env, symbol)
-        for p in self.postFixes:
-            p.describe_signature(signode, mode, env, symbol)
-
-
-class ASTExplicitCast(ASTExpression):
-    def __init__(self, cast: str, typ: "ASTType", expr: ASTExpression):
-        assert cast in _id_explicit_cast
-        self.cast = cast
-        self.typ = typ
-        self.expr = expr
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        res = [self.cast]
-        res.append('<')
-        res.append(transform(self.typ))
-        res.append('>(')
-        res.append(transform(self.expr))
-        res.append(')')
-        return ''.join(res)
-
-    def get_id(self, version: int) -> str:
-        return (_id_explicit_cast[self.cast] +
-                self.typ.get_id(version) +
-                self.expr.get_id(version))
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_keyword(self.cast, self.cast)
-        signode += addnodes.desc_sig_punctuation('<', '<')
-        self.typ.describe_signature(signode, mode, env, symbol)
-        signode += addnodes.desc_sig_punctuation('>', '>')
-        signode += addnodes.desc_sig_punctuation('(', '(')
-        self.expr.describe_signature(signode, mode, env, symbol)
-        signode += addnodes.desc_sig_punctuation(')', ')')
-
-
-class ASTTypeId(ASTExpression):
-    def __init__(self, typeOrExpr: Union["ASTType", ASTExpression], isType: bool):
-        self.typeOrExpr = typeOrExpr
-        self.isType = isType
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return 'typeid(' + transform(self.typeOrExpr) + ')'
-
-    def get_id(self, version: int) -> str:
-        prefix = 'ti' if self.isType else 'te'
-        return prefix + self.typeOrExpr.get_id(version)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_keyword('typeid', 'typeid')
-        signode += addnodes.desc_sig_punctuation('(', '(')
-        self.typeOrExpr.describe_signature(signode, mode, env, symbol)
-        signode += addnodes.desc_sig_punctuation(')', ')')
-
-
-# Unary expressions
-################################################################################
-
-class ASTUnaryOpExpr(ASTExpression):
-    def __init__(self, op: str, expr: ASTExpression):
-        self.op = op
-        self.expr = expr
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        if self.op[0] in 'cn':
-            return self.op + " " + transform(self.expr)
-        else:
-            return self.op + transform(self.expr)
-
-    def get_id(self, version: int) -> str:
-        return _id_operator_unary_v2[self.op] + self.expr.get_id(version)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        if self.op[0] in 'cn':
-            signode += addnodes.desc_sig_keyword(self.op, self.op)
-            signode += addnodes.desc_sig_space()
-        else:
-            signode += addnodes.desc_sig_operator(self.op, self.op)
-        self.expr.describe_signature(signode, mode, env, symbol)
-
-
-class ASTSizeofParamPack(ASTExpression):
-    def __init__(self, identifier: ASTIdentifier):
-        self.identifier = identifier
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return "sizeof...(" + transform(self.identifier) + ")"
-
-    def get_id(self, version: int) -> str:
-        return 'sZ' + self.identifier.get_id(version)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_keyword('sizeof', 'sizeof')
-        signode += addnodes.desc_sig_punctuation('...', '...')
-        signode += addnodes.desc_sig_punctuation('(', '(')
-        self.identifier.describe_signature(signode, 'markType', env,
-                                           symbol=symbol, prefix="", templateArgs="")
-        signode += addnodes.desc_sig_punctuation(')', ')')
-
-
-class ASTSizeofType(ASTExpression):
-    def __init__(self, typ: "ASTType"):
-        self.typ = typ
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return "sizeof(" + transform(self.typ) + ")"
-
-    def get_id(self, version: int) -> str:
-        return 'st' + self.typ.get_id(version)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_keyword('sizeof', 'sizeof')
-        signode += addnodes.desc_sig_punctuation('(', '(')
-        self.typ.describe_signature(signode, mode, env, symbol)
-        signode += addnodes.desc_sig_punctuation(')', ')')
-
-
-class ASTSizeofExpr(ASTExpression):
-    def __init__(self, expr: ASTExpression):
-        self.expr = expr
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return "sizeof " + transform(self.expr)
-
-    def get_id(self, version: int) -> str:
-        return 'sz' + self.expr.get_id(version)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_keyword('sizeof', 'sizeof')
-        signode += addnodes.desc_sig_space()
-        self.expr.describe_signature(signode, mode, env, symbol)
-
-
-class ASTAlignofExpr(ASTExpression):
-    def __init__(self, typ: "ASTType"):
-        self.typ = typ
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return "alignof(" + transform(self.typ) + ")"
-
-    def get_id(self, version: int) -> str:
-        return 'at' + self.typ.get_id(version)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_keyword('alignof', 'alignof')
-        signode += addnodes.desc_sig_punctuation('(', '(')
-        self.typ.describe_signature(signode, mode, env, symbol)
-        signode += addnodes.desc_sig_punctuation(')', ')')
-
-
-class ASTNoexceptExpr(ASTExpression):
-    def __init__(self, expr: ASTExpression):
-        self.expr = expr
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return 'noexcept(' + transform(self.expr) + ')'
-
-    def get_id(self, version: int) -> str:
-        return 'nx' + self.expr.get_id(version)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_keyword('noexcept', 'noexcept')
-        signode += addnodes.desc_sig_punctuation('(', '(')
-        self.expr.describe_signature(signode, mode, env, symbol)
-        signode += addnodes.desc_sig_punctuation(')', ')')
-
-
-class ASTNewExpr(ASTExpression):
-    def __init__(self, rooted: bool, isNewTypeId: bool, typ: "ASTType",
-                 initList: Union["ASTParenExprList", "ASTBracedInitList"]) -> None:
-        self.rooted = rooted
-        self.isNewTypeId = isNewTypeId
-        self.typ = typ
-        self.initList = initList
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        res = []
-        if self.rooted:
-            res.append('::')
-        res.append('new ')
-        # TODO: placement
-        if self.isNewTypeId:
-            res.append(transform(self.typ))
-        else:
-            assert False
-        if self.initList is not None:
-            res.append(transform(self.initList))
-        return ''.join(res)
-
-    def get_id(self, version: int) -> str:
-        # the array part will be in the type mangling, so na is not used
-        res = ['nw']
-        # TODO: placement
-        res.append('_')
-        res.append(self.typ.get_id(version))
-        if self.initList is not None:
-            res.append(self.initList.get_id(version))
-        else:
-            res.append('E')
-        return ''.join(res)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        if self.rooted:
-            signode += addnodes.desc_sig_punctuation('::', '::')
-        signode += addnodes.desc_sig_keyword('new', 'new')
-        signode += addnodes.desc_sig_space()
-        # TODO: placement
-        if self.isNewTypeId:
-            self.typ.describe_signature(signode, mode, env, symbol)
-        else:
-            assert False
-        if self.initList is not None:
-            self.initList.describe_signature(signode, mode, env, symbol)
-
-
-class ASTDeleteExpr(ASTExpression):
-    def __init__(self, rooted: bool, array: bool, expr: ASTExpression):
-        self.rooted = rooted
-        self.array = array
-        self.expr = expr
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        res = []
-        if self.rooted:
-            res.append('::')
-        res.append('delete ')
-        if self.array:
-            res.append('[] ')
-        res.append(transform(self.expr))
-        return ''.join(res)
-
-    def get_id(self, version: int) -> str:
-        if self.array:
-            id = "da"
-        else:
-            id = "dl"
-        return id + self.expr.get_id(version)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        if self.rooted:
-            signode += addnodes.desc_sig_punctuation('::', '::')
-        signode += addnodes.desc_sig_keyword('delete', 'delete')
-        signode += addnodes.desc_sig_space()
-        if self.array:
-            signode += addnodes.desc_sig_punctuation('[]', '[]')
-            signode += addnodes.desc_sig_space()
-        self.expr.describe_signature(signode, mode, env, symbol)
-
-
-# Other expressions
-################################################################################
-
-class ASTCastExpr(ASTExpression):
-    def __init__(self, typ: "ASTType", expr: ASTExpression):
-        self.typ = typ
-        self.expr = expr
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        res = ['(']
-        res.append(transform(self.typ))
-        res.append(')')
-        res.append(transform(self.expr))
-        return ''.join(res)
-
-    def get_id(self, version: int) -> str:
-        return 'cv' + self.typ.get_id(version) + self.expr.get_id(version)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_punctuation('(', '(')
-        self.typ.describe_signature(signode, mode, env, symbol)
-        signode += addnodes.desc_sig_punctuation(')', ')')
-        self.expr.describe_signature(signode, mode, env, symbol)
-
-
-class ASTBinOpExpr(ASTExpression):
-    def __init__(self, exprs: List[ASTExpression], ops: List[str]):
-        assert len(exprs) > 0
-        assert len(exprs) == len(ops) + 1
-        self.exprs = exprs
-        self.ops = ops
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        res = []
-        res.append(transform(self.exprs[0]))
-        for i in range(1, len(self.exprs)):
-            res.append(' ')
-            res.append(self.ops[i - 1])
-            res.append(' ')
-            res.append(transform(self.exprs[i]))
-        return ''.join(res)
-
-    def get_id(self, version: int) -> str:
-        assert version >= 2
-        res = []
-        for i in range(len(self.ops)):
-            res.append(_id_operator_v2[self.ops[i]])
-            res.append(self.exprs[i].get_id(version))
-        res.append(self.exprs[-1].get_id(version))
-        return ''.join(res)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        self.exprs[0].describe_signature(signode, mode, env, symbol)
-        for i in range(1, len(self.exprs)):
-            signode += addnodes.desc_sig_space()
-            op = self.ops[i - 1]
-            if ord(op[0]) >= ord('a') and ord(op[0]) <= ord('z'):
-                signode += addnodes.desc_sig_keyword(op, op)
-            else:
-                signode += addnodes.desc_sig_operator(op, op)
-            signode += addnodes.desc_sig_space()
-            self.exprs[i].describe_signature(signode, mode, env, symbol)
-
-
-class ASTBracedInitList(ASTBase):
-    def __init__(self, exprs: List[Union[ASTExpression, "ASTBracedInitList"]],
-                 trailingComma: bool) -> None:
-        self.exprs = exprs
-        self.trailingComma = trailingComma
-
-    def get_id(self, version: int) -> str:
-        return "il%sE" % ''.join(e.get_id(version) for e in self.exprs)
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        exprs = [transform(e) for e in self.exprs]
-        trailingComma = ',' if self.trailingComma else ''
-        return '{%s%s}' % (', '.join(exprs), trailingComma)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
-        signode += addnodes.desc_sig_punctuation('{', '{')
-        first = True
-        for e in self.exprs:
-            if not first:
-                signode += addnodes.desc_sig_punctuation(',', ',')
-                signode += addnodes.desc_sig_space()
-            else:
-                first = False
-            e.describe_signature(signode, mode, env, symbol)
-        if self.trailingComma:
-            signode += addnodes.desc_sig_punctuation(',', ',')
-        signode += addnodes.desc_sig_punctuation('}', '}')
-
-
-class ASTAssignmentExpr(ASTExpression):
-    def __init__(self, exprs: List[Union[ASTExpression, ASTBracedInitList]], ops: List[str]):
-        assert len(exprs) > 0
-        assert len(exprs) == len(ops) + 1
-        self.exprs = exprs
-        self.ops = ops
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        res = []
-        res.append(transform(self.exprs[0]))
-        for i in range(1, len(self.exprs)):
-            res.append(' ')
-            res.append(self.ops[i - 1])
-            res.append(' ')
-            res.append(transform(self.exprs[i]))
-        return ''.join(res)
-
-    def get_id(self, version: int) -> str:
-        res = []
-        for i in range(len(self.ops)):
-            res.append(_id_operator_v2[self.ops[i]])
-            res.append(self.exprs[i].get_id(version))
-        res.append(self.exprs[-1].get_id(version))
-        return ''.join(res)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        self.exprs[0].describe_signature(signode, mode, env, symbol)
-        for i in range(1, len(self.exprs)):
-            signode += addnodes.desc_sig_space()
-            op = self.ops[i - 1]
-            if ord(op[0]) >= ord('a') and ord(op[0]) <= ord('z'):
-                signode += addnodes.desc_sig_keyword(op, op)
-            else:
-                signode += addnodes.desc_sig_operator(op, op)
-            signode += addnodes.desc_sig_space()
-            self.exprs[i].describe_signature(signode, mode, env, symbol)
-
-
-class ASTCommaExpr(ASTExpression):
-    def __init__(self, exprs: List[ASTExpression]):
-        assert len(exprs) > 0
-        self.exprs = exprs
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return ', '.join(transform(e) for e in self.exprs)
-
-    def get_id(self, version: int) -> str:
-        id_ = _id_operator_v2[',']
-        res = []
-        for i in range(len(self.exprs) - 1):
-            res.append(id_)
-            res.append(self.exprs[i].get_id(version))
-        res.append(self.exprs[-1].get_id(version))
-        return ''.join(res)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        self.exprs[0].describe_signature(signode, mode, env, symbol)
-        for i in range(1, len(self.exprs)):
-            signode += addnodes.desc_sig_punctuation(',', ',')
-            signode += addnodes.desc_sig_space()
-            self.exprs[i].describe_signature(signode, mode, env, symbol)
-
-
-class ASTFallbackExpr(ASTExpression):
-    def __init__(self, expr: str):
-        self.expr = expr
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return self.expr
-
-    def get_id(self, version: int) -> str:
-        return str(self.expr)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += nodes.literal(self.expr, self.expr)
-
-
-################################################################################
-# Types
-################################################################################
-
-# Things for ASTNestedName
-################################################################################
-
-class ASTOperator(ASTBase):
-    def is_anon(self) -> bool:
-        return False
-
-    def is_operator(self) -> bool:
-        return True
-
-    def get_id(self, version: int) -> str:
-        raise NotImplementedError()
-
-    def _describe_identifier(self, signode: TextElement, identnode: TextElement,
-                             env: "BuildEnvironment", symbol: "Symbol") -> None:
-        """Render the prefix into signode, and the last part into identnode."""
-        raise NotImplementedError()
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", prefix: str, templateArgs: str,
-                           symbol: "Symbol") -> None:
-        verify_description_mode(mode)
-        if mode == 'lastIsName':
-            mainName = addnodes.desc_name()
-            self._describe_identifier(mainName, mainName, env, symbol)
-            signode += mainName
-        elif mode == 'markType':
-            targetText = prefix + str(self) + templateArgs
-            pnode = addnodes.pending_xref('', refdomain='cpp',
-                                          reftype='identifier',
-                                          reftarget=targetText, modname=None,
-                                          classname=None)
-            pnode['cpp:parent_key'] = symbol.get_lookup_key()
-            # Render the identifier part, but collapse it into a string
-            # and make that the a link to this operator.
-            # E.g., if it is 'operator SomeType', then 'SomeType' becomes
-            # a link to the operator, not to 'SomeType'.
-            container = nodes.literal()
-            self._describe_identifier(signode, container, env, symbol)
-            txt = container.astext()
-            pnode += addnodes.desc_name(txt, txt)
-            signode += pnode
-        else:
-            addName = addnodes.desc_addname()
-            self._describe_identifier(addName, addName, env, symbol)
-            signode += addName
-
-
-class ASTOperatorBuildIn(ASTOperator):
-    def __init__(self, op: str) -> None:
-        self.op = op
-
-    def get_id(self, version: int) -> str:
-        if version == 1:
-            ids = _id_operator_v1
-            if self.op not in ids:
-                raise NoOldIdError()
-        else:
-            ids = _id_operator_v2
-        if self.op not in ids:
-            raise Exception('Internal error: Built-in operator "%s" can not '
-                            'be mapped to an id.' % self.op)
-        return ids[self.op]
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        if self.op in ('new', 'new[]', 'delete', 'delete[]') or self.op[0] in "abcnox":
-            return 'operator ' + self.op
-        else:
-            return 'operator' + self.op
-
-    def _describe_identifier(self, signode: TextElement, identnode: TextElement,
-                             env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_keyword('operator', 'operator')
-        if self.op in ('new', 'new[]', 'delete', 'delete[]') or self.op[0] in "abcnox":
-            signode += addnodes.desc_sig_space()
-        identnode += addnodes.desc_sig_operator(self.op, self.op)
-
-
-class ASTOperatorLiteral(ASTOperator):
-    def __init__(self, identifier: ASTIdentifier) -> None:
-        self.identifier = identifier
-
-    def get_id(self, version: int) -> str:
-        if version == 1:
-            raise NoOldIdError()
-        else:
-            return 'li' + self.identifier.get_id(version)
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return 'operator""' + transform(self.identifier)
-
-    def _describe_identifier(self, signode: TextElement, identnode: TextElement,
-                             env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_keyword('operator', 'operator')
-        signode += addnodes.desc_sig_literal_string('""', '""')
-        self.identifier.describe_signature(identnode, 'markType', env, '', '', symbol)
-
-
-class ASTOperatorType(ASTOperator):
-    def __init__(self, type: "ASTType") -> None:
-        self.type = type
-
-    def get_id(self, version: int) -> str:
-        if version == 1:
-            return 'castto-%s-operator' % self.type.get_id(version)
-        else:
-            return 'cv' + self.type.get_id(version)
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return ''.join(['operator ', transform(self.type)])
-
-    def get_name_no_template(self) -> str:
-        return str(self)
-
-    def _describe_identifier(self, signode: TextElement, identnode: TextElement,
-                             env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_keyword('operator', 'operator')
-        signode += addnodes.desc_sig_space()
-        self.type.describe_signature(identnode, 'markType', env, symbol)
-
-
-class ASTTemplateArgConstant(ASTBase):
-    def __init__(self, value: ASTExpression) -> None:
-        self.value = value
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return transform(self.value)
-
-    def get_id(self, version: int) -> str:
-        if version == 1:
-            return str(self).replace(' ', '-')
-        if version == 2:
-            return 'X' + str(self) + 'E'
-        return 'X' + self.value.get_id(version) + 'E'
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
-        self.value.describe_signature(signode, mode, env, symbol)
-
-
-class ASTTemplateArgs(ASTBase):
-    def __init__(self, args: List[Union["ASTType", ASTTemplateArgConstant]],
-                 packExpansion: bool) -> None:
-        assert args is not None
-        self.args = args
-        self.packExpansion = packExpansion
+        return self.name
 
     def get_id(self, version: int) -> str:
         if version == 1:
             res = []
-            res.append(':')
-            res.append('.'.join(a.get_id(version) for a in self.args))
-            res.append(':')
-            return ''.join(res)
-
-        res = []
-        res.append('I')
-        if len(self.args) > 0:
-            for a in self.args[:-1]:
-                res.append(a.get_id(version))
-            if self.packExpansion:
-                res.append('J')
-            res.append(self.args[-1].get_id(version))
-            if self.packExpansion:
-                res.append('E')
-        res.append('E')
-        return ''.join(res)
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        res = ', '.join(transform(a) for a in self.args)
-        if self.packExpansion:
-            res += '...'
-        return '<' + res + '>'
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
-        signode += addnodes.desc_sig_punctuation('<', '<')
-        first = True
-        for a in self.args:
-            if not first:
-                signode += addnodes.desc_sig_punctuation(',', ',')
-                signode += addnodes.desc_sig_space()
-            first = False
-            a.describe_signature(signode, 'markType', env, symbol=symbol)
-        if self.packExpansion:
-            signode += addnodes.desc_sig_punctuation('...', '...')
-        signode += addnodes.desc_sig_punctuation('>', '>')
-
-
-# Main part of declarations
-################################################################################
-
-class ASTTrailingTypeSpec(ASTBase):
-    def get_id(self, version: int) -> str:
-        raise NotImplementedError(repr(self))
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        raise NotImplementedError(repr(self))
-
-
-class ASTTrailingTypeSpecFundamental(ASTTrailingTypeSpec):
-    def __init__(self, names: List[str], canonNames: List[str]) -> None:
-        assert len(names) != 0
-        assert len(names) == len(canonNames), (names, canonNames)
-        self.names = names
-        # the canonical name list is for ID lookup
-        self.canonNames = canonNames
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return ' '.join(self.names)
-
-    def get_id(self, version: int) -> str:
-        if version == 1:
-            res = []
-            for a in self.canonNames:
+            for a in self.name.split(' '):
                 if a in _id_fundamental_v1:
                     res.append(_id_fundamental_v1[a])
                 else:
                     res.append(a)
             return '-'.join(res)
 
-        txt = ' '.join(self.canonNames)
-        if txt not in _id_fundamental_v2:
+        if self.name not in _id_fundamental_v2:
             raise Exception(
                 'Semi-internal error: Fundamental type "%s" can not be mapped '
-                'to an ID. Is it a true fundamental type? If not so, the '
-                'parser should have rejected it.' % txt)
-        return _id_fundamental_v2[txt]
+                'to an id. Is it a true fundamental type? If not so, the '
+                'parser should have rejected it.' % self.name)
+        return _id_fundamental_v2[self.name]
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        first = True
-        for n in self.names:
-            if not first:
-                signode += addnodes.desc_sig_space()
-            else:
-                first = False
-            signode += addnodes.desc_sig_keyword_type(n, n)
+        signode += nodes.Text(str(self.name))
 
 
-class ASTTrailingTypeSpecDecltypeAuto(ASTTrailingTypeSpec):
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return 'decltype(auto)'
-
-    def get_id(self, version: int) -> str:
-        if version == 1:
-            raise NoOldIdError()
-        return 'Dc'
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_keyword('decltype', 'decltype')
-        signode += addnodes.desc_sig_punctuation('(', '(')
-        signode += addnodes.desc_sig_keyword('auto', 'auto')
-        signode += addnodes.desc_sig_punctuation(')', ')')
-
-
-class ASTTrailingTypeSpecDecltype(ASTTrailingTypeSpec):
-    def __init__(self, expr: ASTExpression):
-        self.expr = expr
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return 'decltype(' + transform(self.expr) + ')'
-
-    def get_id(self, version: int) -> str:
-        if version == 1:
-            raise NoOldIdError()
-        return 'DT' + self.expr.get_id(version) + "E"
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_keyword('decltype', 'decltype')
-        signode += addnodes.desc_sig_punctuation('(', '(')
-        self.expr.describe_signature(signode, mode, env, symbol)
-        signode += addnodes.desc_sig_punctuation(')', ')')
-
-
-class ASTTrailingTypeSpecName(ASTTrailingTypeSpec):
-    def __init__(self, prefix: str, nestedName: ASTNestedName,
-                 placeholderType: Optional[str]) -> None:
+class ASTTrailingTypeSpecName(ASTBase):
+    def __init__(self, prefix: str, nestedName: Any) -> None:
         self.prefix = prefix
         self.nestedName = nestedName
-        self.placeholderType = placeholderType
 
     @property
     def name(self) -> ASTNestedName:
@@ -1933,34 +2139,51 @@ class ASTTrailingTypeSpecName(ASTTrailingTypeSpec):
             res.append(self.prefix)
             res.append(' ')
         res.append(transform(self.nestedName))
-        if self.placeholderType is not None:
-            res.append(' ')
-            res.append(self.placeholderType)
         return ''.join(res)
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
         if self.prefix:
-            signode += addnodes.desc_sig_keyword(self.prefix, self.prefix)
-            signode += addnodes.desc_sig_space()
+            signode += addnodes.desc_annotation(self.prefix, self.prefix)
+            signode += nodes.Text(' ')
         self.nestedName.describe_signature(signode, mode, env, symbol=symbol)
-        if self.placeholderType is not None:
-            signode += addnodes.desc_sig_space()
-            if self.placeholderType == 'auto':
-                signode += addnodes.desc_sig_keyword('auto', 'auto')
-            elif self.placeholderType == 'decltype(auto)':
-                signode += addnodes.desc_sig_keyword('decltype', 'decltype')
-                signode += addnodes.desc_sig_punctuation('(', '(')
-                signode += addnodes.desc_sig_keyword('auto', 'auto')
-                signode += addnodes.desc_sig_punctuation(')', ')')
-            else:
-                assert False, self.placeholderType
+
+
+class ASTTrailingTypeSpecDecltypeAuto(ASTBase):
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return 'decltype(auto)'
+
+    def get_id(self, version: int) -> str:
+        if version == 1:
+            raise NoOldIdError()
+        return 'Dc'
+
+    def describe_signature(self, signode: desc_signature, mode: str,
+                           env: "BuildEnvironment", symbol: "Symbol") -> None:
+        signode.append(nodes.Text(str(self)))
+
+
+class ASTTrailingTypeSpecDecltype(ASTBase):
+    def __init__(self, expr):
+        self.expr = expr
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        return 'decltype(' + transform(self.expr) + ')'
+
+    def get_id(self, version: int) -> str:
+        if version == 1:
+            raise NoOldIdError()
+        return 'DT' + self.expr.get_id(version) + "E"
+
+    def describe_signature(self, signode: desc_signature, mode: str,
+                           env: "BuildEnvironment", symbol: "Symbol") -> None:
+        signode.append(nodes.Text('decltype('))
+        self.expr.describe_signature(signode, mode, env, symbol)
+        signode.append(nodes.Text(')'))
 
 
 class ASTFunctionParameter(ASTBase):
-    def __init__(self, arg: Union["ASTTypeWithInit",
-                                  "ASTTemplateParamConstrainedTypeWithInit"],
-                 ellipsis: bool = False) -> None:
+    def __init__(self, arg: Any, ellipsis: bool = False) -> None:
         self.arg = arg
         self.ellipsis = ellipsis
 
@@ -1968,7 +2191,7 @@ class ASTFunctionParameter(ASTBase):
         # this is not part of the normal name mangling in C++
         if symbol:
             # the anchor will be our parent
-            return symbol.parent.declaration.get_id(version, prefixed=False)
+            return symbol.parent.declaration.get_id(version, prefixed=None)
         # else, do the usual
         if self.ellipsis:
             return 'z'
@@ -1981,52 +2204,29 @@ class ASTFunctionParameter(ASTBase):
         else:
             return transform(self.arg)
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
+        _verify_description_mode(mode)
         if self.ellipsis:
-            signode += addnodes.desc_sig_punctuation('...', '...')
+            signode += nodes.Text('...')
         else:
             self.arg.describe_signature(signode, mode, env, symbol=symbol)
 
 
-class ASTNoexceptSpec(ASTBase):
-    def __init__(self, expr: Optional[ASTExpression]):
-        self.expr = expr
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        if self.expr:
-            return 'noexcept(' + transform(self.expr) + ')'
-        return 'noexcept'
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_keyword('noexcept', 'noexcept')
-        if self.expr:
-            signode += addnodes.desc_sig_punctuation('(', '(')
-            self.expr.describe_signature(signode, 'markType', env, symbol)
-            signode += addnodes.desc_sig_punctuation(')', ')')
-
-
 class ASTParametersQualifiers(ASTBase):
-    def __init__(self, args: List[ASTFunctionParameter], volatile: bool, const: bool,
-                 refQual: Optional[str], exceptionSpec: ASTNoexceptSpec,
-                 trailingReturn: "ASTType",
-                 override: bool, final: bool, attrs: List[ASTAttribute],
-                 initializer: Optional[str]) -> None:
+    def __init__(self, args: List[Any], volatile: bool, const: bool, refQual: str,
+                 exceptionSpec: str, override: bool, final: bool, initializer: str) -> None:
         self.args = args
         self.volatile = volatile
         self.const = const
         self.refQual = refQual
         self.exceptionSpec = exceptionSpec
-        self.trailingReturn = trailingReturn
         self.override = override
         self.final = final
-        self.attrs = attrs
         self.initializer = initializer
 
     @property
-    def function_params(self) -> List[ASTFunctionParameter]:
+    def function_params(self) -> Any:
         return self.args
 
     def get_modifiers_id(self, version: int) -> str:
@@ -2074,116 +2274,62 @@ class ASTParametersQualifiers(ASTBase):
             res.append(self.refQual)
         if self.exceptionSpec:
             res.append(' ')
-            res.append(transform(self.exceptionSpec))
-        if self.trailingReturn:
-            res.append(' -> ')
-            res.append(transform(self.trailingReturn))
+            res.append(str(self.exceptionSpec))
         if self.final:
             res.append(' final')
         if self.override:
             res.append(' override')
-        for attr in self.attrs:
-            res.append(' ')
-            res.append(transform(attr))
         if self.initializer:
             res.append(' = ')
             res.append(self.initializer)
         return ''.join(res)
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
-        # only use the desc_parameterlist for the outer list, not for inner lists
-        if mode == 'lastIsName':
-            paramlist = addnodes.desc_parameterlist()
-            for arg in self.args:
-                param = addnodes.desc_parameter('', '', noemph=True)
+        _verify_description_mode(mode)
+        paramlist = addnodes.desc_parameterlist()
+        for arg in self.args:
+            param = addnodes.desc_parameter('', '', noemph=True)
+            if mode == 'lastIsName':  # i.e., outer-function params
                 arg.describe_signature(param, 'param', env, symbol=symbol)
-                paramlist += param
-            signode += paramlist
-        else:
-            signode += addnodes.desc_sig_punctuation('(', '(')
-            first = True
-            for arg in self.args:
-                if not first:
-                    signode += addnodes.desc_sig_punctuation(',', ',')
-                    signode += addnodes.desc_sig_space()
-                first = False
-                arg.describe_signature(signode, 'markType', env, symbol=symbol)
-            signode += addnodes.desc_sig_punctuation(')', ')')
+            else:
+                arg.describe_signature(param, 'markType', env, symbol=symbol)
+            paramlist += param
+        signode += paramlist
 
-        def _add_anno(signode: TextElement, text: str) -> None:
-            signode += addnodes.desc_sig_space()
-            signode += addnodes.desc_sig_keyword(text, text)
+        def _add_anno(signode, text):
+            signode += nodes.Text(' ')
+            signode += addnodes.desc_annotation(text, text)
+
+        def _add_text(signode, text):
+            signode += nodes.Text(' ' + text)
 
         if self.volatile:
             _add_anno(signode, 'volatile')
         if self.const:
             _add_anno(signode, 'const')
         if self.refQual:
-            signode += addnodes.desc_sig_space()
-            signode += addnodes.desc_sig_punctuation(self.refQual, self.refQual)
+            _add_text(signode, self.refQual)
         if self.exceptionSpec:
-            signode += addnodes.desc_sig_space()
-            self.exceptionSpec.describe_signature(signode, mode, env, symbol)
-        if self.trailingReturn:
-            signode += addnodes.desc_sig_space()
-            signode += addnodes.desc_sig_operator('->', '->')
-            signode += addnodes.desc_sig_space()
-            self.trailingReturn.describe_signature(signode, mode, env, symbol)
+            _add_anno(signode, str(self.exceptionSpec))
         if self.final:
             _add_anno(signode, 'final')
         if self.override:
             _add_anno(signode, 'override')
-        for attr in self.attrs:
-            signode += addnodes.desc_sig_space()
-            attr.describe_signature(signode)
         if self.initializer:
-            signode += addnodes.desc_sig_space()
-            signode += addnodes.desc_sig_punctuation('=', '=')
-            signode += addnodes.desc_sig_space()
-            assert self.initializer in ('0', 'delete', 'default')
-            if self.initializer == '0':
-                signode += addnodes.desc_sig_literal_number('0', '0')
-            else:
-                signode += addnodes.desc_sig_keyword(self.initializer, self.initializer)
-
-
-class ASTExplicitSpec(ASTBase):
-    def __init__(self, expr: Optional[ASTExpression]) -> None:
-        self.expr = expr
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        res = ['explicit']
-        if self.expr is not None:
-            res.append('(')
-            res.append(transform(self.expr))
-            res.append(')')
-        return ''.join(res)
-
-    def describe_signature(self, signode: TextElement,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_keyword('explicit', 'explicit')
-        if self.expr is not None:
-            signode += addnodes.desc_sig_punctuation('(', '(')
-            self.expr.describe_signature(signode, 'markType', env, symbol)
-            signode += addnodes.desc_sig_punctuation(')', ')')
+            _add_text(signode, '= ' + str(self.initializer))
 
 
 class ASTDeclSpecsSimple(ASTBase):
     def __init__(self, storage: str, threadLocal: bool, inline: bool, virtual: bool,
-                 explicitSpec: Optional[ASTExplicitSpec],
-                 consteval: bool, constexpr: bool, constinit: bool,
-                 volatile: bool, const: bool, friend: bool,
-                 attrs: List[ASTAttribute]) -> None:
+                 explicit: bool, constexpr: bool, volatile: bool, const: bool,
+                 friend: bool, attrs: List[Any]) -> None:
         self.storage = storage
         self.threadLocal = threadLocal
         self.inline = inline
         self.virtual = virtual
-        self.explicitSpec = explicitSpec
-        self.consteval = consteval
+        self.explicit = explicit
         self.constexpr = constexpr
-        self.constinit = constinit
         self.volatile = volatile
         self.const = const
         self.friend = friend
@@ -2196,17 +2342,15 @@ class ASTDeclSpecsSimple(ASTBase):
                                   self.threadLocal or other.threadLocal,
                                   self.inline or other.inline,
                                   self.virtual or other.virtual,
-                                  self.explicitSpec or other.explicitSpec,
-                                  self.consteval or other.consteval,
+                                  self.explicit or other.explicit,
                                   self.constexpr or other.constexpr,
-                                  self.constinit or other.constinit,
                                   self.volatile or other.volatile,
                                   self.const or other.const,
                                   self.friend or other.friend,
                                   self.attrs + other.attrs)
 
     def _stringify(self, transform: StringifyTransform) -> str:
-        res: List[str] = []
+        res = []  # type: List[str]
         res.extend(transform(attr) for attr in self.attrs)
         if self.storage:
             res.append(self.storage)
@@ -2218,66 +2362,48 @@ class ASTDeclSpecsSimple(ASTBase):
             res.append('friend')
         if self.virtual:
             res.append('virtual')
-        if self.explicitSpec:
-            res.append(transform(self.explicitSpec))
-        if self.consteval:
-            res.append('consteval')
+        if self.explicit:
+            res.append('explicit')
         if self.constexpr:
             res.append('constexpr')
-        if self.constinit:
-            res.append('constinit')
         if self.volatile:
             res.append('volatile')
         if self.const:
             res.append('const')
         return ' '.join(res)
 
-    def describe_signature(self, signode: TextElement,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        addSpace = False
+    def describe_signature(self, modifiers: List[Node]) -> None:
+        def _add(modifiers, text):
+            if len(modifiers) > 0:
+                modifiers.append(nodes.Text(' '))
+            modifiers.append(addnodes.desc_annotation(text, text))
         for attr in self.attrs:
-            if addSpace:
-                signode += addnodes.desc_sig_space()
-            addSpace = True
-            attr.describe_signature(signode)
-
-        def _add(signode: TextElement, text: str) -> bool:
-            if addSpace:
-                signode += addnodes.desc_sig_space()
-            signode += addnodes.desc_sig_keyword(text, text)
-            return True
-
+            if len(modifiers) > 0:
+                modifiers.append(nodes.Text(' '))
+            modifiers.append(attr.describe_signature(modifiers))
         if self.storage:
-            addSpace = _add(signode, self.storage)
+            _add(modifiers, self.storage)
         if self.threadLocal:
-            addSpace = _add(signode, 'thread_local')
+            _add(modifiers, 'thread_local')
         if self.inline:
-            addSpace = _add(signode, 'inline')
+            _add(modifiers, 'inline')
         if self.friend:
-            addSpace = _add(signode, 'friend')
+            _add(modifiers, 'friend')
         if self.virtual:
-            addSpace = _add(signode, 'virtual')
-        if self.explicitSpec:
-            if addSpace:
-                signode += addnodes.desc_sig_space()
-            self.explicitSpec.describe_signature(signode, env, symbol)
-            addSpace = True
-        if self.consteval:
-            addSpace = _add(signode, 'consteval')
+            _add(modifiers, 'virtual')
+        if self.explicit:
+            _add(modifiers, 'explicit')
         if self.constexpr:
-            addSpace = _add(signode, 'constexpr')
-        if self.constinit:
-            addSpace = _add(signode, 'constinit')
+            _add(modifiers, 'constexpr')
         if self.volatile:
-            addSpace = _add(signode, 'volatile')
+            _add(modifiers, 'volatile')
         if self.const:
-            addSpace = _add(signode, 'const')
+            _add(modifiers, 'const')
 
 
 class ASTDeclSpecs(ASTBase):
-    def __init__(self, outer: str,
-                 leftSpecs: ASTDeclSpecsSimple, rightSpecs: ASTDeclSpecsSimple,
-                 trailing: ASTTrailingTypeSpec) -> None:
+    def __init__(self, outer: Any, leftSpecs: ASTDeclSpecsSimple,
+                 rightSpecs: ASTDeclSpecsSimple, trailing: Any) -> None:
         # leftSpecs and rightSpecs are used for output
         # allSpecs are used for id generation
         self.outer = outer
@@ -2285,6 +2411,10 @@ class ASTDeclSpecs(ASTBase):
         self.rightSpecs = rightSpecs
         self.allSpecs = self.leftSpecs.mergeWith(self.rightSpecs)
         self.trailingTypeSpec = trailing
+
+    @property
+    def name(self) -> ASTNestedName:
+        return self.trailingTypeSpec.name
 
     def get_id(self, version: int) -> str:
         if version == 1:
@@ -2305,7 +2435,7 @@ class ASTDeclSpecs(ASTBase):
         return ''.join(res)
 
     def _stringify(self, transform: StringifyTransform) -> str:
-        res: List[str] = []
+        res = []  # type: List[str]
         l = transform(self.leftSpecs)
         if len(l) > 0:
             res.append(l)
@@ -2320,32 +2450,35 @@ class ASTDeclSpecs(ASTBase):
                 res.append(r)
         return "".join(res)
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
-        numChildren = len(signode)
-        self.leftSpecs.describe_signature(signode, env, symbol)
-        addSpace = len(signode) != numChildren
+        _verify_description_mode(mode)
+        modifiers = []  # type: List[nodes.Node]
 
+        def _add(modifiers, text):
+            if len(modifiers) > 0:
+                modifiers.append(nodes.Text(' '))
+            modifiers.append(addnodes.desc_annotation(text, text))
+
+        self.leftSpecs.describe_signature(modifiers)
+
+        for m in modifiers:
+            signode += m
         if self.trailingTypeSpec:
-            if addSpace:
-                signode += addnodes.desc_sig_space()
-            numChildren = len(signode)
+            if len(modifiers) > 0:
+                signode += nodes.Text(' ')
             self.trailingTypeSpec.describe_signature(signode, mode, env,
                                                      symbol=symbol)
-            addSpace = len(signode) != numChildren
+            modifiers = []
+            self.rightSpecs.describe_signature(modifiers)
+            if len(modifiers) > 0:
+                signode += nodes.Text(' ')
+            for m in modifiers:
+                signode += m
 
-            if len(str(self.rightSpecs)) > 0:
-                if addSpace:
-                    signode += addnodes.desc_sig_space()
-                self.rightSpecs.describe_signature(signode, env, symbol)
-
-
-# Declarator
-################################################################################
 
 class ASTArray(ASTBase):
-    def __init__(self, size: ASTExpression):
+    def __init__(self, size):
         self.size = size
 
     def _stringify(self, transform: StringifyTransform) -> str:
@@ -2367,196 +2500,16 @@ class ASTArray(ASTBase):
         else:
             return 'A_'
 
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
-        signode += addnodes.desc_sig_punctuation('[', '[')
+    def describe_signature(self, signode, mode, env, symbol):
+        _verify_description_mode(mode)
+        signode.append(nodes.Text("["))
         if self.size:
-            self.size.describe_signature(signode, 'markType', env, symbol)
-        signode += addnodes.desc_sig_punctuation(']', ']')
+            self.size.describe_signature(signode, mode, env, symbol)
+        signode.append(nodes.Text("]"))
 
 
-class ASTDeclarator(ASTBase):
-    @property
-    def name(self) -> ASTNestedName:
-        raise NotImplementedError(repr(self))
-
-    @name.setter
-    def name(self, name: ASTNestedName) -> None:
-        raise NotImplementedError(repr(self))
-
-    @property
-    def isPack(self) -> bool:
-        raise NotImplementedError(repr(self))
-
-    @property
-    def function_params(self) -> List[ASTFunctionParameter]:
-        raise NotImplementedError(repr(self))
-
-    @property
-    def trailingReturn(self) -> "ASTType":
-        raise NotImplementedError(repr(self))
-
-    def require_space_after_declSpecs(self) -> bool:
-        raise NotImplementedError(repr(self))
-
-    def get_modifiers_id(self, version: int) -> str:
-        raise NotImplementedError(repr(self))
-
-    def get_param_id(self, version: int) -> str:
-        raise NotImplementedError(repr(self))
-
-    def get_ptr_suffix_id(self, version: int) -> str:
-        raise NotImplementedError(repr(self))
-
-    def get_type_id(self, version: int, returnTypeId: str) -> str:
-        raise NotImplementedError(repr(self))
-
-    def is_function_type(self) -> bool:
-        raise NotImplementedError(repr(self))
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        raise NotImplementedError(repr(self))
-
-
-class ASTDeclaratorNameParamQual(ASTDeclarator):
-    def __init__(self, declId: ASTNestedName,
-                 arrayOps: List[ASTArray],
-                 paramQual: ASTParametersQualifiers) -> None:
-        self.declId = declId
-        self.arrayOps = arrayOps
-        self.paramQual = paramQual
-
-    @property
-    def name(self) -> ASTNestedName:
-        return self.declId
-
-    @name.setter
-    def name(self, name: ASTNestedName) -> None:
-        self.declId = name
-
-    @property
-    def isPack(self) -> bool:
-        return False
-
-    @property
-    def function_params(self) -> List[ASTFunctionParameter]:
-        return self.paramQual.function_params
-
-    @property
-    def trailingReturn(self) -> "ASTType":
-        return self.paramQual.trailingReturn
-
-    # only the modifiers for a function, e.g.,
-    def get_modifiers_id(self, version: int) -> str:
-        # cv-qualifiers
-        if self.paramQual:
-            return self.paramQual.get_modifiers_id(version)
-        raise Exception("This should only be called on a function: %s" % self)
-
-    def get_param_id(self, version: int) -> str:  # only the parameters (if any)
-        if self.paramQual:
-            return self.paramQual.get_param_id(version)
-        else:
-            return ''
-
-    def get_ptr_suffix_id(self, version: int) -> str:  # only the array specifiers
-        return ''.join(a.get_id(version) for a in self.arrayOps)
-
-    def get_type_id(self, version: int, returnTypeId: str) -> str:
-        assert version >= 2
-        res = []
-        # TODO: can we actually have both array ops and paramQual?
-        res.append(self.get_ptr_suffix_id(version))
-        if self.paramQual:
-            res.append(self.get_modifiers_id(version))
-            res.append('F')
-            res.append(returnTypeId)
-            res.append(self.get_param_id(version))
-            res.append('E')
-        else:
-            res.append(returnTypeId)
-        return ''.join(res)
-
-    # ------------------------------------------------------------------------
-
-    def require_space_after_declSpecs(self) -> bool:
-        return self.declId is not None
-
-    def is_function_type(self) -> bool:
-        return self.paramQual is not None
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        res = []
-        if self.declId:
-            res.append(transform(self.declId))
-        for op in self.arrayOps:
-            res.append(transform(op))
-        if self.paramQual:
-            res.append(transform(self.paramQual))
-        return ''.join(res)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
-        if self.declId:
-            self.declId.describe_signature(signode, mode, env, symbol)
-        for op in self.arrayOps:
-            op.describe_signature(signode, mode, env, symbol)
-        if self.paramQual:
-            self.paramQual.describe_signature(signode, mode, env, symbol)
-
-
-class ASTDeclaratorNameBitField(ASTDeclarator):
-    def __init__(self, declId: ASTNestedName, size: ASTExpression):
-        self.declId = declId
-        self.size = size
-
-    @property
-    def name(self) -> ASTNestedName:
-        return self.declId
-
-    @name.setter
-    def name(self, name: ASTNestedName) -> None:
-        self.declId = name
-
-    def get_param_id(self, version: int) -> str:  # only the parameters (if any)
-        return ''
-
-    def get_ptr_suffix_id(self, version: int) -> str:  # only the array specifiers
-        return ''
-
-    # ------------------------------------------------------------------------
-
-    def require_space_after_declSpecs(self) -> bool:
-        return self.declId is not None
-
-    def is_function_type(self) -> bool:
-        return False
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        res = []
-        if self.declId:
-            res.append(transform(self.declId))
-        res.append(" : ")
-        res.append(transform(self.size))
-        return ''.join(res)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
-        if self.declId:
-            self.declId.describe_signature(signode, mode, env, symbol)
-        signode += addnodes.desc_sig_space()
-        signode += addnodes.desc_sig_punctuation(':', ':')
-        signode += addnodes.desc_sig_space()
-        self.size.describe_signature(signode, mode, env, symbol)
-
-
-class ASTDeclaratorPtr(ASTDeclarator):
-    def __init__(self, next: ASTDeclarator, volatile: bool, const: bool,
-                 attrs: List[ASTAttribute]) -> None:
+class ASTDeclaratorPtr(ASTBase):
+    def __init__(self, next: Any, volatile: bool, const: bool, attrs: Any) -> None:
         assert next
         self.next = next
         self.volatile = volatile
@@ -2567,20 +2520,13 @@ class ASTDeclaratorPtr(ASTDeclarator):
     def name(self) -> ASTNestedName:
         return self.next.name
 
-    @name.setter
-    def name(self, name: ASTNestedName) -> None:
-        self.next.name = name
-
     @property
-    def function_params(self) -> List[ASTFunctionParameter]:
+    def function_params(self) -> Any:
         return self.next.function_params
 
-    @property
-    def trailingReturn(self) -> "ASTType":
-        return self.next.trailingReturn
-
     def require_space_after_declSpecs(self) -> bool:
-        return self.next.require_space_after_declSpecs()
+        # TODO: if has paramPack, then False ?
+        return True
 
     def _stringify(self, transform: StringifyTransform) -> str:
         res = ['*']
@@ -2595,7 +2541,7 @@ class ASTDeclaratorPtr(ASTDeclarator):
                 res.append(' ')
             res.append('const')
         if self.const or self.volatile or len(self.attrs) > 0:
-            if self.next.require_space_after_declSpecs():
+            if self.next.require_space_after_declSpecs:
                 res.append(' ')
         res.append(transform(self.next))
         return ''.join(res)
@@ -2637,31 +2583,31 @@ class ASTDeclaratorPtr(ASTDeclarator):
     def is_function_type(self) -> bool:
         return self.next.is_function_type()
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
-        signode += addnodes.desc_sig_punctuation('*', '*')
+        _verify_description_mode(mode)
+        signode += nodes.Text("*")
         for a in self.attrs:
             a.describe_signature(signode)
         if len(self.attrs) > 0 and (self.volatile or self.const):
-            signode += addnodes.desc_sig_space()
+            signode += nodes.Text(' ')
 
-        def _add_anno(signode: TextElement, text: str) -> None:
-            signode += addnodes.desc_sig_keyword(text, text)
+        def _add_anno(signode, text):
+            signode += addnodes.desc_annotation(text, text)
         if self.volatile:
             _add_anno(signode, 'volatile')
         if self.const:
             if self.volatile:
-                signode += addnodes.desc_sig_space()
+                signode += nodes.Text(' ')
             _add_anno(signode, 'const')
         if self.const or self.volatile or len(self.attrs) > 0:
-            if self.next.require_space_after_declSpecs():
-                signode += addnodes.desc_sig_space()
+            if self.next.require_space_after_declSpecs:
+                signode += nodes.Text(' ')
         self.next.describe_signature(signode, mode, env, symbol)
 
 
-class ASTDeclaratorRef(ASTDeclarator):
-    def __init__(self, next: ASTDeclarator, attrs: List[ASTAttribute]) -> None:
+class ASTDeclaratorRef(ASTBase):
+    def __init__(self, next: Any, attrs: Any) -> None:
         assert next
         self.next = next
         self.attrs = attrs
@@ -2670,21 +2616,13 @@ class ASTDeclaratorRef(ASTDeclarator):
     def name(self) -> ASTNestedName:
         return self.next.name
 
-    @name.setter
-    def name(self, name: ASTNestedName) -> None:
-        self.next.name = name
-
     @property
     def isPack(self) -> bool:
         return True
 
     @property
-    def function_params(self) -> List[ASTFunctionParameter]:
+    def function_params(self) -> Any:
         return self.next.function_params
-
-    @property
-    def trailingReturn(self) -> "ASTType":
-        return self.next.trailingReturn
 
     def require_space_after_declSpecs(self) -> bool:
         return self.next.require_space_after_declSpecs()
@@ -2693,7 +2631,7 @@ class ASTDeclaratorRef(ASTDeclarator):
         res = ['&']
         for a in self.attrs:
             res.append(transform(a))
-        if len(self.attrs) > 0 and self.next.require_space_after_declSpecs():
+        if len(self.attrs) > 0 and self.next.require_space_after_declSpecs:
             res.append(' ')
         res.append(transform(self.next))
         return ''.join(res)
@@ -2718,19 +2656,19 @@ class ASTDeclaratorRef(ASTDeclarator):
     def is_function_type(self) -> bool:
         return self.next.is_function_type()
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
-        signode += addnodes.desc_sig_punctuation('&', '&')
+        _verify_description_mode(mode)
+        signode += nodes.Text("&")
         for a in self.attrs:
             a.describe_signature(signode)
-        if len(self.attrs) > 0 and self.next.require_space_after_declSpecs():
-            signode += addnodes.desc_sig_space()
+        if len(self.attrs) > 0 and self.next.require_space_after_declSpecs:
+            signode += nodes.Text(' ')
         self.next.describe_signature(signode, mode, env, symbol)
 
 
-class ASTDeclaratorParamPack(ASTDeclarator):
-    def __init__(self, next: ASTDeclarator) -> None:
+class ASTDeclaratorParamPack(ASTBase):
+    def __init__(self, next: Any) -> None:
         assert next
         self.next = next
 
@@ -2738,17 +2676,9 @@ class ASTDeclaratorParamPack(ASTDeclarator):
     def name(self) -> ASTNestedName:
         return self.next.name
 
-    @name.setter
-    def name(self, name: ASTNestedName) -> None:
-        self.next.name = name
-
     @property
-    def function_params(self) -> List[ASTFunctionParameter]:
+    def function_params(self) -> Any:
         return self.next.function_params
-
-    @property
-    def trailingReturn(self) -> "ASTType":
-        return self.next.trailingReturn
 
     def require_space_after_declSpecs(self) -> bool:
         return False
@@ -2779,18 +2709,17 @@ class ASTDeclaratorParamPack(ASTDeclarator):
     def is_function_type(self) -> bool:
         return self.next.is_function_type()
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
-        signode += addnodes.desc_sig_punctuation('...', '...')
+        _verify_description_mode(mode)
+        signode += nodes.Text("...")
         if self.next.name:
-            signode += addnodes.desc_sig_space()
+            signode += nodes.Text(' ')
         self.next.describe_signature(signode, mode, env, symbol)
 
 
-class ASTDeclaratorMemPtr(ASTDeclarator):
-    def __init__(self, className: ASTNestedName,
-                 const: bool, volatile: bool, next: ASTDeclarator) -> None:
+class ASTDeclaratorMemPtr(ASTBase):
+    def __init__(self, className: Any, const: bool, volatile: bool, next: Any) -> None:
         assert className
         assert next
         self.className = className
@@ -2802,17 +2731,9 @@ class ASTDeclaratorMemPtr(ASTDeclarator):
     def name(self) -> ASTNestedName:
         return self.next.name
 
-    @name.setter
-    def name(self, name: ASTNestedName) -> None:
-        self.next.name = name
-
     @property
-    def function_params(self) -> List[ASTFunctionParameter]:
+    def function_params(self) -> Any:
         return self.next.function_params
-
-    @property
-    def trailingReturn(self) -> "ASTType":
-        return self.next.trailingReturn
 
     def require_space_after_declSpecs(self) -> bool:
         return True
@@ -2822,11 +2743,9 @@ class ASTDeclaratorMemPtr(ASTDeclarator):
         res.append(transform(self.className))
         res.append('::*')
         if self.volatile:
-            res.append('volatile')
+            res.append(' volatile')
         if self.const:
-            if self.volatile:
-                res.append(' ')
-            res.append('const')
+            res.append(' const')
         if self.next.require_space_after_declSpecs():
             res.append(' ')
         res.append(transform(self.next))
@@ -2867,28 +2786,28 @@ class ASTDeclaratorMemPtr(ASTDeclarator):
     def is_function_type(self) -> bool:
         return self.next.is_function_type()
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
-        self.className.describe_signature(signode, 'markType', env, symbol)
-        signode += addnodes.desc_sig_punctuation('::', '::')
-        signode += addnodes.desc_sig_punctuation('*', '*')
+        _verify_description_mode(mode)
+        self.className.describe_signature(signode, mode, env, symbol)
+        signode += nodes.Text('::*')
 
-        def _add_anno(signode: TextElement, text: str) -> None:
-            signode += addnodes.desc_sig_keyword(text, text)
+        def _add_anno(signode, text):
+            signode += addnodes.desc_annotation(text, text)
         if self.volatile:
             _add_anno(signode, 'volatile')
         if self.const:
             if self.volatile:
-                signode += addnodes.desc_sig_space()
+                signode += nodes.Text(' ')
             _add_anno(signode, 'const')
         if self.next.require_space_after_declSpecs():
-            signode += addnodes.desc_sig_space()
+            if self.volatile or self.const:
+                signode += nodes.Text(' ')
         self.next.describe_signature(signode, mode, env, symbol)
 
 
-class ASTDeclaratorParen(ASTDeclarator):
-    def __init__(self, inner: ASTDeclarator, next: ASTDeclarator) -> None:
+class ASTDeclaratorParen(ASTBase):
+    def __init__(self, inner: Any, next: Any) -> None:
         assert inner
         assert next
         self.inner = inner
@@ -2899,17 +2818,9 @@ class ASTDeclaratorParen(ASTDeclarator):
     def name(self) -> ASTNestedName:
         return self.inner.name
 
-    @name.setter
-    def name(self, name: ASTNestedName) -> None:
-        self.inner.name = name
-
     @property
-    def function_params(self) -> List[ASTFunctionParameter]:
+    def function_params(self) -> Any:
         return self.inner.function_params
-
-    @property
-    def trailingReturn(self) -> "ASTType":
-        return self.inner.trailingReturn
 
     def require_space_after_declSpecs(self) -> bool:
         return True
@@ -2945,37 +2856,135 @@ class ASTDeclaratorParen(ASTDeclarator):
     def is_function_type(self) -> bool:
         return self.inner.is_function_type()
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
-        signode += addnodes.desc_sig_punctuation('(', '(')
+        _verify_description_mode(mode)
+        signode += nodes.Text('(')
         self.inner.describe_signature(signode, mode, env, symbol)
-        signode += addnodes.desc_sig_punctuation(')', ')')
+        signode += nodes.Text(')')
         self.next.describe_signature(signode, "noneIsName", env, symbol)
 
 
-# Type and initializer stuff
-##############################################################################################
+class ASTDeclaratorNameParamQual(ASTBase):
+    def __init__(self, declId: Any, arrayOps: List[Any], paramQual: Any) -> None:
+        self.declId = declId
+        self.arrayOps = arrayOps
+        self.paramQual = paramQual
 
-class ASTPackExpansionExpr(ASTExpression):
-    def __init__(self, expr: Union[ASTExpression, ASTBracedInitList]):
-        self.expr = expr
+    @property
+    def name(self) -> ASTNestedName:
+        return self.declId
+
+    @property
+    def isPack(self) -> bool:
+        return False
+
+    @property
+    def function_params(self) -> Any:
+        return self.paramQual.function_params
+
+    # only the modifiers for a function, e.g.,
+    def get_modifiers_id(self, version: int) -> str:
+        # cv-qualifiers
+        if self.paramQual:
+            return self.paramQual.get_modifiers_id(version)
+        raise Exception("This should only be called on a function: %s" % self)
+
+    def get_param_id(self, version: int) -> str:  # only the parameters (if any)
+        if self.paramQual:
+            return self.paramQual.get_param_id(version)
+        else:
+            return ''
+
+    def get_ptr_suffix_id(self, version: int) -> str:  # only the array specifiers
+        return ''.join(a.get_id(version) for a in self.arrayOps)
+
+    def get_type_id(self, version: int, returnTypeId: str) -> str:
+        assert version >= 2
+        res = []
+        # TOOD: can we actually have both array ops and paramQual?
+        res.append(self.get_ptr_suffix_id(version))
+        if self.paramQual:
+            res.append(self.get_modifiers_id(version))
+            res.append('F')
+            res.append(returnTypeId)
+            res.append(self.get_param_id(version))
+            res.append('E')
+        else:
+            res.append(returnTypeId)
+        return ''.join(res)
+
+    # ------------------------------------------------------------------------
+
+    def require_space_after_declSpecs(self) -> bool:
+        return self.declId is not None
+
+    def is_function_type(self) -> bool:
+        return self.paramQual is not None
 
     def _stringify(self, transform: StringifyTransform) -> str:
-        return transform(self.expr) + '...'
+        res = []
+        if self.declId:
+            res.append(transform(self.declId))
+        for op in self.arrayOps:
+            res.append(transform(op))
+        if self.paramQual:
+            res.append(transform(self.paramQual))
+        return ''.join(res)
 
-    def get_id(self, version: int) -> str:
-        id = self.expr.get_id(version)
-        return 'sp' + id
-
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        self.expr.describe_signature(signode, mode, env, symbol)
-        signode += addnodes.desc_sig_punctuation('...', '...')
+        _verify_description_mode(mode)
+        if self.declId:
+            self.declId.describe_signature(signode, mode, env, symbol)
+        for op in self.arrayOps:
+            op.describe_signature(signode, mode, env, symbol)
+        if self.paramQual:
+            self.paramQual.describe_signature(signode, mode, env, symbol)
 
 
-class ASTParenExprList(ASTBaseParenExprList):
-    def __init__(self, exprs: List[Union[ASTExpression, ASTBracedInitList]]) -> None:
+class ASTDeclaratorNameBitField(ASTBase):
+    def __init__(self, declId, size):
+        self.declId = declId
+        self.size = size
+
+    @property
+    def name(self) -> ASTNestedName:
+        return self.declId
+
+    def get_param_id(self, version: int) -> str:  # only the parameters (if any)
+        return ''
+
+    def get_ptr_suffix_id(self, version: int) -> str:  # only the array specifiers
+        return ''
+
+    # ------------------------------------------------------------------------
+
+    def require_space_after_declSpecs(self) -> bool:
+        return self.declId is not None
+
+    def is_function_type(self) -> bool:
+        return False
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        res = []
+        if self.declId:
+            res.append(transform(self.declId))
+        res.append(" : ")
+        res.append(transform(self.size))
+        return ''.join(res)
+
+    def describe_signature(self, signode: desc_signature, mode: str,
+                           env: "BuildEnvironment", symbol: "Symbol") -> None:
+        _verify_description_mode(mode)
+        if self.declId:
+            self.declId.describe_signature(signode, mode, env, symbol)
+        signode.append(nodes.Text(' : ', ' : '))
+        self.size.describe_signature(signode, mode, env, symbol)
+
+
+class ASTParenExprList(ASTBase):
+    def __init__(self, exprs: List[Any]) -> None:
         self.exprs = exprs
 
     def get_id(self, version: int) -> str:
@@ -2985,24 +2994,51 @@ class ASTParenExprList(ASTBaseParenExprList):
         exprs = [transform(e) for e in self.exprs]
         return '(%s)' % ', '.join(exprs)
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
-        signode += addnodes.desc_sig_punctuation('(', '(')
+        _verify_description_mode(mode)
+        signode.append(nodes.Text('('))
         first = True
         for e in self.exprs:
             if not first:
-                signode += addnodes.desc_sig_punctuation(',', ',')
-                signode += addnodes.desc_sig_space()
+                signode.append(nodes.Text(', '))
             else:
                 first = False
-            e.describe_signature(signode, mode, env, symbol)
-        signode += addnodes.desc_sig_punctuation(')', ')')
+                e.describe_signature(signode, mode, env, symbol)
+        signode.append(nodes.Text(')'))
+
+
+class ASTBracedInitList(ASTBase):
+    def __init__(self, exprs: List[Any], trailingComma: bool) -> None:
+        self.exprs = exprs
+        self.trailingComma = trailingComma
+
+    def get_id(self, version: int) -> str:
+        return "il%sE" % ''.join(e.get_id(version) for e in self.exprs)
+
+    def _stringify(self, transform: StringifyTransform) -> str:
+        exprs = [transform(e) for e in self.exprs]
+        trailingComma = ',' if self.trailingComma else ''
+        return '{%s%s}' % (', '.join(exprs), trailingComma)
+
+    def describe_signature(self, signode: desc_signature, mode: str,
+                           env: "BuildEnvironment", symbol: "Symbol") -> None:
+        _verify_description_mode(mode)
+        signode.append(nodes.Text('{'))
+        first = True
+        for e in self.exprs:
+            if not first:
+                signode.append(nodes.Text(', '))
+            else:
+                first = False
+                e.describe_signature(signode, mode, env, symbol)
+        if self.trailingComma:
+            signode.append(nodes.Text(','))
+        signode.append(nodes.Text('}'))
 
 
 class ASTInitializer(ASTBase):
-    def __init__(self, value: Union[ASTExpression, ASTBracedInitList],
-                 hasAssign: bool = True) -> None:
+    def __init__(self, value: Any, hasAssign: bool = True) -> None:
         self.value = value
         self.hasAssign = hasAssign
 
@@ -3013,18 +3049,16 @@ class ASTInitializer(ASTBase):
         else:
             return val
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
+        _verify_description_mode(mode)
         if self.hasAssign:
-            signode += addnodes.desc_sig_space()
-            signode += addnodes.desc_sig_punctuation('=', '=')
-            signode += addnodes.desc_sig_space()
+            signode.append(nodes.Text(' = '))
         self.value.describe_signature(signode, 'markType', env, symbol)
 
 
 class ASTType(ASTBase):
-    def __init__(self, declSpecs: ASTDeclSpecs, decl: ASTDeclarator) -> None:
+    def __init__(self, declSpecs: Any, decl: Any) -> None:
         assert declSpecs
         assert decl
         self.declSpecs = declSpecs
@@ -3034,21 +3068,13 @@ class ASTType(ASTBase):
     def name(self) -> ASTNestedName:
         return self.decl.name
 
-    @name.setter
-    def name(self, name: ASTNestedName) -> None:
-        self.decl.name = name
-
     @property
     def isPack(self) -> bool:
         return self.decl.isPack
 
     @property
-    def function_params(self) -> List[ASTFunctionParameter]:
+    def function_params(self) -> Any:
         return self.decl.function_params
-
-    @property
-    def trailingReturn(self) -> "ASTType":
-        return self.decl.trailingReturn
 
     def get_id(self, version: int, objectType: str = None,
                symbol: "Symbol" = None) -> str:
@@ -3086,10 +3112,7 @@ class ASTType(ASTBase):
                     templ = symbol.declaration.templatePrefix
                     if templ is not None:
                         typeId = self.decl.get_ptr_suffix_id(version)
-                        if self.trailingReturn:
-                            returnTypeId = self.trailingReturn.get_id(version)
-                        else:
-                            returnTypeId = self.declSpecs.get_id(version)
+                        returnTypeId = self.declSpecs.get_id(version)
                         res.append(typeId)
                         res.append(returnTypeId)
                 res.append(self.decl.get_param_id(version))
@@ -3121,13 +3144,13 @@ class ASTType(ASTBase):
         else:
             return 'type'
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
+        _verify_description_mode(mode)
         self.declSpecs.describe_signature(signode, 'markType', env, symbol)
         if (self.decl.require_space_after_declSpecs() and
                 len(str(self.declSpecs)) > 0):
-            signode += addnodes.desc_sig_space()
+            signode += nodes.Text(' ')
         # for parameters that don't really declare new names we get 'markType',
         # this should not be propagated, but be 'noneIsName'.
         if mode == 'markType':
@@ -3135,48 +3158,8 @@ class ASTType(ASTBase):
         self.decl.describe_signature(signode, mode, env, symbol)
 
 
-class ASTTemplateParamConstrainedTypeWithInit(ASTBase):
-    def __init__(self, type: ASTType, init: ASTType) -> None:
-        assert type
-        self.type = type
-        self.init = init
-
-    @property
-    def name(self) -> ASTNestedName:
-        return self.type.name
-
-    @property
-    def isPack(self) -> bool:
-        return self.type.isPack
-
-    def get_id(self, version: int, objectType: str = None, symbol: "Symbol" = None) -> str:
-        # this is not part of the normal name mangling in C++
-        assert version >= 2
-        if symbol:
-            # the anchor will be our parent
-            return symbol.parent.declaration.get_id(version, prefixed=False)
-        else:
-            return self.type.get_id(version)
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        res = transform(self.type)
-        if self.init:
-            res += " = "
-            res += transform(self.init)
-        return res
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        self.type.describe_signature(signode, mode, env, symbol)
-        if self.init:
-            signode += addnodes.desc_sig_space()
-            signode += addnodes.desc_sig_punctuation('=', '=')
-            signode += addnodes.desc_sig_space()
-            self.init.describe_signature(signode, mode, env, symbol)
-
-
 class ASTTypeWithInit(ASTBase):
-    def __init__(self, type: ASTType, init: ASTInitializer) -> None:
+    def __init__(self, type: Any, init: Any) -> None:
         self.type = type
         self.init = init
 
@@ -3204,16 +3187,16 @@ class ASTTypeWithInit(ASTBase):
             res.append(transform(self.init))
         return ''.join(res)
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
+        _verify_description_mode(mode)
         self.type.describe_signature(signode, mode, env, symbol)
         if self.init:
             self.init.describe_signature(signode, mode, env, symbol)
 
 
 class ASTTypeUsing(ASTBase):
-    def __init__(self, name: ASTNestedName, type: ASTType) -> None:
+    def __init__(self, name: Any, type: Any) -> None:
         self.name = name
         self.type = type
 
@@ -3234,22 +3217,17 @@ class ASTTypeUsing(ASTBase):
     def get_type_declaration_prefix(self) -> str:
         return 'using'
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
+        _verify_description_mode(mode)
         self.name.describe_signature(signode, mode, env, symbol=symbol)
         if self.type:
-            signode += addnodes.desc_sig_space()
-            signode += addnodes.desc_sig_punctuation('=', '=')
-            signode += addnodes.desc_sig_space()
+            signode += nodes.Text(' = ')
             self.type.describe_signature(signode, 'markType', env, symbol=symbol)
 
 
-# Other declarations
-##############################################################################################
-
 class ASTConcept(ASTBase):
-    def __init__(self, nestedName: ASTNestedName, initializer: ASTInitializer) -> None:
+    def __init__(self, nestedName: Any, initializer: Any) -> None:
         self.nestedName = nestedName
         self.initializer = initializer
 
@@ -3269,7 +3247,7 @@ class ASTConcept(ASTBase):
             res += transform(self.initializer)
         return res
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
         self.nestedName.describe_signature(signode, mode, env, symbol)
         if self.initializer:
@@ -3286,6 +3264,7 @@ class ASTBaseClass(ASTBase):
 
     def _stringify(self, transform: StringifyTransform) -> str:
         res = []
+
         if self.visibility is not None:
             res.append(self.visibility)
             res.append(' ')
@@ -3296,36 +3275,32 @@ class ASTBaseClass(ASTBase):
             res.append('...')
         return ''.join(res)
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
+        _verify_description_mode(mode)
         if self.visibility is not None:
-            signode += addnodes.desc_sig_keyword(self.visibility,
-                                                 self.visibility)
-            signode += addnodes.desc_sig_space()
+            signode += addnodes.desc_annotation(self.visibility,
+                                                self.visibility)
+            signode += nodes.Text(' ')
         if self.virtual:
-            signode += addnodes.desc_sig_keyword('virtual', 'virtual')
-            signode += addnodes.desc_sig_space()
+            signode += addnodes.desc_annotation('virtual', 'virtual')
+            signode += nodes.Text(' ')
         self.name.describe_signature(signode, 'markType', env, symbol=symbol)
         if self.pack:
-            signode += addnodes.desc_sig_punctuation('...', '...')
+            signode += nodes.Text('...')
 
 
 class ASTClass(ASTBase):
-    def __init__(self, name: ASTNestedName, final: bool, bases: List[ASTBaseClass],
-                 attrs: List[ASTAttribute]) -> None:
+    def __init__(self, name: ASTNestedName, final: bool, bases: List[ASTBaseClass]) -> None:
         self.name = name
         self.final = final
         self.bases = bases
-        self.attrs = attrs
 
     def get_id(self, version: int, objectType: str, symbol: "Symbol") -> str:
         return symbol.get_full_nested_name().get_id(version)
 
     def _stringify(self, transform: StringifyTransform) -> str:
         res = []
-        for attr in self.attrs:
-            res.append(transform(attr) + ' ')
         res.append(transform(self.name))
         if self.final:
             res.append(' final')
@@ -3339,32 +3314,24 @@ class ASTClass(ASTBase):
                 res.append(transform(b))
         return ''.join(res)
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
-        for attr in self.attrs:
-            attr.describe_signature(signode)
-            signode += addnodes.desc_sig_space()
+        _verify_description_mode(mode)
         self.name.describe_signature(signode, mode, env, symbol=symbol)
         if self.final:
-            signode += addnodes.desc_sig_space()
-            signode += addnodes.desc_sig_keyword('final', 'final')
+            signode += nodes.Text(' ')
+            signode += addnodes.desc_annotation('final', 'final')
         if len(self.bases) > 0:
-            signode += addnodes.desc_sig_space()
-            signode += addnodes.desc_sig_punctuation(':', ':')
-            signode += addnodes.desc_sig_space()
+            signode += nodes.Text(' : ')
             for b in self.bases:
                 b.describe_signature(signode, mode, env, symbol=symbol)
-                signode += addnodes.desc_sig_punctuation(',', ',')
-                signode += addnodes.desc_sig_space()
-            signode.pop()
+                signode += nodes.Text(', ')
             signode.pop()
 
 
 class ASTUnion(ASTBase):
-    def __init__(self, name: ASTNestedName, attrs: List[ASTAttribute]) -> None:
+    def __init__(self, name: Any) -> None:
         self.name = name
-        self.attrs = attrs
 
     def get_id(self, version: int, objectType: str, symbol: "Symbol") -> str:
         if version == 1:
@@ -3372,28 +3339,19 @@ class ASTUnion(ASTBase):
         return symbol.get_full_nested_name().get_id(version)
 
     def _stringify(self, transform: StringifyTransform) -> str:
-        res = []
-        for attr in self.attrs:
-            res.append(transform(attr) + ' ')
-        res.append(transform(self.name))
-        return ''.join(res)
+        return transform(self.name)
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
-        for attr in self.attrs:
-            attr.describe_signature(signode)
-            signode += addnodes.desc_sig_space()
+        _verify_description_mode(mode)
         self.name.describe_signature(signode, mode, env, symbol=symbol)
 
 
 class ASTEnum(ASTBase):
-    def __init__(self, name: ASTNestedName, scoped: str, underlyingType: ASTType,
-                 attrs: List[ASTAttribute]) -> None:
+    def __init__(self, name: Any, scoped: str, underlyingType: Any) -> None:
         self.name = name
         self.scoped = scoped
         self.underlyingType = underlyingType
-        self.attrs = attrs
 
     def get_id(self, version: int, objectType: str, symbol: "Symbol") -> str:
         if version == 1:
@@ -3405,32 +3363,25 @@ class ASTEnum(ASTBase):
         if self.scoped:
             res.append(self.scoped)
             res.append(' ')
-        for attr in self.attrs:
-            res.append(transform(attr) + ' ')
         res.append(transform(self.name))
         if self.underlyingType:
             res.append(' : ')
             res.append(transform(self.underlyingType))
         return ''.join(res)
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
+        _verify_description_mode(mode)
         # self.scoped has been done by the CPPEnumObject
-        for attr in self.attrs:
-            attr.describe_signature(signode)
-            signode += addnodes.desc_sig_space()
         self.name.describe_signature(signode, mode, env, symbol=symbol)
         if self.underlyingType:
-            signode += addnodes.desc_sig_space()
-            signode += addnodes.desc_sig_punctuation(':', ':')
-            signode += addnodes.desc_sig_space()
+            signode += nodes.Text(' : ')
             self.underlyingType.describe_signature(signode, 'noneIsName',
                                                    env, symbol=symbol)
 
 
 class ASTEnumerator(ASTBase):
-    def __init__(self, name: ASTNestedName, init: ASTInitializer) -> None:
+    def __init__(self, name: Any, init: Any) -> None:
         self.name = name
         self.init = init
 
@@ -3446,456 +3397,42 @@ class ASTEnumerator(ASTBase):
             res.append(transform(self.init))
         return ''.join(res)
 
-    def describe_signature(self, signode: TextElement, mode: str,
+    def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", symbol: "Symbol") -> None:
-        verify_description_mode(mode)
+        _verify_description_mode(mode)
         self.name.describe_signature(signode, mode, env, symbol)
         if self.init:
             self.init.describe_signature(signode, 'markType', env, symbol)
 
 
-################################################################################
-# Templates
-################################################################################
-
-# Parameters
-################################################################################
-
-class ASTTemplateParam(ASTBase):
-    def get_identifier(self) -> ASTIdentifier:
-        raise NotImplementedError(repr(self))
-
-    def get_id(self, version: int) -> str:
-        raise NotImplementedError(repr(self))
-
-    def describe_signature(self, parentNode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        raise NotImplementedError(repr(self))
-
-
-class ASTTemplateKeyParamPackIdDefault(ASTTemplateParam):
-    def __init__(self, key: str, identifier: ASTIdentifier,
-                 parameterPack: bool, default: ASTType) -> None:
-        assert key
-        if parameterPack:
-            assert default is None
-        self.key = key
-        self.identifier = identifier
-        self.parameterPack = parameterPack
-        self.default = default
-
-    def get_identifier(self) -> ASTIdentifier:
-        return self.identifier
-
-    def get_id(self, version: int) -> str:
-        assert version >= 2
-        # this is not part of the normal name mangling in C++
-        res = []
-        if self.parameterPack:
-            res.append('Dp')
-        else:
-            res.append('0')  # we need to put something
-        return ''.join(res)
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        res = [self.key]
-        if self.parameterPack:
-            if self.identifier:
-                res.append(' ')
-            res.append('...')
-        if self.identifier:
-            if not self.parameterPack:
-                res.append(' ')
-            res.append(transform(self.identifier))
-        if self.default:
-            res.append(' = ')
-            res.append(transform(self.default))
-        return ''.join(res)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_keyword(self.key, self.key)
-        if self.parameterPack:
-            if self.identifier:
-                signode += addnodes.desc_sig_space()
-            signode += addnodes.desc_sig_punctuation('...', '...')
-        if self.identifier:
-            if not self.parameterPack:
-                signode += addnodes.desc_sig_space()
-            self.identifier.describe_signature(signode, mode, env, '', '', symbol)
-        if self.default:
-            signode += addnodes.desc_sig_space()
-            signode += addnodes.desc_sig_punctuation('=', '=')
-            signode += addnodes.desc_sig_space()
-            self.default.describe_signature(signode, 'markType', env, symbol)
-
-
-class ASTTemplateParamType(ASTTemplateParam):
-    def __init__(self, data: ASTTemplateKeyParamPackIdDefault) -> None:
-        assert data
-        self.data = data
-
-    @property
-    def name(self) -> ASTNestedName:
-        id = self.get_identifier()
-        return ASTNestedName([ASTNestedNameElement(id, None)], [False], rooted=False)
-
-    @property
-    def isPack(self) -> bool:
-        return self.data.parameterPack
-
-    def get_identifier(self) -> ASTIdentifier:
-        return self.data.get_identifier()
-
-    def get_id(self, version: int, objectType: str = None, symbol: "Symbol" = None) -> str:
-        # this is not part of the normal name mangling in C++
-        assert version >= 2
-        if symbol:
-            # the anchor will be our parent
-            return symbol.parent.declaration.get_id(version, prefixed=False)
-        else:
-            return self.data.get_id(version)
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return transform(self.data)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        self.data.describe_signature(signode, mode, env, symbol)
-
-
-class ASTTemplateParamTemplateType(ASTTemplateParam):
-    def __init__(self, nestedParams: "ASTTemplateParams",
-                 data: ASTTemplateKeyParamPackIdDefault) -> None:
-        assert nestedParams
-        assert data
-        self.nestedParams = nestedParams
-        self.data = data
-
-    @property
-    def name(self) -> ASTNestedName:
-        id = self.get_identifier()
-        return ASTNestedName([ASTNestedNameElement(id, None)], [False], rooted=False)
-
-    @property
-    def isPack(self) -> bool:
-        return self.data.parameterPack
-
-    def get_identifier(self) -> ASTIdentifier:
-        return self.data.get_identifier()
-
-    def get_id(self, version: int, objectType: str = None, symbol: "Symbol" = None) -> str:
-        assert version >= 2
-        # this is not part of the normal name mangling in C++
-        if symbol:
-            # the anchor will be our parent
-            return symbol.parent.declaration.get_id(version, prefixed=None)
-        else:
-            return self.nestedParams.get_id(version) + self.data.get_id(version)
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return transform(self.nestedParams) + transform(self.data)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        self.nestedParams.describe_signature(signode, 'noneIsName', env, symbol)
-        signode += addnodes.desc_sig_space()
-        self.data.describe_signature(signode, mode, env, symbol)
-
-
-class ASTTemplateParamNonType(ASTTemplateParam):
-    def __init__(self,
-                 param: Union[ASTTypeWithInit,
-                              ASTTemplateParamConstrainedTypeWithInit]) -> None:
-        assert param
-        self.param = param
-
-    @property
-    def name(self) -> ASTNestedName:
-        id = self.get_identifier()
-        return ASTNestedName([ASTNestedNameElement(id, None)], [False], rooted=False)
-
-    @property
-    def isPack(self) -> bool:
-        return self.param.isPack
-
-    def get_identifier(self) -> ASTIdentifier:
-        name = self.param.name
-        if name:
-            assert len(name.names) == 1
-            assert name.names[0].identOrOp
-            assert not name.names[0].templateArgs
-            res = name.names[0].identOrOp
-            assert isinstance(res, ASTIdentifier)
-            return res
-        else:
-            return None
-
-    def get_id(self, version: int, objectType: str = None, symbol: "Symbol" = None) -> str:
-        assert version >= 2
-        # this is not part of the normal name mangling in C++
-        if symbol:
-            # the anchor will be our parent
-            return symbol.parent.declaration.get_id(version, prefixed=None)
-        else:
-            return '_' + self.param.get_id(version)
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return transform(self.param)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        self.param.describe_signature(signode, mode, env, symbol)
-
-
-class ASTTemplateParams(ASTBase):
-    def __init__(self, params: List[ASTTemplateParam]) -> None:
-        assert params is not None
-        self.params = params
-
-    def get_id(self, version: int) -> str:
-        assert version >= 2
-        res = []
-        res.append("I")
-        for param in self.params:
-            res.append(param.get_id(version))
-        res.append("E")
-        return ''.join(res)
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        res = []
-        res.append("template<")
-        res.append(", ".join(transform(a) for a in self.params))
-        res.append("> ")
-        return ''.join(res)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_keyword('template', 'template')
-        signode += addnodes.desc_sig_punctuation('<', '<')
-        first = True
-        for param in self.params:
-            if not first:
-                signode += addnodes.desc_sig_punctuation(',', ',')
-                signode += addnodes.desc_sig_space()
-            first = False
-            param.describe_signature(signode, mode, env, symbol)
-        signode += addnodes.desc_sig_punctuation('>', '>')
-
-    def describe_signature_as_introducer(
-            self, parentNode: desc_signature, mode: str, env: "BuildEnvironment",
-            symbol: "Symbol", lineSpec: bool) -> None:
-        def makeLine(parentNode: desc_signature) -> addnodes.desc_signature_line:
-            signode = addnodes.desc_signature_line()
-            parentNode += signode
-            signode.sphinx_line_type = 'templateParams'
-            return signode
-        lineNode = makeLine(parentNode)
-        lineNode += addnodes.desc_sig_keyword('template', 'template')
-        lineNode += addnodes.desc_sig_punctuation('<', '<')
-        first = True
-        for param in self.params:
-            if not first:
-                lineNode += addnodes.desc_sig_punctuation(',', ',')
-                lineNode += addnodes.desc_sig_space()
-            first = False
-            if lineSpec:
-                lineNode = makeLine(parentNode)
-            param.describe_signature(lineNode, mode, env, symbol)
-        if lineSpec and not first:
-            lineNode = makeLine(parentNode)
-        lineNode += addnodes.desc_sig_punctuation('>', '>')
-
-
-# Template introducers
-################################################################################
-
-class ASTTemplateIntroductionParameter(ASTBase):
-    def __init__(self, identifier: ASTIdentifier, parameterPack: bool) -> None:
-        self.identifier = identifier
-        self.parameterPack = parameterPack
-
-    @property
-    def name(self) -> ASTNestedName:
-        id = self.get_identifier()
-        return ASTNestedName([ASTNestedNameElement(id, None)], [False], rooted=False)
-
-    @property
-    def isPack(self) -> bool:
-        return self.parameterPack
-
-    def get_identifier(self) -> ASTIdentifier:
-        return self.identifier
-
-    def get_id(self, version: int, objectType: str = None, symbol: "Symbol" = None) -> str:
-        assert version >= 2
-        # this is not part of the normal name mangling in C++
-        if symbol:
-            # the anchor will be our parent
-            return symbol.parent.declaration.get_id(version, prefixed=None)
-        else:
-            if self.parameterPack:
-                return 'Dp'
-            else:
-                return '0'  # we need to put something
-
-    def get_id_as_arg(self, version: int) -> str:
-        assert version >= 2
-        # used for the implicit requires clause
-        res = self.identifier.get_id(version)
-        if self.parameterPack:
-            return 'sp' + res
-        else:
-            return res
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        res = []
-        if self.parameterPack:
-            res.append('...')
-        res.append(transform(self.identifier))
-        return ''.join(res)
-
-    def describe_signature(self, signode: TextElement, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        if self.parameterPack:
-            signode += addnodes.desc_sig_punctuation('...', '...')
-        self.identifier.describe_signature(signode, mode, env, '', '', symbol)
-
-
-class ASTTemplateIntroduction(ASTBase):
-    def __init__(self, concept: ASTNestedName,
-                 params: List[ASTTemplateIntroductionParameter]) -> None:
-        assert len(params) > 0
-        self.concept = concept
-        self.params = params
-
-    def get_id(self, version: int) -> str:
-        assert version >= 2
-        # first do the same as a normal template parameter list
-        res = []
-        res.append("I")
-        for param in self.params:
-            res.append(param.get_id(version))
-        res.append("E")
-        # let's use X expr E, which is otherwise for constant template args
-        res.append("X")
-        res.append(self.concept.get_id(version))
-        res.append("I")
-        for param in self.params:
-            res.append(param.get_id_as_arg(version))
-        res.append("E")
-        res.append("E")
-        return ''.join(res)
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        res = []
-        res.append(transform(self.concept))
-        res.append('{')
-        res.append(', '.join(transform(param) for param in self.params))
-        res.append('} ')
-        return ''.join(res)
-
-    def describe_signature_as_introducer(
-            self, parentNode: desc_signature, mode: str,
-            env: "BuildEnvironment", symbol: "Symbol", lineSpec: bool) -> None:
-        # Note: 'lineSpec' has no effect on template introductions.
-        signode = addnodes.desc_signature_line()
-        parentNode += signode
-        signode.sphinx_line_type = 'templateIntroduction'
-        self.concept.describe_signature(signode, 'markType', env, symbol)
-        signode += addnodes.desc_sig_punctuation('{', '{')
-        first = True
-        for param in self.params:
-            if not first:
-                signode += addnodes.desc_sig_punctuation(',', ',')
-                signode += addnodes.desc_sig_space()
-            first = False
-            param.describe_signature(signode, mode, env, symbol)
-        signode += addnodes.desc_sig_punctuation('}', '}')
-
-
-################################################################################
-
-class ASTTemplateDeclarationPrefix(ASTBase):
-    def __init__(self,
-                 templates: List[Union[ASTTemplateParams,
-                                       ASTTemplateIntroduction]]) -> None:
-        # templates is None means it's an explicit instantiation of a variable
-        self.templates = templates
-
-    def get_id(self, version: int) -> str:
-        assert version >= 2
-        # this is not part of a normal name mangling system
-        res = []
-        for t in self.templates:
-            res.append(t.get_id(version))
-        return ''.join(res)
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        res = []
-        for t in self.templates:
-            res.append(transform(t))
-        return ''.join(res)
-
-    def describe_signature(self, signode: desc_signature, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol", lineSpec: bool) -> None:
-        verify_description_mode(mode)
-        for t in self.templates:
-            t.describe_signature_as_introducer(signode, 'lastIsName', env, symbol, lineSpec)
-
-
-class ASTRequiresClause(ASTBase):
-    def __init__(self, expr: ASTExpression) -> None:
-        self.expr = expr
-
-    def _stringify(self, transform: StringifyTransform) -> str:
-        return 'requires ' + transform(self.expr)
-
-    def describe_signature(self, signode: addnodes.desc_signature_line, mode: str,
-                           env: "BuildEnvironment", symbol: "Symbol") -> None:
-        signode += addnodes.desc_sig_keyword('requires', 'requires')
-        signode += addnodes.desc_sig_space()
-        self.expr.describe_signature(signode, mode, env, symbol)
-
-
-################################################################################
-################################################################################
-
 class ASTDeclaration(ASTBase):
     def __init__(self, objectType: str, directiveType: str, visibility: str,
-                 templatePrefix: ASTTemplateDeclarationPrefix,
-                 requiresClause: ASTRequiresClause, declaration: Any,
-                 trailingRequiresClause: ASTRequiresClause,
-                 semicolon: bool = False) -> None:
+                 templatePrefix: ASTTemplateDeclarationPrefix, declaration: Any) -> None:
         self.objectType = objectType
         self.directiveType = directiveType
         self.visibility = visibility
         self.templatePrefix = templatePrefix
-        self.requiresClause = requiresClause
         self.declaration = declaration
-        self.trailingRequiresClause = trailingRequiresClause
-        self.semicolon = semicolon
 
-        self.symbol: Symbol = None
+        self.symbol = None  # type: Symbol
         # set by CPPObject._add_enumerator_to_parent
-        self.enumeratorScopedSymbol: Symbol = None
+        self.enumeratorScopedSymbol = None  # type: Symbol
 
     def clone(self) -> "ASTDeclaration":
-        templatePrefixClone = self.templatePrefix.clone() if self.templatePrefix else None
-        requiresClasueClone = self.requiresClause.clone() if self.requiresClause else None
-        trailingRequiresClasueClone = self.trailingRequiresClause.clone() \
-            if self.trailingRequiresClause else None
-        return ASTDeclaration(self.objectType, self.directiveType, self.visibility,
-                              templatePrefixClone, requiresClasueClone,
-                              self.declaration.clone(), trailingRequiresClasueClone,
-                              self.semicolon)
+        if self.templatePrefix:
+            templatePrefixClone = self.templatePrefix.clone()
+        else:
+            templatePrefixClone = None
+        return ASTDeclaration(self.objectType, self.directiveType,
+                              self.visibility, templatePrefixClone,
+                              self.declaration.clone())
 
     @property
     def name(self) -> ASTNestedName:
         return self.declaration.name
 
     @property
-    def function_params(self) -> List[ASTFunctionParameter]:
+    def function_params(self) -> Any:
         if self.objectType != 'function':
             return None
         return self.declaration.function_params
@@ -3916,17 +3453,6 @@ class ASTDeclaration(ASTBase):
             res = []
         if self.templatePrefix:
             res.append(self.templatePrefix.get_id(version))
-        if self.requiresClause or self.trailingRequiresClause:
-            if version < 4:
-                raise NoOldIdError()
-            res.append('IQ')
-            if self.requiresClause and self.trailingRequiresClause:
-                res.append('aa')
-            if self.requiresClause:
-                res.append(self.requiresClause.expr.get_id(version))
-            if self.trailingRequiresClause:
-                res.append(self.trailingRequiresClause.expr.get_id(version))
-            res.append('E')
         res.append(self.declaration.get_id(version, self.objectType, self.symbol))
         return ''.join(res)
 
@@ -3940,87 +3466,60 @@ class ASTDeclaration(ASTBase):
             res.append(' ')
         if self.templatePrefix:
             res.append(transform(self.templatePrefix))
-        if self.requiresClause:
-            res.append(transform(self.requiresClause))
-            res.append(' ')
         res.append(transform(self.declaration))
-        if self.trailingRequiresClause:
-            res.append(' ')
-            res.append(transform(self.trailingRequiresClause))
-        if self.semicolon:
-            res.append(';')
         return ''.join(res)
 
     def describe_signature(self, signode: desc_signature, mode: str,
                            env: "BuildEnvironment", options: Dict) -> None:
-        verify_description_mode(mode)
+        _verify_description_mode(mode)
         assert self.symbol
         # The caller of the domain added a desc_signature node.
         # Always enable multiline:
         signode['is_multiline'] = True
         # Put each line in a desc_signature_line node.
         mainDeclNode = addnodes.desc_signature_line()
-        mainDeclNode.sphinx_line_type = 'declarator'
+        mainDeclNode.sphinx_cpp_tagname = 'declarator'
         mainDeclNode['add_permalink'] = not self.symbol.isRedeclaration
 
         if self.templatePrefix:
             self.templatePrefix.describe_signature(signode, mode, env,
                                                    symbol=self.symbol,
                                                    lineSpec=options.get('tparam-line-spec'))
-        if self.requiresClause:
-            reqNode = addnodes.desc_signature_line()
-            reqNode.sphinx_line_type = 'requiresClause'
-            signode.append(reqNode)
-            self.requiresClause.describe_signature(reqNode, 'markType', env, self.symbol)
         signode += mainDeclNode
         if self.visibility and self.visibility != "public":
-            mainDeclNode += addnodes.desc_sig_keyword(self.visibility, self.visibility)
-            mainDeclNode += addnodes.desc_sig_space()
+            mainDeclNode += addnodes.desc_annotation(self.visibility + " ",
+                                                     self.visibility + " ")
         if self.objectType == 'type':
             prefix = self.declaration.get_type_declaration_prefix()
-            mainDeclNode += addnodes.desc_sig_keyword(prefix, prefix)
-            mainDeclNode += addnodes.desc_sig_space()
+            prefix += ' '
+            mainDeclNode += addnodes.desc_annotation(prefix, prefix)
         elif self.objectType == 'concept':
-            mainDeclNode += addnodes.desc_sig_keyword('concept', 'concept')
-            mainDeclNode += addnodes.desc_sig_space()
+            mainDeclNode += addnodes.desc_annotation('concept ', 'concept ')
         elif self.objectType == 'member':
             pass
         elif self.objectType == 'function':
             pass
         elif self.objectType == 'class':
             assert self.directiveType in ('class', 'struct')
-            mainDeclNode += addnodes.desc_sig_keyword(self.directiveType, self.directiveType)
-            mainDeclNode += addnodes.desc_sig_space()
+            prefix = self.directiveType + ' '
+            mainDeclNode += addnodes.desc_annotation(prefix, prefix)
         elif self.objectType == 'union':
-            mainDeclNode += addnodes.desc_sig_keyword('union', 'union')
-            mainDeclNode += addnodes.desc_sig_space()
+            mainDeclNode += addnodes.desc_annotation('union ', 'union ')
         elif self.objectType == 'enum':
-            mainDeclNode += addnodes.desc_sig_keyword('enum', 'enum')
-            mainDeclNode += addnodes.desc_sig_space()
-            if self.directiveType == 'enum-class':
-                mainDeclNode += addnodes.desc_sig_keyword('class', 'class')
-                mainDeclNode += addnodes.desc_sig_space()
+            if self.directiveType == 'enum':
+                prefix = 'enum '
+            elif self.directiveType == 'enum-class':
+                prefix = 'enum class '
             elif self.directiveType == 'enum-struct':
-                mainDeclNode += addnodes.desc_sig_keyword('struct', 'struct')
-                mainDeclNode += addnodes.desc_sig_space()
+                prefix = 'enum struct '
             else:
-                assert self.directiveType == 'enum', self.directiveType
+                assert False  # wrong directiveType used
+            mainDeclNode += addnodes.desc_annotation(prefix, prefix)
         elif self.objectType == 'enumerator':
-            mainDeclNode += addnodes.desc_sig_keyword('enumerator', 'enumerator')
-            mainDeclNode += addnodes.desc_sig_space()
+            mainDeclNode += addnodes.desc_annotation('enumerator ', 'enumerator ')
         else:
-            assert False, self.objectType
+            assert False
         self.declaration.describe_signature(mainDeclNode, mode, env, self.symbol)
-        lastDeclNode = mainDeclNode
-        if self.trailingRequiresClause:
-            trailingReqNode = addnodes.desc_signature_line()
-            trailingReqNode.sphinx_line_type = 'trailingRequiresClause'
-            signode.append(trailingReqNode)
-            lastDeclNode = trailingReqNode
-            self.trailingRequiresClause.describe_signature(
-                trailingReqNode, 'markType', env, self.symbol)
-        if self.semicolon:
-            lastDeclNode += addnodes.desc_sig_punctuation(';', ';')
 
 
 class ASTNamespace(ASTBase):
@@ -4048,34 +3547,9 @@ class SymbolLookupResult:
         self.templateArgs = templateArgs
 
 
-class LookupKey:
-    def __init__(self, data: List[Tuple[ASTNestedNameElement,
-                                        Union[ASTTemplateParams,
-                                              ASTTemplateIntroduction],
-                                        str]]) -> None:
-        self.data = data
-
-
 class Symbol:
-    debug_indent = 0
-    debug_indent_string = "  "
-    debug_lookup = False  # overridden by the corresponding config value
-    debug_show_tree = False  # overridden by the corresponding config value
-
-    def __copy__(self):
-        assert False  # shouldn't happen
-
-    def __deepcopy__(self, memo):
-        if self.parent:
-            assert False  # shouldn't happen
-        else:
-            # the domain base class makes a copy of the initial data, which is fine
-            return Symbol(None, None, None, None, None, None, None)
-
-    @staticmethod
-    def debug_print(*args: Any) -> None:
-        print(Symbol.debug_indent_string * Symbol.debug_indent, end="")
-        print(*args)
+    debug_lookup = False
+    debug_show_tree = False
 
     def _assert_invariants(self) -> None:
         if not self.parent:
@@ -4089,32 +3563,27 @@ class Symbol:
             if self.declaration:
                 assert self.docname
 
-    def __setattr__(self, key: str, value: Any) -> None:
+    def __setattr__(self, key, value):
         if key == "children":
             assert False
         else:
             return super().__setattr__(key, value)
 
     def __init__(self, parent: "Symbol", identOrOp: Union[ASTIdentifier, ASTOperator],
-                 templateParams: Union[ASTTemplateParams, ASTTemplateIntroduction],
-                 templateArgs: Any, declaration: ASTDeclaration,
-                 docname: str, line: int) -> None:
+                 templateParams: Any, templateArgs: Any, declaration: ASTDeclaration,
+                 docname: str) -> None:
         self.parent = parent
-        # declarations in a single directive are linked together
-        self.siblingAbove: Symbol = None
-        self.siblingBelow: Symbol = None
         self.identOrOp = identOrOp
         self.templateParams = templateParams  # template<templateParams>
         self.templateArgs = templateArgs  # identifier<templateArgs>
         self.declaration = declaration
         self.docname = docname
-        self.line = line
         self.isRedeclaration = False
         self._assert_invariants()
 
         # Remember to modify Symbol.remove if modifications to the parent change.
-        self._children: List[Symbol] = []
-        self._anonChildren: List[Symbol] = []
+        self._children = []  # type: List[Symbol]
+        self._anonChildren = []  # type: List[Symbol]
         # note: _children includes _anonChildren
         if self.parent:
             self.parent._children.append(self)
@@ -4124,59 +3593,51 @@ class Symbol:
         # Do symbol addition after self._children has been initialised.
         self._add_template_and_function_params()
 
-    def _fill_empty(self, declaration: ASTDeclaration, docname: str, line: int) -> None:
+    def _fill_empty(self, declaration: ASTDeclaration, docname: str) -> None:
         self._assert_invariants()
-        assert self.declaration is None
-        assert self.docname is None
-        assert self.line is None
-        assert declaration is not None
-        assert docname is not None
-        assert line is not None
+        assert not self.declaration
+        assert not self.docname
+        assert declaration
+        assert docname
         self.declaration = declaration
         self.declaration.symbol = self
         self.docname = docname
-        self.line = line
         self._assert_invariants()
         # and symbol addition should be done as well
         self._add_template_and_function_params()
 
-    def _add_template_and_function_params(self) -> None:
-        if Symbol.debug_lookup:
-            Symbol.debug_indent += 1
-            Symbol.debug_print("_add_template_and_function_params:")
+    def _add_template_and_function_params(self):
         # Note: we may be called from _fill_empty, so the symbols we want
         #       to add may actually already be present (as empty symbols).
 
         # add symbols for the template params
         if self.templateParams:
-            for tp in self.templateParams.params:
-                if not tp.get_identifier():
+            for p in self.templateParams.params:
+                if not p.get_identifier():
                     continue
                 # only add a declaration if we our self are from a declaration
                 if self.declaration:
-                    decl = ASTDeclaration('templateParam', None, None, None, None, tp, None)
+                    decl = ASTDeclaration('templateParam', None, None, None, p)
                 else:
                     decl = None
-                nne = ASTNestedNameElement(tp.get_identifier(), None)
+                nne = ASTNestedNameElement(p.get_identifier(), None)
                 nn = ASTNestedName([nne], [False], rooted=False)
-                self._add_symbols(nn, [], decl, self.docname, self.line)
+                self._add_symbols(nn, [], decl, self.docname)
         # add symbols for function parameters, if any
         if self.declaration is not None and self.declaration.function_params is not None:
-            for fp in self.declaration.function_params:
-                if fp.arg is None:
+            for p in self.declaration.function_params:
+                if p.arg is None:
                     continue
-                nn = fp.arg.name
+                nn = p.arg.name
                 if nn is None:
                     continue
                 # (comparing to the template params: we have checked that we are a declaration)
-                decl = ASTDeclaration('functionParam', None, None, None, None, fp, None)
+                decl = ASTDeclaration('functionParam', None, None, None, p)
                 assert not nn.rooted
                 assert len(nn.names) == 1
-                self._add_symbols(nn, [], decl, self.docname, self.line)
-        if Symbol.debug_lookup:
-            Symbol.debug_indent -= 1
+                self._add_symbols(nn, [], decl, self.docname)
 
-    def remove(self) -> None:
+    def remove(self):
         if self.parent is None:
             return
         assert self in self.parent._children
@@ -4184,29 +3645,23 @@ class Symbol:
         self.parent = None
 
     def clear_doc(self, docname: str) -> None:
-        newChildren: List[Symbol] = []
+        newChildren = []
         for sChild in self._children:
             sChild.clear_doc(docname)
             if sChild.declaration and sChild.docname == docname:
                 sChild.declaration = None
                 sChild.docname = None
-                sChild.line = None
-                if sChild.siblingAbove is not None:
-                    sChild.siblingAbove.siblingBelow = sChild.siblingBelow
-                if sChild.siblingBelow is not None:
-                    sChild.siblingBelow.siblingAbove = sChild.siblingAbove
-                sChild.siblingAbove = None
-                sChild.siblingBelow = None
             newChildren.append(sChild)
         self._children = newChildren
 
     def get_all_symbols(self) -> Iterator[Any]:
         yield self
         for sChild in self._children:
-            yield from sChild.get_all_symbols()
+            for s in sChild.get_all_symbols():
+                yield s
 
     @property
-    def children_recurse_anon(self) -> Generator["Symbol", None, None]:
+    def children_recurse_anon(self):
         for c in self._children:
             yield c
             if not c.identOrOp.is_anon():
@@ -4214,11 +3669,7 @@ class Symbol:
 
             yield from c.children_recurse_anon
 
-    def get_lookup_key(self) -> "LookupKey":
-        # The pickle files for the environment and for each document are distinct.
-        # The environment has all the symbols, but the documents has xrefs that
-        # must know their scope. A lookup key is essentially a specification of
-        # how to find a specific symbol.
+    def get_lookup_key(self) -> List[Tuple[ASTNestedNameElement, Any]]:
         symbols = []
         s = self
         while s.parent:
@@ -4228,23 +3679,14 @@ class Symbol:
         key = []
         for s in symbols:
             nne = ASTNestedNameElement(s.identOrOp, s.templateArgs)
-            if s.declaration is not None:
-                key.append((nne, s.templateParams, s.declaration.get_newest_id()))
-            else:
-                key.append((nne, s.templateParams, None))
-        return LookupKey(key)
+            key.append((nne, s.templateParams))
+        return key
 
     def get_full_nested_name(self) -> ASTNestedName:
-        symbols = []
-        s = self
-        while s.parent:
-            symbols.append(s)
-            s = s.parent
-        symbols.reverse()
         names = []
         templates = []
-        for s in symbols:
-            names.append(ASTNestedNameElement(s.identOrOp, s.templateArgs))
+        for nne, templateParams in self.get_lookup_key():
+            names.append(nne)
             templates.append(False)
         return ASTNestedName(names, templates, rooted=False)
 
@@ -4253,12 +3695,9 @@ class Symbol:
                                  templateShorthand: bool, matchSelf: bool,
                                  recurseInAnon: bool, correctPrimaryTemplateArgs: bool
                                  ) -> "Symbol":
-        if Symbol.debug_lookup:
-            Symbol.debug_print("_find_first_named_symbol ->")
         res = self._find_named_symbols(identOrOp, templateParams, templateArgs,
                                        templateShorthand, matchSelf, recurseInAnon,
-                                       correctPrimaryTemplateArgs,
-                                       searchInSiblings=False)
+                                       correctPrimaryTemplateArgs)
         try:
             return next(res)
         except StopIteration:
@@ -4267,24 +3706,10 @@ class Symbol:
     def _find_named_symbols(self, identOrOp: Union[ASTIdentifier, ASTOperator],
                             templateParams: Any, templateArgs: ASTTemplateArgs,
                             templateShorthand: bool, matchSelf: bool,
-                            recurseInAnon: bool, correctPrimaryTemplateArgs: bool,
-                            searchInSiblings: bool) -> Iterator["Symbol"]:
-        if Symbol.debug_lookup:
-            Symbol.debug_indent += 1
-            Symbol.debug_print("_find_named_symbols:")
-            Symbol.debug_indent += 1
-            Symbol.debug_print("self:")
-            print(self.to_string(Symbol.debug_indent + 1), end="")
-            Symbol.debug_print("identOrOp:                  ", identOrOp)
-            Symbol.debug_print("templateParams:             ", templateParams)
-            Symbol.debug_print("templateArgs:               ", templateArgs)
-            Symbol.debug_print("templateShorthand:          ", templateShorthand)
-            Symbol.debug_print("matchSelf:                  ", matchSelf)
-            Symbol.debug_print("recurseInAnon:              ", recurseInAnon)
-            Symbol.debug_print("correctPrimaryTemplateAargs:", correctPrimaryTemplateArgs)
-            Symbol.debug_print("searchInSiblings:           ", searchInSiblings)
+                            recurseInAnon: bool, correctPrimaryTemplateArgs: bool
+                            ) -> Iterator["Symbol"]:
 
-        def isSpecialization() -> bool:
+        def isSpecialization():
             # the names of the template parameters must be given exactly as args
             # and params that are packs must in the args be the name expanded
             if len(templateParams.params) != len(templateArgs.args):
@@ -4313,7 +3738,7 @@ class Symbol:
                 if not isSpecialization():
                     templateArgs = None
 
-        def matches(s: "Symbol") -> bool:
+        def matches(s):
             if s.identOrOp != identOrOp:
                 return False
             if (s.templateParams is None) != (templateParams is None):
@@ -4334,64 +3759,20 @@ class Symbol:
                 if str(s.templateArgs) != str(templateArgs):
                     return False
             return True
-
-        def candidates() -> Generator[Symbol, None, None]:
-            s = self
-            if Symbol.debug_lookup:
-                Symbol.debug_print("searching in self:")
-                print(s.to_string(Symbol.debug_indent + 1), end="")
-            while True:
-                if matchSelf:
-                    yield s
-                if recurseInAnon:
-                    yield from s.children_recurse_anon
-                else:
-                    yield from s._children
-
-                if s.siblingAbove is None:
-                    break
-                s = s.siblingAbove
-                if Symbol.debug_lookup:
-                    Symbol.debug_print("searching in sibling:")
-                    print(s.to_string(Symbol.debug_indent + 1), end="")
-
-        for s in candidates():
-            if Symbol.debug_lookup:
-                Symbol.debug_print("candidate:")
-                print(s.to_string(Symbol.debug_indent + 1), end="")
+        if matchSelf and matches(self):
+            yield self
+        children = self.children_recurse_anon if recurseInAnon else self._children
+        for s in children:
             if matches(s):
-                if Symbol.debug_lookup:
-                    Symbol.debug_indent += 1
-                    Symbol.debug_print("matches")
-                    Symbol.debug_indent -= 3
                 yield s
-                if Symbol.debug_lookup:
-                    Symbol.debug_indent += 2
-        if Symbol.debug_lookup:
-            Symbol.debug_indent -= 2
 
     def _symbol_lookup(self, nestedName: ASTNestedName, templateDecls: List[Any],
                        onMissingQualifiedSymbol: Callable[["Symbol", Union[ASTIdentifier, ASTOperator], Any, ASTTemplateArgs], "Symbol"],  # NOQA
                        strictTemplateParamArgLists: bool, ancestorLookupType: str,
                        templateShorthand: bool, matchSelf: bool,
-                       recurseInAnon: bool, correctPrimaryTemplateArgs: bool,
-                       searchInSiblings: bool) -> SymbolLookupResult:
+                       recurseInAnon: bool, correctPrimaryTemplateArgs: bool
+                       ) -> SymbolLookupResult:
         # ancestorLookupType: if not None, specifies the target type of the lookup
-        if Symbol.debug_lookup:
-            Symbol.debug_indent += 1
-            Symbol.debug_print("_symbol_lookup:")
-            Symbol.debug_indent += 1
-            Symbol.debug_print("self:")
-            print(self.to_string(Symbol.debug_indent + 1), end="")
-            Symbol.debug_print("nestedName:        ", nestedName)
-            Symbol.debug_print("templateDecls:     ", ",".join(str(t) for t in templateDecls))
-            Symbol.debug_print("strictTemplateParamArgLists:", strictTemplateParamArgLists)
-            Symbol.debug_print("ancestorLookupType:", ancestorLookupType)
-            Symbol.debug_print("templateShorthand: ", templateShorthand)
-            Symbol.debug_print("matchSelf:         ", matchSelf)
-            Symbol.debug_print("recurseInAnon:     ", recurseInAnon)
-            Symbol.debug_print("correctPrimaryTemplateArgs: ", correctPrimaryTemplateArgs)
-            Symbol.debug_print("searchInSiblings:  ", searchInSiblings)
 
         if strictTemplateParamArgLists:
             # Each template argument list must have a template parameter list.
@@ -4415,8 +3796,7 @@ class Symbol:
                 while parentSymbol.parent:
                     if parentSymbol.find_identifier(firstName.identOrOp,
                                                     matchSelf=matchSelf,
-                                                    recurseInAnon=recurseInAnon,
-                                                    searchInSiblings=searchInSiblings):
+                                                    recurseInAnon=recurseInAnon):
                         # if we are in the scope of a constructor but wants to
                         # reference the class we need to walk one extra up
                         if (len(names) == 1 and ancestorLookupType == 'class' and matchSelf and
@@ -4426,10 +3806,6 @@ class Symbol:
                         else:
                             break
                     parentSymbol = parentSymbol.parent
-
-        if Symbol.debug_lookup:
-            Symbol.debug_print("starting point:")
-            print(parentSymbol.to_string(Symbol.debug_indent + 1), end="")
 
         # and now the actual lookup
         iTemplateDecl = 0
@@ -4464,18 +3840,12 @@ class Symbol:
                 symbol = onMissingQualifiedSymbol(parentSymbol, identOrOp,
                                                   templateParams, templateArgs)
                 if symbol is None:
-                    if Symbol.debug_lookup:
-                        Symbol.debug_indent -= 2
                     return None
             # We have now matched part of a nested name, and need to match more
             # so even if we should matchSelf before, we definitely shouldn't
             # even more. (see also issue #2666)
             matchSelf = False
             parentSymbol = symbol
-
-        if Symbol.debug_lookup:
-            Symbol.debug_print("handle last name from:")
-            print(parentSymbol.to_string(Symbol.debug_indent + 1), end="")
 
         # handle the last name
         name = names[-1]
@@ -4491,44 +3861,35 @@ class Symbol:
         symbols = parentSymbol._find_named_symbols(
             identOrOp, templateParams, templateArgs,
             templateShorthand=templateShorthand, matchSelf=matchSelf,
-            recurseInAnon=recurseInAnon, correctPrimaryTemplateArgs=False,
-            searchInSiblings=searchInSiblings)
-        if Symbol.debug_lookup:
-            symbols = list(symbols)  # type: ignore
-            Symbol.debug_indent -= 2
+            recurseInAnon=recurseInAnon, correctPrimaryTemplateArgs=False)
         return SymbolLookupResult(symbols, parentSymbol,
                                   identOrOp, templateParams, templateArgs)
 
     def _add_symbols(self, nestedName: ASTNestedName, templateDecls: List[Any],
-                     declaration: ASTDeclaration, docname: str, line: int) -> "Symbol":
+                     declaration: ASTDeclaration, docname: str) -> "Symbol":
         # Used for adding a whole path of symbols, where the last may or may not
         # be an actual declaration.
 
         if Symbol.debug_lookup:
-            Symbol.debug_indent += 1
-            Symbol.debug_print("_add_symbols:")
-            Symbol.debug_indent += 1
-            Symbol.debug_print("tdecls:", ",".join(str(t) for t in templateDecls))
-            Symbol.debug_print("nn:       ", nestedName)
-            Symbol.debug_print("decl:     ", declaration)
-            Symbol.debug_print("location: {}:{}".format(docname, line))
+            print("_add_symbols:")
+            print("   tdecls:", templateDecls)
+            print("   nn:    ", nestedName)
+            print("   decl:  ", declaration)
+            print("   doc:   ", docname)
 
         def onMissingQualifiedSymbol(parentSymbol: "Symbol",
                                      identOrOp: Union[ASTIdentifier, ASTOperator],
                                      templateParams: Any, templateArgs: ASTTemplateArgs
                                      ) -> "Symbol":
             if Symbol.debug_lookup:
-                Symbol.debug_indent += 1
-                Symbol.debug_print("_add_symbols, onMissingQualifiedSymbol:")
-                Symbol.debug_indent += 1
-                Symbol.debug_print("templateParams:", templateParams)
-                Symbol.debug_print("identOrOp:     ", identOrOp)
-                Symbol.debug_print("templateARgs:  ", templateArgs)
-                Symbol.debug_indent -= 2
+                print("   _add_symbols, onMissingQualifiedSymbol:")
+                print("      templateParams:", templateParams)
+                print("      identOrOp:     ", identOrOp)
+                print("      templateARgs:  ", templateArgs)
             return Symbol(parent=parentSymbol, identOrOp=identOrOp,
                           templateParams=templateParams,
                           templateArgs=templateArgs, declaration=None,
-                          docname=None, line=None)
+                          docname=None)
 
         lookupResult = self._symbol_lookup(nestedName, templateDecls,
                                            onMissingQualifiedSymbol,
@@ -4536,41 +3897,33 @@ class Symbol:
                                            ancestorLookupType=None,
                                            templateShorthand=False,
                                            matchSelf=False,
-                                           recurseInAnon=False,
-                                           correctPrimaryTemplateArgs=True,
-                                           searchInSiblings=False)
+                                           recurseInAnon=True,
+                                           correctPrimaryTemplateArgs=True)
         assert lookupResult is not None  # we create symbols all the way, so that can't happen
         symbols = list(lookupResult.symbols)
         if len(symbols) == 0:
             if Symbol.debug_lookup:
-                Symbol.debug_print("_add_symbols, result, no symbol:")
-                Symbol.debug_indent += 1
-                Symbol.debug_print("templateParams:", lookupResult.templateParams)
-                Symbol.debug_print("identOrOp:     ", lookupResult.identOrOp)
-                Symbol.debug_print("templateArgs:  ", lookupResult.templateArgs)
-                Symbol.debug_print("declaration:   ", declaration)
-                Symbol.debug_print("location:      {}:{}".format(docname, line))
-                Symbol.debug_indent -= 1
+                print("   _add_symbols, result, no symbol:")
+                print("      templateParams:", lookupResult.templateParams)
+                print("      identOrOp:     ", lookupResult.identOrOp)
+                print("      templateArgs:  ", lookupResult.templateArgs)
+                print("      declaration:   ", declaration)
+                print("      docname:       ", docname)
             symbol = Symbol(parent=lookupResult.parentSymbol,
                             identOrOp=lookupResult.identOrOp,
                             templateParams=lookupResult.templateParams,
                             templateArgs=lookupResult.templateArgs,
                             declaration=declaration,
-                            docname=docname, line=line)
-            if Symbol.debug_lookup:
-                Symbol.debug_indent -= 2
+                            docname=docname)
             return symbol
 
         if Symbol.debug_lookup:
-            Symbol.debug_print("_add_symbols, result, symbols:")
-            Symbol.debug_indent += 1
-            Symbol.debug_print("number symbols:", len(symbols))
-            Symbol.debug_indent -= 1
+            print("   _add_symbols, result, symbols:")
+            print("      number symbols:", len(symbols))
 
         if not declaration:
             if Symbol.debug_lookup:
-                Symbol.debug_print("no declaration")
-                Symbol.debug_indent -= 2
+                print("      no delcaration")
             # good, just a scope creation
             # TODO: what if we have more than one symbol?
             return symbols[0]
@@ -4586,9 +3939,9 @@ class Symbol:
             else:
                 withDecl.append(s)
         if Symbol.debug_lookup:
-            Symbol.debug_print("#noDecl:  ", len(noDecl))
-            Symbol.debug_print("#withDecl:", len(withDecl))
-            Symbol.debug_print("#dupDecl: ", len(dupDecl))
+            print("      #noDecl:  ", len(noDecl))
+            print("      #withDecl:", len(withDecl))
+            print("      #dupDecl: ", len(dupDecl))
         # With partial builds we may start with a large symbol tree stripped of declarations.
         # Essentially any combination of noDecl, withDecl, and dupDecls seems possible.
         # TODO: make partial builds fully work. What should happen when the primary symbol gets
@@ -4597,29 +3950,26 @@ class Symbol:
         # First check if one of those with a declaration matches.
         # If it's a function, we need to compare IDs,
         # otherwise there should be only one symbol with a declaration.
-        def makeCandSymbol() -> "Symbol":
+        def makeCandSymbol():
             if Symbol.debug_lookup:
-                Symbol.debug_print("begin: creating candidate symbol")
+                print("      begin: creating candidate symbol")
             symbol = Symbol(parent=lookupResult.parentSymbol,
                             identOrOp=lookupResult.identOrOp,
                             templateParams=lookupResult.templateParams,
                             templateArgs=lookupResult.templateArgs,
                             declaration=declaration,
-                            docname=docname, line=line)
+                            docname=docname)
             if Symbol.debug_lookup:
-                Symbol.debug_print("end:   creating candidate symbol")
+                print("      end:   creating candidate symbol")
             return symbol
         if len(withDecl) == 0:
             candSymbol = None
         else:
             candSymbol = makeCandSymbol()
 
-            def handleDuplicateDeclaration(symbol: "Symbol", candSymbol: "Symbol") -> None:
+            def handleDuplicateDeclaration(symbol, candSymbol):
                 if Symbol.debug_lookup:
-                    Symbol.debug_indent += 1
-                    Symbol.debug_print("redeclaration")
-                    Symbol.debug_indent -= 1
-                    Symbol.debug_indent -= 2
+                    print("      redeclaration")
                 # Redeclaration of the same symbol.
                 # Let the new one be there, but raise an error to the client
                 # so it can use the real symbol as subscope.
@@ -4635,16 +3985,11 @@ class Symbol:
             # a function, so compare IDs
             candId = declaration.get_newest_id()
             if Symbol.debug_lookup:
-                Symbol.debug_print("candId:", candId)
+                print("      candId:", candId)
             for symbol in withDecl:
-                # but all existing must be functions as well,
-                # otherwise we declare it to be a duplicate
-                if symbol.declaration.objectType != 'function':
-                    handleDuplicateDeclaration(symbol, candSymbol)
-                    # (not reachable)
                 oldId = symbol.declaration.get_newest_id()
                 if Symbol.debug_lookup:
-                    Symbol.debug_print("oldId: ", oldId)
+                    print("      oldId: ", oldId)
                 if candId == oldId:
                     handleDuplicateDeclaration(symbol, candSymbol)
                     # (not reachable)
@@ -4652,20 +3997,14 @@ class Symbol:
         # if there is an empty symbol, fill that one
         if len(noDecl) == 0:
             if Symbol.debug_lookup:
-                Symbol.debug_print("no match, no empty")
-                if candSymbol is not None:
-                    Symbol.debug_print("result is already created candSymbol")
-                else:
-                    Symbol.debug_print("result is makeCandSymbol()")
-                Symbol.debug_indent -= 2
+                print("      no match, no empty, candSybmol is not None?:", candSymbol is not None)  # NOQA
             if candSymbol is not None:
                 return candSymbol
             else:
                 return makeCandSymbol()
         else:
             if Symbol.debug_lookup:
-                Symbol.debug_print("no match, but fill an empty declaration, candSybmol is not None?:", candSymbol is not None)  # NOQA
-                Symbol.debug_indent -= 2
+                print("      no match, but fill an empty declaration, candSybmol is not None?:", candSymbol is not None)  # NOQA
             if candSymbol is not None:
                 candSymbol.remove()
             # assert len(noDecl) == 1
@@ -4677,234 +4016,89 @@ class Symbol:
             # .. namespace:: Test
             # .. namespace:: nullptr
             # .. class:: Test
-            symbol._fill_empty(declaration, docname, line)
+            symbol._fill_empty(declaration, docname)
             return symbol
 
     def merge_with(self, other: "Symbol", docnames: List[str],
                    env: "BuildEnvironment") -> None:
-        if Symbol.debug_lookup:
-            Symbol.debug_indent += 1
-            Symbol.debug_print("merge_with:")
         assert other is not None
-
-        def unconditionalAdd(self, otherChild):
-            # TODO: hmm, should we prune by docnames?
-            self._children.append(otherChild)
-            otherChild.parent = self
-            otherChild._assert_invariants()
-
-        if Symbol.debug_lookup:
-            Symbol.debug_indent += 1
         for otherChild in other._children:
-            if Symbol.debug_lookup:
-                Symbol.debug_print("otherChild:\n", otherChild.to_string(Symbol.debug_indent))
-                Symbol.debug_indent += 1
-            if otherChild.isRedeclaration:
-                unconditionalAdd(self, otherChild)
-                if Symbol.debug_lookup:
-                    Symbol.debug_print("isRedeclaration")
-                    Symbol.debug_indent -= 1
-                continue
-            candiateIter = self._find_named_symbols(
+            ourChild = self._find_first_named_symbol(
                 identOrOp=otherChild.identOrOp,
                 templateParams=otherChild.templateParams,
                 templateArgs=otherChild.templateArgs,
                 templateShorthand=False, matchSelf=False,
-                recurseInAnon=False, correctPrimaryTemplateArgs=False,
-                searchInSiblings=False)
-            candidates = list(candiateIter)
-
-            if Symbol.debug_lookup:
-                Symbol.debug_print("raw candidate symbols:", len(candidates))
-            symbols = [s for s in candidates if not s.isRedeclaration]
-            if Symbol.debug_lookup:
-                Symbol.debug_print("non-duplicate candidate symbols:", len(symbols))
-
-            if len(symbols) == 0:
-                unconditionalAdd(self, otherChild)
-                if Symbol.debug_lookup:
-                    Symbol.debug_indent -= 1
-                continue
-
-            ourChild = None
-            if otherChild.declaration is None:
-                if Symbol.debug_lookup:
-                    Symbol.debug_print("no declaration in other child")
-                ourChild = symbols[0]
-            else:
-                queryId = otherChild.declaration.get_newest_id()
-                if Symbol.debug_lookup:
-                    Symbol.debug_print("queryId:  ", queryId)
-                for symbol in symbols:
-                    if symbol.declaration is None:
-                        if Symbol.debug_lookup:
-                            Symbol.debug_print("empty candidate")
-                        # if in the end we have non matching, but have an empty one,
-                        # then just continue with that
-                        ourChild = symbol
-                        continue
-                    candId = symbol.declaration.get_newest_id()
-                    if Symbol.debug_lookup:
-                        Symbol.debug_print("candidate:", candId)
-                    if candId == queryId:
-                        ourChild = symbol
-                        break
-            if Symbol.debug_lookup:
-                Symbol.debug_indent -= 1
+                recurseInAnon=False, correctPrimaryTemplateArgs=False)
             if ourChild is None:
-                unconditionalAdd(self, otherChild)
+                # TODO: hmm, should we prune by docnames?
+                self._children.append(otherChild)
+                otherChild.parent = self
+                otherChild._assert_invariants()
                 continue
             if otherChild.declaration and otherChild.docname in docnames:
                 if not ourChild.declaration:
-                    ourChild._fill_empty(otherChild.declaration,
-                                         otherChild.docname, otherChild.line)
+                    ourChild._fill_empty(otherChild.declaration, otherChild.docname)
                 elif ourChild.docname != otherChild.docname:
                     name = str(ourChild.declaration)
-                    msg = __("Duplicate C++ declaration, also defined at %s:%s.\n"
-                             "Declaration is '.. cpp:%s:: %s'.")
-                    msg = msg % (ourChild.docname, ourChild.line,
-                                 ourChild.declaration.directiveType, name)
-                    logger.warning(msg, location=(otherChild.docname, otherChild.line))
+                    msg = __("Duplicate declaration, also defined in '%s'.\n"
+                             "Declaration is '%s'.")
+                    msg = msg % (ourChild.docname, name)
+                    logger.warning(msg, location=otherChild.docname)
                 else:
                     # Both have declarations, and in the same docname.
                     # This can apparently happen, it should be safe to
                     # just ignore it, right?
-                    # Hmm, only on duplicate declarations, right?
-                    msg = "Internal C++ domain error during symbol merging.\n"
-                    msg += "ourChild:\n" + ourChild.to_string(1)
-                    msg += "\notherChild:\n" + otherChild.to_string(1)
-                    logger.warning(msg, location=otherChild.docname)
+                    pass
             ourChild.merge_with(otherChild, docnames, env)
-        if Symbol.debug_lookup:
-            Symbol.debug_indent -= 2
 
     def add_name(self, nestedName: ASTNestedName,
                  templatePrefix: ASTTemplateDeclarationPrefix = None) -> "Symbol":
-        if Symbol.debug_lookup:
-            Symbol.debug_indent += 1
-            Symbol.debug_print("add_name:")
         if templatePrefix:
             templateDecls = templatePrefix.templates
         else:
             templateDecls = []
-        res = self._add_symbols(nestedName, templateDecls,
-                                declaration=None, docname=None, line=None)
-        if Symbol.debug_lookup:
-            Symbol.debug_indent -= 1
-        return res
+        return self._add_symbols(nestedName, templateDecls,
+                                 declaration=None, docname=None)
 
-    def add_declaration(self, declaration: ASTDeclaration,
-                        docname: str, line: int) -> "Symbol":
-        if Symbol.debug_lookup:
-            Symbol.debug_indent += 1
-            Symbol.debug_print("add_declaration:")
-        assert declaration is not None
-        assert docname is not None
-        assert line is not None
+    def add_declaration(self, declaration: ASTDeclaration, docname: str) -> "Symbol":
+        assert declaration
+        assert docname
         nestedName = declaration.name
         if declaration.templatePrefix:
             templateDecls = declaration.templatePrefix.templates
         else:
             templateDecls = []
-        res = self._add_symbols(nestedName, templateDecls, declaration, docname, line)
-        if Symbol.debug_lookup:
-            Symbol.debug_indent -= 1
-        return res
+        return self._add_symbols(nestedName, templateDecls, declaration, docname)
 
     def find_identifier(self, identOrOp: Union[ASTIdentifier, ASTOperator],
-                        matchSelf: bool, recurseInAnon: bool, searchInSiblings: bool
-                        ) -> "Symbol":
-        if Symbol.debug_lookup:
-            Symbol.debug_indent += 1
-            Symbol.debug_print("find_identifier:")
-            Symbol.debug_indent += 1
-            Symbol.debug_print("identOrOp:       ", identOrOp)
-            Symbol.debug_print("matchSelf:       ", matchSelf)
-            Symbol.debug_print("recurseInAnon:   ", recurseInAnon)
-            Symbol.debug_print("searchInSiblings:", searchInSiblings)
-            print(self.to_string(Symbol.debug_indent + 1), end="")
-            Symbol.debug_indent -= 2
-        current = self
-        while current is not None:
-            if Symbol.debug_lookup:
-                Symbol.debug_indent += 2
-                Symbol.debug_print("trying:")
-                print(current.to_string(Symbol.debug_indent + 1), end="")
-                Symbol.debug_indent -= 2
-            if matchSelf and current.identOrOp == identOrOp:
-                return current
-            children = current.children_recurse_anon if recurseInAnon else current._children
-            for s in children:
-                if s.identOrOp == identOrOp:
-                    return s
-            if not searchInSiblings:
-                break
-            current = current.siblingAbove
+                        matchSelf: bool, recurseInAnon: bool) -> "Symbol":
+        if matchSelf and self.identOrOp == identOrOp:
+            return self
+        children = self.children_recurse_anon if recurseInAnon else self._children
+        for s in children:
+            if s.identOrOp == identOrOp:
+                return s
         return None
 
-    def direct_lookup(self, key: "LookupKey") -> "Symbol":
-        if Symbol.debug_lookup:
-            Symbol.debug_indent += 1
-            Symbol.debug_print("direct_lookup:")
-            Symbol.debug_indent += 1
+    def direct_lookup(self, key: List[Tuple[ASTNestedNameElement, Any]]) -> "Symbol":
         s = self
-        for name, templateParams, id_ in key.data:
-            if id_ is not None:
-                res = None
-                for cand in s._children:
-                    if cand.declaration is None:
-                        continue
-                    if cand.declaration.get_newest_id() == id_:
-                        res = cand
-                        break
-                s = res
-            else:
-                identOrOp = name.identOrOp
-                templateArgs = name.templateArgs
-                s = s._find_first_named_symbol(identOrOp,
-                                               templateParams, templateArgs,
-                                               templateShorthand=False,
-                                               matchSelf=False,
-                                               recurseInAnon=False,
-                                               correctPrimaryTemplateArgs=False)
-            if Symbol.debug_lookup:
-                Symbol.debug_print("name:          ", name)
-                Symbol.debug_print("templateParams:", templateParams)
-                Symbol.debug_print("id:            ", id_)
-                if s is not None:
-                    print(s.to_string(Symbol.debug_indent + 1), end="")
-                else:
-                    Symbol.debug_print("not found")
-            if s is None:
-                if Symbol.debug_lookup:
-                    Symbol.debug_indent -= 2
+        for name, templateParams in key:
+            identOrOp = name.identOrOp
+            templateArgs = name.templateArgs
+            s = s._find_first_named_symbol(identOrOp,
+                                           templateParams, templateArgs,
+                                           templateShorthand=False,
+                                           matchSelf=False,
+                                           recurseInAnon=False,
+                                           correctPrimaryTemplateArgs=False)
+            if not s:
                 return None
-        if Symbol.debug_lookup:
-            Symbol.debug_indent -= 2
         return s
 
     def find_name(self, nestedName: ASTNestedName, templateDecls: List[Any],
                   typ: str, templateShorthand: bool, matchSelf: bool,
-                  recurseInAnon: bool, searchInSiblings: bool) -> Tuple[List["Symbol"], str]:
+                  recurseInAnon: bool) -> List["Symbol"]:
         # templateShorthand: missing template parameter lists for templates is ok
-        # If the first component is None,
-        # then the second component _may_ be a string explaining why.
-        if Symbol.debug_lookup:
-            Symbol.debug_indent += 1
-            Symbol.debug_print("find_name:")
-            Symbol.debug_indent += 1
-            Symbol.debug_print("self:")
-            print(self.to_string(Symbol.debug_indent + 1), end="")
-            Symbol.debug_print("nestedName:       ", nestedName)
-            Symbol.debug_print("templateDecls:    ", templateDecls)
-            Symbol.debug_print("typ:              ", typ)
-            Symbol.debug_print("templateShorthand:", templateShorthand)
-            Symbol.debug_print("matchSelf:        ", matchSelf)
-            Symbol.debug_print("recurseInAnon:    ", recurseInAnon)
-            Symbol.debug_print("searchInSiblings: ", searchInSiblings)
-
-        class QualifiedSymbolIsTemplateParam(Exception):
-            pass
 
         def onMissingQualifiedSymbol(parentSymbol: "Symbol",
                                      identOrOp: Union[ASTIdentifier, ASTOperator],
@@ -4914,58 +4108,37 @@ class Symbol:
             #       Though, the correctPrimaryTemplateArgs does
             #       that for primary templates.
             #       Is there another case where it would be good?
-            if parentSymbol.declaration is not None:
-                if parentSymbol.declaration.objectType == 'templateParam':
-                    raise QualifiedSymbolIsTemplateParam()
             return None
 
-        try:
-            lookupResult = self._symbol_lookup(nestedName, templateDecls,
-                                               onMissingQualifiedSymbol,
-                                               strictTemplateParamArgLists=False,
-                                               ancestorLookupType=typ,
-                                               templateShorthand=templateShorthand,
-                                               matchSelf=matchSelf,
-                                               recurseInAnon=recurseInAnon,
-                                               correctPrimaryTemplateArgs=False,
-                                               searchInSiblings=searchInSiblings)
-        except QualifiedSymbolIsTemplateParam:
-            return None, "templateParamInQualified"
-
+        lookupResult = self._symbol_lookup(nestedName, templateDecls,
+                                           onMissingQualifiedSymbol,
+                                           strictTemplateParamArgLists=False,
+                                           ancestorLookupType=typ,
+                                           templateShorthand=templateShorthand,
+                                           matchSelf=matchSelf,
+                                           recurseInAnon=recurseInAnon,
+                                           correctPrimaryTemplateArgs=False)
         if lookupResult is None:
             # if it was a part of the qualification that could not be found
-            if Symbol.debug_lookup:
-                Symbol.debug_indent -= 2
-            return None, None
+            return None
 
         res = list(lookupResult.symbols)
         if len(res) != 0:
-            if Symbol.debug_lookup:
-                Symbol.debug_indent -= 2
-            return res, None
-
-        if lookupResult.parentSymbol.declaration is not None:
-            if lookupResult.parentSymbol.declaration.objectType == 'templateParam':
-                return None, "templateParamInQualified"
+            return res
 
         # try without template params and args
         symbol = lookupResult.parentSymbol._find_first_named_symbol(
             lookupResult.identOrOp, None, None,
             templateShorthand=templateShorthand, matchSelf=matchSelf,
             recurseInAnon=recurseInAnon, correctPrimaryTemplateArgs=False)
-        if Symbol.debug_lookup:
-            Symbol.debug_indent -= 2
         if symbol is not None:
-            return [symbol], None
+            return [symbol]
         else:
-            return None, None
+            return None
 
     def find_declaration(self, declaration: ASTDeclaration, typ: str, templateShorthand: bool,
                          matchSelf: bool, recurseInAnon: bool) -> "Symbol":
         # templateShorthand: missing template parameter lists for templates is ok
-        if Symbol.debug_lookup:
-            Symbol.debug_indent += 1
-            Symbol.debug_print("find_declaration:")
         nestedName = declaration.name
         if declaration.templatePrefix:
             templateDecls = declaration.templatePrefix.templates
@@ -4985,10 +4158,8 @@ class Symbol:
                                            templateShorthand=templateShorthand,
                                            matchSelf=matchSelf,
                                            recurseInAnon=recurseInAnon,
-                                           correctPrimaryTemplateArgs=False,
-                                           searchInSiblings=False)
-        if Symbol.debug_lookup:
-            Symbol.debug_indent -= 1
+                                           correctPrimaryTemplateArgs=False)
+
         if lookupResult is None:
             return None
 
@@ -5001,8 +4172,7 @@ class Symbol:
                              templateParams=lookupResult.templateParams,
                              templateArgs=lookupResult.templateArgs,
                              declaration=declaration,
-                             docname='fakeDocnameForQuery',
-                             line=42)
+                             docname='fakeDocnameForQuery')
         queryId = declaration.get_newest_id()
         for symbol in symbols:
             if symbol.declaration is None:
@@ -5015,14 +4185,14 @@ class Symbol:
         return None
 
     def to_string(self, indent: int) -> str:
-        res = [Symbol.debug_indent_string * indent]
+        res = ['\t' * indent]
         if not self.parent:
             res.append('::')
         else:
             if self.templateParams:
                 res.append(str(self.templateParams))
                 res.append('\n')
-                res.append(Symbol.debug_indent_string * indent)
+                res.append('\t' * indent)
             if self.identOrOp:
                 res.append(str(self.identOrOp))
             else:
@@ -5048,20 +4218,140 @@ class Symbol:
         return ''.join(res)
 
 
-class DefinitionParser(BaseParser):
-    @property
-    def language(self) -> str:
-        return 'C++'
+class DefinitionParser:
+    # those without signedness and size modifiers
+    # see https://en.cppreference.com/w/cpp/language/types
+    _simple_fundemental_types = (
+        'void', 'bool', 'char', 'wchar_t', 'char16_t', 'char32_t', 'int',
+        'float', 'double', 'auto'
+    )
+
+    _prefix_keys = ('class', 'struct', 'enum', 'union', 'typename')
+
+    def __init__(self, definition: Any, warnEnv: Any, config: "Config") -> None:
+        self.definition = definition.strip()
+        self.pos = 0
+        self.end = len(self.definition)
+        self.last_match = None  # type: Match
+        self._previous_state = (0, None)  # type: Tuple[int, Match]
+        self.otherErrors = []  # type: List[DefinitionError]
+        # in our tests the following is set to False to capture bad parsing
+        self.allowFallbackExpressionParsing = True
+
+        self.warnEnv = warnEnv
+        self.config = config
+
+    def _make_multi_error(self, errors: List[Any], header: str) -> DefinitionError:
+        if len(errors) == 1:
+            if len(header) > 0:
+                return DefinitionError(header + '\n' + str(errors[0][0]))
+            else:
+                return DefinitionError(str(errors[0][0]))
+        result = [header, '\n']
+        for e in errors:
+            if len(e[1]) > 0:
+                ident = '  '
+                result.append(e[1])
+                result.append(':\n')
+                for line in str(e[0]).split('\n'):
+                    if len(line) == 0:
+                        continue
+                    result.append(ident)
+                    result.append(line)
+                    result.append('\n')
+            else:
+                result.append(str(e[0]))
+        return DefinitionError(''.join(result))
+
+    def status(self, msg: str) -> None:
+        # for debugging
+        indicator = '-' * self.pos + '^'
+        print("%s\n%s\n%s" % (msg, self.definition, indicator))
+
+    def fail(self, msg: str) -> None:
+        errors = []
+        indicator = '-' * self.pos + '^'
+        exMain = DefinitionError(
+            'Invalid definition: %s [error at %d]\n  %s\n  %s' %
+            (msg, self.pos, self.definition, indicator))
+        errors.append((exMain, "Main error"))
+        for err in self.otherErrors:
+            errors.append((err, "Potential other error"))
+        self.otherErrors = []
+        raise self._make_multi_error(errors, '')
+
+    def warn(self, msg: str) -> None:
+        if self.warnEnv:
+            self.warnEnv.warn(msg)
+        else:
+            print("Warning: %s" % msg)
+
+    def match(self, regex: Pattern) -> bool:
+        match = regex.match(self.definition, self.pos)
+        if match is not None:
+            self._previous_state = (self.pos, self.last_match)
+            self.pos = match.end()
+            self.last_match = match
+            return True
+        return False
+
+    def backout(self) -> None:
+        self.pos, self.last_match = self._previous_state
+
+    def skip_string(self, string: str) -> bool:
+        strlen = len(string)
+        if self.definition[self.pos:self.pos + strlen] == string:
+            self.pos += strlen
+            return True
+        return False
+
+    def skip_word(self, word: str) -> bool:
+        return self.match(re.compile(r'\b%s\b' % re.escape(word)))
+
+    def skip_ws(self) -> bool:
+        return self.match(_whitespace_re)
+
+    def skip_word_and_ws(self, word: str) -> bool:
+        if self.skip_word(word):
+            self.skip_ws()
+            return True
+        return False
+
+    def skip_string_and_ws(self, string: str) -> bool:
+        if self.skip_string(string):
+            self.skip_ws()
+            return True
+        return False
 
     @property
-    def id_attributes(self):
-        return self.config.cpp_id_attributes
+    def eof(self) -> bool:
+        return self.pos >= self.end
 
     @property
-    def paren_attributes(self):
-        return self.config.cpp_paren_attributes
+    def current_char(self) -> str:
+        try:
+            return self.definition[self.pos]
+        except IndexError:
+            return 'EOF'
 
-    def _parse_string(self) -> str:
+    @property
+    def matched_text(self) -> str:
+        if self.last_match is not None:
+            return self.last_match.group()
+        else:
+            return None
+
+    def read_rest(self) -> str:
+        rv = self.definition[self.pos:]
+        self.pos = self.end
+        return rv
+
+    def assert_end(self) -> None:
+        self.skip_ws()
+        if not self.eof:
+            self.fail('Expected end of definition.')
+
+    def _parse_string(self):
         if self.current_char != '"':
             return None
         startPos = self.pos
@@ -5080,7 +4370,86 @@ class DefinitionParser(BaseParser):
             self.pos += 1
         return self.definition[startPos:self.pos]
 
-    def _parse_literal(self) -> ASTLiteral:
+    def _parse_balanced_token_seq(self, end: List[str]) -> str:
+        # TODO: add handling of string literals and similar
+        brackets = {'(': ')', '[': ']', '{': '}'}
+        startPos = self.pos
+        symbols = []  # type: List[str]
+        while not self.eof:
+            if len(symbols) == 0 and self.current_char in end:
+                break
+            if self.current_char in brackets.keys():
+                symbols.append(brackets[self.current_char])
+            elif len(symbols) > 0 and self.current_char == symbols[-1]:
+                symbols.pop()
+            elif self.current_char in ")]}":
+                self.fail("Unexpected '%s' in balanced-token-seq." % self.current_char)
+            self.pos += 1
+        if self.eof:
+            self.fail("Could not find end of balanced-token-seq starting at %d."
+                      % startPos)
+        return self.definition[startPos:self.pos]
+
+    def _parse_attribute(self) -> Any:
+        self.skip_ws()
+        # try C++11 style
+        startPos = self.pos
+        if self.skip_string_and_ws('['):
+            if not self.skip_string('['):
+                self.pos = startPos
+            else:
+                # TODO: actually implement the correct grammar
+                arg = self._parse_balanced_token_seq(end=[']'])
+                if not self.skip_string_and_ws(']'):
+                    self.fail("Expected ']' in end of attribute.")
+                if not self.skip_string_and_ws(']'):
+                    self.fail("Expected ']' in end of attribute after [[...]")
+                return ASTCPPAttribute(arg)
+
+        # try GNU style
+        if self.skip_word_and_ws('__attribute__'):
+            if not self.skip_string_and_ws('('):
+                self.fail("Expected '(' after '__attribute__'.")
+            if not self.skip_string_and_ws('('):
+                self.fail("Expected '(' after '__attribute__('.")
+            attrs = []
+            while 1:
+                if self.match(_identifier_re):
+                    name = self.matched_text
+                    self.skip_ws()
+                    if self.skip_string_and_ws('('):
+                        self.fail('Parameterized GNU style attribute not yet supported.')
+                    attrs.append(ASTGnuAttribute(name, None))
+                    # TODO: parse arguments for the attribute
+                if self.skip_string_and_ws(','):
+                    continue
+                elif self.skip_string_and_ws(')'):
+                    break
+                else:
+                    self.fail("Expected identifier, ')', or ',' in __attribute__.")
+            if not self.skip_string_and_ws(')'):
+                self.fail("Expected ')' after '__attribute__((...)'")
+            return ASTGnuAttributeList(attrs)
+
+        # try the simple id attributes defined by the user
+        for id in self.config.cpp_id_attributes:
+            if self.skip_word_and_ws(id):
+                return ASTIdAttribute(id)
+
+        # try the paren attributes defined by the user
+        for id in self.config.cpp_paren_attributes:
+            if not self.skip_string_and_ws(id):
+                continue
+            if not self.skip_string('('):
+                self.fail("Expected '(' after user-defined paren-attribute.")
+            arg = self._parse_balanced_token_seq(end=[')'])
+            if not self.skip_string(')'):
+                self.fail("Expected ')' to end user-defined paren-attribute.")
+            return ASTParenAttribute(id, arg)
+
+        return None
+
+    def _parse_literal(self):
         # -> integer-literal
         #  | character-literal
         #  | floating-literal
@@ -5088,15 +4457,6 @@ class DefinitionParser(BaseParser):
         #  | boolean-literal -> "false" | "true"
         #  | pointer-literal -> "nullptr"
         #  | user-defined-literal
-
-        def _udl(literal: ASTLiteral) -> ASTLiteral:
-            if not self.match(udl_identifier_re):
-                return literal
-            # hmm, should we care if it's a keyword?
-            # it looks like GCC does not disallow keywords
-            ident = ASTIdentifier(self.matched_text)
-            return ASTUserDefinedLiteral(literal, ident)
-
         self.skip_ws()
         if self.skip_word('nullptr'):
             return ASTPointerLiteral()
@@ -5104,43 +4464,34 @@ class DefinitionParser(BaseParser):
             return ASTBooleanLiteral(True)
         if self.skip_word('false'):
             return ASTBooleanLiteral(False)
-        pos = self.pos
-        if self.match(float_literal_re):
-            hasSuffix = self.match(float_literal_suffix_re)
-            floatLit = ASTNumberLiteral(self.definition[pos:self.pos])
-            if hasSuffix:
-                return floatLit
-            else:
-                return _udl(floatLit)
-        for regex in [binary_literal_re, hex_literal_re,
-                      integer_literal_re, octal_literal_re]:
+        for regex in [_float_literal_re, _binary_literal_re, _hex_literal_re,
+                      _integer_literal_re, _octal_literal_re]:
+            pos = self.pos
             if self.match(regex):
-                hasSuffix = self.match(integers_literal_suffix_re)
-                intLit = ASTNumberLiteral(self.definition[pos:self.pos])
-                if hasSuffix:
-                    return intLit
-                else:
-                    return _udl(intLit)
+                while self.current_char in 'uUlLfF':
+                    self.pos += 1
+                return ASTNumberLiteral(self.definition[pos:self.pos])
 
         string = self._parse_string()
         if string is not None:
-            return _udl(ASTStringLiteral(string))
+            return ASTStringLiteral(string)
 
         # character-literal
-        if self.match(char_literal_re):
+        if self.match(_char_literal_re):
             prefix = self.last_match.group(1)  # may be None when no prefix
             data = self.last_match.group(2)
             try:
-                charLit = ASTCharLiteral(prefix, data)
+                return ASTCharLiteral(prefix, data)
             except UnicodeDecodeError as e:
                 self.fail("Can not handle character literal. Internal error was: %s" % e)
             except UnsupportedMultiCharacterCharLiteral:
                 self.fail("Can not handle character literal"
                           " resulting in multiple decoded characters.")
-            return _udl(charLit)
+
+        # TODO: user-defined lit
         return None
 
-    def _parse_fold_or_paren_expression(self) -> ASTExpression:
+    def _parse_fold_or_paren_expression(self):
         # "(" expression ")"
         # fold-expression
         # -> ( cast-expression fold-operator ... )
@@ -5175,7 +4526,7 @@ class DefinitionParser(BaseParser):
             self.pos = pos
             # fall back to a paren expression
             try:
-                res = self._parse_expression()
+                res = self._parse_expression(inTemplate=False)
                 self.skip_ws()
                 if not self.skip_string(')'):
                     self.fail("Expected ')' in end of parenthesized expression.")
@@ -5183,7 +4534,7 @@ class DefinitionParser(BaseParser):
                 raise self._make_multi_error([
                     (eFold, "If fold expression"),
                     (eExpr, "If parenthesized expression")
-                ], "Error in fold expression or parenthesized expression.") from eExpr
+                ], "Error in fold expression or parenthesized expression.")
             return ASTParenExpr(res)
         # now it definitely is a fold expression
         if self.skip_string(')'):
@@ -5199,7 +4550,7 @@ class DefinitionParser(BaseParser):
             self.fail("Expected ')' to end binary fold expression.")
         return ASTFoldExpr(leftExpr, op, rightExpr)
 
-    def _parse_primary_expression(self) -> ASTExpression:
+    def _parse_primary_expression(self):
         # literal
         # "this"
         # lambda-expression
@@ -5207,7 +4558,7 @@ class DefinitionParser(BaseParser):
         # fold-expression
         # id-expression -> we parse this with _parse_nested_name
         self.skip_ws()
-        res: ASTExpression = self._parse_literal()
+        res = self._parse_literal()
         if res is not None:
             return res
         self.skip_ws()
@@ -5217,16 +4568,11 @@ class DefinitionParser(BaseParser):
         res = self._parse_fold_or_paren_expression()
         if res is not None:
             return res
-        nn = self._parse_nested_name()
-        if nn is not None:
-            return ASTIdExpression(nn)
-        return None
+        return self._parse_nested_name()
 
     def _parse_initializer_list(self, name: str, open: str, close: str
-                                ) -> Tuple[List[Union[ASTExpression,
-                                                      ASTBracedInitList]],
-                                           bool]:
-        # Parse open and close with the actual initializer-list in between
+                                ) -> Tuple[List[Any], bool]:
+        # Parse open and close with the actual initializer-list inbetween
         # -> initializer-clause '...'[opt]
         #  | initializer-list ',' initializer-clause '...'[opt]
         self.skip_ws()
@@ -5235,11 +4581,11 @@ class DefinitionParser(BaseParser):
         if self.skip_string(close):
             return [], False
 
-        exprs: List[Union[ASTExpression, ASTBracedInitList]] = []
+        exprs = []
         trailingComma = False
         while True:
             self.skip_ws()
-            expr = self._parse_initializer_clause()
+            expr = self._parse_expression(inTemplate=False)
             self.skip_ws()
             if self.skip_string('...'):
                 exprs.append(ASTPackExpansionExpr(expr))
@@ -5269,12 +4615,6 @@ class DefinitionParser(BaseParser):
             return None
         return ASTParenExprList(exprs)
 
-    def _parse_initializer_clause(self) -> Union[ASTExpression, ASTBracedInitList]:
-        bracedInitList = self._parse_braced_init_list()
-        if bracedInitList is not None:
-            return bracedInitList
-        return self._parse_assignment_expression(inTemplate=False)
-
     def _parse_braced_init_list(self) -> ASTBracedInitList:
         # -> '{' initializer-list ','[opt] '}'
         #  | '{' '}'
@@ -5291,7 +4631,7 @@ class DefinitionParser(BaseParser):
             return paren
         return self._parse_braced_init_list()
 
-    def _parse_postfix_expression(self) -> ASTPostfixExpr:
+    def _parse_postfix_expression(self):
         # -> primary
         #  | postfix "[" expression "]"
         #  | postfix "[" braced-init-list [opt] "]"
@@ -5314,7 +4654,7 @@ class DefinitionParser(BaseParser):
         #  | "typeid" "(" type-id ")"
 
         prefixType = None
-        prefix: Any = None
+        prefix = None  # type: Any
         self.skip_ws()
 
         cast = None
@@ -5325,7 +4665,7 @@ class DefinitionParser(BaseParser):
         if cast is not None:
             prefixType = "cast"
             if not self.skip_string("<"):
-                self.fail("Expected '<' after '%s'." % cast)
+                self.fail("Expected '<' afer '%s'." % cast)
             typ = self._parse_type(False)
             self.skip_ws()
             if not self.skip_string_and_ws(">"):
@@ -5333,8 +4673,8 @@ class DefinitionParser(BaseParser):
             if not self.skip_string("("):
                 self.fail("Expected '(' in '%s'." % cast)
 
-            def parser() -> ASTExpression:
-                return self._parse_expression()
+            def parser():
+                return self._parse_expression(inTemplate=False)
             expr = self._parse_expression_fallback([')'], parser)
             self.skip_ws()
             if not self.skip_string(")"):
@@ -5354,8 +4694,8 @@ class DefinitionParser(BaseParser):
                 self.pos = pos
                 try:
 
-                    def parser() -> ASTExpression:
-                        return self._parse_expression()
+                    def parser():
+                        return self._parse_expression(inTemplate=False)
                     expr = self._parse_expression_fallback([')'], parser)
                     prefix = ASTTypeId(expr, isType=False)
                     if not self.skip_string(')'):
@@ -5367,7 +4707,7 @@ class DefinitionParser(BaseParser):
                     errors = []
                     errors.append((eType, "If type"))
                     errors.append((eExpr, "If expression"))
-                    raise self._make_multi_error(errors, header) from eExpr
+                    raise self._make_multi_error(errors, header)
         else:  # a primary expression or a type
             pos = self.pos
             try:
@@ -5394,15 +4734,15 @@ class DefinitionParser(BaseParser):
                     errors = []
                     errors.append((eOuter, "If primary expression"))
                     errors.append((eInner, "If type"))
-                    raise self._make_multi_error(errors, header) from eInner
+                    raise self._make_multi_error(errors, header)
 
         # and now parse postfixes
-        postFixes: List[ASTPostfixOp] = []
+        postFixes = []  # type: List[Any]
         while True:
             self.skip_ws()
-            if prefixType in ('expr', 'cast', 'typeid'):
+            if prefixType in ['expr', 'cast', 'typeid']:
                 if self.skip_string_and_ws('['):
-                    expr = self._parse_expression()
+                    expr = self._parse_expression(inTemplate=False)
                     self.skip_ws()
                     if not self.skip_string(']'):
                         self.fail("Expected ']' in end of postfix expression.")
@@ -5438,9 +4778,12 @@ class DefinitionParser(BaseParser):
                 postFixes.append(ASTPostfixCallExpr(lst))
                 continue
             break
-        return ASTPostfixExpr(prefix, postFixes)
+        if len(postFixes) == 0:
+            return prefix
+        else:
+            return ASTPostfixExpr(prefix, postFixes)
 
-    def _parse_unary_expression(self) -> ASTExpression:
+    def _parse_unary_expression(self):
         # -> postfix
         #  | "++" cast
         #  | "--" cast
@@ -5456,18 +4799,14 @@ class DefinitionParser(BaseParser):
         self.skip_ws()
         for op in _expression_unary_ops:
             # TODO: hmm, should we be able to backtrack here?
-            if op[0] in 'cn':
-                res = self.skip_word(op)
-            else:
-                res = self.skip_string(op)
-            if res:
+            if self.skip_string(op):
                 expr = self._parse_cast_expression()
                 return ASTUnaryOpExpr(op, expr)
         if self.skip_word_and_ws('sizeof'):
             if self.skip_string_and_ws('...'):
                 if not self.skip_string_and_ws('('):
                     self.fail("Expecting '(' after 'sizeof...'.")
-                if not self.match(identifier_re):
+                if not self.match(_identifier_re):
                     self.fail("Expecting identifier for 'sizeof...'.")
                 ident = ASTIdentifier(self.matched_text)
                 self.skip_ws()
@@ -5493,7 +4832,7 @@ class DefinitionParser(BaseParser):
         if self.skip_word_and_ws('noexcept'):
             if not self.skip_string_and_ws('('):
                 self.fail("Expecting '(' after 'noexcept'.")
-            expr = self._parse_expression()
+            expr = self._parse_expression(inTemplate=False)
             self.skip_ws()
             if not self.skip_string(')'):
                 self.fail("Expecting ')' to end 'noexcept'.")
@@ -5535,7 +4874,7 @@ class DefinitionParser(BaseParser):
             return ASTDeleteExpr(rooted, array, expr)
         return self._parse_postfix_expression()
 
-    def _parse_cast_expression(self) -> ASTExpression:
+    def _parse_cast_expression(self):
         # -> unary  | "(" type-id ")" cast
         pos = self.pos
         self.skip_ws()
@@ -5554,30 +4893,28 @@ class DefinitionParser(BaseParser):
                     errs = []
                     errs.append((exCast, "If type cast expression"))
                     errs.append((exUnary, "If unary expression"))
-                    raise self._make_multi_error(errs,
-                                                 "Error in cast expression.") from exUnary
+                    raise self._make_multi_error(errs, "Error in cast expression.")
         else:
             return self._parse_unary_expression()
 
-    def _parse_logical_or_expression(self, inTemplate: bool) -> ASTExpression:
+    def _parse_logical_or_expression(self, inTemplate):
         # logical-or     = logical-and      ||
         # logical-and    = inclusive-or     &&
         # inclusive-or   = exclusive-or     |
         # exclusive-or   = and              ^
         # and            = equality         &
         # equality       = relational       ==, !=
-        # relational     = shift            <, >, <=, >=, <=>
+        # relational     = shift            <, >, <=, >=
         # shift          = additive         <<, >>
         # additive       = multiplicative   +, -
         # multiplicative = pm               *, /, %
         # pm             = cast             .*, ->*
-        def _parse_bin_op_expr(self: DefinitionParser,
-                               opId: int, inTemplate: bool) -> ASTExpression:
+        def _parse_bin_op_expr(self, opId, inTemplate):
             if opId + 1 == len(_expression_bin_ops):
-                def parser(inTemplate: bool) -> ASTExpression:
+                def parser(inTemplate):
                     return self._parse_cast_expression()
             else:
-                def parser(inTemplate: bool) -> ASTExpression:
+                def parser(inTemplate):
                     return _parse_bin_op_expr(self, opId + 1, inTemplate=inTemplate)
             exprs = []
             ops = []
@@ -5589,12 +4926,8 @@ class DefinitionParser(BaseParser):
                 pos = self.pos
                 oneMore = False
                 for op in _expression_bin_ops[opId]:
-                    if op[0] in 'abcnox':
-                        if not self.skip_word(op):
-                            continue
-                    else:
-                        if not self.skip_string(op):
-                            continue
+                    if not self.skip_string(op):
+                        continue
                     if op == '&' and self.current_char == '&':
                         # don't split the && 'token'
                         self.pos -= 1
@@ -5613,11 +4946,11 @@ class DefinitionParser(BaseParser):
             return ASTBinOpExpr(exprs, ops)
         return _parse_bin_op_expr(self, 0, inTemplate=inTemplate)
 
-    def _parse_conditional_expression_tail(self, orExprHead: Any) -> None:
+    def _parse_conditional_expression_tail(self, orExprHead):
         # -> "?" expression ":" assignment-expression
         return None
 
-    def _parse_assignment_expression(self, inTemplate: bool) -> ASTExpression:
+    def _parse_assignment_expression(self, inTemplate):
         # -> conditional-expression
         #  | logical-or-expression assignment-operator initializer-clause
         #  | throw-expression
@@ -5627,7 +4960,7 @@ class DefinitionParser(BaseParser):
         #     logical-or-expression
         #   | logical-or-expression "?" expression ":" assignment-expression
         #   | logical-or-expression assignment-operator initializer-clause
-        exprs: List[Union[ASTExpression, ASTBracedInitList]] = []
+        exprs = []
         ops = []
         orExpr = self._parse_logical_or_expression(inTemplate=inTemplate)
         exprs.append(orExpr)
@@ -5636,13 +4969,9 @@ class DefinitionParser(BaseParser):
             oneMore = False
             self.skip_ws()
             for op in _expression_assignment_ops:
-                if op[0] in 'anox':
-                    if not self.skip_word(op):
-                        continue
-                else:
-                    if not self.skip_string(op):
-                        continue
-                expr = self._parse_initializer_clause()
+                if not self.skip_string(op):
+                    continue
+                expr = self._parse_logical_or_expression(False)
                 exprs.append(expr)
                 ops.append(op)
                 oneMore = True
@@ -5653,29 +4982,19 @@ class DefinitionParser(BaseParser):
         else:
             return ASTAssignmentExpr(exprs, ops)
 
-    def _parse_constant_expression(self, inTemplate: bool) -> ASTExpression:
+    def _parse_constant_expression(self, inTemplate):
         # -> conditional-expression
         orExpr = self._parse_logical_or_expression(inTemplate=inTemplate)
         # TODO: use _parse_conditional_expression_tail
         return orExpr
 
-    def _parse_expression(self) -> ASTExpression:
+    def _parse_expression(self, inTemplate):
         # -> assignment-expression
-        #  | expression "," assignment-expression
-        exprs = [self._parse_assignment_expression(inTemplate=False)]
-        while True:
-            self.skip_ws()
-            if not self.skip_string(','):
-                break
-            exprs.append(self._parse_assignment_expression(inTemplate=False))
-        if len(exprs) == 1:
-            return exprs[0]
-        else:
-            return ASTCommaExpr(exprs)
+        #  | expression "," assignment-expresion
+        # TODO: actually parse the second production
+        return self._parse_assignment_expression(inTemplate=inTemplate)
 
-    def _parse_expression_fallback(self, end: List[str],
-                                   parser: Callable[[], ASTExpression],
-                                   allow: bool = True) -> ASTExpression:
+    def _parse_expression_fallback(self, end, parser, allow=True):
         # Stupidly "parse" an expression.
         # 'end' should be a list of characters which ends the expression.
 
@@ -5700,7 +5019,7 @@ class DefinitionParser(BaseParser):
         else:
             # TODO: add handling of more bracket-like things, and quote handling
             brackets = {'(': ')', '{': '}', '[': ']', '<': '>'}
-            symbols: List[str] = []
+            symbols = []  # type: List[str]
             while not self.eof:
                 if (len(symbols) == 0 and self.current_char in end):
                     break
@@ -5715,12 +5034,10 @@ class DefinitionParser(BaseParser):
             value = self.definition[startPos:self.pos].strip()
         return ASTFallbackExpr(value.strip())
 
-    # ==========================================================================
-
     def _parse_operator(self) -> ASTOperator:
         self.skip_ws()
         # adapted from the old code
-        # yay, a regular operator definition
+        # thank god, a regular operator definition
         if self.match(_operator_re):
             return ASTOperatorBuildIn(self.matched_text)
 
@@ -5739,7 +5056,7 @@ class DefinitionParser(BaseParser):
         # user-defined literal?
         if self.skip_string('""'):
             self.skip_ws()
-            if not self.match(identifier_re):
+            if not self.match(_identifier_re):
                 self.fail("Expected user-defined literal suffix.")
             identifier = ASTIdentifier(self.matched_text)
             return ASTOperatorLiteral(identifier)
@@ -5750,21 +5067,13 @@ class DefinitionParser(BaseParser):
         return ASTOperatorType(type)
 
     def _parse_template_argument_list(self) -> ASTTemplateArgs:
-        # template-argument-list: (but we include the < and > here
-        #    template-argument ...[opt]
-        #    template-argument-list, template-argument ...[opt]
-        # template-argument:
-        #    constant-expression
-        #    type-id
-        #    id-expression
         self.skip_ws()
         if not self.skip_string_and_ws('<'):
             return None
         if self.skip_string('>'):
-            return ASTTemplateArgs([], False)
+            return ASTTemplateArgs([])
         prevErrors = []
-        templateArgs: List[Union[ASTType, ASTTemplateArgConstant]] = []
-        packExpansion = False
+        templateArgs = []  # type: List
         while 1:
             pos = self.pos
             parsedComma = False
@@ -5772,51 +5081,41 @@ class DefinitionParser(BaseParser):
             try:
                 type = self._parse_type(named=False)
                 self.skip_ws()
-                if self.skip_string_and_ws('...'):
-                    packExpansion = True
-                    parsedEnd = True
-                    if not self.skip_string('>'):
-                        self.fail('Expected ">" after "..." in template argument list.')
-                elif self.skip_string('>'):
+                if self.skip_string('>'):
                     parsedEnd = True
                 elif self.skip_string(','):
                     parsedComma = True
                 else:
-                    self.fail('Expected "...>", ">" or "," in template argument list.')
+                    self.fail('Expected ">" or "," in template argument list.')
                 templateArgs.append(type)
             except DefinitionError as e:
                 prevErrors.append((e, "If type argument"))
                 self.pos = pos
                 try:
-                    value = self._parse_constant_expression(inTemplate=True)
+                    def parser():
+                        return self._parse_constant_expression(inTemplate=True)
+                    value = self._parse_expression_fallback([',', '>'], parser)
                     self.skip_ws()
-                    if self.skip_string_and_ws('...'):
-                        packExpansion = True
-                        parsedEnd = True
-                        if not self.skip_string('>'):
-                            self.fail('Expected ">" after "..." in template argument list.')
-                    elif self.skip_string('>'):
+                    if self.skip_string('>'):
                         parsedEnd = True
                     elif self.skip_string(','):
                         parsedComma = True
                     else:
-                        self.fail('Expected "...>", ">" or "," in template argument list.')
+                        self.fail('Expected ">" or "," in template argument list.')
                     templateArgs.append(ASTTemplateArgConstant(value))
                 except DefinitionError as e:
                     self.pos = pos
                     prevErrors.append((e, "If non-type argument"))
                     header = "Error in parsing template argument list."
-                    raise self._make_multi_error(prevErrors, header) from e
+                    raise self._make_multi_error(prevErrors, header)
             if parsedEnd:
                 assert not parsedComma
                 break
-            else:
-                assert not packExpansion
-        return ASTTemplateArgs(templateArgs, packExpansion)
+        return ASTTemplateArgs(templateArgs)
 
     def _parse_nested_name(self, memberPointer: bool = False) -> ASTNestedName:
-        names: List[ASTNestedNameElement] = []
-        templates: List[bool] = []
+        names = []  # type: List[Any]
+        templates = []  # type: List[bool]
 
         self.skip_ws()
         rooted = False
@@ -5829,11 +5128,11 @@ class DefinitionParser(BaseParser):
             else:
                 template = False
             templates.append(template)
-            identOrOp: Union[ASTIdentifier, ASTOperator] = None
+            identOrOp = None  # type: Union[ASTIdentifier, ASTOperator]
             if self.skip_word_and_ws('operator'):
                 identOrOp = self._parse_operator()
             else:
-                if not self.match(identifier_re):
+                if not self.match(_identifier_re):
                     if memberPointer and len(names) > 0:
                         templates.pop()
                         break
@@ -5862,104 +5161,34 @@ class DefinitionParser(BaseParser):
                 break
         return ASTNestedName(names, templates, rooted)
 
-    # ==========================================================================
-
-    def _parse_simple_type_specifiers(self) -> ASTTrailingTypeSpecFundamental:
-        modifier: Optional[str] = None
-        signedness: Optional[str] = None
-        width: List[str] = []
-        typ: Optional[str] = None
-        names: List[str] = []  # the parsed sequence
-
+    def _parse_trailing_type_spec(self) -> Any:
+        # fundemental types
         self.skip_ws()
-        while self.match(_simple_type_specifiers_re):
-            t = self.matched_text
-            names.append(t)
-            if t in ('auto', 'void', 'bool',
-                     'char', 'wchar_t', 'char8_t', 'char16_t', 'char32_t',
-                     'int', '__int64', '__int128',
-                     'float', 'double',
-                     '__float80', '_Float64x', '__float128', '_Float128'):
-                if typ is not None:
-                    self.fail("Can not have both {} and {}.".format(t, typ))
-                typ = t
-            elif t in ('signed', 'unsigned'):
-                if signedness is not None:
-                    self.fail("Can not have both {} and {}.".format(t, signedness))
-                signedness = t
-            elif t == 'short':
-                if len(width) != 0:
-                    self.fail("Can not have both {} and {}.".format(t, width[0]))
-                width.append(t)
-            elif t == 'long':
-                if len(width) != 0 and width[0] != 'long':
-                    self.fail("Can not have both {} and {}.".format(t, width[0]))
-                width.append(t)
-            elif t in ('_Imaginary', '_Complex'):
-                if modifier is not None:
-                    self.fail("Can not have both {} and {}.".format(t, modifier))
-                modifier = t
-            self.skip_ws()
-        if len(names) == 0:
-            return None
+        for t in self._simple_fundemental_types:
+            if self.skip_word(t):
+                return ASTTrailingTypeSpecFundamental(t)
 
-        if typ in ('auto', 'void', 'bool',
-                   'wchar_t', 'char8_t', 'char16_t', 'char32_t',
-                   '__float80', '_Float64x', '__float128', '_Float128'):
-            if modifier is not None:
-                self.fail("Can not have both {} and {}.".format(typ, modifier))
-            if signedness is not None:
-                self.fail("Can not have both {} and {}.".format(typ, signedness))
-            if len(width) != 0:
-                self.fail("Can not have both {} and {}.".format(typ, ' '.join(width)))
-        elif typ == 'char':
-            if modifier is not None:
-                self.fail("Can not have both {} and {}.".format(typ, modifier))
-            if len(width) != 0:
-                self.fail("Can not have both {} and {}.".format(typ, ' '.join(width)))
-        elif typ == 'int':
-            if modifier is not None:
-                self.fail("Can not have both {} and {}.".format(typ, modifier))
-        elif typ in ('__int64', '__int128'):
-            if modifier is not None:
-                self.fail("Can not have both {} and {}.".format(typ, modifier))
-            if len(width) != 0:
-                self.fail("Can not have both {} and {}.".format(typ, ' '.join(width)))
-        elif typ == 'float':
-            if signedness is not None:
-                self.fail("Can not have both {} and {}.".format(typ, signedness))
-            if len(width) != 0:
-                self.fail("Can not have both {} and {}.".format(typ, ' '.join(width)))
-        elif typ == 'double':
-            if signedness is not None:
-                self.fail("Can not have both {} and {}.".format(typ, signedness))
-            if len(width) > 1:
-                self.fail("Can not have both {} and {}.".format(typ, ' '.join(width)))
-            if len(width) == 1 and width[0] != 'long':
-                self.fail("Can not have both {} and {}.".format(typ, ' '.join(width)))
-        elif typ is None:
-            if modifier is not None:
-                self.fail("Can not have {} without a floating point type.".format(modifier))
-        else:
-            assert False, "Unhandled type {}".format(typ)
-
-        canonNames: List[str] = []
-        if modifier is not None:
-            canonNames.append(modifier)
-        if signedness is not None:
-            canonNames.append(signedness)
-        canonNames.extend(width)
-        if typ is not None:
-            canonNames.append(typ)
-        return ASTTrailingTypeSpecFundamental(names, canonNames)
-
-    def _parse_trailing_type_spec(self) -> ASTTrailingTypeSpec:
-        # fundamental types, https://en.cppreference.com/w/cpp/language/type
-        # and extensions
-        self.skip_ws()
-        res = self._parse_simple_type_specifiers()
-        if res is not None:
-            return res
+        # TODO: this could/should be more strict
+        elements = []
+        if self.skip_word_and_ws('signed'):
+            elements.append('signed')
+        elif self.skip_word_and_ws('unsigned'):
+            elements.append('unsigned')
+        while 1:
+            if self.skip_word_and_ws('short'):
+                elements.append('short')
+            elif self.skip_word_and_ws('long'):
+                elements.append('long')
+            else:
+                break
+        if self.skip_word_and_ws('char'):
+            elements.append('char')
+        elif self.skip_word_and_ws('int'):
+            elements.append('int')
+        elif self.skip_word_and_ws('double'):
+            elements.append('double')
+        if len(elements) > 0:
+            return ASTTrailingTypeSpecFundamental(' '.join(elements))
 
         # decltype
         self.skip_ws()
@@ -5970,7 +5199,7 @@ class DefinitionParser(BaseParser):
                 if not self.skip_string(')'):
                     self.fail("Expected ')' after 'decltype(auto'.")
                 return ASTTrailingTypeSpecDecltypeAuto()
-            expr = self._parse_expression()
+            expr = self._parse_expression(inTemplate=False)
             self.skip_ws()
             if not self.skip_string(')'):
                 self.fail("Expected ')' after 'decltype(<expr>'.")
@@ -5979,24 +5208,13 @@ class DefinitionParser(BaseParser):
         # prefixed
         prefix = None
         self.skip_ws()
-        for k in ('class', 'struct', 'enum', 'union', 'typename'):
+        for k in self._prefix_keys:
             if self.skip_word_and_ws(k):
                 prefix = k
                 break
+
         nestedName = self._parse_nested_name()
-        self.skip_ws()
-        placeholderType = None
-        if self.skip_word('auto'):
-            placeholderType = 'auto'
-        elif self.skip_word_and_ws('decltype'):
-            if not self.skip_string_and_ws('('):
-                self.fail("Expected '(' after 'decltype' in placeholder type specifier.")
-            if not self.skip_word_and_ws('auto'):
-                self.fail("Expected 'auto' after 'decltype(' in placeholder type specifier.")
-            if not self.skip_string_and_ws(')'):
-                self.fail("Expected ')' after 'decltype(auto' in placeholder type specifier.")
-            placeholderType = 'decltype(auto)'
-        return ASTTrailingTypeSpecName(prefix, nestedName, placeholderType)
+        return ASTTrailingTypeSpecName(prefix, nestedName)
 
     def _parse_parameters_and_qualifiers(self, paramMode: str) -> ASTParametersQualifiers:
         if paramMode == 'new':
@@ -6004,7 +5222,7 @@ class DefinitionParser(BaseParser):
         self.skip_ws()
         if not self.skip_string('('):
             if paramMode == 'function':
-                self.fail('Expecting "(" in parameters-and-qualifiers.')
+                self.fail('Expecting "(" in parameters_and_qualifiers.')
             else:
                 return None
         args = []
@@ -6017,7 +5235,7 @@ class DefinitionParser(BaseParser):
                     self.skip_ws()
                     if not self.skip_string(')'):
                         self.fail('Expected ")" after "..." in '
-                                  'parameters-and-qualifiers.')
+                                  'parameters_and_qualifiers.')
                     break
                 # note: it seems that function arguments can always be named,
                 # even in function pointers and similar.
@@ -6032,8 +5250,15 @@ class DefinitionParser(BaseParser):
                     break
                 else:
                     self.fail(
-                        'Expecting "," or ")" in parameters-and-qualifiers, '
+                        'Expecting "," or ")" in parameters_and_qualifiers, '
                         'got "%s".' % self.current_char)
+
+        # TODO: why did we have this bail-out?
+        # does it hurt to parse the extra stuff?
+        # it's needed for pointer to member functions
+        if paramMode != 'function' and False:
+            return ASTParametersQualifiers(
+                args, None, None, None, None, None, None, None)
 
         self.skip_ws()
         const = self.skip_word_and_ws('const')
@@ -6048,22 +5273,15 @@ class DefinitionParser(BaseParser):
             refQual = '&'
 
         exceptionSpec = None
+        override = None
+        final = None
+        initializer = None
         self.skip_ws()
         if self.skip_string('noexcept'):
-            if self.skip_string_and_ws('('):
-                expr = self._parse_constant_expression(False)
-                self.skip_ws()
-                if not self.skip_string(')'):
-                    self.fail("Expecting ')' to end 'noexcept'.")
-                exceptionSpec = ASTNoexceptSpec(expr)
-            else:
-                exceptionSpec = ASTNoexceptSpec(None)
-
-        self.skip_ws()
-        if self.skip_string('->'):
-            trailingReturn = self._parse_type(named=False)
-        else:
-            trailingReturn = None
+            exceptionSpec = 'noexcept'
+            self.skip_ws()
+            if self.skip_string('('):
+                self.fail('Parameterised "noexcept" not implemented.')
 
         self.skip_ws()
         override = self.skip_word_and_ws('override')
@@ -6072,17 +5290,8 @@ class DefinitionParser(BaseParser):
             override = self.skip_word_and_ws(
                 'override')  # they can be permuted
 
-        attrs = []
-        while True:
-            attr = self._parse_attribute()
-            if attr is None:
-                break
-            attrs.append(attr)
-
         self.skip_ws()
-        initializer = None
-        # if this is a function pointer we should not swallow an initializer
-        if paramMode == 'function' and self.skip_string('='):
+        if self.skip_string('='):
             self.skip_ws()
             valid = ('0', 'delete', 'default')
             for w in valid:
@@ -6095,8 +5304,8 @@ class DefinitionParser(BaseParser):
                     % '" or "'.join(valid))
 
         return ASTParametersQualifiers(
-            args, volatile, const, refQual, exceptionSpec, trailingReturn,
-            override, final, attrs, initializer)
+            args, volatile, const, refQual, exceptionSpec, override, final,
+            initializer)
 
     def _parse_decl_specs_simple(self, outer: str, typed: bool) -> ASTDeclSpecsSimple:
         """Just parse the simple ones."""
@@ -6104,24 +5313,14 @@ class DefinitionParser(BaseParser):
         threadLocal = None
         inline = None
         virtual = None
-        explicitSpec = None
-        consteval = None
+        explicit = None
         constexpr = None
-        constinit = None
         volatile = None
         const = None
         friend = None
         attrs = []
         while 1:  # accept any permutation of a subset of some decl-specs
             self.skip_ws()
-            if not const and typed:
-                const = self.skip_word('const')
-                if const:
-                    continue
-            if not volatile and typed:
-                volatile = self.skip_word('volatile')
-                if volatile:
-                    continue
             if not storage:
                 if outer in ('member', 'function'):
                     if self.skip_word('static'):
@@ -6137,28 +5336,16 @@ class DefinitionParser(BaseParser):
                 if self.skip_word('register'):
                     storage = 'register'
                     continue
-            if not inline and outer in ('function', 'member'):
-                inline = self.skip_word('inline')
-                if inline:
-                    continue
-            if not constexpr and outer in ('member', 'function'):
-                constexpr = self.skip_word("constexpr")
-                if constexpr:
+            if not threadLocal and outer == 'member':
+                threadLocal = self.skip_word('thread_local')
+                if threadLocal:
                     continue
 
-            if outer == 'member':
-                if not constinit:
-                    constinit = self.skip_word('constinit')
-                    if constinit:
-                        continue
-                if not threadLocal:
-                    threadLocal = self.skip_word('thread_local')
-                    if threadLocal:
-                        continue
             if outer == 'function':
-                if not consteval:
-                    consteval = self.skip_word('consteval')
-                    if consteval:
+                # function-specifiers
+                if not inline:
+                    inline = self.skip_word('inline')
+                    if inline:
                         continue
                 if not friend:
                     friend = self.skip_word('friend')
@@ -6168,28 +5355,31 @@ class DefinitionParser(BaseParser):
                     virtual = self.skip_word('virtual')
                     if virtual:
                         continue
-                if not explicitSpec:
-                    explicit = self.skip_word_and_ws('explicit')
+                if not explicit:
+                    explicit = self.skip_word('explicit')
                     if explicit:
-                        expr: ASTExpression = None
-                        if self.skip_string('('):
-                            expr = self._parse_constant_expression(inTemplate=False)
-                            if not expr:
-                                self.fail("Expected constant expression after '('" +
-                                          " in explicit specifier.")
-                            self.skip_ws()
-                            if not self.skip_string(')'):
-                                self.fail("Expected ')' to end explicit specifier.")
-                        explicitSpec = ASTExplicitSpec(expr)
                         continue
+
+            if not constexpr and outer in ('member', 'function'):
+                constexpr = self.skip_word("constexpr")
+                if constexpr:
+                    continue
+            if not volatile and typed:
+                volatile = self.skip_word('volatile')
+                if volatile:
+                    continue
+            if not const and typed:
+                const = self.skip_word('const')
+                if const:
+                    continue
             attr = self._parse_attribute()
             if attr:
                 attrs.append(attr)
                 continue
             break
         return ASTDeclSpecsSimple(storage, threadLocal, inline, virtual,
-                                  explicitSpec, consteval, constexpr, constinit,
-                                  volatile, const, friend, attrs)
+                                  explicit, constexpr, volatile, const,
+                                  friend, attrs)
 
     def _parse_decl_specs(self, outer: str, typed: bool = True) -> ASTDeclSpecs:
         if outer:
@@ -6230,7 +5420,7 @@ class DefinitionParser(BaseParser):
                 self.pos = pos
                 declId = None
         elif named == 'single':
-            if self.match(identifier_re):
+            if self.match(_identifier_re):
                 identifier = ASTIdentifier(self.matched_text)
                 nne = ASTNestedNameElement(identifier, None)
                 declId = ASTNestedName([nne], [False], rooted=False)
@@ -6253,8 +5443,8 @@ class DefinitionParser(BaseParser):
                     arrayOps.append(ASTArray(None))
                     continue
 
-                def parser() -> ASTExpression:
-                    return self._parse_expression()
+                def parser():
+                    return self._parse_expression(inTemplate=False)
                 value = self._parse_expression_fallback([']'], parser)
                 if not self.skip_string(']'):
                     self.fail("Expected ']' in end of array operator.")
@@ -6274,8 +5464,7 @@ class DefinitionParser(BaseParser):
                                           paramQual=paramQual)
 
     def _parse_declarator(self, named: Union[bool, str], paramMode: str,
-                          typed: bool = True
-                          ) -> ASTDeclarator:
+                          typed: bool = True) -> Any:
         # 'typed' here means 'parse return type stuff'
         if paramMode not in ('type', 'function', 'operatorCast', 'new'):
             raise Exception(
@@ -6316,42 +5505,6 @@ class DefinitionParser(BaseParser):
         if typed and self.skip_string("..."):
             next = self._parse_declarator(named, paramMode, False)
             return ASTDeclaratorParamPack(next=next)
-        if typed and self.current_char == '(':  # note: peeking, not skipping
-            if paramMode == "operatorCast":
-                # TODO: we should be able to parse cast operators which return
-                # function pointers. For now, just hax it and ignore.
-                return ASTDeclaratorNameParamQual(declId=None, arrayOps=[],
-                                                  paramQual=None)
-            # maybe this is the beginning of params and quals,try that first,
-            # otherwise assume it's noptr->declarator > ( ptr-declarator )
-            pos = self.pos
-            try:
-                # assume this is params and quals
-                res = self._parse_declarator_name_suffix(named, paramMode,
-                                                         typed)
-                return res
-            except DefinitionError as exParamQual:
-                prevErrors.append((exParamQual,
-                                   "If declarator-id with parameters-and-qualifiers"))
-                self.pos = pos
-                try:
-                    assert self.current_char == '('
-                    self.skip_string('(')
-                    # TODO: hmm, if there is a name, it must be in inner, right?
-                    # TODO: hmm, if there must be parameters, they must be
-                    #       inside, right?
-                    inner = self._parse_declarator(named, paramMode, typed)
-                    if not self.skip_string(')'):
-                        self.fail("Expected ')' in \"( ptr-declarator )\"")
-                    next = self._parse_declarator(named=False,
-                                                  paramMode="type",
-                                                  typed=typed)
-                    return ASTDeclaratorParen(inner=inner, next=next)
-                except DefinitionError as exNoPtrParen:
-                    self.pos = pos
-                    prevErrors.append((exNoPtrParen, "If parenthesis in noptr-declarator"))
-                    header = "Error in declarator"
-                    raise self._make_multi_error(prevErrors, header) from exNoPtrParen
         if typed:  # pointer to member
             pos = self.pos
             try:
@@ -6378,19 +5531,49 @@ class DefinitionParser(BaseParser):
                     break
                 next = self._parse_declarator(named, paramMode, typed)
                 return ASTDeclaratorMemPtr(name, const, volatile, next=next)
+        if typed and self.current_char == '(':  # note: peeking, not skipping
+            if paramMode == "operatorCast":
+                # TODO: we should be able to parse cast operators which return
+                # function pointers. For now, just hax it and ignore.
+                return ASTDeclaratorNameParamQual(declId=None, arrayOps=[],
+                                                  paramQual=None)
+            # maybe this is the beginning of params and quals,try that first,
+            # otherwise assume it's noptr->declarator > ( ptr-declarator )
+            pos = self.pos
+            try:
+                # assume this is params and quals
+                res = self._parse_declarator_name_suffix(named, paramMode,
+                                                         typed)
+                return res
+            except DefinitionError as exParamQual:
+                prevErrors.append((exParamQual, "If declId, parameters, and qualifiers"))
+                self.pos = pos
+                try:
+                    assert self.current_char == '('
+                    self.skip_string('(')
+                    # TODO: hmm, if there is a name, it must be in inner, right?
+                    # TODO: hmm, if there must be parameters, they must b
+                    # inside, right?
+                    inner = self._parse_declarator(named, paramMode, typed)
+                    if not self.skip_string(')'):
+                        self.fail("Expected ')' in \"( ptr-declarator )\"")
+                    next = self._parse_declarator(named=False,
+                                                  paramMode="type",
+                                                  typed=typed)
+                    return ASTDeclaratorParen(inner=inner, next=next)
+                except DefinitionError as exNoPtrParen:
+                    self.pos = pos
+                    prevErrors.append((exNoPtrParen, "If parenthesis in noptr-declarator"))
+                    header = "Error in declarator"
+                    raise self._make_multi_error(prevErrors, header)
         pos = self.pos
         try:
-            res = self._parse_declarator_name_suffix(named, paramMode, typed)
-            # this is a heuristic for error messages, for when there is a < after a
-            # nested name, but it was not a successful template argument list
-            if self.current_char == '<':
-                self.otherErrors.append(self._make_multi_error(prevErrors, ""))
-            return res
+            return self._parse_declarator_name_suffix(named, paramMode, typed)
         except DefinitionError as e:
             self.pos = pos
             prevErrors.append((e, "If declarator-id"))
-            header = "Error in declarator or parameters-and-qualifiers"
-            raise self._make_multi_error(prevErrors, header) from e
+            header = "Error in declarator or parameters and qualifiers"
+            raise self._make_multi_error(prevErrors, header)
 
     def _parse_initializer(self, outer: str = None, allowFallback: bool = True
                            ) -> ASTInitializer:
@@ -6425,7 +5608,7 @@ class DefinitionParser(BaseParser):
             return ASTInitializer(bracedInit)
 
         if outer == 'member':
-            fallbackEnd: List[str] = []
+            fallbackEnd = []  # type: List[str]
         elif outer == 'templateParam':
             fallbackEnd = [',', '>']
         elif outer is None:  # function parameter
@@ -6436,7 +5619,7 @@ class DefinitionParser(BaseParser):
 
         inTemplate = outer == 'templateParam'
 
-        def parser() -> ASTExpression:
+        def parser():
             return self._parse_assignment_expression(inTemplate=inTemplate)
         value = self._parse_expression_fallback(fallbackEnd, parser, allow=allowFallback)
         return ASTInitializer(value)
@@ -6454,10 +5637,11 @@ class DefinitionParser(BaseParser):
                 raise Exception('Internal error, unknown outer "%s".' % outer)
             if outer != 'operatorCast':
                 assert named
+
         if outer in ('type', 'function'):
             # We allow type objects to just be a name.
             # Some functions don't have normal return types: constructors,
-            # destructors, cast operators
+            # destrutors, cast operators
             prevErrors = []
             startPos = self.pos
             # first try without the type
@@ -6465,7 +5649,7 @@ class DefinitionParser(BaseParser):
                 declSpecs = self._parse_decl_specs(outer=outer, typed=False)
                 decl = self._parse_declarator(named=True, paramMode=outer,
                                               typed=False)
-                self.assert_end(allowSemicolon=True)
+                self.assert_end()
             except DefinitionError as exUntyped:
                 if outer == 'type':
                     desc = "If just a name"
@@ -6498,7 +5682,7 @@ class DefinitionParser(BaseParser):
                             header = "Error when parsing function declaration."
                         else:
                             assert False
-                        raise self._make_multi_error(prevErrors, header) from exTyped
+                        raise self._make_multi_error(prevErrors, header)
                     else:
                         # For testing purposes.
                         # do it again to get the proper traceback (how do you
@@ -6511,7 +5695,7 @@ class DefinitionParser(BaseParser):
                                                       typed=typed)
         else:
             paramMode = 'type'
-            if outer == 'member':
+            if outer == 'member':  # i.e., member
                 named = True
             elif outer == 'operatorCast':
                 paramMode = 'operatorCast'
@@ -6522,9 +5706,7 @@ class DefinitionParser(BaseParser):
             decl = self._parse_declarator(named=named, paramMode=paramMode)
         return ASTType(declSpecs, decl)
 
-    def _parse_type_with_init(
-            self, named: Union[bool, str],
-            outer: str) -> Union[ASTTypeWithInit, ASTTemplateParamConstrainedTypeWithInit]:
+    def _parse_type_with_init(self, named: Union[bool, str], outer: str) -> Any:
         if outer:
             assert outer in ('type', 'member', 'function', 'templateParam')
         type = self._parse_type(outer=outer, named=named)
@@ -6561,11 +5743,11 @@ class DefinitionParser(BaseParser):
             if eExpr is None:
                 raise eType
             errs = []
-            errs.append((eExpr, "If default template argument is an expression"))
-            errs.append((eType, "If default template argument is a type"))
+            errs.append((eExpr, "If default is an expression"))
+            errs.append((eType, "If default is a type"))
             msg = "Error in non-type template parameter"
-            msg += " or constrained template parameter."
-            raise self._make_multi_error(errs, msg) from eType
+            msg += " or constrianted template paramter."
+            raise self._make_multi_error(errs, msg)
 
     def _parse_type_using(self) -> ASTTypeUsing:
         name = self._parse_nested_name()
@@ -6582,12 +5764,6 @@ class DefinitionParser(BaseParser):
         return ASTConcept(nestedName, initializer)
 
     def _parse_class(self) -> ASTClass:
-        attrs = []
-        while 1:
-            attr = self._parse_attribute()
-            if attr is None:
-                break
-            attrs.append(attr)
         name = self._parse_nested_name()
         self.skip_ws()
         final = self.skip_word_and_ws('final')
@@ -6615,33 +5791,21 @@ class DefinitionParser(BaseParser):
                     continue
                 else:
                     break
-        return ASTClass(name, final, bases, attrs)
+        return ASTClass(name, final, bases)
 
     def _parse_union(self) -> ASTUnion:
-        attrs = []
-        while 1:
-            attr = self._parse_attribute()
-            if attr is None:
-                break
-            attrs.append(attr)
         name = self._parse_nested_name()
-        return ASTUnion(name, attrs)
+        return ASTUnion(name)
 
     def _parse_enum(self) -> ASTEnum:
         scoped = None  # is set by CPPEnumObject
-        attrs = []
-        while 1:
-            attr = self._parse_attribute()
-            if attr is None:
-                break
-            attrs.append(attr)
         self.skip_ws()
         name = self._parse_nested_name()
         self.skip_ws()
         underlyingType = None
         if self.skip_string(':'):
             underlyingType = self._parse_type(named=False)
-        return ASTEnum(name, scoped, underlyingType, attrs)
+        return ASTEnum(name, scoped, underlyingType)
 
     def _parse_enumerator(self) -> ASTEnumerator:
         name = self._parse_nested_name()
@@ -6650,27 +5814,30 @@ class DefinitionParser(BaseParser):
         if self.skip_string('='):
             self.skip_ws()
 
-            def parser() -> ASTExpression:
+            def parser():
                 return self._parse_constant_expression(inTemplate=False)
             initVal = self._parse_expression_fallback([], parser)
             init = ASTInitializer(initVal)
         return ASTEnumerator(name, init)
 
-    # ==========================================================================
-
-    def _parse_template_parameter(self) -> ASTTemplateParam:
+    def _parse_template_parameter_list(self) -> "ASTTemplateParams":
+        # only: '<' parameter-list '>'
+        # we assume that 'template' has just been parsed
+        templateParams = []  # type: List
         self.skip_ws()
-        if self.skip_word('template'):
-            # declare a tenplate template parameter
-            nestedParams = self._parse_template_parameter_list()
-        else:
-            nestedParams = None
-
-        pos = self.pos
-        try:
-            # Unconstrained type parameter or template type parameter
-            key = None
+        if not self.skip_string("<"):
+            self.fail("Expected '<' after 'template'")
+        while 1:
+            prevErrors = []
             self.skip_ws()
+            if self.skip_word('template'):
+                # declare a tenplate template parameter
+                nestedParams = self._parse_template_parameter_list()
+                nestedParams.isNested = True
+            else:
+                nestedParams = None
+            self.skip_ws()
+            key = None
             if self.skip_word_and_ws('typename'):
                 key = 'typename'
             elif self.skip_word_and_ws('class'):
@@ -6678,63 +5845,39 @@ class DefinitionParser(BaseParser):
             elif nestedParams:
                 self.fail("Expected 'typename' or 'class' after "
                           "template template parameter list.")
-            else:
-                self.fail("Expected 'typename' or 'class' in the "
-                          "beginning of template type parameter.")
-            self.skip_ws()
-            parameterPack = self.skip_string('...')
-            self.skip_ws()
-            if self.match(identifier_re):
-                identifier = ASTIdentifier(self.matched_text)
-            else:
-                identifier = None
-            self.skip_ws()
-            if not parameterPack and self.skip_string('='):
-                default = self._parse_type(named=False, outer=None)
-            else:
-                default = None
-                if self.current_char not in ',>':
-                    self.fail('Expected "," or ">" after (template) type parameter.')
-            data = ASTTemplateKeyParamPackIdDefault(key, identifier,
-                                                    parameterPack, default)
-            if nestedParams:
-                return ASTTemplateParamTemplateType(nestedParams, data)
-            else:
-                return ASTTemplateParamType(data)
-        except DefinitionError as eType:
-            if nestedParams:
-                raise
-            try:
-                # non-type parameter or constrained type parameter
-                self.pos = pos
-                param = self._parse_type_with_init('maybe', 'templateParam')
-                return ASTTemplateParamNonType(param)
-            except DefinitionError as eNonType:
-                self.pos = pos
-                header = "Error when parsing template parameter."
-                errs = []
-                errs.append(
-                    (eType, "If unconstrained type parameter or template type parameter"))
-                errs.append(
-                    (eNonType, "If constrained type parameter or non-type parameter"))
-                raise self._make_multi_error(errs, header)
-
-    def _parse_template_parameter_list(self) -> ASTTemplateParams:
-        # only: '<' parameter-list '>'
-        # we assume that 'template' has just been parsed
-        templateParams: List[ASTTemplateParam] = []
-        self.skip_ws()
-        if not self.skip_string("<"):
-            self.fail("Expected '<' after 'template'")
-        while 1:
-            pos = self.pos
-            err = None
-            try:
-                param = self._parse_template_parameter()
+            if key:
+                # declare a type or template type parameter
+                self.skip_ws()
+                parameterPack = self.skip_string('...')
+                self.skip_ws()
+                if self.match(_identifier_re):
+                    identifier = ASTIdentifier(self.matched_text)
+                else:
+                    identifier = None
+                self.skip_ws()
+                if not parameterPack and self.skip_string('='):
+                    default = self._parse_type(named=False, outer=None)
+                else:
+                    default = None
+                data = ASTTemplateKeyParamPackIdDefault(key, identifier,
+                                                        parameterPack, default)
+                if nestedParams:
+                    # template type
+                    param = ASTTemplateParamTemplateType(nestedParams, data)  # type: Any
+                else:
+                    # type
+                    param = ASTTemplateParamType(data)
                 templateParams.append(param)
-            except DefinitionError as eParam:
-                self.pos = pos
-                err = eParam
+            else:
+                # declare a non-type parameter, or constrained type parameter
+                pos = self.pos
+                try:
+                    param = self._parse_type_with_init('maybe', 'templateParam')
+                    templateParams.append(ASTTemplateParamNonType(param))
+                except DefinitionError as e:
+                    msg = "If non-type template parameter or constrained template parameter"
+                    prevErrors.append((e, msg))
+                    self.pos = pos
             self.skip_ws()
             if self.skip_string('>'):
                 return ASTTemplateParams(templateParams)
@@ -6742,17 +5885,13 @@ class DefinitionParser(BaseParser):
                 continue
             else:
                 header = "Error in template parameter list."
-                errs = []
-                if err:
-                    errs.append((err, "If parameter"))
                 try:
-                    self.fail('Expected "," or ">".')
+                    self.fail('Expected "=", ",", or ">".')
                 except DefinitionError as e:
-                    errs.append((e, "If no parameter"))
-                print(errs)
-                raise self._make_multi_error(errs, header)
+                    prevErrors.append((e, ""))
+                raise self._make_multi_error(prevErrors, header)
 
-    def _parse_template_introduction(self) -> ASTTemplateIntroduction:
+    def _parse_template_introduction(self) -> "ASTTemplateIntroduction":
         pos = self.pos
         try:
             concept = self._parse_nested_name()
@@ -6770,7 +5909,7 @@ class DefinitionParser(BaseParser):
             self.skip_ws()
             parameterPack = self.skip_string('...')
             self.skip_ws()
-            if not self.match(identifier_re):
+            if not self.match(_identifier_re):
                 self.fail("Expected identifier in template introduction list.")
             txt_identifier = self.matched_text
             # make sure there isn't a keyword
@@ -6790,70 +5929,16 @@ class DefinitionParser(BaseParser):
                           'Expected ",", or "}".')
         return ASTTemplateIntroduction(concept, params)
 
-    def _parse_requires_clause(self) -> Optional[ASTRequiresClause]:
-        # requires-clause -> 'requires' constraint-logical-or-expression
-        # constraint-logical-or-expression
-        #   -> constraint-logical-and-expression
-        #    | constraint-logical-or-expression '||' constraint-logical-and-expression
-        # constraint-logical-and-expression
-        #   -> primary-expression
-        #    | constraint-logical-and-expression '&&' primary-expression
-        self.skip_ws()
-        if not self.skip_word('requires'):
-            return None
-
-        def parse_and_expr(self: DefinitionParser) -> ASTExpression:
-            andExprs = []
-            ops = []
-            andExprs.append(self._parse_primary_expression())
-            while True:
-                self.skip_ws()
-                oneMore = False
-                if self.skip_string('&&'):
-                    oneMore = True
-                    ops.append('&&')
-                elif self.skip_word('and'):
-                    oneMore = True
-                    ops.append('and')
-                if not oneMore:
-                    break
-                andExprs.append(self._parse_primary_expression())
-            if len(andExprs) == 1:
-                return andExprs[0]
-            else:
-                return ASTBinOpExpr(andExprs, ops)
-
-        orExprs = []
-        ops = []
-        orExprs.append(parse_and_expr(self))
-        while True:
-            self.skip_ws()
-            oneMore = False
-            if self.skip_string('||'):
-                oneMore = True
-                ops.append('||')
-            elif self.skip_word('or'):
-                oneMore = True
-                ops.append('or')
-            if not oneMore:
-                break
-            orExprs.append(parse_and_expr(self))
-        if len(orExprs) == 1:
-            return ASTRequiresClause(orExprs[0])
-        else:
-            return ASTRequiresClause(ASTBinOpExpr(orExprs, ops))
-
     def _parse_template_declaration_prefix(self, objectType: str
-                                           ) -> Optional[ASTTemplateDeclarationPrefix]:
-        templates: List[Union[ASTTemplateParams, ASTTemplateIntroduction]] = []
+                                           ) -> ASTTemplateDeclarationPrefix:
+        templates = []  # type: List[str]
         while 1:
             self.skip_ws()
             # the saved position is only used to provide a better error message
-            params: Union[ASTTemplateParams, ASTTemplateIntroduction] = None
             pos = self.pos
             if self.skip_word("template"):
                 try:
-                    params = self._parse_template_parameter_list()
+                    params = self._parse_template_parameter_list()  # type: Any
                 except DefinitionError as e:
                     if objectType == 'member' and len(templates) == 0:
                         return ASTTemplateDeclarationPrefix(None)
@@ -6905,8 +5990,8 @@ class DefinitionParser(BaseParser):
                 msg += str(nestedName)
                 self.warn(msg)
 
-            newTemplates: List[Union[ASTTemplateParams, ASTTemplateIntroduction]] = []
-            for _i in range(numExtra):
+            newTemplates = []
+            for i in range(numExtra):
                 newTemplates.append(ASTTemplateParams([]))
             if templatePrefix and not isMemberInstantiation:
                 newTemplates.extend(templatePrefix.templates)
@@ -6923,9 +6008,7 @@ class DefinitionParser(BaseParser):
             raise Exception('Internal error, unknown directiveType "%s".' % directiveType)
         visibility = None
         templatePrefix = None
-        requiresClause = None
-        trailingRequiresClause = None
-        declaration: Any = None
+        declaration = None  # type: Any
 
         self.skip_ws()
         if self.match(_visibility_re):
@@ -6933,8 +6016,6 @@ class DefinitionParser(BaseParser):
 
         if objectType in ('type', 'concept', 'member', 'function', 'class'):
             templatePrefix = self._parse_template_declaration_prefix(objectType)
-            if objectType == 'function' and templatePrefix is not None:
-                requiresClause = self._parse_requires_clause()
 
         if objectType == 'type':
             prevErrors = []
@@ -6953,15 +6034,13 @@ class DefinitionParser(BaseParser):
                 self.pos = pos
                 prevErrors.append((e, "If type alias or template alias"))
                 header = "Error in type declaration."
-                raise self._make_multi_error(prevErrors, header) from e
+                raise self._make_multi_error(prevErrors, header)
         elif objectType == 'concept':
             declaration = self._parse_concept()
         elif objectType == 'member':
             declaration = self._parse_type_with_init(named=True, outer='member')
         elif objectType == 'function':
             declaration = self._parse_type(named=True, outer='function')
-            if templatePrefix is not None:
-                trailingRequiresClause = self._parse_requires_clause()
         elif objectType == 'class':
             declaration = self._parse_class()
         elif objectType == 'union':
@@ -6976,11 +6055,8 @@ class DefinitionParser(BaseParser):
                                                           templatePrefix,
                                                           fullSpecShorthand=False,
                                                           isMember=objectType == 'member')
-        self.skip_ws()
-        semicolon = self.skip_string(';')
         return ASTDeclaration(objectType, directiveType, visibility,
-                              templatePrefix, requiresClause, declaration,
-                              trailingRequiresClause, semicolon)
+                              templatePrefix, declaration)
 
     def parse_namespace_object(self) -> ASTNamespace:
         templatePrefix = self._parse_template_declaration_prefix(objectType="namespace")
@@ -6991,7 +6067,7 @@ class DefinitionParser(BaseParser):
         res.objectType = 'namespace'  # type: ignore
         return res
 
-    def parse_xref_object(self) -> Tuple[Union[ASTNamespace, ASTDeclaration], bool]:
+    def parse_xref_object(self) -> Tuple[Any, bool]:
         pos = self.pos
         try:
             templatePrefix = self._parse_template_declaration_prefix(objectType="xref")
@@ -7019,28 +6095,27 @@ class DefinitionParser(BaseParser):
                 errs.append((e1, "If shorthand ref"))
                 errs.append((e2, "If full function ref"))
                 msg = "Error in cross-reference."
-                raise self._make_multi_error(errs, msg) from e2
+                raise self._make_multi_error(errs, msg)
 
-    def parse_expression(self) -> Union[ASTExpression, ASTType]:
+    def parse_expression(self):
         pos = self.pos
         try:
-            expr = self._parse_expression()
+            expr = self._parse_expression(False)
             self.skip_ws()
             self.assert_end()
-            return expr
         except DefinitionError as exExpr:
             self.pos = pos
             try:
-                typ = self._parse_type(False)
+                expr = self._parse_type(False)
                 self.skip_ws()
                 self.assert_end()
-                return typ
             except DefinitionError as exType:
                 header = "Error when parsing (type) expression."
                 errs = []
                 errs.append((exExpr, "If expression"))
                 errs.append((exType, "If type"))
-                raise self._make_multi_error(errs, header) from exType
+                raise self._make_multi_error(errs, header)
+        return expr
 
 
 def _make_phony_error_name() -> ASTNestedName:
@@ -7048,19 +6123,28 @@ def _make_phony_error_name() -> ASTNestedName:
     return ASTNestedName([nne], [False], rooted=False)
 
 
-class CPPObject(ObjectDescription[ASTDeclaration]):
+class CPPObject(ObjectDescription):
     """Description of a C++ language object."""
 
-    doc_field_types: List[Field] = [
+    doc_field_types = [
+        GroupedField('parameter', label=_('Parameters'),
+                     names=('param', 'parameter', 'arg', 'argument'),
+                     can_collapse=True),
         GroupedField('template parameter', label=_('Template Parameters'),
                      names=('tparam', 'template parameter'),
                      can_collapse=True),
+        GroupedField('exceptions', label=_('Throws'), rolename='cpp:class',
+                     names=('throws', 'throw', 'exception'),
+                     can_collapse=True),
+        Field('returnvalue', label=_('Returns'), has_arg=False,
+              names=('returns', 'return')),
     ]
 
-    option_spec: OptionSpec = {
-        'noindexentry': directives.flag,
-        'tparam-line-spec': directives.flag,
-    }
+    option_spec = dict(ObjectDescription.option_spec)
+    option_spec['tparam-line-spec'] = directives.flag
+
+    def warn(self, msg: Union[str, Exception]) -> None:
+        self.state_machine.reporter.warning(msg, line=self.lineno)
 
     def _add_enumerator_to_parent(self, ast: ASTDeclaration) -> None:
         assert ast.objectType == 'enumerator'
@@ -7092,8 +6176,7 @@ class CPPObject(ObjectDescription[ASTDeclaration]):
             return
 
         targetSymbol = parentSymbol.parent
-        s = targetSymbol.find_identifier(symbol.identOrOp, matchSelf=False, recurseInAnon=True,
-                                         searchInSiblings=False)
+        s = targetSymbol.find_identifier(symbol.identOrOp, matchSelf=False, recurseInAnon=True)
         if s is not None:
             # something is already declared with that name
             return
@@ -7102,10 +6185,10 @@ class CPPObject(ObjectDescription[ASTDeclaration]):
         Symbol(parent=targetSymbol, identOrOp=symbol.identOrOp,
                templateParams=None, templateArgs=None,
                declaration=declClone,
-               docname=self.env.docname, line=self.get_source_info()[1])
+               docname=self.env.docname)
 
-    def add_target_and_index(self, ast: ASTDeclaration, sig: str,
-                             signode: TextElement) -> None:
+    def add_target_and_index(self, ast: ASTDeclaration, sig: str, signode: desc_signature
+                             ) -> None:
         # general note: name must be lstrip(':')'ed, to remove "::"
         ids = []
         for i in range(1, _max_id + 1):
@@ -7119,9 +6202,8 @@ class CPPObject(ObjectDescription[ASTDeclaration]):
         newestId = ids[0]
         assert newestId  # shouldn't be None
         if not re.compile(r'^[a-zA-Z0-9_]*$').match(newestId):
-            logger.warning('Index id generation for C++ object "%s" failed, please '
-                           'report as bug (id=%s).', ast, newestId,
-                           location=self.get_location())
+            self.warn('Index id generation for C++ object "%s" failed, please '
+                      'report as bug (id=%s).' % (ast, newestId))
 
         name = ast.symbol.get_full_nested_name().get_display_string().lstrip(':')
         # Add index entry, but not if it's a declaration inside a concept
@@ -7135,7 +6217,7 @@ class CPPObject(ObjectDescription[ASTDeclaration]):
             if decl.objectType == 'concept':
                 isInConcept = True
                 break
-        if not isInConcept and 'noindexentry' not in self.options:
+        if not isInConcept:
             strippedName = name
             for prefix in self.env.config.cpp_index_common_prefix:
                 if name.startswith(prefix):
@@ -7149,6 +6231,10 @@ class CPPObject(ObjectDescription[ASTDeclaration]):
             names = self.env.domaindata['cpp']['names']
             if name not in names:
                 names[name] = ast.symbol.docname
+                signode['names'].append(name)
+            else:
+                # print("[CPP] non-unique name:", name)
+                pass
             # always add the newest id
             assert newestId
             signode['ids'].append(newestId)
@@ -7158,6 +6244,7 @@ class CPPObject(ObjectDescription[ASTDeclaration]):
                     continue
                 if id not in self.state.document.ids:
                     signode['ids'].append(id)
+            signode['first'] = (not self.names)  # hmm, what is this about?
             self.state.document.note_explicit_target(signode)
 
     @property
@@ -7174,11 +6261,10 @@ class CPPObject(ObjectDescription[ASTDeclaration]):
     def parse_definition(self, parser: DefinitionParser) -> ASTDeclaration:
         return parser.parse_declaration(self.object_type, self.objtype)
 
-    def describe_signature(self, signode: desc_signature,
-                           ast: ASTDeclaration, options: Dict) -> None:
+    def describe_signature(self, signode: desc_signature, ast: Any, options: Dict) -> None:
         ast.describe_signature(signode, 'lastIsName', self.env, options)
 
-    def run(self) -> List[Node]:
+    def run(self):
         env = self.state.document.settings.env  # from ObjectDescription.run
         if 'cpp:parent_symbol' not in env.temp_data:
             root = env.domaindata['cpp']['root_symbol']
@@ -7199,58 +6285,38 @@ class CPPObject(ObjectDescription[ASTDeclaration]):
         parentSymbol = env.temp_data['cpp:parent_symbol']
         parentDecl = parentSymbol.declaration
         if parentDecl is not None and parentDecl.objectType == 'function':
-            msg = "C++ declarations inside functions are not supported." \
-                  " Parent function: {}\nDirective name: {}\nDirective arg: {}"
-            logger.warning(msg.format(
-                str(parentSymbol.get_full_nested_name()),
-                self.name, self.arguments[0]
-            ), location=self.get_location())
+            self.warn("C++ declarations inside functions are not supported." +
+                      " Parent function is " + str(parentSymbol.get_full_nested_name()))
             name = _make_phony_error_name()
             symbol = parentSymbol.add_name(name)
             env.temp_data['cpp:last_symbol'] = symbol
             return []
-        # When multiple declarations are made in the same directive
-        # they need to know about each other to provide symbol lookup for function parameters.
-        # We use last_symbol to store the latest added declaration in a directive.
-        env.temp_data['cpp:last_symbol'] = None
         return super().run()
 
     def handle_signature(self, sig: str, signode: desc_signature) -> ASTDeclaration:
-        parentSymbol: Symbol = self.env.temp_data['cpp:parent_symbol']
+        parentSymbol = self.env.temp_data['cpp:parent_symbol']
 
-        parser = DefinitionParser(sig, location=signode, config=self.env.config)
+        parser = DefinitionParser(sig, self, self.env.config)
         try:
             ast = self.parse_definition(parser)
             parser.assert_end()
         except DefinitionError as e:
-            logger.warning(e, location=signode)
+            self.warn(e)
             # It is easier to assume some phony name than handling the error in
             # the possibly inner declarations.
             name = _make_phony_error_name()
             symbol = parentSymbol.add_name(name)
             self.env.temp_data['cpp:last_symbol'] = symbol
-            raise ValueError from e
+            raise ValueError
 
         try:
-            symbol = parentSymbol.add_declaration(
-                ast, docname=self.env.docname, line=self.get_source_info()[1])
-            # append the new declaration to the sibling list
-            assert symbol.siblingAbove is None
-            assert symbol.siblingBelow is None
-            symbol.siblingAbove = self.env.temp_data['cpp:last_symbol']
-            if symbol.siblingAbove is not None:
-                assert symbol.siblingAbove.siblingBelow is None
-                symbol.siblingAbove.siblingBelow = symbol
+            symbol = parentSymbol.add_declaration(ast, docname=self.env.docname)
             self.env.temp_data['cpp:last_symbol'] = symbol
         except _DuplicateSymbolError as e:
             # Assume we are actually in the old symbol,
             # instead of the newly created duplicate.
             self.env.temp_data['cpp:last_symbol'] = e.symbol
-            msg = __("Duplicate C++ declaration, also defined at %s:%s.\n"
-                     "Declaration is '.. cpp:%s:: %s'.")
-            msg = msg % (e.symbol.docname, e.symbol.line,
-                         self.display_object_type, sig)
-            logger.warning(msg, location=signode)
+            self.warn("Duplicate declaration, %s" % sig)
 
         if ast.objectType == 'enumerator':
             self._add_enumerator_to_parent(ast)
@@ -7263,10 +6329,10 @@ class CPPObject(ObjectDescription[ASTDeclaration]):
         return ast
 
     def before_content(self) -> None:
-        lastSymbol: Symbol = self.env.temp_data['cpp:last_symbol']
+        lastSymbol = self.env.temp_data['cpp:last_symbol']
         assert lastSymbol
         self.oldParentSymbol = self.env.temp_data['cpp:parent_symbol']
-        self.oldParentKey: LookupKey = self.env.ref_context['cpp:parent_key']
+        self.oldParentKey = self.env.ref_context['cpp:parent_key']
         self.env.temp_data['cpp:parent_symbol'] = lastSymbol
         self.env.ref_context['cpp:parent_key'] = lastSymbol.get_lookup_key()
 
@@ -7290,26 +6356,12 @@ class CPPMemberObject(CPPObject):
 class CPPFunctionObject(CPPObject):
     object_type = 'function'
 
-    doc_field_types = CPPObject.doc_field_types + [
-        GroupedField('parameter', label=_('Parameters'),
-                     names=('param', 'parameter', 'arg', 'argument'),
-                     can_collapse=True),
-        GroupedField('exceptions', label=_('Throws'), rolename='expr',
-                     names=('throws', 'throw', 'exception'),
-                     can_collapse=True),
-        GroupedField('retval', label=_('Return values'),
-                     names=('retvals', 'retval'),
-                     can_collapse=True),
-        Field('returnvalue', label=_('Returns'), has_arg=False,
-              names=('returns', 'return')),
-    ]
-
 
 class CPPClassObject(CPPObject):
     object_type = 'class'
 
     @property
-    def display_object_type(self) -> str:
+    def display_object_type(self):
         # the distinction between class and struct is only cosmetic
         assert self.objtype in ('class', 'struct')
         return self.objtype
@@ -7337,22 +6389,23 @@ class CPPNamespaceObject(SphinxDirective):
     required_arguments = 1
     optional_arguments = 0
     final_argument_whitespace = True
-    option_spec: OptionSpec = {}
+    option_spec = {}  # type: Dict
+
+    def warn(self, msg: Union[str, Exception]) -> None:
+        self.state_machine.reporter.warning(msg, line=self.lineno)
 
     def run(self) -> List[Node]:
         rootSymbol = self.env.domaindata['cpp']['root_symbol']
         if self.arguments[0].strip() in ('NULL', '0', 'nullptr'):
             symbol = rootSymbol
-            stack: List[Symbol] = []
+            stack = []  # type: List[Symbol]
         else:
-            parser = DefinitionParser(self.arguments[0],
-                                      location=self.get_location(),
-                                      config=self.config)
+            parser = DefinitionParser(self.arguments[0], self, self.config)
             try:
                 ast = parser.parse_namespace_object()
                 parser.assert_end()
             except DefinitionError as e:
-                logger.warning(e, location=self.get_location())
+                self.warn(e)
                 name = _make_phony_error_name()
                 ast = ASTNamespace(name, None)
             symbol = rootSymbol.add_name(ast.nestedName, ast.templatePrefix)
@@ -7368,19 +6421,20 @@ class CPPNamespacePushObject(SphinxDirective):
     required_arguments = 1
     optional_arguments = 0
     final_argument_whitespace = True
-    option_spec: OptionSpec = {}
+    option_spec = {}  # type: Dict
+
+    def warn(self, msg: Union[str, Exception]) -> None:
+        self.state_machine.reporter.warning(msg, line=self.lineno)
 
     def run(self) -> List[Node]:
         if self.arguments[0].strip() in ('NULL', '0', 'nullptr'):
             return []
-        parser = DefinitionParser(self.arguments[0],
-                                  location=self.get_location(),
-                                  config=self.config)
+        parser = DefinitionParser(self.arguments[0], self, self.config)
         try:
             ast = parser.parse_namespace_object()
             parser.assert_end()
         except DefinitionError as e:
-            logger.warning(e, location=self.get_location())
+            self.warn(e)
             name = _make_phony_error_name()
             ast = ASTNamespace(name, None)
         oldParent = self.env.temp_data.get('cpp:parent_symbol', None)
@@ -7400,13 +6454,15 @@ class CPPNamespacePopObject(SphinxDirective):
     required_arguments = 0
     optional_arguments = 0
     final_argument_whitespace = True
-    option_spec: OptionSpec = {}
+    option_spec = {}  # type: Dict
+
+    def warn(self, msg: Union[str, Exception]) -> None:
+        self.state_machine.reporter.warning(msg, line=self.lineno)
 
     def run(self) -> List[Node]:
         stack = self.env.temp_data.get('cpp:namespace_stack', None)
         if not stack or len(stack) == 0:
-            logger.warning("C++ namespace pop on empty stack. Defaulting to global scope.",
-                           location=self.get_location())
+            self.warn("C++ namespace pop on empty stack. Defaulting to gobal scope.")
             stack = []
         else:
             stack.pop()
@@ -7421,127 +6477,73 @@ class CPPNamespacePopObject(SphinxDirective):
 
 
 class AliasNode(nodes.Element):
-    def __init__(self, sig: str, aliasOptions: dict,
-                 env: "BuildEnvironment" = None,
-                 parentKey: LookupKey = None) -> None:
+    def __init__(self, sig, env=None, parentKey=None):
         super().__init__()
         self.sig = sig
-        self.aliasOptions = aliasOptions
         if env is not None:
             if 'cpp:parent_symbol' not in env.temp_data:
                 root = env.domaindata['cpp']['root_symbol']
                 env.temp_data['cpp:parent_symbol'] = root
-                env.ref_context['cpp:parent_key'] = root.get_lookup_key()
-            self.parentKey = env.ref_context['cpp:parent_key']
+            self.parentKey = env.temp_data['cpp:parent_symbol'].get_lookup_key()
         else:
             assert parentKey is not None
             self.parentKey = parentKey
 
-    def copy(self) -> 'AliasNode':
-        return self.__class__(self.sig, self.aliasOptions,
-                              env=None, parentKey=self.parentKey)
+    def copy(self):
+        return self.__class__(self.sig, env=None, parentKey=self.parentKey)
 
 
 class AliasTransform(SphinxTransform):
     default_priority = ReferencesResolver.default_priority - 1
 
-    def _render_symbol(self, s: Symbol, maxdepth: int, skipThis: bool,
-                       aliasOptions: dict, renderOptions: dict,
-                       document: Any) -> List[Node]:
-        if maxdepth == 0:
-            recurse = True
-        elif maxdepth == 1:
-            recurse = False
-        else:
-            maxdepth -= 1
-            recurse = True
-
-        nodes: List[Node] = []
-        if not skipThis:
-            signode = addnodes.desc_signature('', '')
-            nodes.append(signode)
-            s.declaration.describe_signature(signode, 'markName', self.env, renderOptions)
-
-        if recurse:
-            if skipThis:
-                childContainer: Union[List[Node], addnodes.desc] = nodes
-            else:
-                content = addnodes.desc_content()
-                desc = addnodes.desc()
-                content.append(desc)
-                desc.document = document
-                desc['domain'] = 'cpp'
-                # 'desctype' is a backwards compatible attribute
-                desc['objtype'] = desc['desctype'] = 'alias'
-                desc['noindex'] = True
-                childContainer = desc
-
-            for sChild in s._children:
-                if sChild.declaration is None:
-                    continue
-                if sChild.declaration.objectType in ("templateParam", "functionParam"):
-                    continue
-                childNodes = self._render_symbol(
-                    sChild, maxdepth=maxdepth, skipThis=False,
-                    aliasOptions=aliasOptions, renderOptions=renderOptions,
-                    document=document)
-                childContainer.extend(childNodes)
-
-            if not skipThis and len(desc.children) != 0:
-                nodes.append(content)
-        return nodes
-
     def apply(self, **kwargs: Any) -> None:
-        for node in self.document.findall(AliasNode):
-            node = cast(AliasNode, node)
+        for node in self.document.traverse(AliasNode):
+            class Warner:
+                def warn(self, msg):
+                    logger.warning(msg, location=node)
+            warner = Warner()
             sig = node.sig
             parentKey = node.parentKey
             try:
-                parser = DefinitionParser(sig, location=node,
-                                          config=self.env.config)
+                parser = DefinitionParser(sig, warner, self.env.config)
                 ast, isShorthand = parser.parse_xref_object()
                 parser.assert_end()
             except DefinitionError as e:
-                logger.warning(e, location=node)
+                warner.warn(e)
                 ast, isShorthand = None, None
 
             if ast is None:
                 # could not be parsed, so stop here
                 signode = addnodes.desc_signature(sig, '')
+                signode['first'] = False
                 signode.clear()
                 signode += addnodes.desc_name(sig, sig)
                 node.replace_self(signode)
                 continue
 
-            rootSymbol: Symbol = self.env.domains['cpp'].data['root_symbol']
-            parentSymbol: Symbol = rootSymbol.direct_lookup(parentKey)
+            rootSymbol = self.env.domains['cpp'].data['root_symbol']
+            parentSymbol = rootSymbol.direct_lookup(parentKey)
             if not parentSymbol:
                 print("Target: ", sig)
                 print("ParentKey: ", parentKey)
                 print(rootSymbol.dump(1))
             assert parentSymbol  # should be there
 
-            symbols: List[Symbol] = []
+            symbols = []  # type: List[Symbol]
             if isShorthand:
-                assert isinstance(ast, ASTNamespace)
-                ns = ast
+                ns = ast  # type: ASTNamespace
                 name = ns.nestedName
                 if ns.templatePrefix:
                     templateDecls = ns.templatePrefix.templates
                 else:
                     templateDecls = []
-                symbols, failReason = parentSymbol.find_name(
-                    nestedName=name,
-                    templateDecls=templateDecls,
-                    typ='any',
-                    templateShorthand=True,
-                    matchSelf=True, recurseInAnon=True,
-                    searchInSiblings=False)
+                symbols = parentSymbol.find_name(name, templateDecls, 'any',
+                                                 templateShorthand=True,
+                                                 matchSelf=True, recurseInAnon=True)
                 if symbols is None:
                     symbols = []
             else:
-                assert isinstance(ast, ASTDeclaration)
-                decl = ast
+                decl = ast  # type: ASTDeclaration
                 name = decl.name
                 s = parentSymbol.find_declaration(decl, 'any',
                                                   templateShorthand=True,
@@ -7553,35 +6555,28 @@ class AliasTransform(SphinxTransform):
 
             if len(symbols) == 0:
                 signode = addnodes.desc_signature(sig, '')
+                signode['first'] = False
                 node.append(signode)
                 signode.clear()
                 signode += addnodes.desc_name(sig, sig)
 
-                logger.warning("Can not find C++ declaration for alias '%s'." % ast,
+                logger.warning("Could not find C++ declaration for alias '%s'." % ast,
                                location=node)
                 node.replace_self(signode)
             else:
                 nodes = []
-                renderOptions = {
-                    'tparam-line-spec': False,
-                }
+                options = dict()
+                options['tparam-line-spec'] = False
                 for s in symbols:
-                    assert s.declaration is not None
-                    res = self._render_symbol(
-                        s, maxdepth=node.aliasOptions['maxdepth'],
-                        skipThis=node.aliasOptions['noroot'],
-                        aliasOptions=node.aliasOptions,
-                        renderOptions=renderOptions,
-                        document=node.document)
-                    nodes.extend(res)
+                    signode = addnodes.desc_signature(sig, '')
+                    signode['first'] = False
+                    nodes.append(signode)
+                    s.declaration.describe_signature(signode, 'markName', self.env, options)
                 node.replace_self(nodes)
 
 
 class CPPAliasObject(ObjectDescription):
-    option_spec: OptionSpec = {
-        'maxdepth': directives.nonnegative_int,
-        'noroot': directives.flag,
-    }
+    option_spec = {}  # type: Dict
 
     def run(self) -> List[Node]:
         """
@@ -7599,21 +6594,12 @@ class CPPAliasObject(ObjectDescription):
         node['domain'] = self.domain
         # 'desctype' is a backwards compatible attribute
         node['objtype'] = node['desctype'] = self.objtype
+        node['noindex'] = True
 
-        self.names: List[str] = []
-        aliasOptions = {
-            'maxdepth': self.options.get('maxdepth', 1),
-            'noroot': 'noroot' in self.options,
-        }
-        if aliasOptions['noroot'] and aliasOptions['maxdepth'] == 1:
-            logger.warning("Error in C++ alias declaration."
-                           " Requested 'noroot' but 'maxdepth' 1."
-                           " When skipping the root declaration,"
-                           " need 'maxdepth' 0 for infinite or at least 2.",
-                           location=self.get_location())
+        self.names = []  # type: List[str]
         signatures = self.get_signatures()
-        for sig in signatures:
-            node.append(AliasNode(sig, aliasOptions, env=self.env))
+        for i, sig in enumerate(signatures):
+            node.append(AliasNode(sig, env=self.env))
 
         contentnode = addnodes.desc_content()
         node.append(contentnode)
@@ -7632,7 +6618,7 @@ class CPPXRefRole(XRefRole):
         if not has_explicit_title:
             # major hax: replace anon names via simple string manipulation.
             # Can this actually fail?
-            title = anon_identifier_re.sub("[anonymous]", str(title))
+            title = _anon_identifier_re.sub("[anonymous]", str(title))
 
         if refnode['reftype'] == 'any':
             # Assume the removal part of fix_parens for :any: refs.
@@ -7654,36 +6640,39 @@ class CPPXRefRole(XRefRole):
         return title, target
 
 
-class CPPExprRole(SphinxRole):
-    def __init__(self, asCode: bool) -> None:
-        super().__init__()
+class CPPExprRole:
+    def __init__(self, asCode):
         if asCode:
             # render the expression as inline code
             self.class_type = 'cpp-expr'
+            self.node_type = nodes.literal  # type: Type[TextElement]
         else:
             # render the expression as inline text
             self.class_type = 'cpp-texpr'
+            self.node_type = nodes.inline
 
-    def run(self) -> Tuple[List[Node], List[system_message]]:
-        text = self.text.replace('\n', ' ')
-        parser = DefinitionParser(text,
-                                  location=self.get_location(),
-                                  config=self.config)
+    def __call__(self, typ, rawtext, text, lineno, inliner, options={}, content=[]):
+        class Warner:
+            def warn(self, msg):
+                inliner.reporter.warning(msg, line=lineno)
+        text = utils.unescape(text).replace('\n', ' ')
+        env = inliner.document.settings.env
+        parser = DefinitionParser(text, Warner(), env.config)
         # attempt to mimic XRefRole classes, except that...
+        classes = ['xref', 'cpp', self.class_type]
         try:
             ast = parser.parse_expression()
         except DefinitionError as ex:
-            logger.warning('Unparseable C++ expression: %r\n%s', text, ex,
-                           location=self.get_location())
+            Warner().warn('Unparseable C++ expression: %r\n%s' % (text, ex))
             # see below
-            return [addnodes.desc_inline('cpp', text, text, classes=[self.class_type])], []
-        parentSymbol = self.env.temp_data.get('cpp:parent_symbol', None)
+            return [self.node_type(text, text, classes=classes)], []
+        parentSymbol = env.temp_data.get('cpp:parent_symbol', None)
         if parentSymbol is None:
-            parentSymbol = self.env.domaindata['cpp']['root_symbol']
+            parentSymbol = env.domaindata['cpp']['root_symbol']
         # ...most if not all of these classes should really apply to the individual references,
         # not the container node
-        signode = addnodes.desc_inline('cpp', classes=[self.class_type])
-        ast.describe_signature(signode, 'markType', self.env, parentSymbol)
+        signode = self.node_type(classes=classes)
+        ast.describe_signature(signode, 'markType', env, parentSymbol)
         return [signode], []
 
 
@@ -7702,18 +6691,14 @@ class CPPDomain(Domain):
     name = 'cpp'
     label = 'C++'
     object_types = {
-        'class':      ObjType(_('class'),      'class', 'struct',   'identifier', 'type'),
-        'union':      ObjType(_('union'),      'union',             'identifier', 'type'),
-        'function':   ObjType(_('function'),   'func',              'identifier', 'type'),
-        'member':     ObjType(_('member'),     'member', 'var',     'identifier'),
-        'type':       ObjType(_('type'),                            'identifier', 'type'),
-        'concept':    ObjType(_('concept'),    'concept',           'identifier'),
-        'enum':       ObjType(_('enum'),       'enum',              'identifier', 'type'),
-        'enumerator': ObjType(_('enumerator'), 'enumerator',        'identifier'),
-        # generated object types
-        'functionParam': ObjType(_('function parameter'),           'identifier', 'member', 'var'),  # noqa
-        'templateParam': ObjType(_('template parameter'),
-                                 'identifier', 'class', 'struct', 'union', 'member', 'var', 'type'),  # noqa
+        'class':      ObjType(_('class'),      'class',             'type', 'identifier'),
+        'union':      ObjType(_('union'),      'union',             'type', 'identifier'),
+        'function':   ObjType(_('function'),   'function',  'func', 'type', 'identifier'),
+        'member':     ObjType(_('member'),     'member',    'var'),
+        'type':       ObjType(_('type'),                            'type', 'identifier'),
+        'concept':    ObjType(_('concept'),    'concept',                   'identifier'),
+        'enum':       ObjType(_('enum'),       'enum',              'type', 'identifier'),
+        'enumerator': ObjType(_('enumerator'), 'enumerator')
     }
 
     directives = {
@@ -7753,7 +6738,7 @@ class CPPDomain(Domain):
         'texpr': CPPExprRole(asCode=False)
     }
     initial_data = {
-        'root_symbol': Symbol(None, None, None, None, None, None, None),
+        'root_symbol': Symbol(None, None, None, None, None, None),
         'names': {}  # full name for indexing -> docname
     }
 
@@ -7795,39 +6780,41 @@ class CPPDomain(Domain):
             print("\tother:")
             print(otherdata['root_symbol'].dump(1))
             print("\tother end")
+            print("merge_domaindata end")
 
         self.data['root_symbol'].merge_with(otherdata['root_symbol'],
                                             docnames, self.env)
         ourNames = self.data['names']
         for name, docname in otherdata['names'].items():
             if docname in docnames:
-                if name not in ourNames:
+                if name in ourNames:
+                    msg = __("Duplicate declaration, also defined in '%s'.\n"
+                             "Name of declaration is '%s'.")
+                    msg = msg % (ourNames[name], name)
+                    logger.warning(msg, location=docname)
+                else:
                     ourNames[name] = docname
-                # no need to warn on duplicates, the symbol merge already does that
-        if Symbol.debug_show_tree:
-            print("\tresult:")
-            print(self.data['root_symbol'].dump(1))
-            print("\tresult end")
-            print("merge_domaindata end")
 
     def _resolve_xref_inner(self, env: BuildEnvironment, fromdocname: str, builder: Builder,
-                            typ: str, target: str, node: pending_xref,
-                            contnode: Element) -> Tuple[Optional[Element], Optional[str]]:
+                            typ: str, target: str, node: pending_xref, contnode: Element,
+                            emitWarnings: bool = True) -> Tuple[Element, str]:
+        class Warner:
+            def warn(self, msg):
+                if emitWarnings:
+                    logger.warning(msg, location=node)
+        warner = Warner()
         # add parens again for those that could be functions
-        if typ in ('any', 'func'):
+        if typ == 'any' or typ == 'func':
             target += '()'
-        parser = DefinitionParser(target, location=node, config=env.config)
+        parser = DefinitionParser(target, warner, env.config)
         try:
             ast, isShorthand = parser.parse_xref_object()
         except DefinitionError as e:
-            # as arg to stop flake8 from complaining
-            def findWarning(e: Exception) -> Tuple[str, Exception]:
+            def findWarning(e):  # as arg to stop flake8 from complaining
                 if typ != 'any' and typ != 'func':
                     return target, e
                 # hax on top of the paren hax to try to get correct errors
-                parser2 = DefinitionParser(target[:-2],
-                                           location=node,
-                                           config=env.config)
+                parser2 = DefinitionParser(target[:-2], warner, env.config)
                 try:
                     parser2.parse_xref_object()
                 except DefinitionError as e2:
@@ -7835,49 +6822,34 @@ class CPPDomain(Domain):
                 # strange, that we don't get the error now, use the original
                 return target, e
             t, ex = findWarning(e)
-            logger.warning('Unparseable C++ cross-reference: %r\n%s', t, ex,
-                           location=node)
+            warner.warn('Unparseable C++ cross-reference: %r\n%s' % (t, ex))
             return None, None
-        parentKey: LookupKey = node.get("cpp:parent_key", None)
+        parentKey = node.get("cpp:parent_key", None)
         rootSymbol = self.data['root_symbol']
         if parentKey:
-            parentSymbol: Symbol = rootSymbol.direct_lookup(parentKey)
+            parentSymbol = rootSymbol.direct_lookup(parentKey)
             if not parentSymbol:
                 print("Target: ", target)
-                print("ParentKey: ", parentKey.data)
+                print("ParentKey: ", parentKey)
                 print(rootSymbol.dump(1))
             assert parentSymbol  # should be there
         else:
             parentSymbol = rootSymbol
 
         if isShorthand:
-            assert isinstance(ast, ASTNamespace)
-            ns = ast
+            ns = ast  # type: ASTNamespace
             name = ns.nestedName
             if ns.templatePrefix:
                 templateDecls = ns.templatePrefix.templates
             else:
                 templateDecls = []
-            # let's be conservative with the sibling lookup for now
-            searchInSiblings = (not name.rooted) and len(name.names) == 1
-            symbols, failReason = parentSymbol.find_name(
-                name, templateDecls, typ,
-                templateShorthand=True,
-                matchSelf=True, recurseInAnon=True,
-                searchInSiblings=searchInSiblings)
-            if symbols is None:
-                if typ == 'identifier':
-                    if failReason == 'templateParamInQualified':
-                        # this is an xref we created as part of a signature,
-                        # so don't warn for names nested in template parameters
-                        raise NoUri(str(name), typ)
-                s = None
-            else:
-                # just refer to the arbitrarily first symbol
-                s = symbols[0]
+            symbols = parentSymbol.find_name(name, templateDecls, typ,
+                                             templateShorthand=True,
+                                             matchSelf=True, recurseInAnon=True)
+            # just refer to the arbitrarily first symbol
+            s = None if symbols is None else symbols[0]
         else:
-            assert isinstance(ast, ASTDeclaration)
-            decl = ast
+            decl = ast  # type: ASTDeclaration
             name = decl.name
             s = parentSymbol.find_declaration(decl, typ,
                                               templateShorthand=True,
@@ -7890,21 +6862,24 @@ class CPPDomain(Domain):
 
         if typ.startswith('cpp:'):
             typ = typ[4:]
+        if typ == 'func':
+            typ = 'function'
         declTyp = s.declaration.objectType
 
-        def checkType() -> bool:
-            if typ == 'any':
+        def checkType():
+            if typ == 'any' or typ == 'identifier':
+                return True
+            if declTyp == 'templateParam':
                 return True
             objtypes = self.objtypes_for_role(typ)
             if objtypes:
                 return declTyp in objtypes
-            print("Type is %s, declaration type is %s" % (typ, declTyp))
+            print("Type is %s, declType is %s" % (typ, declTyp))
             assert False
         if not checkType():
-            logger.warning("cpp:%s targets a %s (%s).",
-                           typ, s.declaration.objectType,
-                           s.get_full_nested_name(),
-                           location=node)
+            warner.warn("cpp:%s targets a %s (%s)."
+                        % (typ, s.declaration.objectType,
+                           s.get_full_nested_name()))
 
         declaration = s.declaration
         if isShorthand:
@@ -7932,10 +6907,10 @@ class CPPDomain(Domain):
                     if env.config.add_function_parentheses and typ == 'any':
                         addParen += 1
                     # and now this stuff for operator()
-                    if (env.config.add_function_parentheses and typ == 'func' and
+                    if (env.config.add_function_parentheses and typ == 'function' and
                             title.endswith('operator()')):
                         addParen += 1
-                    if (typ in ('any', 'func') and
+                    if ((typ == 'any' or typ == 'function') and
                             title.endswith('operator') and
                             displayName.endswith('operator()')):
                         addParen += 1
@@ -7944,7 +6919,7 @@ class CPPDomain(Domain):
                     if env.config.add_function_parentheses:
                         if typ == 'any' and displayName.endswith('()'):
                             addParen += 1
-                        elif typ == 'func':
+                        elif typ == 'function':
                             if title.endswith('()') and not displayName.endswith('()'):
                                 title = title[:-2]
                     else:
@@ -7954,23 +6929,22 @@ class CPPDomain(Domain):
                 title += '()' * addParen
             # and reconstruct the title again
             contnode += nodes.Text(title)
-        res = make_refnode(builder, fromdocname, docname,
-                           declaration.get_newest_id(), contnode, displayName
-                           ), declaration.objectType
-        return res
+        return make_refnode(builder, fromdocname, docname,
+                            declaration.get_newest_id(), contnode, displayName
+                            ), declaration.objectType
 
     def resolve_xref(self, env: BuildEnvironment, fromdocname: str, builder: Builder,
                      typ: str, target: str, node: pending_xref, contnode: Element
-                     ) -> Optional[Element]:
+                     ) -> Element:
         return self._resolve_xref_inner(env, fromdocname, builder, typ,
                                         target, node, contnode)[0]
 
     def resolve_any_xref(self, env: BuildEnvironment, fromdocname: str, builder: Builder,
                          target: str, node: pending_xref, contnode: Element
                          ) -> List[Tuple[str, Element]]:
-        with logging.suppress_logging():
-            retnode, objtype = self._resolve_xref_inner(env, fromdocname, builder,
-                                                        'any', target, node, contnode)
+        retnode, objtype = self._resolve_xref_inner(env, fromdocname, builder,
+                                                    'any', target, node, contnode,
+                                                    emitWarnings=False)
         if retnode:
             if objtype == 'templateParam':
                 return [('cpp:templateParam', retnode)]
@@ -7996,8 +6970,8 @@ class CPPDomain(Domain):
         target = node.get('reftarget', None)
         if target is None:
             return None
-        parentKey: LookupKey = node.get("cpp:parent_key", None)
-        if parentKey is None or len(parentKey.data) <= 0:
+        parentKey = node.get("cpp:parent_key", None)
+        if parentKey is None or len(parentKey) <= 0:
             return None
 
         rootSymbol = self.data['root_symbol']
@@ -8013,19 +6987,9 @@ def setup(app: Sphinx) -> Dict[str, Any]:
     app.add_config_value("cpp_paren_attributes", [], 'env')
     app.add_post_transform(AliasTransform)
 
-    # debug stuff
-    app.add_config_value("cpp_debug_lookup", False, '')
-    app.add_config_value("cpp_debug_show_tree", False, '')
-
-    def initStuff(app):
-        Symbol.debug_lookup = app.config.cpp_debug_lookup
-        Symbol.debug_show_tree = app.config.cpp_debug_show_tree
-        app.config.cpp_index_common_prefix.sort(reverse=True)
-    app.connect("builder-inited", initStuff)
-
     return {
         'version': 'builtin',
-        'env_version': 5,
+        'env_version': 1,
         'parallel_read_safe': True,
         'parallel_write_safe': True,
     }

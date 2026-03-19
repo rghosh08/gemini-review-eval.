@@ -1,4 +1,12 @@
-"""Test the Builder class."""
+"""
+    test_builder
+    ~~~~~~~~
+
+    Test the Builder class.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 import pytest
 
 

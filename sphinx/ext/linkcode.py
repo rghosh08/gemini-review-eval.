@@ -1,4 +1,12 @@
-"""Add external links to module code in Python object descriptions."""
+"""
+    sphinx.ext.linkcode
+    ~~~~~~~~~~~~~~~~~~~
+
+    Add external links to module code in Python object descriptions.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 from typing import Any, Dict, Set
 
@@ -31,9 +39,9 @@ def doctree_read(app: Sphinx, doctree: Node) -> None:
         'js': ['object', 'fullname'],
     }
 
-    for objnode in list(doctree.findall(addnodes.desc)):
+    for objnode in doctree.traverse(addnodes.desc):
         domain = objnode.get('domain')
-        uris: Set[str] = set()
+        uris = set()  # type: Set[str]
         for signode in objnode:
             if not isinstance(signode, addnodes.desc_signature):
                 continue

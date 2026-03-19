@@ -1,11 +1,23 @@
-"""The math domain."""
+"""
+    sphinx.domains.math
+    ~~~~~~~~~~~~~~~~~~~
 
-from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Tuple
+    The math domain.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
+import warnings
+from typing import Any, Dict, Iterable, List, Tuple
 
 from docutils import nodes
-from docutils.nodes import Element, Node, make_id, system_message
+from docutils.nodes import Element, Node, system_message
+from docutils.nodes import make_id
 
+from sphinx.addnodes import math_block as displaymath
 from sphinx.addnodes import pending_xref
+from sphinx.deprecation import RemovedInSphinx40Warning
 from sphinx.domains import Domain
 from sphinx.environment import BuildEnvironment
 from sphinx.locale import __
@@ -13,7 +25,8 @@ from sphinx.roles import XRefRole
 from sphinx.util import logging
 from sphinx.util.nodes import make_refnode
 
-if TYPE_CHECKING:
+if False:
+    # For type annotation
     from sphinx.application import Sphinx
     from sphinx.builders import Builder
 
@@ -33,14 +46,15 @@ class MathDomain(Domain):
     name = 'math'
     label = 'mathematics'
 
-    initial_data: Dict = {
+    initial_data = {
         'objects': {},  # labelid -> (docname, eqno)
         'has_equations': {},  # docname -> bool
-    }
+    }  # type: Dict
     dangling_warnings = {
         'eq': 'equation not found: %(target)s',
     }
     enumerable_nodes = {  # node_class -> (figtype, title_getter)
+        displaymath: ('displaymath', None),
         nodes.math_block: ('displaymath', None),
     }
     roles = {
@@ -70,10 +84,10 @@ class MathDomain(Domain):
         def math_node(node: Node) -> bool:
             return isinstance(node, (nodes.math, nodes.math_block))
 
-        self.data['has_equations'][docname] = any(document.findall(math_node))
+        self.data['has_equations'][docname] = any(document.traverse(math_node))
 
     def clear_doc(self, docname: str) -> None:
-        for equation_id, (doc, _eqno) in list(self.equations.items()):
+        for equation_id, (doc, eqno) in list(self.equations.items()):
             if doc == docname:
                 del self.equations[equation_id]
 
@@ -89,7 +103,7 @@ class MathDomain(Domain):
 
     def resolve_xref(self, env: BuildEnvironment, fromdocname: str, builder: "Builder",
                      typ: str, target: str, node: pending_xref, contnode: Element
-                     ) -> Optional[Element]:
+                     ) -> Element:
         assert typ in ('eq', 'numref')
         docname, number = self.equations.get(target, (None, None))
         if docname:
@@ -128,11 +142,26 @@ class MathDomain(Domain):
     def get_objects(self) -> List:
         return []
 
-    def has_equations(self, docname: str = None) -> bool:
-        if docname:
-            return self.data['has_equations'].get(docname, False)
+    def add_equation(self, env: BuildEnvironment, docname: str, labelid: str) -> int:
+        warnings.warn('MathDomain.add_equation() is deprecated.',
+                      RemovedInSphinx40Warning)
+        if labelid in self.equations:
+            path = env.doc2path(self.equations[labelid][0])
+            msg = __('duplicate label of equation %s, other instance in %s') % (labelid, path)
+            raise UserWarning(msg)
         else:
-            return any(self.data['has_equations'].values())
+            eqno = self.get_next_equation_number(docname)
+            self.equations[labelid] = (docname, eqno)
+            return eqno
+
+    def get_next_equation_number(self, docname: str) -> int:
+        warnings.warn('MathDomain.get_next_equation_number() is deprecated.',
+                      RemovedInSphinx40Warning)
+        targets = [eq for eq in self.equations.values() if eq[0] == docname]
+        return len(targets) + 1
+
+    def has_equations(self) -> bool:
+        return any(self.data['has_equations'].values())
 
 
 def setup(app: "Sphinx") -> Dict[str, Any]:
