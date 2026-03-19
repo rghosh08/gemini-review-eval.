@@ -3,9 +3,9 @@ from __future__ import print_function, division
 from sympy.core.add import Add
 from sympy.core.basic import sympify, cacheit
 from sympy.core.function import Function, ArgumentIndexError
-from sympy.core.numbers import igcdex, Rational
+from sympy.core.numbers import igcdex, Rational, pi
 from sympy.core.singleton import S
-from sympy.core.symbol import Symbol
+from sympy.core.symbol import Symbol, Wild
 from sympy.core.logic import fuzzy_not
 from sympy.functions.combinatorial.factorials import factorial, RisingFactorial
 from sympy.functions.elementary.miscellaneous import sqrt, Min, Max
@@ -62,6 +62,32 @@ class TrigonometricFunction(Function):
         else:
             re, im = self.args[0].as_real_imag()
         return (re, im)
+
+    def _period(self, general_period, symbol=None):
+        f = self.args[0]
+        if symbol is None:
+            symbol = tuple(f.free_symbols)[0]
+
+        if not f.has(symbol):
+            return S.Zero
+
+        if f == symbol:
+            return general_period
+
+        if symbol in f.free_symbols:
+            p, q = Wild('p'), Wild('q')
+            if f.is_Mul:
+                g, h = f.as_independent(symbol)
+                if h == symbol:
+                    return general_period/abs(g)
+
+            if f.is_Add:
+                a, h = f.as_independent(symbol)
+                g, h = h.as_independent(symbol, as_Add=False)
+                if h == symbol:
+                    return general_period/abs(g)
+
+        raise NotImplementedError("Use the periodicity function instead.")
 
 
 def _peeloff_pi(arg):
@@ -216,6 +242,9 @@ class sin(TrigonometricFunction):
     .. [4] http://mathworld.wolfram.com/TrigonometryAngles.html
     """
 
+    def period(self, symbol=None):
+        return self._period(2*pi, symbol)
+
     def fdiff(self, argindex=1):
         if argindex == 1:
             return cos(self.args[0])
@@ -319,6 +348,14 @@ class sin(TrigonometricFunction):
             x = arg.args[0]
             return 1 / (sqrt(1 + 1 / x**2) * x)
 
+        if arg.func is acsc:
+            x = arg.args[0]
+            return 1 / x
+
+        if arg.func is asec:
+            x = arg.args[0]
+            return sqrt(1 - 1 / x**2)
+
     @staticmethod
     @cacheit
     def taylor_term(n, x, *previous_terms):
@@ -346,7 +383,7 @@ class sin(TrigonometricFunction):
             return I*x**-I / 2 - I*x**I /2
 
     def _eval_rewrite_as_cos(self, arg):
-        return -cos(arg + S.Pi/2)
+        return cos(arg - S.Pi / 2, evaluate=False)
 
     def _eval_rewrite_as_tan(self, arg):
         tan_half = tan(S.Half*arg)
@@ -367,6 +404,9 @@ class sin(TrigonometricFunction):
 
     def _eval_rewrite_as_csc(self, arg):
         return 1/csc(arg)
+
+    def _eval_rewrite_as_sec(self, arg):
+        return 1 / sec(arg - S.Pi / 2, evaluate=False)
 
     def _eval_conjugate(self):
         return self.func(self.args[0].conjugate())
@@ -465,6 +505,9 @@ class cos(TrigonometricFunction):
     .. [2] http://dlmf.nist.gov/4.14
     .. [3] http://functions.wolfram.com/ElementaryFunctions/Cos
     """
+
+    def period(self, symbol=None):
+        return self._period(2*pi, symbol)
 
     def fdiff(self, argindex=1):
         if argindex == 1:
@@ -598,6 +641,14 @@ class cos(TrigonometricFunction):
             x = arg.args[0]
             return 1 / sqrt(1 + 1 / x**2)
 
+        if arg.func is acsc:
+            x = arg.args[0]
+            return sqrt(1 - 1 / x**2)
+
+        if arg.func is asec:
+            x = arg.args[0]
+            return 1 / x
+
     @staticmethod
     @cacheit
     def taylor_term(n, x, *previous_terms):
@@ -625,7 +676,7 @@ class cos(TrigonometricFunction):
             return x**I/2 + x**-I/2
 
     def _eval_rewrite_as_sin(self, arg):
-        return sin(arg + S.Pi/2)
+        return sin(arg + S.Pi / 2, evaluate=False)
 
     def _eval_rewrite_as_tan(self, arg):
         tan_half = tan(S.Half*arg)**2
@@ -744,11 +795,11 @@ class cos(TrigonometricFunction):
             # if n can be factored in terms of Fermat primes with
             # multiplicity of each being 1, return those primes, else
             # False
-            from sympy import chebyshevt
             primes = []
             for p_i in cst_table_some:
-                n, r = divmod(n, p_i)
-                if not r:
+                quotient, remainder = divmod(n, p_i)
+                if remainder == 0:
+                    n = quotient
                     primes.append(p_i)
                     if n == 1:
                         return tuple(primes)
@@ -781,6 +832,9 @@ class cos(TrigonometricFunction):
 
     def _eval_rewrite_as_sec(self, arg):
         return 1/sec(arg)
+
+    def _eval_rewrite_as_csc(self, arg):
+        return 1 / sec(arg)._eval_rewrite_as_csc(arg)
 
     def _eval_conjugate(self):
         return self.func(self.args[0].conjugate())
@@ -865,6 +919,9 @@ class tan(TrigonometricFunction):
     .. [2] http://dlmf.nist.gov/4.14
     .. [3] http://functions.wolfram.com/ElementaryFunctions/Tan
     """
+
+    def period(self, symbol=None):
+        return self._period(pi, symbol)
 
     def fdiff(self, argindex=1):
         if argindex == 1:
@@ -985,6 +1042,14 @@ class tan(TrigonometricFunction):
             x = arg.args[0]
             return 1 / x
 
+        if arg.func is acsc:
+            x = arg.args[0]
+            return 1 / (sqrt(1 - 1 / x**2) * x)
+
+        if arg.func is asec:
+            x = arg.args[0]
+            return sqrt(1 - 1 / x**2) * x
+
     @staticmethod
     @cacheit
     def taylor_term(n, x, *previous_terms):
@@ -1064,13 +1129,23 @@ class tan(TrigonometricFunction):
         return 2*sin(x)**2/sin(2*x)
 
     def _eval_rewrite_as_cos(self, x):
-        return -cos(x + S.Pi/2)/cos(x)
+        return cos(x - S.Pi / 2, evaluate=False) / cos(x)
 
     def _eval_rewrite_as_sincos(self, arg):
         return sin(arg)/cos(arg)
 
     def _eval_rewrite_as_cot(self, arg):
         return 1/cot(arg)
+
+    def _eval_rewrite_as_sec(self, arg):
+        sin_in_sec_form = sin(arg)._eval_rewrite_as_sec(arg)
+        cos_in_sec_form = cos(arg)._eval_rewrite_as_sec(arg)
+        return sin_in_sec_form / cos_in_sec_form
+
+    def _eval_rewrite_as_csc(self, arg):
+        sin_in_csc_form = sin(arg)._eval_rewrite_as_csc(arg)
+        cos_in_csc_form = cos(arg)._eval_rewrite_as_csc(arg)
+        return sin_in_csc_form / cos_in_csc_form
 
     def _eval_rewrite_as_pow(self, arg):
         y = self.rewrite(cos).rewrite(pow)
@@ -1139,6 +1214,9 @@ class cot(TrigonometricFunction):
     .. [2] http://dlmf.nist.gov/4.14
     .. [3] http://functions.wolfram.com/ElementaryFunctions/Cot
     """
+
+    def period(self, symbol=None):
+        return self._period(pi, symbol)
 
     def fdiff(self, argindex=1):
         if argindex == 1:
@@ -1250,6 +1328,14 @@ class cot(TrigonometricFunction):
             x = arg.args[0]
             return x / sqrt(1 - x**2)
 
+        if arg.func is acsc:
+            x = arg.args[0]
+            return sqrt(1 - 1 / x**2) * x
+
+        if arg.func is asec:
+            x = arg.args[0]
+            return 1 / (sqrt(1 - 1 / x**2) * x)
+
     @staticmethod
     @cacheit
     def taylor_term(n, x, *previous_terms):
@@ -1300,13 +1386,23 @@ class cot(TrigonometricFunction):
         return 2*sin(2*x)/sin(x)**2
 
     def _eval_rewrite_as_cos(self, x):
-        return -cos(x)/cos(x + S.Pi/2)
+        return cos(x) / cos(x - S.Pi / 2, evaluate=False)
 
     def _eval_rewrite_as_sincos(self, arg):
         return cos(arg)/sin(arg)
 
     def _eval_rewrite_as_tan(self, arg):
         return 1/tan(arg)
+
+    def _eval_rewrite_as_sec(self, arg):
+        cos_in_sec_form = cos(arg)._eval_rewrite_as_sec(arg)
+        sin_in_sec_form = sin(arg)._eval_rewrite_as_sec(arg)
+        return cos_in_sec_form / sin_in_sec_form
+
+    def _eval_rewrite_as_csc(self, arg):
+        cos_in_csc_form = cos(arg)._eval_rewrite_as_csc(arg)
+        sin_in_csc_form = sin(arg)._eval_rewrite_as_csc(arg)
+        return cos_in_csc_form / sin_in_csc_form
 
     def _eval_rewrite_as_pow(self, arg):
         y = self.rewrite(cos).rewrite(pow)
@@ -1433,6 +1529,10 @@ class ReciprocalTrigonometricFunction(TrigonometricFunction):
         if t != None and t != self._reciprocal_of(arg):
             return 1/t
 
+    def _period(self, symbol):
+        f = self.args[0]
+        return self._reciprocal_of(f).period(symbol)
+
     def fdiff(self, argindex=1):
         return -self._calculate_reciprocal("fdiff", argindex)/self**2
 
@@ -1518,6 +1618,9 @@ class sec(ReciprocalTrigonometricFunction):
     _reciprocal_of = cos
     _is_even = True
 
+    def period(self, symbol=None):
+        return self._period(symbol)
+
     def _eval_rewrite_as_cot(self, arg):
         cot_half_sq = cot(arg/2)**2
         return (cot_half_sq + 1)/(cot_half_sq - 1)
@@ -1527,6 +1630,15 @@ class sec(ReciprocalTrigonometricFunction):
 
     def _eval_rewrite_as_sincos(self, arg):
         return sin(arg)/(cos(arg)*sin(arg))
+
+    def _eval_rewrite_as_sin(self, arg):
+        return (1 / cos(arg)._eval_rewrite_as_sin(arg))
+
+    def _eval_rewrite_as_tan(self, arg):
+        return (1 / cos(arg)._eval_rewrite_as_tan(arg))
+
+    def _eval_rewrite_as_csc(self, arg):
+        return csc(pi / 2 - arg, evaluate=False)
 
     def fdiff(self, argindex=1):
         if argindex == 1:
@@ -1586,6 +1698,9 @@ class csc(ReciprocalTrigonometricFunction):
     _reciprocal_of = sin
     _is_odd = True
 
+    def period(self, symbol=None):
+        return self._period(symbol)
+
     def _eval_rewrite_as_sin(self, arg):
         return (1/sin(arg))
 
@@ -1595,6 +1710,15 @@ class csc(ReciprocalTrigonometricFunction):
     def _eval_rewrite_as_cot(self, arg):
         cot_half = cot(arg/2)
         return (1 + cot_half**2)/(2*cot_half)
+
+    def _eval_rewrite_as_cos(self, arg):
+        return (1 / sin(arg)._eval_rewrite_as_cos(arg))
+
+    def _eval_rewrite_as_sec(self, arg):
+        return sec(pi / 2 - arg, evaluate=False)
+
+    def _eval_rewrite_as_tan(self, arg):
+        return (1 / sin(arg)._eval_rewrite_as_tan(arg))
 
     def fdiff(self, argindex=1):
         if argindex == 1:
@@ -2148,8 +2272,8 @@ class atan(InverseTrigonometricFunction):
         return self.args[0].is_real
 
     def _eval_rewrite_as_log(self, x):
-        return S.ImaginaryUnit/2 * (log(
-            (S(1) - S.ImaginaryUnit * x)/(S(1) + S.ImaginaryUnit * x)))
+        return S.ImaginaryUnit/2 * (log(S(1) - S.ImaginaryUnit * x)
+            - log(S(1) + S.ImaginaryUnit * x))
 
     def _eval_aseries(self, n, args0, x, logx):
         if args0[0] == S.Infinity:
@@ -2296,8 +2420,8 @@ class acot(InverseTrigonometricFunction):
             return super(atan, self)._eval_aseries(n, args0, x, logx)
 
     def _eval_rewrite_as_log(self, x):
-        return S.ImaginaryUnit/2 * \
-            (log((x - S.ImaginaryUnit)/(x + S.ImaginaryUnit)))
+        return S.ImaginaryUnit/2 * (log(1 - S.ImaginaryUnit/x)
+            - log(1 + S.ImaginaryUnit/x))
 
     def inverse(self, argindex=1):
         """
@@ -2323,7 +2447,7 @@ class acot(InverseTrigonometricFunction):
 
 
 class asec(InverseTrigonometricFunction):
-    """
+    r"""
     The inverse secant function.
 
     Returns the arc secant of x (measured in radians).

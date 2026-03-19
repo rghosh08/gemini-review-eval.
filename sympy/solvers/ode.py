@@ -433,12 +433,10 @@ def dsolve(eq, func=None, hint="default", simplify=True,
             :py:meth:`~sympy.solvers.ode.infinitesimals` with the help of various
             heuristics.
 
-        ``ics`` is the set of boundary conditions for the differential equation.
+        ``ics`` is the set of initial/boundary conditions for the differential equation.
           It should be given in the form of ``{f(x0): x1, f(x).diff(x).subs(x, x2):
-          x3}`` and so on. For now initial conditions are implemented only for
-          power series solutions of first-order differential equations which should
-          be given in the form of ``{f(x0): x1}`` (See issue 4720). If nothing is
-          specified for this case ``f(0)`` is assumed to be ``C0`` and the power
+          x3}`` and so on.  For power series solutions, if no initial
+          conditions are specified ``f(0)`` is assumed to be ``C0`` and the power
           series solution is calculated about 0.
 
         ``x0`` is the point about which the power series solution of a differential
@@ -578,7 +576,7 @@ def dsolve(eq, func=None, hint="default", simplify=True,
     exp(Integral(7*t, t))*exp(Integral(12*t, t))/x0))]
     >>> eq = (Eq(Derivative(x(t),t),x(t)*y(t)*sin(t)), Eq(Derivative(y(t),t),y(t)**2*sin(t)))
     >>> dsolve(eq)
-    set([Eq(x(t), -exp(C1)/(C2*exp(C1) - cos(t))), Eq(y(t), -1/(C1 - cos(t)))])
+    {Eq(x(t), -exp(C1)/(C2*exp(C1) - cos(t))), Eq(y(t), -1/(C1 - cos(t)))}
     """
     if iterable(eq):
         match = classify_sysode(eq, func)
@@ -615,6 +613,10 @@ def dsolve(eq, func=None, hint="default", simplify=True,
             else:
                 solvefunc = globals()['sysode_nonlinear_%(no_of_equation)seq_order%(order)s' % match]
             sols = solvefunc(match)
+            if ics:
+                constants = Tuple(*sols).free_symbols - Tuple(*eq).free_symbols
+                solved_constants = solve_ics(sols, func, constants, ics)
+                return [sol.subs(solved_constants) for sol in sols]
             return sols
     else:
         given_hint = hint  # hint given by the user
@@ -656,9 +658,9 @@ def dsolve(eq, func=None, hint="default", simplify=True,
         else:
             # The key 'hint' stores the hint needed to be solved for.
             hint = hints['hint']
-            return _helper_simplify(eq, hint, hints, simplify)
+            return _helper_simplify(eq, hint, hints, simplify, ics=ics)
 
-def _helper_simplify(eq, hint, match, simplify=True, **kwargs):
+def _helper_simplify(eq, hint, match, simplify=True, ics=None, **kwargs):
     r"""
     Helper function of dsolve that calls the respective
     :py:mod:`~sympy.solvers.ode` functions to solve for the ordinary
@@ -674,22 +676,138 @@ def _helper_simplify(eq, hint, match, simplify=True, **kwargs):
     order = r['order']
     match = r[hint]
 
+    free = eq.free_symbols
+    cons = lambda s: s.free_symbols.difference(free)
+
     if simplify:
         # odesimp() will attempt to integrate, if necessary, apply constantsimp(),
         # attempt to solve for func, and apply any other hint specific
         # simplifications
         sols = solvefunc(eq, func, order, match)
-        free = eq.free_symbols
-        cons = lambda s: s.free_symbols.difference(free)
         if isinstance(sols, Expr):
-            return odesimp(sols, func, order, cons(sols), hint)
-        return [odesimp(s, func, order, cons(s), hint) for s in sols]
+            rv =  odesimp(sols, func, order, cons(sols), hint)
+        else:
+            rv = [odesimp(s, func, order, cons(s), hint) for s in sols]
     else:
         # We still want to integrate (you can disable it separately with the hint)
         match['simplify'] = False  # Some hints can take advantage of this option
         rv = _handle_Integral(solvefunc(eq, func, order, match),
             func, order, hint)
-        return rv
+
+    if ics and not 'power_series' in hint:
+        if isinstance(rv, Expr):
+            solved_constants = solve_ics([rv], [r['func']], cons(rv), ics)
+            rv = rv.subs(solved_constants)
+        else:
+            rv1 = []
+            for s in rv:
+                solved_constants = solve_ics([s], [r['func']], cons(s), ics)
+                rv1.append(s.subs(solved_constants))
+            rv = rv1
+    return rv
+
+def solve_ics(sols, funcs, constants, ics):
+    """
+    Solve for the constants given initial conditions
+
+    ``sols`` is a list of solutions.
+
+    ``funcs`` is a list of functions.
+
+    ``constants`` is a list of constants.
+
+    ``ics`` is the set of initial/boundary conditions for the differential
+    equation. It should be given in the form of ``{f(x0): x1,
+    f(x).diff(x).subs(x, x2):  x3}`` and so on.
+
+    Returns a dictionary mapping constants to values.
+    ``solution.subs(constants)`` will replace the constants in ``solution``.
+
+    Example
+    =======
+    >>> # From dsolve(f(x).diff(x) - f(x), f(x))
+    >>> from sympy import symbols, Eq, exp, Function
+    >>> from sympy.solvers.ode import solve_ics
+    >>> f = Function('f')
+    >>> x, C1 = symbols('x C1')
+    >>> sols = [Eq(f(x), C1*exp(x))]
+    >>> funcs = [f(x)]
+    >>> constants = [C1]
+    >>> ics = {f(0): 2}
+    >>> solved_constants = solve_ics(sols, funcs, constants, ics)
+    >>> solved_constants
+    {C1: 2}
+    >>> sols[0].subs(solved_constants)
+    Eq(f(x), 2*exp(x))
+
+    """
+    # Assume ics are of the form f(x0): value or Subs(diff(f(x), x, n), (x,
+    # x0)): value (currently checked by classify_ode). To solve, replace x
+    # with x0, f(x0) with value, then solve for constants. For f^(n)(x0),
+    # differentiate the solution n times, so that f^(n)(x) appears.
+    x = funcs[0].args[0]
+    diff_sols = []
+    subs_sols = []
+    diff_variables = set()
+    for funcarg, value in ics.items():
+        if isinstance(funcarg, AppliedUndef):
+            x0 = funcarg.args[0]
+            matching_func = [f for f in funcs if f.func == funcarg.func][0]
+            S = sols
+        elif isinstance(funcarg, (Subs, Derivative)):
+            if isinstance(funcarg, Subs):
+                # Make sure it stays a subs. Otherwise subs below will produce
+                # a different looking term.
+                funcarg = funcarg.doit()
+            if isinstance(funcarg, Subs):
+                deriv = funcarg.expr
+                x0 = funcarg.point[0]
+                variables = funcarg.expr.variables
+                matching_func = deriv
+            elif isinstance(funcarg, Derivative):
+                deriv = funcarg
+                x0 = funcarg.variables[0]
+                variables = (x,)*len(funcarg.variables)
+                matching_func = deriv.subs(x0, x)
+            if variables not in diff_variables:
+                for sol in sols:
+                    if sol.has(deriv.expr.func):
+                        diff_sols.append(Eq(sol.lhs.diff(*variables), sol.rhs.diff(*variables)))
+            diff_variables.add(variables)
+            S = diff_sols
+        else:
+            raise NotImplementedError("Unrecognized initial condition")
+
+        for sol in S:
+            if sol.has(matching_func):
+                sol2 = sol
+                sol2 = sol2.subs(x, x0)
+                sol2 = sol2.subs(funcarg, value)
+                subs_sols.append(sol2)
+
+    # TODO: Use solveset here
+    try:
+        solved_constants = solve(subs_sols, constants, dict=True)
+    except NotImplementedError:
+        solved_constants = []
+
+    # XXX: We can't differentiate between the solution not existing because of
+    # invalid initial conditions, and not existing because solve is not smart
+    # enough. If we could use solveset, this might be improvable, but for now,
+    # we use NotImplementedError in this case.
+    if not solved_constants:
+        raise NotImplementedError("Couldn't solve for initial conditions")
+
+    if solved_constants == True:
+        raise ValueError("Initial conditions did not produce any solutions for constants. Perhaps they are degenerate.")
+
+    if len(solved_constants) > 1:
+        raise NotImplementedError("Initial conditions produced too many solutions for constants")
+
+    if len(solved_constants[0]) != len(constants):
+        raise ValueError("Initial conditions did not produce a solution for all constants. Perhaps they are under-specified.")
+
+    return solved_constants[0]
 
 def classify_ode(eq, func=None, dict=False, ics=None, **kwargs):
     r"""
@@ -811,6 +929,8 @@ def classify_ode(eq, func=None, dict=False, ics=None, **kwargs):
     'nth_linear_constant_coeff_variation_of_parameters_Integral')
 
     """
+    ics = sympify(ics)
+
     prep = kwargs.pop('prep', True)
 
     if func and len(func.args) != 1:
@@ -869,12 +989,25 @@ def classify_ode(eq, func=None, dict=False, ics=None, **kwargs):
     if ics is not None:
         for funcarg in ics:
             # Separating derivatives
-            if isinstance(funcarg, Subs):
-                deriv = funcarg.expr
-                old = funcarg.variables[0]
-                new = funcarg.point[0]
-                if isinstance(deriv, Derivative) and isinstance(deriv.args[0],
-                    AppliedUndef) and deriv.args[0].func == f and old == x and not new.has(x):
+            if isinstance(funcarg, (Subs, Derivative)):
+                # f(x).diff(x).subs(x, 0) is a Subs, but f(x).diff(x).subs(x,
+                # y) is a Derivative
+                if isinstance(funcarg, Subs):
+                    deriv = funcarg.expr
+                    old = funcarg.variables[0]
+                    new = funcarg.point[0]
+                elif isinstance(funcarg, Derivative):
+                    deriv = funcarg
+                    # No information on this. Just assume it was x
+                    old = x
+                    new = funcarg.variables[0]
+
+                if (isinstance(deriv, Derivative) and isinstance(deriv.args[0],
+                    AppliedUndef) and deriv.args[0].func == f and
+                    len(deriv.args[0].args) == 1 and old == x and not
+                    new.has(x) and all(i == deriv.variables[0] for i in
+                    deriv.variables) and not ics[funcarg].has(f)):
+
                     dorder = ode_order(deriv, x)
                     temp = 'f' + str(dorder)
                     boundary.update({temp: new, temp + 'val': ics[funcarg]})
@@ -884,16 +1017,14 @@ def classify_ode(eq, func=None, dict=False, ics=None, **kwargs):
 
             # Separating functions
             elif isinstance(funcarg, AppliedUndef):
-                if funcarg.func == f and len(funcarg.args) == 1 and \
-                    not funcarg.args[0].has(x):
+                if (funcarg.func == f and len(funcarg.args) == 1 and
+                    not funcarg.args[0].has(x) and not ics[funcarg].has(f)):
                     boundary.update({'f0': funcarg.args[0], 'f0val': ics[funcarg]})
                 else:
                     raise ValueError("Enter valid boundary conditions for Function")
 
             else:
-                raise ValueError("Enter boundary conditions of the form ics "
-                    " = {f(point}: value, f(point).diff(point, order).subs(arg, point) "
-                    ":value")
+                raise ValueError("Enter boundary conditions of the form ics={f(point}: value, f(x).diff(x, order).subs(x, point): value}")
 
     # Precondition to try remove f(x) from highest order derivative
     reduced_eq = None
@@ -1367,28 +1498,27 @@ def classify_sysode(eq, funcs=None, **kwargs):
             derivs = eqs.atoms(Derivative)
             func = set().union(*[d.atoms(AppliedUndef) for d in derivs])
             for func_ in  func:
-                order[func_] = 0
                 funcs.append(func_)
     funcs = list(set(funcs))
     if len(funcs) < len(eq):
         raise ValueError("Number of functions given is less than number of equations %s" % funcs)
     func_dict = dict()
     for func in funcs:
-        if not order[func]:
+        if not order.get(func, False):
             max_order = 0
             for i, eqs_ in enumerate(eq):
                 order_ = ode_order(eqs_,func)
                 if max_order < order_:
                     max_order = order_
                     eq_no = i
-        if eq_no in func_dict:
-            list_func = []
-            list_func.append(func_dict[eq_no])
-            list_func.append(func)
-            func_dict[eq_no] = list_func
-        else:
-            func_dict[eq_no] = func
-        order[func] = max_order
+            if eq_no in func_dict:
+                list_func = []
+                list_func.append(func_dict[eq_no])
+                list_func.append(func)
+                func_dict[eq_no] = list_func
+            else:
+                func_dict[eq_no] = func
+            order[func] = max_order
     funcs = [func_dict[i] for i in range(len(func_dict))]
     matching_hints['func'] = funcs
     for func in funcs:
@@ -1949,27 +2079,27 @@ def checksysodesol(eqs, sols, func=None):
                 funcs.append(func_)
         funcs = list(set(funcs))
     if not all(isinstance(func, AppliedUndef) and len(func.args) == 1 for func in funcs)\
-    and len(set([func.args for func in funcs]))!=1:
+    and len({func.args for func in funcs})!=1:
         raise ValueError("func must be a function of one variable, not %s" % func)
     for sol in sols:
         if len(sol.atoms(AppliedUndef)) != 1:
             raise ValueError("solutions should have one function only")
-    if len(funcs) != len(set([sol.lhs for sol in sols])):
+    if len(funcs) != len({sol.lhs for sol in sols}):
         raise ValueError("number of solutions provided does not match the number of equations")
     t = funcs[0].args[0]
     dictsol = dict()
     for sol in sols:
-        sol_func = list(sol.atoms(AppliedUndef))[0]
-        if not (sol.lhs == sol_func and not sol.rhs.has(sol_func)) and not (\
-        sol.rhs == sol_func and not sol.lhs.has(sol_func)):
-            solved = solve(sol, sol_func)
-            if not solved:
+        func = list(sol.atoms(AppliedUndef))[0]
+        if sol.rhs == func:
+            sol = sol.reversed
+        solved = sol.lhs == func and not sol.rhs.has(func)
+        if not solved:
+            rhs = solve(sol, func)
+            if not rhs:
                 raise NotImplementedError
-            dictsol[sol_func] = solved
-        if sol.lhs == sol_func:
-            dictsol[sol_func] = sol.rhs
-        if sol.rhs == sol_func:
-            dictsol[sol_func] = sol.lhs
+        else:
+            rhs = sol.rhs
+        dictsol[func] = rhs
     checkeq = []
     for eq in eqs:
         for func in funcs:
@@ -2034,7 +2164,7 @@ def odesimp(eq, func, order, constants, hint):
                             |
                            /
 
-    >>> pprint(odesimp(eq, f(x), 1, set([C1]),
+    >>> pprint(odesimp(eq, f(x), 1, {C1},
     ... hint='1st_homogeneous_coeff_subs_indep_div_dep'
     ... )) #doctest: +SKIP
         x
@@ -2243,15 +2373,13 @@ def checkodesol(ode, sol, func=None, order='auto', solve_for_func=True):
         order = ode_order(ode, func)
     solved = sol.lhs == func and not sol.rhs.has(func)
     if solve_for_func and not solved:
-        solved = solve(sol, func)
-        if solved:
-            if len(solved) == 1:
-                result = checkodesol(ode, Eq(func, solved[0]),
-                    order=order, solve_for_func=False)
-            else:
-                result = checkodesol(ode, [Eq(func, t) for t in solved],
-                order=order, solve_for_func=False)
-            return result
+        rhs = solve(sol, func)
+        if rhs:
+            eqs = [Eq(func, t) for t in rhs]
+            if len(rhs) == 1:
+                eqs = eqs[0]
+            return checkodesol(ode, eqs, order=order,
+                solve_for_func=False)
 
     s = True
     testnum = 0
@@ -2521,7 +2649,7 @@ def _get_constant_subexpressions(expr, Cs):
     return Ces
 
 def __remove_linear_redundancies(expr, Cs):
-    cnts = dict([(i, expr.count(i)) for i in Cs])
+    cnts = {i: expr.count(i) for i in Cs}
     Cs = [i for i in Cs if cnts[i] > 0]
 
     def _linear(expr):
@@ -2630,11 +2758,11 @@ def constantsimp(expr, constants):
     >>> from sympy import symbols
     >>> from sympy.solvers.ode import constantsimp
     >>> C1, C2, C3, x, y = symbols('C1, C2, C3, x, y')
-    >>> constantsimp(2*C1*x, set([C1, C2, C3]))
+    >>> constantsimp(2*C1*x, {C1, C2, C3})
     C1*x
-    >>> constantsimp(C1 + 2 + x, set([C1, C2, C3]))
+    >>> constantsimp(C1 + 2 + x, {C1, C2, C3})
     C1 + x
-    >>> constantsimp(C1*C2 + 2 + C2 + C3*x, set([C1, C2, C3]))
+    >>> constantsimp(C1*C2 + 2 + C2 + C3*x, {C1, C2, C3})
     C1 + C3*x
 
     """
@@ -2813,7 +2941,7 @@ def _handle_Integral(expr, func, order, hint):
         sol = (expr.doit()).subs(y, f(x))
         del y
     elif hint == "1st_exact_Integral":
-        sol = expr.subs(y, f(x))
+        sol = Eq(Subs(expr.lhs, y, f(x)), expr.rhs)
         del y
     elif hint == "nth_linear_constant_coeff_homogeneous":
         sol = expr
@@ -3411,12 +3539,12 @@ def ode_Riccati_special_minus2(eq, func, order, match):
     >>> genform = a*y.diff(x) - (b*y**2 + c*y/x + d/x**2)
     >>> sol = dsolve(genform, y)
     >>> pprint(sol, wrap_line=False)
-            /                                 /        __________________       \\
-            |           __________________    |       /                2        ||
-            |          /                2     |     \/  4*b*d - (a + c)  *log(x)||
-           -|a + c - \/  4*b*d - (a + c)  *tan|C1 + ----------------------------||
-            \                                 \                 2*a             //
-    f(x) = ------------------------------------------------------------------------
+                                             /        __________________       \
+                       __________________    |       /                2        |
+                      /                2     |     \/  4*b*d - (a + c)  *log(x)|
+           -a - c + \/  4*b*d - (a + c)  *tan|C1 + ----------------------------|
+                                             \                 2*a             /
+    f(x) = ---------------------------------------------------------------------
                                             2*b*x
 
     >>> checkodesol(genform, sol, order=1)[0]
@@ -3865,8 +3993,8 @@ def _nth_linear_match(eq, func, order):
 
     """
     x = func.args[0]
-    one_x = set([x])
-    terms = dict([(i, S.Zero) for i in range(-1, order + 1)])
+    one_x = {x}
+    terms = {i: S.Zero for i in range(-1, order + 1)}
     for i in Add.make_args(eq):
         if not i.has(func):
             terms[-1] += i
@@ -4298,7 +4426,7 @@ def _linear_coeff_match(expr, func):
                     return a1, b1, c1, a2, b2, c2, d
 
     m = [fi.args[0] for fi in expr.atoms(Function) if fi.func != f and
-         len(fi.args) == 1 and not fi.args[0].is_Function] or set([expr])
+         len(fi.args) == 1 and not fi.args[0].is_Function] or {expr}
     m1 = match(m.pop())
     if m1 and all(match(mi) == m1 for mi in m):
         a1, b1, c1, a2, b2, c2, denom = m1
@@ -4814,7 +4942,7 @@ def _solve_undetermined_coefficients(eq, func, order, match):
 
     coeffsdict = dict(list(zip(trialset, [0]*(len(trialset) + 1))))
 
-    eqs = expand_mul(eqs)
+    eqs = _mexpand(eqs)
 
     for i in Add.make_args(eqs):
         s = separatevars(i, dict=True, symbols=[x])
@@ -4864,7 +4992,7 @@ def _undetermined_coefficients_match(expr, x):
     >>> from sympy.solvers.ode import _undetermined_coefficients_match
     >>> from sympy.abc import x
     >>> _undetermined_coefficients_match(9*x*exp(x) + exp(-x), x)
-    {'test': True, 'trialset': set([x*exp(x), exp(-x), exp(x)])}
+    {'test': True, 'trialset': {x*exp(x), exp(-x), exp(x)}}
     >>> _undetermined_coefficients_match(log(x), x)
     {'test': False}
 
@@ -4948,7 +5076,7 @@ def _undetermined_coefficients_match(expr, x):
                     exprs = exprs.union(_get_trial_set(term, x, exprs))
         else:
             term = _remove_coefficient(expr, x)
-            tmpset = exprs.union(set([term]))
+            tmpset = exprs.union({term})
             oldset = set([])
             while tmpset != oldset:
                 # If you get stuck in this loop, then _test_term is probably
@@ -5847,7 +5975,7 @@ def lie_heuristic_bivariate(match, comp=False):
             if pden.is_polynomial(x, y) and pden.is_Add:
                 polyy = Poly(pden, x, y).as_dict()
             if polyy:
-                symset = xieq.free_symbols.union(etaeq.free_symbols) - set([x, y])
+                symset = xieq.free_symbols.union(etaeq.free_symbols) - {x, y}
                 soldict = solve(polyy.values(), *symset)
                 if isinstance(soldict, list):
                     soldict = soldict[0]
@@ -5914,7 +6042,7 @@ def lie_heuristic_chi(match, comp=False):
             if cnum.is_polynomial(x, y) and cnum.is_Add:
                 cpoly = Poly(cnum, x, y).as_dict()
                 if cpoly:
-                    solsyms = chieq.free_symbols - set([x, y])
+                    solsyms = chieq.free_symbols - {x, y}
                     soldict = solve(cpoly.values(), *solsyms)
                     if isinstance(soldict, list):
                         soldict = soldict[0]
@@ -7462,21 +7590,10 @@ def sysode_linear_3eq_order1(match_):
     r['b3'] = fc[2,y(t),0]/fc[2,z(t),1]
     r['c1'] = fc[0,z(t),0]/fc[0,x(t),1]; r['c2'] = fc[1,z(t),0]/fc[1,y(t),1];
     r['c3'] = fc[2,z(t),0]/fc[2,z(t),1]
-    forcing = [S(0), S(0), S(0)]
     for i in range(3):
         for j in Add.make_args(eq[i]):
             if not j.has(x(t), y(t), z(t)):
-                forcing[i] += j
-    if not (forcing[0].has(t) or forcing[1].has(t) or forcing[2].has(t)):
-        # We can handle homogeneous case and simple constant forcings
-        r['d1'] = -forcing[0]
-        r['d2'] = -forcing[1]
-        r['d3'] = -forcing[2]
-    else:
-        # Issue #9244: nonhomogeneous linear systems are not supported
-        raise NotImplementedError("Only homogeneous problems are supported" +
-                                  " (and constant inhomogeneity)")
-
+                raise NotImplementedError("Only homogeneous problems are supported, non-homogenous are not supported currently.")
     if match_['type_of_equation'] == 'type1':
         sol = _linear_3eq_order1_type1(x, y, z, t, r, eq)
     if match_['type_of_equation'] == 'type2':
@@ -8008,7 +8125,7 @@ def _nonlinear_2eq_order1_type5(func, t, eq):
                 [r1, r2] = check_type(y, x)
                 x, y = y, x
     x1 = diff(x(t),t); y1 = diff(y(t),t)
-    return set([Eq(x(t), C1*t + r1[f].subs(x1,C1).subs(y1,C2)), Eq(y(t), C2*t + r2[g].subs(x1,C1).subs(y1,C2))])
+    return {Eq(x(t), C1*t + r1[f].subs(x1,C1).subs(y1,C2)), Eq(y(t), C2*t + r2[g].subs(x1,C1).subs(y1,C2))}
 
 def sysode_nonlinear_3eq_order1(match_):
     x = match_['func'][0].func
