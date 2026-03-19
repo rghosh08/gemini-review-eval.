@@ -23,8 +23,10 @@ from sphinx.util.rst import append_epilog, prepend_prolog
 
 if False:
     # For type annotation
-    from docutils.transforms import Transform  # NOQA
     from typing import Type  # NOQA # for python3.5.1
+
+    from docutils.transforms import Transform  # NOQA
+
     from sphinx.application import Sphinx
 
 
@@ -64,7 +66,7 @@ class Parser(docutils.parsers.Parser):
 
     @property
     def app(self) -> "Sphinx":
-        warnings.warn('parser.app is deprecated.', RemovedInSphinx50Warning)
+        warnings.warn('parser.app is deprecated.', RemovedInSphinx50Warning, stacklevel=2)
         return self._app
 
 

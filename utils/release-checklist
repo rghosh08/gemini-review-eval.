@@ -4,14 +4,13 @@ Release checklist
 for stable releases
 -------------------
 
-* open https://travis-ci.org/sphinx-doc/sphinx/branches and check **X.Y** branch is green
+* open https://github.com/sphinx-doc/sphinx/actions?query=branch:X.Y.x and all tests has passed
 * Run ``git fetch; git status`` and check nothing changed
 * ``python utils/bump_version.py X.Y.Z``
 * Check diff by ``git diff``
 * ``git commit -am 'Bump to X.Y.Z final'``
 * ``make clean``
 * ``python setup.py release bdist_wheel sdist``
-* ``twine check dist/Sphinx-*``
 * ``twine upload dist/Sphinx-* --sign --identity [your GPG key]``
 * open https://pypi.org/project/Sphinx/ and check there are no obvious errors
 * ``sh utils/bump_docker.sh X.Y.Z``
@@ -29,7 +28,7 @@ for stable releases
 for first beta releases
 -----------------------
 
-* open https://travis-ci.org/sphinx-doc/sphinx/branches and check **master** branch is green
+* open https://github.com/sphinx-doc/sphinx/actions?query=branch:master and all tests has passed
 * Run ``git fetch; git status`` and check nothing changed
 * Run ``python setup.py extract_messages``
 * Run ``(cd sphinx/locale; tx push -s)``
@@ -38,7 +37,6 @@ for first beta releases
 * ``git commit -am 'Bump to X.Y.0 beta1'``
 * ``make clean``
 * ``python setup.py release bdist_wheel sdist``
-* ``twine check dist/Sphinx-*``
 * ``twine upload dist/Sphinx-* --sign --identity [your GPG key]``
 * open https://pypi.org/project/Sphinx/ and check there are no obvious errors
 * ``git tag vX.Y.0b1``
@@ -60,14 +58,13 @@ for first beta releases
 for other beta releases
 -----------------------
 
-* open https://travis-ci.org/sphinx-doc/sphinx/branches and check **X.Y** branch is green
+* open https://github.com/sphinx-doc/sphinx/actions?query=branch:X.x and all tests has passed
 * Run ``git fetch; git status`` and check nothing changed
 * ``python utils/bump_version.py X.Y.0bN``
 * Check diff by ``git diff``
 * ``git commit -am 'Bump to X.Y.0 betaN'``
 * ``make clean``
 * ``python setup.py release bdist_wheel sdist``
-* ``twine check dist/Sphinx-*``
 * ``twine upload dist/Sphinx-* --sign --identity [your GPG key]``
 * open https://pypi.org/project/Sphinx/ and check there are no obvious errors
 * ``git tag vX.Y.0bN``
@@ -84,7 +81,7 @@ for other beta releases
 for major releases
 ------------------
 
-* open https://travis-ci.org/sphinx-doc/sphinx/branches and check **X.Y** branch is green
+* open https://github.com/sphinx-doc/sphinx/actions?query=branch:X.x and all tests has passed
 * Run ``git fetch; git status`` and check nothing changed
 * Run ``(cd sphinx/locale; tx pull -a -f)``
 * Run ``python setup.py compile_catalog``
@@ -95,7 +92,6 @@ for major releases
 * ``git commit -am 'Bump to X.Y.0 final'``
 * ``make clean``
 * ``python setup.py release bdist_wheel sdist``
-* ``twine check dist/Sphinx-*``
 * ``twine upload dist/Sphinx-* --sign --identity [your GPG key]``
 * open https://pypi.org/project/Sphinx/ and check there are no obvious errors
 * ``sh utils/bump_docker.sh X.Y.Z``

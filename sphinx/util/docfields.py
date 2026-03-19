@@ -10,8 +10,7 @@
 """
 
 import warnings
-from typing import Any, Dict, List, Tuple, Union
-from typing import cast
+from typing import Any, Dict, List, Tuple, Union, cast
 
 from docutils import nodes
 from docutils.nodes import Node
@@ -23,8 +22,9 @@ from sphinx.util.typing import TextlikeNode
 if False:
     # For type annotation
     from typing import Type  # for python3.5.1
-    from sphinx.environment import BuildEnvironment
+
     from sphinx.directive import ObjectDescription
+    from sphinx.environment import BuildEnvironment
 
 
 def _is_single_paragraph(node: nodes.field_body) -> bool:
@@ -224,12 +224,12 @@ class DocFieldTransformer:
         except Exception:
             # for 3rd party extensions directly calls this transformer.
             warnings.warn('DocFieldTransformer expects given directive object is a subclass '
-                          'of ObjectDescription.', RemovedInSphinx40Warning)
+                          'of ObjectDescription.', RemovedInSphinx40Warning, stacklevel=2)
             self.typemap = self.preprocess_fieldtypes(directive.__class__.doc_field_types)
 
     def preprocess_fieldtypes(self, types: List[Field]) -> Dict[str, Tuple[Field, bool]]:
         warnings.warn('DocFieldTransformer.preprocess_fieldtypes() is deprecated.',
-                      RemovedInSphinx40Warning)
+                      RemovedInSphinx40Warning, stacklevel=2)
         typemap = {}
         for fieldtype in types:
             for name in fieldtype.names:

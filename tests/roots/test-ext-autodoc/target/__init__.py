@@ -3,7 +3,6 @@ from io import StringIO
 
 from sphinx.util import save_traceback  # NOQA
 
-
 __all__ = ['Class']
 
 #: documentation for the integer
@@ -145,6 +144,8 @@ First line of docstring
 
 
 class StrRepr(str):
+    """docstring"""
+
     def __repr__(self):
         return self
 

@@ -11,9 +11,7 @@
 from docutils.statemachine import StringList
 from jinja2 import Environment
 
-from sphinx.util.rst import (
-    append_epilog, escape, heading, prepend_prolog, textwidth
-)
+from sphinx.util.rst import append_epilog, escape, heading, prepend_prolog, textwidth
 
 
 def test_escape():
@@ -32,7 +30,7 @@ def test_append_epilog(app):
 
     assert list(content.xitems()) == [('dummy.rst', 0, 'hello Sphinx world'),
                                       ('dummy.rst', 1, 'Sphinx is a document generator'),
-                                      ('<generated>', 0, ''),
+                                      ('dummy.rst', 2, ''),
                                       ('<rst_epilog>', 0, 'this is rst_epilog'),
                                       ('<rst_epilog>', 1, 'good-bye reST!')]
 

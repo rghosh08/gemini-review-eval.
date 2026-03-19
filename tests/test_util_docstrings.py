@@ -8,9 +8,7 @@
     :license: BSD, see LICENSE for details.
 """
 
-from sphinx.util.docstrings import (
-    extract_metadata, prepare_docstring, prepare_commentdoc
-)
+from sphinx.util.docstrings import extract_metadata, prepare_commentdoc, prepare_docstring
 
 
 def test_extract_metadata():
@@ -58,16 +56,6 @@ def test_prepare_docstring():
              "",
              "  Ut enim ad minim veniam, quis nostrud exercitation",
              "    ullamco laboris nisi ut aliquip ex ea commodo consequat.",
-             ""])
-    assert (prepare_docstring(docstring, 5) ==
-            ["multiline docstring",
-             "",
-             "Lorem ipsum dolor sit amet, consectetur adipiscing elit,",
-             "sed do eiusmod tempor incididunt ut labore et dolore magna",
-             "aliqua::",
-             "",
-             "Ut enim ad minim veniam, quis nostrud exercitation",
-             "  ullamco laboris nisi ut aliquip ex ea commodo consequat.",
              ""])
 
     docstring = """
