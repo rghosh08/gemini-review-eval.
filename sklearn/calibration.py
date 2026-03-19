@@ -7,6 +7,7 @@
 #
 # License: BSD 3 clause
 
+from __future__ import division
 import warnings
 from inspect import signature
 
@@ -131,7 +132,7 @@ class CalibratedClassifierCV(BaseEstimator, ClassifierMixin):
             Returns an instance of self.
         """
         X, y = check_X_y(X, y, accept_sparse=['csc', 'csr', 'coo'],
-                         force_all_finite=False, allow_nd=True)
+                         force_all_finite=False)
         X, y = indexable(X, y)
         le = LabelBinarizer().fit(y)
         self.classes_ = le.classes_
@@ -247,7 +248,7 @@ class CalibratedClassifierCV(BaseEstimator, ClassifierMixin):
         return self.classes_[np.argmax(self.predict_proba(X), axis=1)]
 
 
-class _CalibratedClassifier:
+class _CalibratedClassifier(object):
     """Probability calibration with isotonic regression or sigmoid.
 
     It assumes that base_estimator has already been fit, and trains the
@@ -519,13 +520,12 @@ class _SigmoidCalibration(BaseEstimator, RegressorMixin):
         return expit(-(self.a_ * T + self.b_))
 
 
-def calibration_curve(y_true, y_prob, normalize=False, n_bins=5,
-                      strategy='uniform'):
+def calibration_curve(y_true, y_prob, normalize=False, n_bins=5):
     """Compute true and predicted probabilities for a calibration curve.
 
-    The method assumes the inputs come from a binary classifier.
+     The method assumes the inputs come from a binary classifier.
 
-    Calibration curves may also be referred to as reliability diagrams.
+     Calibration curves may also be referred to as reliability diagrams.
 
     Read more in the :ref:`User Guide <calibration>`.
 
@@ -543,24 +543,14 @@ def calibration_curve(y_true, y_prob, normalize=False, n_bins=5,
         onto 0 and the largest one onto 1.
 
     n_bins : int
-        Number of bins. A bigger number requires more data. Bins with no data
-        points (i.e. without corresponding values in y_prob) will not be
-        returned, thus there may be fewer than n_bins in the return value.
-
-    strategy : {'uniform', 'quantile'}, (default='uniform')
-        Strategy used to define the widths of the bins.
-
-        uniform
-            All bins have identical widths.
-        quantile
-            All bins have the same number of points.
+        Number of bins. A bigger number requires more data.
 
     Returns
     -------
-    prob_true : array, shape (n_bins,) or smaller
+    prob_true : array, shape (n_bins,)
         The true probability in each bin (fraction of positives).
 
-    prob_pred : array, shape (n_bins,) or smaller
+    prob_pred : array, shape (n_bins,)
         The mean predicted probability in each bin.
 
     References
@@ -581,16 +571,7 @@ def calibration_curve(y_true, y_prob, normalize=False, n_bins=5,
 
     y_true = _check_binary_probabilistic_predictions(y_true, y_prob)
 
-    if strategy == 'quantile':  # Determine bin edges by distribution of data
-        quantiles = np.linspace(0, 1, n_bins + 1)
-        bins = np.percentile(y_prob, quantiles * 100)
-        bins[-1] = bins[-1] + 1e-8
-    elif strategy == 'uniform':
-        bins = np.linspace(0., 1. + 1e-8, n_bins + 1)
-    else:
-        raise ValueError("Invalid entry to 'strategy' input. Strategy "
-                         "must be either 'quantile' or 'uniform'.")
-
+    bins = np.linspace(0., 1. + 1e-8, n_bins + 1)
     binids = np.digitize(y_prob, bins) - 1
 
     bin_sums = np.bincount(binids, weights=y_prob, minlength=len(bins))

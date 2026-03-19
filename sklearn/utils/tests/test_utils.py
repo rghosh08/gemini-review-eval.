@@ -65,7 +65,7 @@ def test_deprecated():
         warnings.simplefilter("always")
 
         @deprecated("don't use this")
-        class Ham:
+        class Ham(object):
             SPAM = 1
 
         ham = Ham()

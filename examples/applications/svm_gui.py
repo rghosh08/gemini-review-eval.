@@ -28,9 +28,14 @@ from matplotlib.backends.backend_tkagg import NavigationToolbar2TkAgg
 from matplotlib.figure import Figure
 from matplotlib.contour import ContourSet
 
+try:
+    import tkinter as Tk
+except ImportError:
+    # Backward compat for Python 2
+    import Tkinter as Tk
+
 import sys
 import numpy as np
-import tkinter as Tk
 
 from sklearn import svm
 from sklearn.datasets import dump_svmlight_file
@@ -39,7 +44,7 @@ y_min, y_max = -50, 50
 x_min, x_max = -50, 50
 
 
-class Model:
+class Model(object):
     """The Model which hold the data. It implements the
     observable in the observer pattern and notifies the
     registered observers on change event.
@@ -71,7 +76,7 @@ class Model:
         dump_svmlight_file(X, y, file)
 
 
-class Controller:
+class Controller(object):
     def __init__(self, model):
         self.model = model
         self.kernel = Tk.IntVar()
@@ -134,7 +139,7 @@ class Controller:
             self.fit()
 
 
-class View:
+class View(object):
     """Test docstring. """
     def __init__(self, root, controller):
         f = Figure()
@@ -240,7 +245,7 @@ class View:
             raise ValueError("surface type unknown")
 
 
-class ControllBar:
+class ControllBar(object):
     def __init__(self, root, controller):
         fm = Tk.Frame(root)
         kernel_group = Tk.Frame(fm)

@@ -9,6 +9,7 @@
 from functools import partial
 from distutils.version import LooseVersion
 
+import sys
 import warnings
 from abc import ABCMeta, abstractmethod
 
@@ -17,7 +18,7 @@ from scipy.sparse import csr_matrix, issparse
 
 from .ball_tree import BallTree
 from .kd_tree import KDTree
-from ..base import BaseEstimator, MultiOutputMixin
+from ..base import BaseEstimator
 from ..metrics import pairwise_distances_chunked
 from ..metrics.pairwise import PAIRWISE_DISTANCE_FUNCTIONS
 from ..utils import check_X_y, check_array, gen_even_slices
@@ -101,7 +102,7 @@ def _get_weights(dist, weights):
                          "'distance', or a callable function")
 
 
-class NeighborsBase(BaseEstimator, MultiOutputMixin, metaclass=ABCMeta):
+class NeighborsBase(BaseEstimator, metaclass=ABCMeta):
     """Base class for nearest neighbors estimators."""
 
     @abstractmethod
@@ -290,7 +291,7 @@ def _tree_query_parallel_helper(tree, data, n_neighbors, return_distance):
     return tree.query(data, n_neighbors, return_distance)
 
 
-class KNeighborsMixin:
+class KNeighborsMixin(object):
     """Mixin for k-neighbors searches"""
 
     def _kneighbors_reduce_func(self, dist, start,
@@ -438,7 +439,7 @@ class KNeighborsMixin:
                     "%s does not work with sparse matrices. Densify the data, "
                     "or set algorithm='brute'" % self._fit_method)
             old_joblib = LooseVersion(joblib_version) < LooseVersion('0.12')
-            if old_joblib:
+            if sys.version_info < (3,) or old_joblib:
                 # Deal with change of API in joblib
                 check_pickle = False if old_joblib else None
                 delayed_query = delayed(_tree_query_parallel_helper,
@@ -579,7 +580,7 @@ def _tree_query_radius_parallel_helper(tree, data, radius, return_distance):
     return tree.query_radius(data, radius, return_distance)
 
 
-class RadiusNeighborsMixin:
+class RadiusNeighborsMixin(object):
     """Mixin for radius-based neighbors searches"""
 
     def _radius_neighbors_reduce_func(self, dist, start,
@@ -853,7 +854,7 @@ class RadiusNeighborsMixin:
                           shape=(n_samples1, n_samples2))
 
 
-class SupervisedFloatMixin:
+class SupervisedFloatMixin(object):
     def fit(self, X, y):
         """Fit the model using X as training data and y as target values
 
@@ -873,7 +874,7 @@ class SupervisedFloatMixin:
         return self._fit(X)
 
 
-class SupervisedIntegerMixin:
+class SupervisedIntegerMixin(object):
     def fit(self, X, y):
         """Fit the model using X as training data and y as target values
 
@@ -916,7 +917,7 @@ class SupervisedIntegerMixin:
         return self._fit(X)
 
 
-class UnsupervisedMixin:
+class UnsupervisedMixin(object):
     def fit(self, X, y=None):
         """Fit the model using X as training data
 

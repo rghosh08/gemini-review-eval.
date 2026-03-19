@@ -1,12 +1,12 @@
 from sklearn.utils.metaestimators import if_delegate_has_method
 
 
-class Prefix:
+class Prefix(object):
     def func(self):
         pass
 
 
-class MockMetaEstimator:
+class MockMetaEstimator(object):
     """This is a mock meta estimator"""
     a_prefix = Prefix()
 
@@ -25,7 +25,7 @@ def test_delegated_docstring():
            in str(MockMetaEstimator().func.__doc__)
 
 
-class MetaEst:
+class MetaEst(object):
     """A mock meta estimator"""
     def __init__(self, sub_est, better_sub_est=None):
         self.sub_est = sub_est
@@ -52,14 +52,14 @@ class MetaEstTestList(MetaEst):
         pass
 
 
-class HasPredict:
+class HasPredict(object):
     """A mock sub-estimator with predict method"""
 
     def predict(self):
         pass
 
 
-class HasNoPredict:
+class HasNoPredict(object):
     """A mock sub-estimator with no predict method"""
     pass
 

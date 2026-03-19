@@ -101,11 +101,7 @@ def _encode(values, uniques=None, encode=False):
 
     """
     if values.dtype == object:
-        try:
-            res = _encode_python(values, uniques, encode)
-        except TypeError:
-            raise TypeError("argument must be a string or number")
-        return res
+        return _encode_python(values, uniques, encode)
     else:
         return _encode_numpy(values, uniques, encode)
 
@@ -281,9 +277,6 @@ class LabelEncoder(BaseEstimator, TransformerMixin):
                     "y contains previously unseen labels: %s" % str(diff))
         y = np.asarray(y)
         return self.classes_[y]
-
-    def _more_tags(self):
-        return {'X_types': ['1dlabels']}
 
 
 class LabelBinarizer(BaseEstimator, TransformerMixin):
@@ -517,9 +510,6 @@ class LabelBinarizer(BaseEstimator, TransformerMixin):
             y_inv = y_inv.toarray()
 
         return y_inv
-
-    def _more_tags(self):
-        return {'X_types': ['1dlabels']}
 
 
 def label_binarize(y, classes, neg_label=0, pos_label=1, sparse_output=False):
@@ -987,6 +977,3 @@ class MultiLabelBinarizer(BaseEstimator, TransformerMixin):
                                  'Also got {0}'.format(unexpected))
             return [tuple(self.classes_.compress(indicators)) for indicators
                     in yt]
-
-    def _more_tags(self):
-        return {'X_types': ['2dlabels']}

@@ -321,10 +321,7 @@ class _EstimatorPrettyPrinter(pprint.PrettyPrinter):
         self._format(v, stream, indent + len(rep) + len(middle), allowance,
                      context, level)
 
-    # Note: need to copy _dispatch to prevent instances of the builtin
-    # PrettyPrinter class to call methods of _EstimatorPrettyPrinter (see issue
-    # 12906)
-    _dispatch = pprint.PrettyPrinter._dispatch.copy()
+    _dispatch = pprint.PrettyPrinter._dispatch
     _dispatch[BaseEstimator.__repr__] = _pprint_estimator
     _dispatch[KeyValTuple.__repr__] = _pprint_key_val_tuple
 

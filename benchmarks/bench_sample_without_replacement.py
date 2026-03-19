@@ -2,6 +2,9 @@
 Benchmarks for sampling without replacement of integer.
 
 """
+from __future__ import division
+from __future__ import print_function
+
 import gc
 import sys
 import optparse
@@ -130,9 +133,9 @@ if __name__ == "__main__":
 
     ###########################################################################
     # Remove unspecified algorithm
-    sampling_algorithm = {key: value
-                          for key, value in sampling_algorithm.items()
-                          if key in selected_algorithm}
+    sampling_algorithm = dict((key, value)
+                              for key, value in sampling_algorithm.items()
+                              if key in selected_algorithm)
 
     ###########################################################################
     # Perform benchmark

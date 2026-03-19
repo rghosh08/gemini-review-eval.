@@ -32,6 +32,8 @@ of the latent structured data of the Wikipedia content.
 # Author: Olivier Grisel <olivier.grisel@ensta.org>
 # License: BSD 3 clause
 
+from __future__ import print_function
+
 from bz2 import BZ2File
 import os
 from datetime import datetime
@@ -110,7 +112,7 @@ def get_redirects(redirects_filename):
     for l, source in enumerate(redirects.keys()):
         transitive_target = None
         target = redirects[source]
-        seen = {source}
+        seen = set([source])
         while True:
             transitive_target = target
             target = redirects.get(target)
@@ -170,7 +172,7 @@ def get_adjacency_matrix(redirects_filename, page_links_filename, limit=None):
 # stop after 5M links to make it possible to work in RAM
 X, redirects, index_map = get_adjacency_matrix(
     redirects_filename, page_links_filename, limit=5000000)
-names = {i: name for name, i in index_map.items()}
+names = dict((i, name) for name, i in index_map.items())
 
 print("Computing the principal singular vectors using randomized_svd")
 t0 = time()
