@@ -24,7 +24,7 @@ import pydoc
 import re
 import sys
 import warnings
-from typing import Any, Callable, Dict, List, NamedTuple, Set, Tuple
+from typing import Any, Callable, Dict, List, Set, Tuple
 
 from jinja2 import BaseLoader, FileSystemLoader, TemplateNotFound
 from jinja2.sandbox import SandboxedEnvironment
@@ -66,25 +66,18 @@ class DummyApplication:
         pass
 
 
-AutosummaryEntry = NamedTuple('AutosummaryEntry', [('name', str),
-                                                   ('path', str),
-                                                   ('template', str)])
-
-
 def setup_documenters(app: Any) -> None:
     from sphinx.ext.autodoc import (
         ModuleDocumenter, ClassDocumenter, ExceptionDocumenter, DataDocumenter,
         FunctionDocumenter, MethodDocumenter, AttributeDocumenter,
         InstanceAttributeDocumenter, DecoratorDocumenter, PropertyDocumenter,
         SlotsAttributeDocumenter, DataDeclarationDocumenter,
-        SingledispatchFunctionDocumenter,
     )
     documenters = [
         ModuleDocumenter, ClassDocumenter, ExceptionDocumenter, DataDocumenter,
         FunctionDocumenter, MethodDocumenter, AttributeDocumenter,
         InstanceAttributeDocumenter, DecoratorDocumenter, PropertyDocumenter,
         SlotsAttributeDocumenter, DataDeclarationDocumenter,
-        SingledispatchFunctionDocumenter,
     ]  # type: List[Type[Documenter]]
     for documenter in documenters:
         app.registry.add_documenter(documenter.objtype, documenter)
@@ -155,7 +148,7 @@ def generate_autosummary_content(name: str, obj: Any, parent: Any,
             return app.emit_firstresult('autodoc-skip-member', objtype, name,
                                         obj, False, {})
         except Exception as exc:
-            logger.warning(__('autosummary: failed to determine %r to be documented, '
+            logger.warning(__('autosummary: failed to determine %r to be documented.'
                               'the following exception was raised:\n%s'),
                            name, exc, type='autosummary')
             return False
@@ -267,22 +260,22 @@ def generate_autosummary_docs(sources: List[str], output_dir: str = None,
     new_files = []
 
     # write
-    for entry in sorted(set(items), key=str):
-        if entry.path is None:
+    for name, path, template_name in sorted(set(items), key=str):
+        if path is None:
             # The corresponding autosummary:: directive did not have
             # a :toctree: option
             continue
 
-        path = output_dir or os.path.abspath(entry.path)
+        path = output_dir or os.path.abspath(path)
         ensuredir(path)
 
         try:
-            name, obj, parent, mod_name = import_by_name(entry.name)
+            name, obj, parent, mod_name = import_by_name(name)
         except ImportError as e:
-            _warn(__('[autosummary] failed to import %r: %s') % (name, e))
+            _warn('[autosummary] failed to import %r: %s' % (name, e))
             continue
 
-        content = generate_autosummary_content(name, obj, parent, template, entry.template,
+        content = generate_autosummary_content(name, obj, parent, template, template_name,
                                                imported_members, app)
 
         filename = os.path.join(path, name + suffix)
@@ -313,12 +306,12 @@ def generate_autosummary_docs(sources: List[str], output_dir: str = None,
 
 # -- Finding documented entries in files ---------------------------------------
 
-def find_autosummary_in_files(filenames: List[str]) -> List[AutosummaryEntry]:
+def find_autosummary_in_files(filenames: List[str]) -> List[Tuple[str, str, str]]:
     """Find out what items are documented in source/*.rst.
 
     See `find_autosummary_in_lines`.
     """
-    documented = []  # type: List[AutosummaryEntry]
+    documented = []  # type: List[Tuple[str, str, str]]
     for filename in filenames:
         with open(filename, encoding='utf-8', errors='ignore') as f:
             lines = f.read().splitlines()
@@ -327,7 +320,7 @@ def find_autosummary_in_files(filenames: List[str]) -> List[AutosummaryEntry]:
 
 
 def find_autosummary_in_docstring(name: str, module: Any = None, filename: str = None
-                                  ) -> List[AutosummaryEntry]:
+                                  ) -> List[Tuple[str, str, str]]:
     """Find out what items are documented in the given object's docstring.
 
     See `find_autosummary_in_lines`.
@@ -347,7 +340,7 @@ def find_autosummary_in_docstring(name: str, module: Any = None, filename: str =
 
 
 def find_autosummary_in_lines(lines: List[str], module: Any = None, filename: str = None
-                              ) -> List[AutosummaryEntry]:
+                              ) -> List[Tuple[str, str, str]]:
     """Find out what items appear in autosummary:: directives in the
     given lines.
 
@@ -367,7 +360,7 @@ def find_autosummary_in_lines(lines: List[str], module: Any = None, filename: st
     toctree_arg_re = re.compile(r'^\s+:toctree:\s*(.*?)\s*$')
     template_arg_re = re.compile(r'^\s+:template:\s*(.*?)\s*$')
 
-    documented = []  # type: List[AutosummaryEntry]
+    documented = []  # type: List[Tuple[str, str, str]]
 
     toctree = None  # type: str
     template = None
@@ -401,7 +394,7 @@ def find_autosummary_in_lines(lines: List[str], module: Any = None, filename: st
                 if current_module and \
                    not name.startswith(current_module + '.'):
                     name = "%s.%s" % (current_module, name)
-                documented.append(AutosummaryEntry(name, toctree, template))
+                documented.append((name, toctree, template))
                 continue
 
             if not line.strip() or line.startswith(base_indent + " "):

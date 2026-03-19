@@ -197,7 +197,7 @@ def _lazy_translate(catalog: str, namespace: str, message: str) -> str:
     return translator.gettext(message)
 
 
-def get_translation(catalog: str, namespace: str = 'general') -> Callable:
+def get_translation(catalog, namespace='general'):
     """Get a translation function based on the *catalog* and *namespace*.
 
     The extension can use this API to translate the messages on the

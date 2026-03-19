@@ -44,11 +44,11 @@ extras_require = {
     'lint': [
         'flake8>=3.5.0',
         'flake8-import-order',
-        'mypy>=0.770',
+        'mypy>=0.761',
         'docutils-stubs',
     ],
     'test': [
-        'pytest',
+        'pytest < 5.3.3',
         'pytest-cov',
         'html5lib',
         'typed_ast',  # for py35-37

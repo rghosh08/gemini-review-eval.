@@ -48,11 +48,6 @@ tables of contents.  The ``toctree`` directive is the central element.
    to the source directory.  A numeric ``maxdepth`` option may be given to
    indicate the depth of the tree; by default, all levels are included. [#]_
 
-   The representation of "TOC tree" is changed in each output format.  The
-   builders that output multiple files (ex. HTML) treat it as a collection of
-   hyperlinks.  On the other hand, the builders output a single file (ex. LaTeX,
-   man page, etc.) replace it with the content of the documents on the TOC tree.
-
    Consider this example (taken from the Python docs' library reference index)::
 
       .. toctree::
@@ -878,19 +873,6 @@ mainly contained in information units, such as the language reference.
 
    .. versionchanged:: 1.1
       Added ``see`` and ``seealso`` types, as well as marking main entries.
-
-   .. rubric:: options
-
-   .. rst:directive:option:: name: a label for hyperlink
-      :type: text
-
-      Define implicit target name that can be referenced by using
-      :rst:role:`ref`.  For example::
-
-        .. index:: Python
-           :name: py-index
-
-   .. versionadded:: 3.0
 
 .. rst:role:: index
 

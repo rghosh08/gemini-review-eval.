@@ -26,11 +26,6 @@ The following is a list of deprecated interfaces.
      - (will be) Removed
      - Alternatives
 
-   * - ``desc_signature['first']``
-     -
-     - 3.0
-     - N/A
-
    * - ``sphinx.directives.DescDirective``
      - 3.0
      - 5.0
@@ -40,16 +35,6 @@ The following is a list of deprecated interfaces.
      - 3.0
      - 5.0
      - ``sphinx.domains.std.StandardDomain.note_object()``
-
-   * - ``sphinx.domains.python.PyDecoratorMixin``
-     - 3.0
-     - 5.0
-     - N/A
-
-   * - ``sphinx.ext.autodoc.get_documenters()``
-     - 3.0
-     - 5.0
-     - ``sphinx.registry.documenters``
 
    * - ``sphinx.parsers.Parser.app``
      - 3.0
@@ -70,11 +55,6 @@ The following is a list of deprecated interfaces.
      - 3.0
      - 5.0
      - ``inspect.getargspec()``
-
-   * - ``sphinx.writers.latex.LaTeXWriter.format_docclass()``
-     - 3.0
-     - 5.0
-     - LaTeX Themes
 
    * - ``decode`` argument of ``sphinx.pycode.ModuleAnalyzer()``
      - 2.4

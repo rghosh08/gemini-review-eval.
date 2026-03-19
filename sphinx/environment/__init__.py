@@ -218,10 +218,6 @@ class BuildEnvironment:
         for domain in app.registry.create_domains(self):
             self.domains[domain.name] = domain
 
-        # setup domains (must do after all initialization)
-        for domain in self.domains.values():
-            domain.setup()
-
         # initialize config
         self._update_config(app.config)
 
@@ -332,7 +328,7 @@ class BuildEnvironment:
         if suffix:
             warnings.warn('The suffix argument for doc2path() is deprecated.',
                           RemovedInSphinx40Warning)
-        if base not in (True, False, None):
+        if base not in (True, None):
             warnings.warn('The string style base argument for doc2path() is deprecated.',
                           RemovedInSphinx40Warning)
 

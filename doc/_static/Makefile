@@ -1,4 +1,4 @@
-translation.svg: translation.puml
-	plantuml -tsvg $<
+translation.png: translation.puml
+	plantuml $<
 clean:
-	rm translation.svg
+	rm translation.png

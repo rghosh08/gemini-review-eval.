@@ -330,13 +330,9 @@ class SphinxDirective(Directive):
         """Reference to the :class:`.Config` object."""
         return self.env.config
 
-    def get_source_info(self) -> Tuple[str, int]:
-        """Get source and line number."""
-        return self.state_machine.get_source_and_line(self.lineno)
-
     def set_source_info(self, node: Node) -> None:
         """Set source and line number to the node."""
-        node.source, node.line = self.get_source_info()
+        node.source, node.line = self.state_machine.get_source_and_line(self.lineno)
 
 
 class SphinxRole:
@@ -392,13 +388,12 @@ class SphinxRole:
         """Reference to the :class:`.Config` object."""
         return self.env.config
 
-    def get_source_info(self, lineno: int = None) -> Tuple[str, int]:
+    def set_source_info(self, node: Node, lineno: int = None) -> None:
         if lineno is None:
             lineno = self.lineno
-        return self.inliner.reporter.get_source_and_line(lineno)  # type: ignore
 
-    def set_source_info(self, node: Node, lineno: int = None) -> None:
-        node.source, node.line = self.get_source_info(lineno)
+        source_info = self.inliner.reporter.get_source_and_line(lineno)  # type: ignore
+        node.source, node.line = source_info
 
 
 class ReferenceRole(SphinxRole):
@@ -449,7 +444,7 @@ class SphinxTranslator(nodes.NodeVisitor):
         self.config = builder.config
         self.settings = document.settings
 
-    def dispatch_visit(self, node: Node) -> None:
+    def dispatch_visit(self, node):
         """
         Dispatch node to appropriate visitor method.
         The priority of visitor method is:
@@ -461,14 +456,13 @@ class SphinxTranslator(nodes.NodeVisitor):
         for node_class in node.__class__.__mro__:
             method = getattr(self, 'visit_%s' % (node_class.__name__), None)
             if method:
-                logger.debug('SphinxTranslator.dispatch_visit calling %s for %s',
-                             method.__name__, node)
-                method(node)
-                break
+                logger.debug('SphinxTranslator.dispatch_visit calling %s for %s' %
+                             (method.__name__, node))
+                return method(node)
         else:
             super().dispatch_visit(node)
 
-    def dispatch_departure(self, node: Node) -> None:
+    def dispatch_departure(self, node):
         """
         Dispatch node to appropriate departure method.
         The priority of departure method is:
@@ -480,10 +474,9 @@ class SphinxTranslator(nodes.NodeVisitor):
         for node_class in node.__class__.__mro__:
             method = getattr(self, 'depart_%s' % (node_class.__name__), None)
             if method:
-                logger.debug('SphinxTranslator.dispatch_departure calling %s for %s',
-                             method.__name__, node)
-                method(node)
-                break
+                logger.debug('SphinxTranslator.dispatch_departure calling %s for %s' %
+                             (method.__name__, node))
+                return method(node)
         else:
             super().dispatch_departure(node)
 

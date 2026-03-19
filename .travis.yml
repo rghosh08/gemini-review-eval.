@@ -1,6 +1,6 @@
-os: linux
-dist: xenial
 language: python
+sudo: false
+dist: xenial
 cache: pip
 
 env:
@@ -9,7 +9,7 @@ env:
     - SKIP_LATEX_BUILD=1
     - IS_PYTHON=true
 
-jobs:
+matrix:
   include:
     - python: '3.5'
       env:
@@ -37,7 +37,8 @@ jobs:
       env: TOXENV=flake8
 
     - language: node_js
-      node_js: '10.7'
+      node_js:
+        - 10.7
       env: IS_PYTHON=false
       services: xvfb
 

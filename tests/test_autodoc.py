@@ -193,7 +193,7 @@ def test_format_signature():
     assert formatsig('function', 'f', f, None, None) == '(a, b, c=1, **d)'
     assert formatsig('function', 'f', f, 'a, b, c, d', None) == '(a, b, c, d)'
     assert formatsig('function', 'f', f, None, 'None') == '(a, b, c=1, **d) -> None'
-    assert formatsig('function', 'g', g, None, None) == r"(a='\n')"
+    assert formatsig('function', 'g', g, None, None) == r"(a='\\n')"
 
     # test for classes
     class D:
@@ -247,12 +247,12 @@ def test_format_signature():
     assert formatsig('method', 'H.foo', H.foo1, None, None) == '(b, *c)'
     assert formatsig('method', 'H.foo', H.foo1, 'a', None) == '(a)'
     assert formatsig('method', 'H.foo', H.foo2, None, None) == '(*c)'
-    assert formatsig('method', 'H.foo', H.foo3, None, None) == r"(d='\n')"
+    assert formatsig('method', 'H.foo', H.foo3, None, None) == r"(d='\\n')"
 
     # test bound methods interpreted as functions
     assert formatsig('function', 'foo', H().foo1, None, None) == '(b, *c)'
     assert formatsig('function', 'foo', H().foo2, None, None) == '(*c)'
-    assert formatsig('function', 'foo', H().foo3, None, None) == r"(d='\n')"
+    assert formatsig('function', 'foo', H().foo3, None, None) == r"(d='\\n')"
 
     # test exception handling (exception is caught and args is '')
     directive.env.config.autodoc_docstring_signature = False
@@ -1356,23 +1356,7 @@ def test_coroutine():
         '      :async:',
         '   ',
         '      A documented coroutine function',
-        '      ',
-        '   ',
-        '   .. py:method:: AsyncClass.do_coroutine2()',
-        '      :module: target.coroutine',
-        '      :async:',
-        '      :classmethod:',
-        '   ',
-        '      A documented coroutine classmethod',
-        '      ',
-        '   ',
-        '   .. py:method:: AsyncClass.do_coroutine3()',
-        '      :module: target.coroutine',
-        '      :async:',
-        '      :staticmethod:',
-        '   ',
-        '      A documented coroutine staticmethod',
-        '      ',
+        '      '
     ]
 
 
@@ -1524,24 +1508,6 @@ def test_autodoc_typed_instance_variables(app):
     ]
 
 
-@pytest.mark.skipif(sys.version_info < (3, 9), reason='py39+ is required.')
-@pytest.mark.sphinx('html', testroot='ext-autodoc')
-def test_autodoc_Annotated(app):
-    options = {"members": None}
-    actual = do_autodoc(app, 'module', 'target.annotated', options)
-    assert list(actual) == [
-        '',
-        '.. py:module:: target.annotated',
-        '',
-        '',
-        '.. py:function:: hello(name: str) -> None',
-        '   :module: target.annotated',
-        '',
-        '   docstring',
-        '   '
-    ]
-
-
 @pytest.mark.sphinx('html', testroot='pycode-egg')
 def test_autodoc_for_egged_code(app):
     options = {"members": None,
@@ -1562,50 +1528,4 @@ def test_autodoc_for_egged_code(app):
         '.. py:function:: hello(s)',
         '   :module: sample',
         ''
-    ]
-
-
-@pytest.mark.usefixtures('setup_test')
-def test_singledispatch():
-    options = {"members": None}
-    actual = do_autodoc(app, 'module', 'target.singledispatch', options)
-    assert list(actual) == [
-        '',
-        '.. py:module:: target.singledispatch',
-        '',
-        '',
-        '.. py:function:: func(arg, kwarg=None)',
-        '   func(arg: int, kwarg=None)',
-        '   func(arg: str, kwarg=None)',
-        '   :module: target.singledispatch',
-        '',
-        '   A function for general use.',
-        '   '
-    ]
-
-
-@pytest.mark.skipif(sys.version_info < (3, 8),
-                    reason='singledispatchmethod is available since python3.8')
-@pytest.mark.usefixtures('setup_test')
-def test_singledispatchmethod():
-    options = {"members": None}
-    actual = do_autodoc(app, 'module', 'target.singledispatchmethod', options)
-    assert list(actual) == [
-        '',
-        '.. py:module:: target.singledispatchmethod',
-        '',
-        '',
-        '.. py:class:: Foo',
-        '   :module: target.singledispatchmethod',
-        '',
-        '   docstring',
-        '   ',
-        '   ',
-        '   .. py:method:: Foo.meth(arg, kwarg=None)',
-        '      Foo.meth(arg: int, kwarg=None)',
-        '      Foo.meth(arg: str, kwarg=None)',
-        '      :module: target.singledispatchmethod',
-        '   ',
-        '      A method for general use.',
-        '      '
     ]
