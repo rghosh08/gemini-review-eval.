@@ -11,13 +11,16 @@ Pipelining
 We have seen that some estimators can transform data and that some estimators
 can predict variables. We can also create combined estimators:
 
-.. literalinclude:: ../../auto_examples/compose/plot_digits_pipe.py
-    :lines: 23-63
-
-.. image:: ../../auto_examples/compose/images/sphx_glr_plot_digits_pipe_001.png
-   :target: ../../auto_examples/compose/plot_digits_pipe.html
+.. image:: ../../auto_examples/images/plot_digits_pipe_001.png
+   :target: ../../auto_examples/plot_digits_pipe.html
    :scale: 65
-   :align: center
+   :align: right
+
+.. literalinclude:: ../../auto_examples/plot_digits_pipe.py
+    :lines: 26-66
+
+
+
 
 Face recognition with eigenfaces
 =================================
@@ -29,17 +32,28 @@ The dataset used in this example is a preprocessed excerpt of the
 
 .. _LFW: http://vis-www.cs.umass.edu/lfw/
 
-.. literalinclude:: ../../auto_examples/applications/plot_face_recognition.py
+.. literalinclude:: ../../auto_examples/applications/face_recognition.py
 
-.. figure:: ../../images/plot_face_recognition_1.png
+.. |prediction| image:: ../../images/plot_face_recognition_1.png
+   :scale: 50
+ 
+.. |eigenfaces| image:: ../../images/plot_face_recognition_2.png
    :scale: 50
 
-   **Prediction**
+.. list-table::
+   :class: centered
 
-.. figure:: ../../images/plot_face_recognition_2.png
-   :scale: 50
+   *
 
-   **Eigenfaces**
+     - |prediction|
+
+     - |eigenfaces|
+
+   * 
+
+     - **Prediction**
+
+     - **Eigenfaces**
 
 Expected results for the top 5 most represented people in the dataset::
 

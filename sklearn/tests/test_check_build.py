@@ -3,13 +3,12 @@ Smoke Test the check_build module
 """
 
 # Author: G Varoquaux
-# License: BSD 3 clause
-
-import pytest
+# Licence: BSD 3 clause
 
 from sklearn.__check_build import raise_build_error
 
+from sklearn.utils.testing import assert_raises
+
 
 def test_raise_build_error():
-    with pytest.raises(ImportError):
-        raise_build_error(ImportError())
+    assert_raises(ImportError, raise_build_error, ImportError())

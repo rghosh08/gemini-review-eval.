@@ -23,15 +23,16 @@ power iteration method:
     https://en.wikipedia.org/wiki/Power_iteration
 
 Here the computation is achieved thanks to Martinsson's Randomized SVD
-algorithm implemented in scikit-learn.
+algorithm implemented in the scikit.
 
 The graph data is fetched from the DBpedia dumps. DBpedia is an extraction
 of the latent structured data of the Wikipedia content.
-
 """
 
 # Author: Olivier Grisel <olivier.grisel@ensta.org>
 # License: BSD 3 clause
+
+from __future__ import print_function
 
 from bz2 import BZ2File
 import os
@@ -44,12 +45,15 @@ import numpy as np
 from scipy import sparse
 
 from sklearn.decomposition import randomized_svd
-from urllib.request import urlopen
+from sklearn.externals.joblib import Memory
+from sklearn.externals.six.moves.urllib.request import urlopen
+from sklearn.externals.six import iteritems
 
 
-# %%
-# Download data, if not already on disk
-# -------------------------------------
+print(__doc__)
+
+###############################################################################
+# Where to download the data, if not already on disk
 redirects_url = "http://downloads.dbpedia.org/3.5.1/en/redirects_en.nt.bz2"
 redirects_filename = redirects_url.rsplit("/", 1)[1]
 
@@ -65,14 +69,16 @@ for url, filename in resources:
     if not os.path.exists(filename):
         print("Downloading data from '%s', please wait..." % url)
         opener = urlopen(url)
-        with open(filename, "wb") as f:
-            f.write(opener.read())
+        open(filename, 'wb').write(opener.read())
         print()
 
 
-# %%
+###############################################################################
 # Loading the redirect files
-# --------------------------
+
+memory = Memory(cachedir=".")
+
+
 def index(redirects, index_map, k):
     """Find the index of an article name after redirect resolution"""
     k = redirects.get(k, k)
@@ -106,7 +112,7 @@ def get_redirects(redirects_filename):
     for l, source in enumerate(redirects.keys()):
         transitive_target = None
         target = redirects[source]
-        seen = {source}
+        seen = set([source])
         while True:
             transitive_target = target
             target = redirects.get(target)
@@ -120,9 +126,8 @@ def get_redirects(redirects_filename):
     return redirects
 
 
-# %%
-# Computing the Adjacency matrix
-# ------------------------------
+# disabling joblib as the pickling of large dicts seems much too slow
+#@memory.cache
 def get_adjacency_matrix(redirects_filename, page_links_filename, limit=None):
     """Extract the adjacency graph as a scipy sparse matrix
 
@@ -166,29 +171,21 @@ def get_adjacency_matrix(redirects_filename, page_links_filename, limit=None):
 
 # stop after 5M links to make it possible to work in RAM
 X, redirects, index_map = get_adjacency_matrix(
-    redirects_filename, page_links_filename, limit=5000000
-)
-names = {i: name for name, i in index_map.items()}
+    redirects_filename, page_links_filename, limit=5000000)
+names = dict((i, name) for name, i in iteritems(index_map))
 
-
-# %%
-# Computing Principal Singular Vector using Randomized SVD
-# --------------------------------------------------------
 print("Computing the principal singular vectors using randomized_svd")
 t0 = time()
 U, s, V = randomized_svd(X, 5, n_iter=3)
 print("done in %0.3fs" % (time() - t0))
 
-# print the names of the wikipedia related strongest components of the
+# print the names of the wikipedia related strongest components of the the
 # principal singular vector which should be similar to the highest eigenvector
 print("Top wikipedia pages according to principal singular vectors")
 pprint([names[i] for i in np.abs(U.T[0]).argsort()[-10:]])
 pprint([names[i] for i in np.abs(V[0]).argsort()[-10:]])
 
 
-# %%
-# Computing Centrality scores
-# ---------------------------
 def centrality_scores(X, alpha=0.85, max_iter=100, tol=1e-10):
     """Power iteration computation of the principal eigenvector
 
@@ -206,17 +203,15 @@ def centrality_scores(X, alpha=0.85, max_iter=100, tol=1e-10):
 
     print("Normalizing the graph")
     for i in incoming_counts.nonzero()[0]:
-        X.data[X.indptr[i] : X.indptr[i + 1]] *= 1.0 / incoming_counts[i]
-    dangle = np.asarray(np.where(np.isclose(X.sum(axis=1), 0), 1.0 / n, 0)).ravel()
+        X.data[X.indptr[i]:X.indptr[i + 1]] *= 1.0 / incoming_counts[i]
+    dangle = np.asarray(np.where(X.sum(axis=1) == 0, 1.0 / n, 0)).ravel()
 
-    scores = np.full(n, 1.0 / n, dtype=np.float32)  # initial guess
+    scores = np.ones(n, dtype=np.float32) / n  # initial guess
     for i in range(max_iter):
         print("power iteration #%d" % i)
         prev_scores = scores
-        scores = (
-            alpha * (scores * X + np.dot(dangle, prev_scores))
-            + (1 - alpha) * prev_scores.sum() / n
-        )
+        scores = (alpha * (scores * X + np.dot(dangle, prev_scores))
+                  + (1 - alpha) * prev_scores.sum() / n)
         # check convergence: normalized l_inf norm
         scores_max = np.abs(scores).max()
         if scores_max == 0.0:
@@ -228,9 +223,8 @@ def centrality_scores(X, alpha=0.85, max_iter=100, tol=1e-10):
 
     return scores
 
-
 print("Computing principal eigenvector score using a power iteration method")
 t0 = time()
-scores = centrality_scores(X, max_iter=100)
+scores = centrality_scores(X, max_iter=100, tol=1e-10)
 print("done in %0.3fs" % (time() - t0))
 pprint([names[i] for i in np.abs(scores).argsort()[-10:]])

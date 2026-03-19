@@ -1,9 +1,8 @@
 [run]
 branch = True
 source = sklearn
-parallel = True
+include = */sklearn/*
 omit =
     */sklearn/externals/*
-    */sklearn/_build_utils/*
     */benchmarks/*
-    **/setup.py
+    */setup.py

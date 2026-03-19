@@ -4,11 +4,16 @@
 
 PYTHON ?= python
 CYTHON ?= cython
-PYTEST ?= pytest
+NOSETESTS ?= nosetests
 CTAGS ?= ctags
 
 # skip doctests on 32bit python
 BITS := $(shell python -c 'import struct; print(8 * struct.calcsize("P"))')
+
+ifeq ($(BITS),32)
+  NOSETESTS:=$(NOSETESTS) -c setup32.cfg
+endif
+
 
 all: clean inplace test
 
@@ -21,25 +26,25 @@ clean: clean-ctags
 
 in: inplace # just a shortcut
 inplace:
+	# to avoid errors in 0.15 upgrade
+	rm -f sklearn/utils/sparsefuncs*.so
+	rm -f sklearn/utils/random*.so
 	$(PYTHON) setup.py build_ext -i
 
 test-code: in
-	$(PYTEST) --showlocals -v sklearn --durations=20
+	$(NOSETESTS) -s -v sklearn
 test-sphinxext:
-	$(PYTEST) --showlocals -v doc/sphinxext/
+	$(NOSETESTS) -s -v doc/sphinxext/
 test-doc:
 ifeq ($(BITS),64)
-	$(PYTEST) $(shell find doc -name '*.rst' | sort)
+	$(NOSETESTS) -s -v doc/*.rst doc/modules/ doc/datasets/ \
+	doc/developers doc/tutorial/basic doc/tutorial/statistical_inference \
+	doc/tutorial/text_analytics
 endif
-test-code-parallel: in
-	$(PYTEST) -n auto --showlocals -v sklearn --durations=20
 
 test-coverage:
 	rm -rf coverage .coverage
-	$(PYTEST) sklearn --showlocals -v --cov=sklearn --cov-report=html:coverage
-test-coverage-parallel:
-	rm -rf coverage .coverage .coverage.*
-	$(PYTEST) sklearn -n auto --showlocals -v --cov=sklearn --cov-report=html:coverage
+	$(NOSETESTS) -s -v --with-coverage sklearn
 
 test: test-code test-sphinxext test-doc
 
@@ -47,7 +52,7 @@ trailing-spaces:
 	find sklearn -name "*.py" -exec perl -pi -e 's/[ \t]*$$//' {} \;
 
 cython:
-	python setup.py build_src
+	python build_tools/cythonize.py sklearn
 
 ctags:
 	# make tags for symbol based navigation in emacs and vim

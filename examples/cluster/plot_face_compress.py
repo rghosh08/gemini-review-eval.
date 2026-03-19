@@ -1,4 +1,6 @@
+#!/usr/bin/python
 # -*- coding: utf-8 -*-
+
 """
 =========================================================
 Vector Quantization Example
@@ -9,68 +11,77 @@ is used here to illustrate how `k`-means is
 used for vector quantization.
 
 """
+print(__doc__)
+
 
 # Code source: Gaël Varoquaux
 # Modified for documentation by Jaques Grobler
 # License: BSD 3 clause
 
 import numpy as np
+import scipy as sp
 import matplotlib.pyplot as plt
 
 from sklearn import cluster
+from sklearn.utils.testing import SkipTest
+from sklearn.utils.fixes import sp_version
 
-try:  # Scipy >= 1.10
-    from scipy.datasets import face
-except ImportError:
-    from scipy.misc import face
+if sp_version < (0, 12):
+    raise SkipTest("Skipping because SciPy version earlier than 0.12.0 and "
+                   "thus does not include the scipy.misc.face() image.")
 
-raccoon_face = face(gray=True)
+try:
+    face = sp.face(gray=True)
+except AttributeError:
+    # Newer versions of scipy have face in misc
+    from scipy import misc
+    face = misc.face(gray=True)
 
 n_clusters = 5
 np.random.seed(0)
-
-X = raccoon_face.reshape((-1, 1))  # We need an (n_sample, n_feature) array
+    
+X = face.reshape((-1, 1))  # We need an (n_sample, n_feature) array
 k_means = cluster.KMeans(n_clusters=n_clusters, n_init=4)
 k_means.fit(X)
 values = k_means.cluster_centers_.squeeze()
 labels = k_means.labels_
 
 # create an array from labels and values
-raccoon_face_compressed = np.choose(labels, values)
-raccoon_face_compressed.shape = raccoon_face.shape
+face_compressed = np.choose(labels, values)
+face_compressed.shape = face.shape
 
-vmin = raccoon_face.min()
-vmax = raccoon_face.max()
+vmin = face.min()
+vmax = face.max()
 
-# original raccoon_face
+# original face
 plt.figure(1, figsize=(3, 2.2))
-plt.imshow(raccoon_face, cmap=plt.cm.gray, vmin=vmin, vmax=256)
+plt.imshow(face, cmap=plt.cm.gray, vmin=vmin, vmax=256)
 
-# compressed raccoon_face
+# compressed face
 plt.figure(2, figsize=(3, 2.2))
-plt.imshow(raccoon_face_compressed, cmap=plt.cm.gray, vmin=vmin, vmax=vmax)
+plt.imshow(face_compressed, cmap=plt.cm.gray, vmin=vmin, vmax=vmax)
 
-# equal bins raccoon_face
+# equal bins face
 regular_values = np.linspace(0, 256, n_clusters + 1)
-regular_labels = np.searchsorted(regular_values, raccoon_face) - 1
-regular_values = 0.5 * (regular_values[1:] + regular_values[:-1])  # mean
-regular_raccoon_face = np.choose(regular_labels.ravel(), regular_values, mode="clip")
-regular_raccoon_face.shape = raccoon_face.shape
+regular_labels = np.searchsorted(regular_values, face) - 1
+regular_values = .5 * (regular_values[1:] + regular_values[:-1])  # mean
+regular_face = np.choose(regular_labels.ravel(), regular_values, mode="clip")
+regular_face.shape = face.shape
 plt.figure(3, figsize=(3, 2.2))
-plt.imshow(regular_raccoon_face, cmap=plt.cm.gray, vmin=vmin, vmax=vmax)
+plt.imshow(regular_face, cmap=plt.cm.gray, vmin=vmin, vmax=vmax)
 
 # histogram
 plt.figure(4, figsize=(3, 2.2))
 plt.clf()
-plt.axes([0.01, 0.01, 0.98, 0.98])
-plt.hist(X, bins=256, color=".5", edgecolor=".5")
+plt.axes([.01, .01, .98, .98])
+plt.hist(X, bins=256, color='.5', edgecolor='.5')
 plt.yticks(())
 plt.xticks(regular_values)
 values = np.sort(values)
 for center_1, center_2 in zip(values[:-1], values[1:]):
-    plt.axvline(0.5 * (center_1 + center_2), color="b")
+    plt.axvline(.5 * (center_1 + center_2), color='b')
 
 for center_1, center_2 in zip(regular_values[:-1], regular_values[1:]):
-    plt.axvline(0.5 * (center_1 + center_2), color="b", linestyle="--")
+    plt.axvline(.5 * (center_1 + center_2), color='b', linestyle='--')
 
 plt.show()

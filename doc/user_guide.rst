@@ -1,7 +1,3 @@
-.. Places parent toc into the sidebar
-
-:parenttoc: True
-
 .. title:: User guide: contents
 
 .. _user_guide:
@@ -18,16 +14,11 @@ User Guide
 
 .. toctree::
    :numbered:
-   :maxdepth: 3
 
    supervised_learning.rst
    unsupervised_learning.rst
    model_selection.rst
-   inspection.rst
-   visualizations.rst
    data_transforms.rst
-   datasets.rst
-   computing.rst
-   model_persistence.rst
-   common_pitfalls.rst
-   dispatching.rst
+   Dataset loading utilities <datasets/index.rst>
+   modules/scaling_strategies.rst
+   modules/computational_performance.rst

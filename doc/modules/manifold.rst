@@ -20,29 +20,10 @@ Manifold learning
 
 
 
-.. figure:: ../auto_examples/manifold/images/sphx_glr_plot_compare_methods_001.png
+.. figure:: ../auto_examples/manifold/images/plot_compare_methods_001.png
    :target: ../auto_examples/manifold/plot_compare_methods.html
    :align: center
-   :scale: 70%
-
-.. |manifold_img3| image:: ../auto_examples/manifold/images/sphx_glr_plot_compare_methods_003.png
-  :target: ../auto_examples/manifold/plot_compare_methods.html
-  :scale: 60%
-
-.. |manifold_img4| image:: ../auto_examples/manifold/images/sphx_glr_plot_compare_methods_004.png
-    :target: ../auto_examples/manifold/plot_compare_methods.html
-    :scale: 60%
-
-.. |manifold_img5| image:: ../auto_examples/manifold/images/sphx_glr_plot_compare_methods_005.png
-    :target: ../auto_examples/manifold/plot_compare_methods.html
-    :scale: 60%
-
-.. |manifold_img6| image:: ../auto_examples/manifold/images/sphx_glr_plot_compare_methods_006.png
-    :target: ../auto_examples/manifold/plot_compare_methods.html
-    :scale: 60%
-
-.. centered:: |manifold_img3| |manifold_img4| |manifold_img5| |manifold_img6|
-
+   :scale: 60
 
 Manifold learning is an approach to non-linear dimensionality reduction.
 Algorithms for this task are based on the idea that the dimensionality of
@@ -65,11 +46,11 @@ to be desired.  In a random projection, it is likely that the more
 interesting structure within the data will be lost.
 
 
-.. |digits_img| image:: ../auto_examples/manifold/images/sphx_glr_plot_lle_digits_001.png
+.. |digits_img| image:: ../auto_examples/manifold/images/plot_lle_digits_001.png
     :target: ../auto_examples/manifold/plot_lle_digits.html
     :scale: 50
 
-.. |projected_img| image::  ../auto_examples/manifold/images/sphx_glr_plot_lle_digits_002.png
+.. |projected_img| image::  ../auto_examples/manifold/images/plot_lle_digits_002.png
     :target: ../auto_examples/manifold/plot_lle_digits.html
     :scale: 50
 
@@ -78,18 +59,18 @@ interesting structure within the data will be lost.
 
 To address this concern, a number of supervised and unsupervised linear
 dimensionality reduction frameworks have been designed, such as Principal
-Component Analysis (PCA), Independent Component Analysis, Linear
-Discriminant Analysis, and others.  These algorithms define specific
+Component Analysis (PCA), Independent Component Analysis, Linear 
+Discriminant Analysis, and others.  These algorithms define specific 
 rubrics to choose an "interesting" linear projection of the data.
-These methods can be powerful, but often miss important non-linear
+These methods can be powerful, but often miss important non-linear 
 structure in the data.
 
 
-.. |PCA_img| image:: ../auto_examples/manifold/images/sphx_glr_plot_lle_digits_003.png
+.. |PCA_img| image:: ../auto_examples/manifold/images/plot_lle_digits_003.png
     :target: ../auto_examples/manifold/plot_lle_digits.html
     :scale: 50
 
-.. |LDA_img| image::  ../auto_examples/manifold/images/sphx_glr_plot_lle_digits_004.png
+.. |LDA_img| image::  ../auto_examples/manifold/images/plot_lle_digits_004.png
     :target: ../auto_examples/manifold/plot_lle_digits.html
     :scale: 50
 
@@ -104,13 +85,13 @@ from the data itself, without the use of predetermined classifications.
 
 .. topic:: Examples:
 
-    * See :ref:`sphx_glr_auto_examples_manifold_plot_lle_digits.py` for an example of
+    * See :ref:`example_manifold_plot_lle_digits.py` for an example of
       dimensionality reduction on handwritten digits.
 
-    * See :ref:`sphx_glr_auto_examples_manifold_plot_compare_methods.py` for an example of
+    * See :ref:`example_manifold_plot_compare_methods.py` for an example of
       dimensionality reduction on a toy "S-curve" dataset.
 
-The manifold learning implementations available in scikit-learn are
+The manifold learning implementations available in sklearn are
 summarized below
 
 .. _isomap:
@@ -125,7 +106,7 @@ Isomap seeks a lower-dimensional embedding which maintains geodesic
 distances between all points.  Isomap can be performed with the object
 :class:`Isomap`.
 
-.. figure:: ../auto_examples/manifold/images/sphx_glr_plot_lle_digits_005.png
+.. figure:: ../auto_examples/manifold/images/plot_lle_digits_005.png
    :target: ../auto_examples/manifold/plot_lle_digits.html
    :align: center
    :scale: 50
@@ -135,23 +116,23 @@ Complexity
 The Isomap algorithm comprises three stages:
 
 1. **Nearest neighbor search.**  Isomap uses
-   :class:`~sklearn.neighbors.BallTree` for efficient neighbor search.
+   :class:`sklearn.neighbors.BallTree` for efficient neighbor search.
    The cost is approximately :math:`O[D \log(k) N \log(N)]`, for :math:`k`
    nearest neighbors of :math:`N` points in :math:`D` dimensions.
 
 2. **Shortest-path graph search.**  The most efficient known algorithms
-   for this are *Dijkstra's Algorithm*, which is approximately
+   for this are *Dijkstra's Algorithm*, which is approximately 
    :math:`O[N^2(k + \log(N))]`, or the *Floyd-Warshall algorithm*, which
    is :math:`O[N^3]`.  The algorithm can be selected by the user with
    the ``path_method`` keyword of ``Isomap``.  If unspecified, the code
    attempts to choose the best algorithm for the input data.
 
-3. **Partial eigenvalue decomposition.**  The embedding is encoded in the
+3. **Partial eigenvalue decomposition.**  The embedding is encoded in the 
    eigenvectors corresponding to the :math:`d` largest eigenvalues of the
    :math:`N \times N` isomap kernel.  For a dense solver, the cost is
    approximately :math:`O[d N^2]`.  This cost can often be improved using
    the ``ARPACK`` solver.  The eigensolver can be specified by the user
-   with the ``eigen_solver`` keyword of ``Isomap``.  If unspecified, the
+   with the ``path_method`` keyword of ``Isomap``.  If unspecified, the
    code attempts to choose the best algorithm for the input data.
 
 The overall complexity of Isomap is
@@ -165,7 +146,7 @@ The overall complexity of Isomap is
 .. topic:: References:
 
    * `"A global geometric framework for nonlinear dimensionality reduction"
-     <http://science.sciencemag.org/content/290/5500/2319.full>`_
+     <http://www.sciencemag.org/content/290/5500/2319.full>`_
      Tenenbaum, J.B.; De Silva, V.; & Langford, J.C.  Science 290 (5500)
 
 .. _locally_linear_embedding:
@@ -182,7 +163,7 @@ Locally linear embedding can be performed with function
 :func:`locally_linear_embedding` or its object-oriented counterpart
 :class:`LocallyLinearEmbedding`.
 
-.. figure:: ../auto_examples/manifold/images/sphx_glr_plot_lle_digits_006.png
+.. figure:: ../auto_examples/manifold/images/plot_lle_digits_006.png
    :target: ../auto_examples/manifold/plot_lle_digits.html
    :align: center
    :scale: 50
@@ -210,7 +191,7 @@ The overall complexity of standard LLE is
 * :math:`d` : output dimension
 
 .. topic:: References:
-
+   
    * `"Nonlinear dimensionality reduction by locally linear embedding"
      <http://www.sciencemag.org/content/290/5500/2323.full>`_
      Roweis, S. & Saul, L.  Science 290:2323 (2000)
@@ -236,11 +217,11 @@ linear embedding* (MLLE).  MLLE can be  performed with function
 :class:`LocallyLinearEmbedding`, with the keyword ``method = 'modified'``.
 It requires ``n_neighbors > n_components``.
 
-.. figure:: ../auto_examples/manifold/images/sphx_glr_plot_lle_digits_007.png
+.. figure:: ../auto_examples/manifold/images/plot_lle_digits_007.png
    :target: ../auto_examples/manifold/plot_lle_digits.html
    :align: center
    :scale: 50
-
+   
 Complexity
 ----------
 
@@ -251,9 +232,9 @@ The MLLE algorithm comprises three stages:
 2. **Weight Matrix Construction**. Approximately
    :math:`O[D N k^3] + O[N (k-D) k^2]`.  The first term is exactly equivalent
    to that of standard LLE.  The second term has to do with constructing the
-   weight matrix from multiple weights.  In practice, the added cost of
+   weight matrix from multiple weights.  In practice, the added cost of 
    constructing the MLLE weight matrix is relatively small compared to the
-   cost of stages 1 and 3.
+   cost of steps 1 and 3.
 
 3. **Partial Eigenvalue Decomposition**. Same as standard LLE
 
@@ -266,7 +247,7 @@ The overall complexity of MLLE is
 * :math:`d` : output dimension
 
 .. topic:: References:
-
+     
    * `"MLLE: Modified Locally Linear Embedding Using Multiple Weights"
      <http://citeseerx.ist.psu.edu/viewdoc/summary?doi=10.1.1.70.382>`_
      Zhang, Z. & Wang, J.
@@ -286,11 +267,11 @@ for small output dimension.  HLLE can be  performed with function
 :class:`LocallyLinearEmbedding`, with the keyword ``method = 'hessian'``.
 It requires ``n_neighbors > n_components * (n_components + 3) / 2``.
 
-.. figure:: ../auto_examples/manifold/images/sphx_glr_plot_lle_digits_008.png
+.. figure:: ../auto_examples/manifold/images/plot_lle_digits_008.png
    :target: ../auto_examples/manifold/plot_lle_digits.html
    :align: center
    :scale: 50
-
+   
 Complexity
 ----------
 
@@ -324,13 +305,13 @@ The overall complexity of standard HLLE is
 Spectral Embedding
 ====================
 
-Spectral Embedding is an approach to calculating a non-linear embedding.
-Scikit-learn implements Laplacian Eigenmaps, which finds a low dimensional
-representation of the data using a spectral decomposition of the graph
-Laplacian. The graph generated can be considered as a discrete approximation of
-the low dimensional manifold in the high dimensional space. Minimization of a
-cost function based on the graph ensures that points close to each other on
-the manifold are mapped close to each other in the low dimensional space,
+Spectral Embedding (also known as Laplacian Eigenmaps) is one method
+to calculate non-linear embedding. It finds a low dimensional representation
+of the data using a spectral decomposition of the graph Laplacian.
+The graph generated can be considered as a discrete approximation of the 
+low dimensional manifold in the high dimensional space. Minimization of a 
+cost function based on the graph ensures that points close to each other on 
+the manifold are mapped close to each other in the low dimensional space, 
 preserving local distances. Spectral embedding can be  performed with the
 function :func:`spectral_embedding` or its object-oriented counterpart
 :class:`SpectralEmbedding`.
@@ -338,16 +319,16 @@ function :func:`spectral_embedding` or its object-oriented counterpart
 Complexity
 ----------
 
-The Spectral Embedding (Laplacian Eigenmaps) algorithm comprises three stages:
+The Spectral Embedding algorithm comprises three stages:
 
 1. **Weighted Graph Construction**. Transform the raw input data into
    graph representation using affinity (adjacency) matrix representation.
 
 2. **Graph Laplacian Construction**. unnormalized Graph Laplacian
    is constructed as :math:`L = D - A` for and normalized one as
-   :math:`L = D^{-\frac{1}{2}} (D - A) D^{-\frac{1}{2}}`.
+   :math:`L = D^{-\frac{1}{2}} (D - A) D^{-\frac{1}{2}}`.  
 
-3. **Partial Eigenvalue Decomposition**. Eigenvalue decomposition is
+3. **Partial Eigenvalue Decomposition**. Eigenvalue decomposition is 
    done on graph Laplacian
 
 The overall complexity of spectral embedding is
@@ -361,8 +342,8 @@ The overall complexity of spectral embedding is
 .. topic:: References:
 
    * `"Laplacian Eigenmaps for Dimensionality Reduction
-     and Data Representation"
-     <https://web.cse.ohio-state.edu/~mbelkin/papers/LEM_NC_03.pdf>`_
+     and Data Representation" 
+     <http://web.cse.ohio-state.edu/~mbelkin/papers/LEM_NC_03.pdf>`_
      M. Belkin, P. Niyogi, Neural Computation, June 2003; 15 (6):1373-1396
 
 
@@ -373,12 +354,12 @@ Though not technically a variant of LLE, Local tangent space alignment (LTSA)
 is algorithmically similar enough to LLE that it can be put in this category.
 Rather than focusing on preserving neighborhood distances as in LLE, LTSA
 seeks to characterize the local geometry at each neighborhood via its
-tangent space, and performs a global optimization to align these local
+tangent space, and performs a global optimization to align these local 
 tangent spaces to learn the embedding.  LTSA can be performed with function
 :func:`locally_linear_embedding` or its object-oriented counterpart
 :class:`LocallyLinearEmbedding`, with the keyword ``method = 'ltsa'``.
 
-.. figure:: ../auto_examples/manifold/images/sphx_glr_plot_lle_digits_009.png
+.. figure:: ../auto_examples/manifold/images/plot_lle_digits_009.png
    :target: ../auto_examples/manifold/plot_lle_digits.html
    :align: center
    :scale: 50
@@ -406,9 +387,9 @@ The overall complexity of standard LTSA is
 
 .. topic:: References:
 
-   * :arxiv:`"Principal manifolds and nonlinear dimensionality reduction via
+   * `"Principal manifolds and nonlinear dimensionality reduction via
      tangent space alignment"
-     <cs/0212008>`
+     <http://citeseer.ist.psu.edu/viewdoc/summary?doi=10.1.1.4.3693>`_
      Zhang, Z. & Zha, H. Journal of Shanghai Univ. 8:406 (2004)
 
 .. _multidimensional_scaling:
@@ -421,13 +402,13 @@ Multi-dimensional Scaling (MDS)
 representation of the data in which the distances respect well the
 distances in the original high-dimensional space.
 
-In general, :class:`MDS` is a technique used for analyzing similarity or
-dissimilarity data. It attempts to model similarity or dissimilarity data as
+In general, is a technique used for analyzing similarity or
+dissimilarity data. :class:`MDS` attempts to model similarity or dissimilarity data as
 distances in a geometric spaces. The data can be ratings of similarity between
 objects, interaction frequencies of molecules, or trade indices between
 countries.
 
-There exists two types of MDS algorithm: metric and non metric. In
+There exists two types of MDS algorithm: metric and non metric. In the
 scikit-learn, the class :class:`MDS` implements both. In Metric MDS, the input
 similarity matrix arises from a metric (and thus respects the triangular
 inequality), the distances between output two points are then set to be as
@@ -436,16 +417,16 @@ version, the algorithms will try to preserve the order of the distances, and
 hence seek for a monotonic relationship between the distances in the embedded
 space and the similarities/dissimilarities.
 
-.. figure:: ../auto_examples/manifold/images/sphx_glr_plot_lle_digits_010.png
+.. figure:: ../auto_examples/manifold/images/plot_lle_digits_010.png
    :target: ../auto_examples/manifold/plot_lle_digits.html
    :align: center
    :scale: 50
-
+ 
 
 Let :math:`S` be the similarity matrix, and :math:`X` the coordinates of the
 :math:`n` input points. Disparities :math:`\hat{d}_{ij}` are transformation of
 the similarities chosen in some optimal ways. The objective, called the
-stress, is then defined by :math:`\sum_{i < j} d_{ij}(X) - \hat{d}_{ij}(X)`
+stress, is then defined by :math:`sum_{i < j} d_{ij}(X) - \hat{d}_{ij}(X)`
 
 
 Metric MDS
@@ -462,47 +443,33 @@ Nonmetric MDS
 -------------
 
 Non metric :class:`MDS` focuses on the ordination of the data. If
-:math:`S_{ij} > S_{jk}`, then the embedding should enforce :math:`d_{ij} <
-d_{jk}`. For this reason, we discuss it in terms of dissimilarities
-(:math:`\delta_{ij}`) instead of similarities (:math:`S_{ij}`). Note that
-dissimilarities can easily be obtained from similarities through a simple
-transform, e.g. :math:`\delta_{ij}=c_1-c_2 S_{ij}` for some real constants
-:math:`c_1, c_2`. A simple algorithm to enforce proper ordination is to use a
-monotonic regression of :math:`d_{ij}` on :math:`\delta_{ij}`, yielding
-disparities :math:`\hat{d}_{ij}` in the same order as :math:`\delta_{ij}`.
+:math:`S_{ij} < S_{kl}`, then the embedding should enforce :math:`d_{ij} <
+d_{jk}`. A simple algorithm to enforce that is to use a monotonic regression
+of :math:`d_{ij}` on :math:`S_{ij}`, yielding disparities :math:`\hat{d}_{ij}`
+in the same order as :math:`S_{ij}`.
 
 A trivial solution to this problem is to set all the points on the origin. In
-order to avoid that, the disparities :math:`\hat{d}_{ij}` are normalized. Note
-that since we only care about relative ordering, our objective should be
-invariant to simple translation and scaling, however the stress used in metric
-MDS is sensitive to scaling. To address this, non-metric MDS may use a
-normalized stress, known as Stress-1 defined as
+order to avoid that, the disparities :math:`\hat{d}_{ij}` are normalized.
 
-.. math::
-    \sqrt{\frac{\sum_{i < j} (d_{ij} - \hat{d}_{ij})^2}{\sum_{i < j} d_{ij}^2}}.
 
-The use of normalized Stress-1 can be enabled by setting `normalized_stress=True`,
-however it is only compatible with the non-metric MDS problem and will be ignored
-in the metric case.
-
-.. figure:: ../auto_examples/manifold/images/sphx_glr_plot_mds_001.png
+.. figure:: ../auto_examples/manifold/images/plot_mds_001.png
    :target: ../auto_examples/manifold/plot_mds.html
    :align: center
    :scale: 60
-
+  
 
 .. topic:: References:
 
   * `"Modern Multidimensional Scaling - Theory and Applications"
-    <https://www.springer.com/fr/book/9780387251509>`_
+    <http://www.springer.com/fr/book/9780387251509>`_
     Borg, I.; Groenen P. Springer Series in Statistics (1997)
 
   * `"Nonmetric multidimensional scaling: a numerical method"
-    <http://cda.psych.uiuc.edu/psychometrika_highly_cited_articles/kruskal_1964b.pdf>`_
+    <http://link.springer.com/article/10.1007%2FBF02289694>`_
     Kruskal, J. Psychometrika, 29 (1964)
 
   * `"Multidimensional scaling by optimizing goodness of fit to a nonmetric hypothesis"
-    <http://cda.psych.uiuc.edu/psychometrika_highly_cited_articles/kruskal_1964a.pdf>`_
+    <http://link.springer.com/article/10.1007%2FBF02289565>`_
     Kruskal, J. Psychometrika, 29, (1964)
 
 .. _t_sne:
@@ -532,7 +499,7 @@ probabilities in the original space and the embedded space will be minimized
 by gradient descent. Note that the KL divergence is not convex, i.e.
 multiple restarts with different initializations will end up in local minima
 of the KL divergence. Hence, it is sometimes useful to try different seeds
-and select the embedding with the lowest KL divergence.
+and select the embedding with the lowest KL divergence. 
 
 The disadvantages to using t-SNE are roughly:
 
@@ -540,13 +507,13 @@ The disadvantages to using t-SNE are roughly:
   datasets where PCA will finish in seconds or minutes
 * The Barnes-Hut t-SNE method is limited to two or three dimensional embeddings.
 * The algorithm is stochastic and multiple restarts with different seeds can
-  yield different embeddings. However, it is perfectly legitimate to pick the
+  yield different embeddings. However, it is perfectly legitimate to pick the the
   embedding with the least error.
-* Global structure is not explicitly preserved. This problem is mitigated by
+* Global structure is not explicitly preserved. This is problem is mitigated by
   initializing points with PCA (using `init='pca'`).
 
 
-.. figure:: ../auto_examples/manifold/images/sphx_glr_plot_lle_digits_013.png
+.. figure:: ../auto_examples/manifold/images/plot_lle_digits_013.png
    :target: ../auto_examples/manifold/plot_lle_digits.html
    :align: center
    :scale: 50
@@ -566,19 +533,12 @@ the quality of the resulting embedding:
 * maximum number of iterations
 * angle (not used in the exact method)
 
-The perplexity is defined as :math:`k=2^{(S)}` where :math:`S` is the Shannon
+The perplexity is defined as :math:`k=2^(S)` where :math:`S` is the Shannon
 entropy of the conditional probability distribution. The perplexity of a
 :math:`k`-sided die is :math:`k`, so that :math:`k` is effectively the number of
 nearest neighbors t-SNE considers when generating the conditional probabilities.
 Larger perplexities lead to more nearest neighbors and less sensitive to small
-structure. Conversely a lower perplexity considers a smaller number of
-neighbors, and thus ignores more global information in favour of the
-local neighborhood. As dataset sizes get larger more points will be
-required to get a reasonable sample of the local neighborhood, and hence
-larger perplexities may be required. Similarly noisier datasets will require
-larger perplexity values to encompass enough local neighbors to see beyond
-the background noise.
-
+structure. Larger datasets tend to require larger perplexities.
 The maximum number of iterations is usually high enough and does not need
 any tuning. The optimization consists of two phases: the early exaggeration
 phase and the final optimization. During early exaggeration the joint
@@ -588,18 +548,11 @@ between natural clusters in the data. If the factor is too high, the KL
 divergence could increase during this phase. Usually it does not have to be
 tuned. A critical parameter is the learning rate. If it is too low gradient
 descent will get stuck in a bad local minimum. If it is too high the KL
-divergence will increase during optimization. A heuristic suggested in
-Belkina et al. (2019) is to set the learning rate to the sample size
-divided by the early exaggeration factor. We implement this heuristic
-as `learning_rate='auto'` argument. More tips can be found in
+divergence will increase during optimization. More tips can be found in
 Laurens van der Maaten's FAQ (see references). The last parameter, angle,
 is a tradeoff between performance and accuracy. Larger angles imply that we
-can approximate larger regions by a single point, leading to better speed
-but less accurate results.
-
-`"How to Use t-SNE Effectively" <https://distill.pub/2016/misread-tsne/>`_
-provides a good discussion of the effects of the various parameters, as well
-as interactive plots to explore the effects of different parameters.
+can approximate larger regions by a single point,leading to better speed
+but less accurate results. 
 
 Barnes-Hut t-SNE
 ----------------
@@ -607,15 +560,15 @@ Barnes-Hut t-SNE
 The Barnes-Hut t-SNE that has been implemented here is usually much slower than
 other manifold learning algorithms. The optimization is quite difficult
 and the computation of the gradient is :math:`O[d N log(N)]`, where :math:`d`
-is the number of output dimensions and :math:`N` is the number of samples. The
-Barnes-Hut method improves on the exact method where t-SNE complexity is
+is the number of output dimensions and :math:`N` is the number of samples. The 
+Barnes-Hut method improves on the exact method where t-SNE complexity is 
 :math:`O[d N^2]`, but has several other notable differences:
 
 * The Barnes-Hut implementation only works when the target dimensionality is 3
   or less. The 2D case is typical when building visualizations.
 * Barnes-Hut only works with dense input data. Sparse data matrices can only be
   embedded with the exact method or can be approximated by a dense low rank
-  projection for instance using :class:`~sklearn.decomposition.TruncatedSVD`
+  projection for instance using :class:`sklearn.decomposition.TruncatedSVD`
 * Barnes-Hut is an approximation of the exact method. The approximation is
   parameterized with the angle parameter, therefore the angle parameter is
   unused when method="exact"
@@ -634,8 +587,8 @@ where label regions largely overlap. This is a strong clue that this data can
 be well separated by non linear methods that focus on the local structure (e.g.
 an SVM with a Gaussian RBF kernel). However, failing to visualize well
 separated homogeneously labeled groups with t-SNE in 2D does not necessarily
-imply that the data cannot be correctly classified by a supervised model. It
-might be the case that 2 dimensions are not high enough to accurately represent
+implie that the data cannot be correctly classified by a supervised model. It
+might be the case that 2 dimensions are not enough low to accurately represents
 the internal structure of the data.
 
 
@@ -647,18 +600,12 @@ the internal structure of the data.
     (2008)
 
   * `"t-Distributed Stochastic Neighbor Embedding"
-    <https://lvdmaaten.github.io/tsne/>`_
+    <http://lvdmaaten.github.io/tsne/>`_
     van der Maaten, L.J.P.
 
-  * `"Accelerating t-SNE using Tree-Based Algorithms"
+  * `"Accelerating t-SNE using Tree-Based Algorithms."
     <https://lvdmaaten.github.io/publications/papers/JMLR_2014.pdf>`_
-    van der Maaten, L.J.P.; Journal of Machine Learning Research 15(Oct):3221-3245, 2014.
-
-  * `"Automated optimized parameters for T-distributed stochastic neighbor
-    embedding improve visualization and analysis of large datasets"
-    <https://www.nature.com/articles/s41467-019-13055-y>`_
-    Belkina, A.C., Ciccolella, C.O., Anno, R., Halpert, R., Spidlen, J.,
-    Snyder-Cappione, J.E., Nature Communications 10, 5415 (2019).
+    L.J.P. van der Maaten.  Journal of Machine Learning Research 15(Oct):3221-3245, 2014.
 
 Tips on practical use
 =====================
@@ -693,3 +640,4 @@ Tips on practical use
    :ref:`random_trees_embedding` can also be useful to derive non-linear
    representations of feature space, also it does not perform
    dimensionality reduction.
+
