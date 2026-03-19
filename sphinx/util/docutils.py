@@ -4,30 +4,34 @@
 
     Utility functions for docutils.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2019 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
 import os
 import re
+import types
+import warnings
 from contextlib import contextmanager
 from copy import copy
 from distutils.version import LooseVersion
 from os import path
 from types import ModuleType
-from typing import Any, Callable, Dict, Generator, IO, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Generator, IO, List, Optional, Set, Tuple, Type
 from typing import cast
 
 import docutils
 from docutils import nodes
 from docutils.io import FileOutput
 from docutils.nodes import Element, Node, system_message
-from docutils.parsers.rst import Directive, directives, roles
+from docutils.parsers.rst import Directive, directives, roles, convert_directive_function
 from docutils.parsers.rst.states import Inliner
 from docutils.statemachine import StateMachine, State, StringList
 from docutils.utils import Reporter, unescape
 
-from sphinx.errors import SphinxError
+from sphinx.deprecation import RemovedInSphinx30Warning
+from sphinx.errors import ExtensionError, SphinxError
+from sphinx.locale import __
 from sphinx.util import logging
 from sphinx.util.typing import RoleFunction
 
@@ -36,7 +40,6 @@ report_re = re.compile('^(.+?:(?:\\d+)?): \\((DEBUG|INFO|WARNING|ERROR|SEVERE)/(
 
 if False:
     # For type annotation
-    from typing import Type  # for python3.5.1
     from sphinx.builders import Builder
     from sphinx.config import Config
     from sphinx.environment import BuildEnvironment
@@ -68,7 +71,7 @@ def is_directive_registered(name: str) -> bool:
     return name in directives._directives  # type: ignore
 
 
-def register_directive(name: str, directive: "Type[Directive]") -> None:
+def register_directive(name: str, directive: Type[Directive]) -> None:
     """Register a directive to docutils.
 
     This modifies global state of docutils.  So it is better to use this
@@ -96,12 +99,12 @@ def unregister_role(name: str) -> None:
     roles._roles.pop(name, None)  # type: ignore
 
 
-def is_node_registered(node: "Type[Element]") -> bool:
+def is_node_registered(node: Type[Element]) -> bool:
     """Check the *node* is already registered."""
     return hasattr(nodes.GenericNodeVisitor, 'visit_' + node.__name__)
 
 
-def register_node(node: "Type[Element]") -> None:
+def register_node(node: Type[Element]) -> None:
     """Register a node to docutils.
 
     This modifies global state of some visitors.  So it is better to use this
@@ -112,7 +115,7 @@ def register_node(node: "Type[Element]") -> None:
         additional_nodes.add(node)
 
 
-def unregister_node(node: "Type[Element]") -> None:
+def unregister_node(node: Type[Element]) -> None:
     """Unregister a node from docutils.
 
     This is inverse of ``nodes._add_nodes_class_names()``.
@@ -183,8 +186,9 @@ class sphinx_domains:
     def __enter__(self) -> None:
         self.enable()
 
-    def __exit__(self, exc_type: "Type[Exception]", exc_value: Exception, traceback: Any) -> None:  # NOQA
+    def __exit__(self, exc_type: Type[Exception], exc_value: Exception, traceback: Any) -> bool:  # NOQA
         self.disable()
+        return False
 
     def enable(self) -> None:
         self.directive_func = directives.directive
@@ -225,7 +229,7 @@ class sphinx_domains:
 
         raise ElementLookupError
 
-    def lookup_directive(self, directive_name: str, language_module: ModuleType, document: nodes.document) -> Tuple[Optional["Type[Directive]"], List[system_message]]:  # NOQA
+    def lookup_directive(self, directive_name: str, language_module: ModuleType, document: nodes.document) -> Tuple[Optional[Type[Directive]], List[system_message]]:  # NOQA
         try:
             return self.lookup_domain_element('directive', directive_name)
         except ElementLookupError:
@@ -275,6 +279,23 @@ def is_html5_writer_available() -> bool:
     return __version_info__ > (0, 13, 0)
 
 
+def directive_helper(obj: Any, has_content: bool = None, argument_spec: Tuple[int, int, bool] = None, **option_spec) -> Any:  # NOQA
+    warnings.warn('function based directive support is now deprecated. '
+                  'Use class based directive instead.',
+                  RemovedInSphinx30Warning)
+
+    if isinstance(obj, (types.FunctionType, types.MethodType)):
+        obj.content = has_content                       # type: ignore
+        obj.arguments = argument_spec or (0, 0, False)  # type: ignore
+        obj.options = option_spec                       # type: ignore
+        return convert_directive_function(obj)
+    else:
+        if has_content or argument_spec or option_spec:
+            raise ExtensionError(__('when adding directive classes, no '
+                                    'additional arguments may be given'))
+        return obj
+
+
 @contextmanager
 def switch_source_input(state: State, content: StringList) -> Generator[None, None, None]:
     """Switch current source input of state temporarily."""
@@ -296,7 +317,7 @@ def switch_source_input(state: State, content: StringList) -> Generator[None, No
 class SphinxFileOutput(FileOutput):
     """Better FileOutput class for Sphinx."""
 
-    def __init__(self, **kwargs: Any) -> None:
+    def __init__(self, **kwargs) -> None:
         self.overwrite_if_changed = kwargs.pop('overwrite_if_changed', False)
         super().__init__(**kwargs)
 
@@ -429,10 +450,7 @@ class ReferenceRole(SphinxRole):
 class SphinxTranslator(nodes.NodeVisitor):
     """A base class for Sphinx translators.
 
-    This class adds a support for visitor/departure method for super node class
-    if visitor/departure method for node class is not found.
-
-    It also provides helper methods for Sphinx translators.
+    This class provides helper methods for Sphinx translators.
 
     .. note:: The subclasses of this class might not work with docutils.
               This class is strongly coupled with Sphinx.
@@ -443,42 +461,6 @@ class SphinxTranslator(nodes.NodeVisitor):
         self.builder = builder
         self.config = builder.config
         self.settings = document.settings
-
-    def dispatch_visit(self, node):
-        """
-        Dispatch node to appropriate visitor method.
-        The priority of visitor method is:
-
-        1. ``self.visit_{node_class}()``
-        2. ``self.visit_{supre_node_class}()``
-        3. ``self.unknown_visit()``
-        """
-        for node_class in node.__class__.__mro__:
-            method = getattr(self, 'visit_%s' % (node_class.__name__), None)
-            if method:
-                logger.debug('SphinxTranslator.dispatch_visit calling %s for %s' %
-                             (method.__name__, node))
-                return method(node)
-        else:
-            super().dispatch_visit(node)
-
-    def dispatch_departure(self, node):
-        """
-        Dispatch node to appropriate departure method.
-        The priority of departure method is:
-
-        1. ``self.depart_{node_class}()``
-        2. ``self.depart_{super_node_class}()``
-        3. ``self.unknown_departure()``
-        """
-        for node_class in node.__class__.__mro__:
-            method = getattr(self, 'depart_%s' % (node_class.__name__), None)
-            if method:
-                logger.debug('SphinxTranslator.dispatch_departure calling %s for %s' %
-                             (method.__name__, node))
-                return method(node)
-        else:
-            super().dispatch_departure(node)
 
 
 # cache a vanilla instance of nodes.document

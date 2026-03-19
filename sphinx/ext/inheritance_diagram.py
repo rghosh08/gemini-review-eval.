@@ -31,34 +31,36 @@ r"""
     The graph is inserted as a PNG+image map into HTML and a PDF in
     LaTeX.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2019 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
 import builtins
 import inspect
 import re
+import sys
 from hashlib import md5
-from importlib import import_module
-from typing import Any, Dict, Iterable, List, Tuple
-from typing import cast
+from typing import Iterable, cast
 
 from docutils import nodes
-from docutils.nodes import Node
 from docutils.parsers.rst import directives
 
 import sphinx
 from sphinx import addnodes
-from sphinx.application import Sphinx
-from sphinx.environment import BuildEnvironment
 from sphinx.ext.graphviz import (
     graphviz, figure_wrapper,
     render_dot_html, render_dot_latex, render_dot_texinfo
 )
 from sphinx.util.docutils import SphinxDirective
-from sphinx.writers.html import HTMLTranslator
-from sphinx.writers.latex import LaTeXTranslator
-from sphinx.writers.texinfo import TexinfoTranslator
+
+if False:
+    # For type annotation
+    from typing import Any, Dict, List, Optional, Tuple  # NOQA
+    from sphinx.application import Sphinx  # NOQA
+    from sphinx.environment import BuildEnvironment  # NOQA
+    from sphinx.writers.html import HTMLTranslator  # NOQA
+    from sphinx.writers.latex import LaTeXTranslator  # NOQA
+    from sphinx.writers.texinfo import TexinfoTranslator  # NOQA
 
 
 module_sig_re = re.compile(r'''^(?:([\w.]*)\.)?  # module names
@@ -66,7 +68,8 @@ module_sig_re = re.compile(r'''^(?:([\w.]*)\.)?  # module names
                            ''', re.VERBOSE)
 
 
-def try_import(objname: str) -> Any:
+def try_import(objname):
+    # type: (str) -> Any
     """Import a object or module using *name* and *currentmodule*.
     *name* should be a relative name from *currentmodule* or
     a fully-qualified name.
@@ -74,10 +77,8 @@ def try_import(objname: str) -> Any:
     Returns imported object or module.  If failed, returns None value.
     """
     try:
-        return import_module(objname)
-    except TypeError:
-        # Relative import
-        return None
+        __import__(objname)
+        return sys.modules.get(objname)
     except ImportError:
         matched = module_sig_re.match(objname)
 
@@ -89,13 +90,14 @@ def try_import(objname: str) -> Any:
         if modname is None:
             return None
         try:
-            module = import_module(modname)
-            return getattr(module, attrname, None)
+            __import__(modname)
+            return getattr(sys.modules.get(modname), attrname, None)
         except ImportError:
             return None
 
 
-def import_classes(name: str, currmodule: str) -> Any:
+def import_classes(name, currmodule):
+    # type: (str, str) -> Any
     """Import a class using its fully-qualified *name*."""
     target = None
 
@@ -136,9 +138,9 @@ class InheritanceGraph:
     from all the way to the root "object", and then is able to generate a
     graphviz dot graph from them.
     """
-    def __init__(self, class_names: List[str], currmodule: str, show_builtins: bool = False,
-                 private_bases: bool = False, parts: int = 0, aliases: Dict[str, str] = None,
-                 top_classes: List[Any] = []) -> None:
+    def __init__(self, class_names, currmodule, show_builtins=False,
+                 private_bases=False, parts=0, aliases=None, top_classes=[]):
+        # type: (List[str], str, bool, bool, int, Optional[Dict[str, str]], List[Any]) -> None
         """*class_names* is a list of child classes to show bases from.
 
         If *show_builtins* is True, then Python builtins will be shown
@@ -152,16 +154,16 @@ class InheritanceGraph:
             raise InheritanceException('No classes found for '
                                        'inheritance diagram')
 
-    def _import_classes(self, class_names: List[str], currmodule: str) -> List[Any]:
+    def _import_classes(self, class_names, currmodule):
+        # type: (List[str], str) -> List[Any]
         """Import a list of classes."""
         classes = []  # type: List[Any]
         for name in class_names:
             classes.extend(import_classes(name, currmodule))
         return classes
 
-    def _class_info(self, classes: List[Any], show_builtins: bool, private_bases: bool,
-                    parts: int, aliases: Dict[str, str], top_classes: List[Any]
-                    ) -> List[Tuple[str, str, List[str], str]]:
+    def _class_info(self, classes, show_builtins, private_bases, parts, aliases, top_classes):
+        # type: (List[Any], bool, bool, int, Optional[Dict[str, str]], List[Any]) -> List[Tuple[str, str, List[str], str]]  # NOQA
         """Return name and bases for all classes that are ancestors of
         *classes*.
 
@@ -180,7 +182,8 @@ class InheritanceGraph:
         all_classes = {}
         py_builtins = vars(builtins).values()
 
-        def recurse(cls: Any) -> None:
+        def recurse(cls):
+            # type: (Any) -> None
             if not show_builtins and cls in py_builtins:
                 return
             if not private_bases and cls.__name__.startswith('_'):
@@ -219,7 +222,8 @@ class InheritanceGraph:
 
         return list(all_classes.values())
 
-    def class_name(self, cls: Any, parts: int = 0, aliases: Dict[str, str] = None) -> str:
+    def class_name(self, cls, parts=0, aliases=None):
+        # type: (Any, int, Optional[Dict[str, str]]) -> str
         """Given a class object, return a fully-qualified name.
 
         This works for things I've tested in matplotlib so far, but may not be
@@ -229,7 +233,7 @@ class InheritanceGraph:
         if module in ('__builtin__', 'builtins'):
             fullname = cls.__name__
         else:
-            fullname = '%s.%s' % (module, cls.__qualname__)
+            fullname = '%s.%s' % (module, cls.__name__)
         if parts == 0:
             result = fullname
         else:
@@ -239,7 +243,8 @@ class InheritanceGraph:
             return aliases[result]
         return result
 
-    def get_all_class_names(self) -> List[str]:
+    def get_all_class_names(self):
+        # type: () -> List[str]
         """Get all of the class names involved in the graph."""
         return [fullname for (_, fullname, _, _) in self.class_info]
 
@@ -247,7 +252,6 @@ class InheritanceGraph:
     default_graph_attrs = {
         'rankdir': 'LR',
         'size': '"8.0, 12.0"',
-        'bgcolor': 'transparent',
     }
     default_node_attrs = {
         'shape': 'box',
@@ -255,23 +259,24 @@ class InheritanceGraph:
         'height': 0.25,
         'fontname': '"Vera Sans, DejaVu Sans, Liberation Sans, '
                     'Arial, Helvetica, sans"',
-        'style': '"setlinewidth(0.5),filled"',
-        'fillcolor': 'white',
+        'style': '"setlinewidth(0.5)"',
     }
     default_edge_attrs = {
         'arrowsize': 0.5,
         'style': '"setlinewidth(0.5)"',
     }
 
-    def _format_node_attrs(self, attrs: Dict) -> str:
+    def _format_node_attrs(self, attrs):
+        # type: (Dict) -> str
         return ','.join(['%s=%s' % x for x in sorted(attrs.items())])
 
-    def _format_graph_attrs(self, attrs: Dict) -> str:
+    def _format_graph_attrs(self, attrs):
+        # type: (Dict) -> str
         return ''.join(['%s=%s;\n' % x for x in sorted(attrs.items())])
 
-    def generate_dot(self, name: str, urls: Dict = {}, env: BuildEnvironment = None,
-                     graph_attrs: Dict = {}, node_attrs: Dict = {}, edge_attrs: Dict = {}
-                     ) -> str:
+    def generate_dot(self, name, urls={}, env=None,
+                     graph_attrs={}, node_attrs={}, edge_attrs={}):
+        # type: (str, Dict, BuildEnvironment, Dict, Dict, Dict) -> str
         """Generate a graphviz dot graph from the classes that were passed in
         to __init__.
 
@@ -339,7 +344,8 @@ class InheritanceDiagram(SphinxDirective):
         'top-classes': directives.unchanged_required,
     }
 
-    def run(self) -> List[Node]:
+    def run(self):
+        # type: () -> List[nodes.Node]
         node = inheritance_diagram()
         node.document = self.state.document
         class_names = self.arguments[0].split()
@@ -370,7 +376,7 @@ class InheritanceDiagram(SphinxDirective):
         # removed from the doctree after we're done with them.
         for name in graph.get_all_class_names():
             refnodes, x = class_role(  # type: ignore
-                'class', ':class:`%s`' % name, name, 0, self.state)  # type: ignore
+                'class', ':class:`%s`' % name, name, 0, self.state)
             node.extend(refnodes)
         # Store the graph object so we can use it to generate the
         # dot file later
@@ -385,12 +391,14 @@ class InheritanceDiagram(SphinxDirective):
             return [figure]
 
 
-def get_graph_hash(node: inheritance_diagram) -> str:
+def get_graph_hash(node):
+    # type: (inheritance_diagram) -> str
     encoded = (node['content'] + str(node['parts'])).encode()
     return md5(encoded).hexdigest()[-10:]
 
 
-def html_visit_inheritance_diagram(self: HTMLTranslator, node: inheritance_diagram) -> None:
+def html_visit_inheritance_diagram(self, node):
+    # type: (HTMLTranslator, inheritance_diagram) -> None
     """
     Output the graph for HTML.  This will insert a PNG with clickable
     image map.
@@ -423,7 +431,8 @@ def html_visit_inheritance_diagram(self: HTMLTranslator, node: inheritance_diagr
     raise nodes.SkipNode
 
 
-def latex_visit_inheritance_diagram(self: LaTeXTranslator, node: inheritance_diagram) -> None:
+def latex_visit_inheritance_diagram(self, node):
+    # type: (LaTeXTranslator, inheritance_diagram) -> None
     """
     Output the graph for LaTeX.  This will insert a PDF.
     """
@@ -438,8 +447,8 @@ def latex_visit_inheritance_diagram(self: LaTeXTranslator, node: inheritance_dia
     raise nodes.SkipNode
 
 
-def texinfo_visit_inheritance_diagram(self: TexinfoTranslator, node: inheritance_diagram
-                                      ) -> None:
+def texinfo_visit_inheritance_diagram(self, node):
+    # type: (TexinfoTranslator, inheritance_diagram) -> None
     """
     Output the graph for Texinfo.  This will insert a PNG.
     """
@@ -454,11 +463,13 @@ def texinfo_visit_inheritance_diagram(self: TexinfoTranslator, node: inheritance
     raise nodes.SkipNode
 
 
-def skip(self: nodes.NodeVisitor, node: inheritance_diagram) -> None:
+def skip(self, node):
+    # type: (nodes.NodeVisitor, inheritance_diagram) -> None
     raise nodes.SkipNode
 
 
-def setup(app: Sphinx) -> Dict[str, Any]:
+def setup(app):
+    # type: (Sphinx) -> Dict[str, Any]
     app.setup_extension('sphinx.ext.graphviz')
     app.add_node(
         inheritance_diagram,

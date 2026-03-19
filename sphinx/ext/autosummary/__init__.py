@@ -48,7 +48,7 @@
     resolved to a Python object, and otherwise it becomes simple emphasis.
     This can be used as the default role to make links 'smart'.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2019 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
@@ -60,22 +60,18 @@ import sys
 import warnings
 from os import path
 from types import ModuleType
-from typing import Any, Dict, List, Tuple
-from typing import cast
+from typing import List, cast
 
 from docutils import nodes
-from docutils.nodes import Element, Node, system_message
 from docutils.parsers.rst import directives
-from docutils.parsers.rst.states import Inliner, RSTStateMachine, Struct, state_classes
+from docutils.parsers.rst.states import RSTStateMachine, Struct, state_classes
 from docutils.statemachine import StringList
 
 import sphinx
 from sphinx import addnodes
-from sphinx.application import Sphinx
 from sphinx.deprecation import RemovedInSphinx40Warning
-from sphinx.environment import BuildEnvironment
 from sphinx.environment.adapters.toctree import TocTree
-from sphinx.ext.autodoc import Documenter, get_documenters
+from sphinx.ext.autodoc import get_documenters
 from sphinx.ext.autodoc.directive import DocumenterBridge, Options
 from sphinx.ext.autodoc.importer import import_module
 from sphinx.ext.autodoc.mock import mock
@@ -86,12 +82,15 @@ from sphinx.util.docutils import (
     NullReporter, SphinxDirective, SphinxRole, new_document, switch_source_input
 )
 from sphinx.util.matching import Matcher
-from sphinx.writers.html import HTMLTranslator
 
 if False:
     # For type annotation
-    from typing import Type  # for python3.5.1
-
+    from typing import Any, Dict, Tuple, Type  # NOQA
+    from docutils.parsers.rst.states import Inliner  # NOQA
+    from sphinx.application import Sphinx  # NOQA
+    from sphinx.environment import BuildEnvironment  # NOQA
+    from sphinx.ext.autodoc import Documenter  # NOQA
+    from sphinx.writers.html import HTMLTranslator  # NOQA
 
 logger = logging.getLogger(__name__)
 
@@ -106,14 +105,16 @@ class autosummary_toc(nodes.comment):
     pass
 
 
-def process_autosummary_toc(app: Sphinx, doctree: nodes.document) -> None:
+def process_autosummary_toc(app, doctree):
+    # type: (Sphinx, nodes.document) -> None
     """Insert items described in autosummary:: to the TOC tree, but do
     not generate the toctree:: list.
     """
     env = app.builder.env
     crawled = {}
 
-    def crawl_toc(node: Element, depth: int = 1) -> None:
+    def crawl_toc(node, depth=1):
+        # type: (nodes.Element, int) -> None
         crawled[node] = True
         for j, subnode in enumerate(node):
             try:
@@ -130,12 +131,14 @@ def process_autosummary_toc(app: Sphinx, doctree: nodes.document) -> None:
     crawl_toc(doctree)
 
 
-def autosummary_toc_visit_html(self: nodes.NodeVisitor, node: autosummary_toc) -> None:
+def autosummary_toc_visit_html(self, node):
+    # type: (nodes.NodeVisitor, autosummary_toc) -> None
     """Hide autosummary toctree list in HTML output."""
     raise nodes.SkipNode
 
 
-def autosummary_noop(self: nodes.NodeVisitor, node: Node) -> None:
+def autosummary_noop(self, node):
+    # type: (nodes.NodeVisitor, nodes.Node) -> None
     pass
 
 
@@ -145,7 +148,8 @@ class autosummary_table(nodes.comment):
     pass
 
 
-def autosummary_table_visit_html(self: HTMLTranslator, node: autosummary_table) -> None:
+def autosummary_table_visit_html(self, node):
+    # type: (HTMLTranslator, autosummary_table) -> None
     """Make the first column of the table non-breaking."""
     try:
         table = cast(nodes.table, node[0])
@@ -170,14 +174,16 @@ _app = None  # type: Sphinx
 
 
 class FakeDirective(DocumenterBridge):
-    def __init__(self) -> None:
+    def __init__(self):
+        # type: () -> None
         settings = Struct(tab_width=8)
         document = Struct(settings=settings)
         state = Struct(document=document)
         super().__init__({}, None, Options(), 0, state)  # type: ignore
 
 
-def get_documenter(app: Sphinx, obj: Any, parent: Any) -> "Type[Documenter]":
+def get_documenter(app, obj, parent):
+    # type: (Sphinx, Any, Any) -> Type[Documenter]
     """Get an autodoc.Documenter class suitable for documenting the given
     object.
 
@@ -231,7 +237,8 @@ class Autosummary(SphinxDirective):
         'template': directives.unchanged,
     }
 
-    def run(self) -> List[Node]:
+    def run(self):
+        # type: () -> List[nodes.Node]
         self.bridge = DocumenterBridge(self.env, self.state.document.reporter,
                                        Options(), self.lineno, self.state)
 
@@ -273,7 +280,8 @@ class Autosummary(SphinxDirective):
 
         return nodes
 
-    def get_items(self, names: List[str]) -> List[Tuple[str, str, str, str]]:
+    def get_items(self, names):
+        # type: (List[str]) -> List[Tuple[str, str, str, str]]
         """Try to import the given names, and return a list of
         ``[(name, signature, summary_string, real_name), ...]``.
         """
@@ -353,7 +361,8 @@ class Autosummary(SphinxDirective):
 
         return items
 
-    def get_table(self, items: List[Tuple[str, str, str, str]]) -> List[Node]:
+    def get_table(self, items):
+        # type: (List[Tuple[str, str, str, str]]) -> List[nodes.Node]
         """Generate a proper list of table nodes for autosummary:: directive.
 
         *items* is a list produced by :meth:`get_items`.
@@ -371,7 +380,8 @@ class Autosummary(SphinxDirective):
         body = nodes.tbody('')
         group.append(body)
 
-        def append_row(*column_texts: str) -> None:
+        def append_row(*column_texts):
+            # type: (str) -> None
             row = nodes.row('')
             source, line = self.state_machine.get_source_and_line()
             for text in column_texts:
@@ -399,36 +409,42 @@ class Autosummary(SphinxDirective):
 
         return [table_spec, table]
 
-    def warn(self, msg: str) -> None:
+    def warn(self, msg):
+        # type: (str) -> None
         warnings.warn('Autosummary.warn() is deprecated',
                       RemovedInSphinx40Warning, stacklevel=2)
         logger.warning(msg)
 
     @property
-    def genopt(self) -> Options:
+    def genopt(self):
+        # type: () -> Options
         warnings.warn('Autosummary.genopt is deprecated',
                       RemovedInSphinx40Warning, stacklevel=2)
         return self.bridge.genopt
 
     @property
-    def warnings(self) -> List[Node]:
+    def warnings(self):
+        # type: () -> List[nodes.Node]
         warnings.warn('Autosummary.warnings is deprecated',
                       RemovedInSphinx40Warning, stacklevel=2)
         return []
 
     @property
-    def result(self) -> StringList:
+    def result(self):
+        # type: () -> StringList
         warnings.warn('Autosummary.result is deprecated',
                       RemovedInSphinx40Warning, stacklevel=2)
         return self.bridge.result
 
 
-def strip_arg_typehint(s: str) -> str:
+def strip_arg_typehint(s):
+    # type: (str) -> str
     """Strip a type hint from argument definition."""
     return s.split(':')[0].strip()
 
 
-def mangle_signature(sig: str, max_chars: int = 30) -> str:
+def mangle_signature(sig, max_chars=30):
+    # type: (str, int) -> str
     """Reformat a function signature to a more compact form."""
     # Strip return type annotation
     s = re.sub(r"\)\s*->\s.*$", ")", sig)
@@ -485,7 +501,8 @@ def mangle_signature(sig: str, max_chars: int = 30) -> str:
     return "(%s)" % sig
 
 
-def extract_summary(doc: List[str], document: Any) -> str:
+def extract_summary(doc, document):
+    # type: (List[str], Any) -> str
     """Extract summary from docstring."""
 
     # Skip a blank lines at the top
@@ -533,8 +550,8 @@ def extract_summary(doc: List[str], document: Any) -> str:
     return summary
 
 
-def limited_join(sep: str, items: List[str], max_chars: int = 30,
-                 overflow_marker: str = "...") -> str:
+def limited_join(sep, items, max_chars=30, overflow_marker="..."):
+    # type: (str, List[str], int, str) -> str
     """Join a number of strings to one, limiting the length to *max_chars*.
 
     If the string overflows this limit, replace the last fitting item by
@@ -560,7 +577,8 @@ def limited_join(sep: str, items: List[str], max_chars: int = 30,
 
 # -- Importing items -----------------------------------------------------------
 
-def get_import_prefixes_from_env(env: BuildEnvironment) -> List[str]:
+def get_import_prefixes_from_env(env):
+    # type: (BuildEnvironment) -> List[str]
     """
     Obtain current Python import prefixes (for `import_by_name`)
     from ``document.env``
@@ -581,7 +599,8 @@ def get_import_prefixes_from_env(env: BuildEnvironment) -> List[str]:
     return prefixes
 
 
-def import_by_name(name: str, prefixes: List[str] = [None]) -> Tuple[str, Any, Any, str]:
+def import_by_name(name, prefixes=[None]):
+    # type: (str, List[str]) -> Tuple[str, Any, Any, str]
     """Import a Python object that has the given *name*, under one of the
     *prefixes*.  The first name that succeeds is used.
     """
@@ -599,7 +618,8 @@ def import_by_name(name: str, prefixes: List[str] = [None]) -> Tuple[str, Any, A
     raise ImportError('no module named %s' % ' or '.join(tried))
 
 
-def _import_by_name(name: str) -> Tuple[Any, Any, str]:
+def _import_by_name(name):
+    # type: (str) -> Tuple[Any, Any, str]
     """Import a Python object given its full name."""
     try:
         name_parts = name.split('.')
@@ -642,9 +662,8 @@ def _import_by_name(name: str) -> Tuple[Any, Any, str]:
 
 # -- :autolink: (smart default role) -------------------------------------------
 
-def autolink_role(typ: str, rawtext: str, etext: str, lineno: int, inliner: Inliner,
-                  options: Dict = {}, content: List[str] = []
-                  ) -> Tuple[List[Node], List[system_message]]:
+def autolink_role(typ, rawtext, etext, lineno, inliner, options={}, content=[]):
+    # type: (str, str, str, int, Inliner, Dict, List[str]) -> Tuple[List[nodes.Node], List[nodes.system_message]]  # NOQA
     """Smart linking role.
 
     Expands to ':obj:`text`' if `text` is an object that can be imported;
@@ -675,7 +694,8 @@ class AutoLink(SphinxRole):
     Expands to ':obj:`text`' if `text` is an object that can be imported;
     otherwise expands to '*text*'.
     """
-    def run(self) -> Tuple[List[Node], List[system_message]]:
+    def run(self):
+        # type: () -> Tuple[List[nodes.Node], List[nodes.system_message]]
         pyobj_role = self.env.get_domain('py').role('obj')
         objects, errors = pyobj_role('obj', self.rawtext, self.text, self.lineno,
                                      self.inliner, self.options, self.content)
@@ -696,8 +716,10 @@ class AutoLink(SphinxRole):
         return objects, errors
 
 
-def get_rst_suffix(app: Sphinx) -> str:
-    def get_supported_format(suffix: str) -> Tuple[str, ...]:
+def get_rst_suffix(app):
+    # type: (Sphinx) -> str
+    def get_supported_format(suffix):
+        # type: (str) -> Tuple[str, ...]
         parser_class = app.registry.get_source_parsers().get(suffix)
         if parser_class is None:
             return ('restructuredtext',)
@@ -713,7 +735,8 @@ def get_rst_suffix(app: Sphinx) -> str:
     return None
 
 
-def process_generate_options(app: Sphinx) -> None:
+def process_generate_options(app):
+    # type: (Sphinx) -> None
     genfiles = app.config.autosummary_generate
 
     if genfiles is True:
@@ -722,7 +745,7 @@ def process_generate_options(app: Sphinx) -> None:
                     if os.path.isfile(env.doc2path(x))]
     else:
         ext = list(app.config.source_suffix)
-        genfiles = [genfile + (ext[0] if not genfile.endswith(tuple(ext)) else '')
+        genfiles = [genfile + (not genfile.endswith(tuple(ext)) and ext[0] or '')
                     for genfile in genfiles]
 
         for entry in genfiles[:]:
@@ -745,11 +768,11 @@ def process_generate_options(app: Sphinx) -> None:
     with mock(app.config.autosummary_mock_imports):
         generate_autosummary_docs(genfiles, builder=app.builder,
                                   suffix=suffix, base_path=app.srcdir,
-                                  app=app, imported_members=imported_members,
-                                  overwrite=app.config.autosummary_generate_overwrite)
+                                  app=app, imported_members=imported_members)
 
 
-def setup(app: Sphinx) -> Dict[str, Any]:
+def setup(app):
+    # type: (Sphinx) -> Dict[str, Any]
     # I need autodoc
     app.setup_extension('sphinx.ext.autodoc')
     app.add_node(autosummary_toc,
@@ -769,7 +792,6 @@ def setup(app: Sphinx) -> Dict[str, Any]:
     app.connect('doctree-read', process_autosummary_toc)
     app.connect('builder-inited', process_generate_options)
     app.add_config_value('autosummary_generate', [], True, [bool])
-    app.add_config_value('autosummary_generate_overwrite', True, False)
     app.add_config_value('autosummary_mock_imports',
                          lambda config: config.autodoc_mock_imports, 'env')
     app.add_config_value('autosummary_imported_members', [], False, [bool])

@@ -4,7 +4,7 @@
 
     Several HTML builders.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2019 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
@@ -15,7 +15,7 @@ import sys
 import warnings
 from hashlib import md5
 from os import path
-from typing import Any, Dict, IO, Iterable, Iterator, List, Set, Tuple
+from typing import Any, Dict, IO, Iterable, Iterator, List, Set, Type, Tuple
 
 from docutils import nodes
 from docutils.core import publish_parts
@@ -28,7 +28,7 @@ from sphinx import package_dir, __display_version__
 from sphinx.application import Sphinx
 from sphinx.builders import Builder
 from sphinx.config import Config
-from sphinx.deprecation import RemovedInSphinx40Warning
+from sphinx.deprecation import RemovedInSphinx30Warning, RemovedInSphinx40Warning
 from sphinx.domains import Domain, Index, IndexEntry
 from sphinx.environment.adapters.asset import ImageAdapter
 from sphinx.environment.adapters.indexentries import IndexEntries
@@ -48,12 +48,7 @@ from sphinx.util.osutil import os_path, relative_uri, ensuredir, movefile, copyf
 from sphinx.util.tags import Tags
 from sphinx.writers.html import HTMLWriter, HTMLTranslator
 
-if False:
-    # For type annotation
-    from typing import Type  # for python3.5.1
-
-
-# HTML5 Writer is available or not
+# HTML5 Writer is avialable or not
 if is_html5_writer_available():
     from sphinx.writers.html5 import HTML5Translator
     html5_ready = True
@@ -90,7 +85,7 @@ class Stylesheet(str):
     attributes = None   # type: Dict[str, str]
     filename = None     # type: str
 
-    def __new__(cls, filename: str, *args: str, **attributes: str) -> "Stylesheet":
+    def __new__(cls, filename: str, *args: str, **attributes: str) -> None:
         self = str.__new__(cls, filename)  # type: ignore
         self.filename = filename
         self.attributes = attributes
@@ -103,6 +98,35 @@ class Stylesheet(str):
         return self
 
 
+class JSContainer(list):
+    """The container for JavaScript scripts."""
+    def insert(self, index: int, obj: str) -> None:
+        warnings.warn('To modify script_files in the theme is deprecated. '
+                      'Please insert a <script> tag directly in your theme instead.',
+                      RemovedInSphinx30Warning, stacklevel=3)
+        super().insert(index, obj)
+
+    def extend(self, other: List[str]) -> None:  # type: ignore
+        warnings.warn('To modify script_files in the theme is deprecated. '
+                      'Please insert a <script> tag directly in your theme instead.',
+                      RemovedInSphinx30Warning, stacklevel=3)
+        for item in other:
+            self.append(item)
+
+    def __iadd__(self, other: List[str]) -> "JSContainer":  # type: ignore
+        warnings.warn('To modify script_files in the theme is deprecated. '
+                      'Please insert a <script> tag directly in your theme instead.',
+                      RemovedInSphinx30Warning, stacklevel=3)
+        for item in other:
+            self.append(item)
+        return self
+
+    def __add__(self, other: List[str]) -> "JSContainer":
+        ret = JSContainer(self)
+        ret += other
+        return ret
+
+
 class JavaScript(str):
     """A metadata of javascript file.
 
@@ -113,10 +137,11 @@ class JavaScript(str):
     attributes = None   # type: Dict[str, str]
     filename = None     # type: str
 
-    def __new__(cls, filename: str, **attributes: str) -> "JavaScript":
+    def __new__(cls, filename: str, **attributes: str) -> None:
         self = str.__new__(cls, filename)  # type: ignore
         self.filename = filename
         self.attributes = attributes
+        self.attributes.setdefault('type', 'text/javascript')
 
         return self
 
@@ -205,7 +230,7 @@ class StandaloneHTMLBuilder(Builder):
         self.css_files = []  # type: List[Dict[str, str]]
 
         # JS files
-        self.script_files = []  # type: List[JavaScript]
+        self.script_files = JSContainer()  # type: List[JavaScript]
 
     def init(self) -> None:
         self.build_info = self.create_build_info()
@@ -306,7 +331,7 @@ class StandaloneHTMLBuilder(Builder):
         self.script_files.append(JavaScript(filename, **kwargs))
 
     @property
-    def default_translator_class(self) -> "Type[nodes.NodeVisitor]":  # type: ignore
+    def default_translator_class(self) -> Type[nodes.NodeVisitor]:  # type: ignore
         if not html5_ready or self.config.html4_writer:
             return HTMLTranslator
         else:
@@ -432,8 +457,11 @@ class StandaloneHTMLBuilder(Builder):
         else:
             self.last_updated = None
 
-        logo = path.basename(self.config.html_logo) if self.config.html_logo else ''
-        favicon = path.basename(self.config.html_favicon) if self.config.html_favicon else ''
+        logo = self.config.html_logo and \
+            path.basename(self.config.html_logo) or ''
+
+        favicon = self.config.html_favicon and \
+            path.basename(self.config.html_favicon) or ''
 
         if not isinstance(self.config.html_use_opensearch, str):
             logger.warning(__('html_use_opensearch config value must now be a string'))
@@ -535,7 +563,7 @@ class StandaloneHTMLBuilder(Builder):
 
         # title rendered as HTML
         title_node = self.env.longtitles.get(docname)
-        title = self.render_partial(title_node)['title'] if title_node else ''
+        title = title_node and self.render_partial(title_node)['title'] or ''
 
         # Suffix for the document
         source_suffix = path.splitext(self.env.doc2path(docname))[1]
@@ -592,7 +620,7 @@ class StandaloneHTMLBuilder(Builder):
         self.imgpath = relative_uri(self.get_target_uri(docname), self.imagedir)
         self.post_process_images(doctree)
         title_node = self.env.longtitles.get(docname)
-        title = self.render_partial(title_node)['title'] if title_node else ''
+        title = title_node and self.render_partial(title_node)['title'] or ''
         self.index_page(docname, doctree, title)
 
     def finish(self) -> None:
@@ -713,66 +741,52 @@ class StandaloneHTMLBuilder(Builder):
                     logger.warning(__('cannot copy downloadable file %r: %s'),
                                    path.join(self.srcdir, src), err)
 
-    def create_pygments_style_file(self) -> None:
-        """create a style file for pygments."""
-        with open(path.join(self.outdir, '_static', 'pygments.css'), 'w') as f:
-            f.write(self.highlighter.get_stylesheet())
-
-    def copy_translation_js(self) -> None:
-        """Copy a JavaScript file for translations."""
-        if self.config.language is not None:
-            jsfile = self._get_translations_js()
-            if jsfile:
-                copyfile(jsfile, path.join(self.outdir, '_static', 'translations.js'))
-
-    def copy_stemmer_js(self) -> None:
-        """Copy a JavaScript file for stemmer."""
-        if self.indexer is not None:
-            jsfile = self.indexer.get_js_stemmer_rawcode()
-            if jsfile:
-                copyfile(jsfile, path.join(self.outdir, '_static', '_stemmer.js'))
-
-    def copy_theme_static_files(self, context: Dict) -> None:
-        if self.theme:
-            for entry in self.theme.get_theme_dirs()[::-1]:
-                copy_asset(path.join(entry, 'static'),
-                           path.join(self.outdir, '_static'),
-                           excluded=DOTFILES, context=context, renderer=self.templates)
-
-    def copy_html_static_files(self, context: Dict) -> None:
-        excluded = Matcher(self.config.exclude_patterns + ["**/.*"])
-        for entry in self.config.html_static_path:
-            copy_asset(path.join(self.confdir, entry),
-                       path.join(self.outdir, '_static'),
-                       excluded, context=context, renderer=self.templates)
-
-    def copy_html_logo(self) -> None:
-        if self.config.html_logo:
-            copy_asset(path.join(self.confdir, self.config.html_logo),
-                       path.join(self.outdir, '_static'))
-
-    def copy_html_favicon(self) -> None:
-        if self.config.html_favicon:
-            copy_asset(path.join(self.confdir, self.config.html_favicon),
-                       path.join(self.outdir, '_static'))
-
     def copy_static_files(self) -> None:
         try:
+            # copy static files
             with progress_message(__('copying static files... ')):
                 ensuredir(path.join(self.outdir, '_static'))
+                # first, create pygments style file
+                with open(path.join(self.outdir, '_static', 'pygments.css'), 'w') as f:
+                    f.write(self.highlighter.get_stylesheet())
+                # then, copy translations JavaScript file
+                if self.config.language is not None:
+                    jsfile = self._get_translations_js()
+                    if jsfile:
+                        copyfile(jsfile, path.join(self.outdir, '_static',
+                                                   'translations.js'))
 
-                # prepare context for templates
-                context = self.globalcontext.copy()
+                # copy non-minified stemmer JavaScript file
                 if self.indexer is not None:
-                    context.update(self.indexer.context_for_searchtool())
+                    jsfile = self.indexer.get_js_stemmer_rawcode()
+                    if jsfile:
+                        copyfile(jsfile, path.join(self.outdir, '_static', '_stemmer.js'))
 
-                self.create_pygments_style_file()
-                self.copy_translation_js()
-                self.copy_stemmer_js()
-                self.copy_theme_static_files(context)
-                self.copy_html_static_files(context)
-                self.copy_html_logo()
-                self.copy_html_favicon()
+                ctx = self.globalcontext.copy()
+
+                # add context items for search function used in searchtools.js_t
+                if self.indexer is not None:
+                    ctx.update(self.indexer.context_for_searchtool())
+
+                # then, copy over theme-supplied static files
+                if self.theme:
+                    for theme_path in self.theme.get_theme_dirs()[::-1]:
+                        entry = path.join(theme_path, 'static')
+                        copy_asset(entry, path.join(self.outdir, '_static'), excluded=DOTFILES,
+                                   context=ctx, renderer=self.templates)
+                # then, copy over all user-supplied static files
+                excluded = Matcher(self.config.exclude_patterns + ["**/.*"])
+                for static_path in self.config.html_static_path:
+                    entry = path.join(self.confdir, static_path)
+                    copy_asset(entry, path.join(self.outdir, '_static'), excluded,
+                               context=ctx, renderer=self.templates)
+                # copy logo and favicon files if not already in static path
+                if self.config.html_logo:
+                    entry = path.join(self.confdir, self.config.html_logo)
+                    copy_asset(entry, path.join(self.outdir, '_static'))
+                if self.config.html_favicon:
+                    entry = path.join(self.confdir, self.config.html_favicon)
+                    copy_asset(entry, path.join(self.outdir, '_static'))
         except OSError as err:
             logger.warning(__('cannot copy static file %r'), err)
 
@@ -858,11 +872,11 @@ class StandaloneHTMLBuilder(Builder):
                         indexer_name, indexer_name),
                     RemovedInSphinx40Warning)
 
-    def _get_local_toctree(self, docname: str, collapse: bool = True, **kwargs: Any) -> str:
-        if 'includehidden' not in kwargs:
-            kwargs['includehidden'] = False
+    def _get_local_toctree(self, docname: str, collapse: bool = True, **kwds) -> str:
+        if 'includehidden' not in kwds:
+            kwds['includehidden'] = False
         return self.render_partial(TocTree(self.env).get_toctree_for(
-            docname, self, collapse, **kwargs))['fragment']
+            docname, self, collapse, **kwds))['fragment']
 
     def get_outfilename(self, pagename: str) -> str:
         return path.join(self.outdir, os_path(pagename) + self.out_suffix)
@@ -971,7 +985,16 @@ class StandaloneHTMLBuilder(Builder):
             return False
         ctx['hasdoc'] = hasdoc
 
-        ctx['toctree'] = lambda **kwargs: self._get_local_toctree(pagename, **kwargs)
+        def warn(*args, **kwargs) -> str:
+            """Simple warn() wrapper for themes."""
+            warnings.warn('The template function warn() was deprecated. '
+                          'Use warning() instead.',
+                          RemovedInSphinx30Warning, stacklevel=2)
+            logger.warning(*args, **kwargs)
+            return ''  # return empty string
+        ctx['warn'] = warn
+
+        ctx['toctree'] = lambda **kw: self._get_local_toctree(pagename, **kw)
         self.add_sidebars(pagename, ctx)
         ctx.update(addctx)
 
@@ -1094,6 +1117,7 @@ def setup_js_tag_helper(app: Sphinx, pagename: str, templatexname: str,
                 attrs.append('src="%s"' % pathto(js.filename, resource=True))
         else:
             # str value (old styled)
+            attrs.append('type="text/javascript"')
             attrs.append('src="%s"' % pathto(js, resource=True))
         return '<script %s>%s</script>' % (' '.join(attrs), body)
 
@@ -1119,8 +1143,7 @@ def validate_html_extra_path(app: Sphinx, config: Config) -> None:
         if not path.exists(extra_path):
             logger.warning(__('html_extra_path entry %r does not exist'), entry)
             config.html_extra_path.remove(entry)
-        elif (path.splitdrive(app.outdir)[0] == path.splitdrive(extra_path)[0] and
-              path.commonpath([app.outdir, extra_path]) == app.outdir):
+        elif path.commonpath([app.outdir, extra_path]) == app.outdir:
             logger.warning(__('html_extra_path entry %r is placed inside outdir'), entry)
             config.html_extra_path.remove(entry)
 
@@ -1132,8 +1155,7 @@ def validate_html_static_path(app: Sphinx, config: Config) -> None:
         if not path.exists(static_path):
             logger.warning(__('html_static_path entry %r does not exist'), entry)
             config.html_static_path.remove(entry)
-        elif (path.splitdrive(app.outdir)[0] == path.splitdrive(static_path)[0] and
-              path.commonpath([app.outdir, static_path]) == app.outdir):
+        elif path.commonpath([app.outdir, static_path]) == app.outdir:
             logger.warning(__('html_static_path entry %r is placed inside outdir'), entry)
             config.html_static_path.remove(entry)
 

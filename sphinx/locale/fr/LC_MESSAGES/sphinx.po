@@ -5,7 +5,6 @@
 # Translators:
 # Christophe CHAUVET <christophe.chauvet@gmail.com>, 2017
 # Christophe CHAUVET <christophe.chauvet@gmail.com>, 2013,2015
-# cyrille gachot <cyrille.gachot@smile.fr>, 2019
 # Larlet David <david@larlet.fr>, 2008
 # fgallaire <fgallaire@gmail.com>, 2010
 # fgallaire <fgallaire@gmail.com>, 2010
@@ -15,12 +14,10 @@
 # Jean-François B. <jfbu@free.fr>, 2017-2019
 # Julien Palard <github@mandark.fr>, 2017
 # Julien Malard <julien.malard@mail.mcgill.ca>, 2019
-# Kim Sylvestre <kim.sylvestre@gmail.com>, 2019
 # Larlet David <david@larlet.fr>, 2008
 # LAURENT Raphaël <laurent@ined.fr>, 2018-2019
 # Lilian Besson <inactive+Naereen@transifex.com>, 2013-2014
 # Nikolaj van Omme <nikolaj.van.omme@gmail.com>, 2014-2015
-# Olivier Bonaventure <bonaventure@acm.org>, 2019
 # Pierre Grépon <pgrepon@yahoo.fr>, 2016
 # Sebastien Douche <sdouche@gmail.com>, 2008
 # Takeshi KOMIYA <i.tkomiya@gmail.com>, 2016
@@ -29,8 +26,8 @@ msgstr ""
 "Project-Id-Version: Sphinx\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
 "POT-Creation-Date: 2019-03-29 01:05+0900\n"
-"PO-Revision-Date: 2019-12-01 20:35+0000\n"
-"Last-Translator: Jean-François B. <jfbu@free.fr>\n"
+"PO-Revision-Date: 2019-03-28 16:09+0000\n"
+"Last-Translator: LAURENT Raphaël <laurent@ined.fr>\n"
 "Language-Team: French (http://www.transifex.com/sphinx-doc/sphinx-1/language/fr/)\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -72,7 +69,7 @@ msgstr "création du répertoire de sortie"
 #: sphinx/application.py:239 sphinx/registry.py:470
 #, python-format
 msgid "while setting up extension %s:"
-msgstr "lors de l'initialisation de l'extension %s :"
+msgstr "lors de l'initialisation de l'extension%s :"
 
 #: sphinx/application.py:245
 msgid ""
@@ -84,7 +81,7 @@ msgstr "'setup' tel que défini dans conf.py n'est pas un objet Python appelable
 #: sphinx/application.py:269
 #, python-format
 msgid "loading translations [%s]... "
-msgstr "Chargement des traductions [%s]... "
+msgstr "Chargement des traductions [%s]..."
 
 #: sphinx/application.py:285 sphinx/builders/html.py:852
 #: sphinx/builders/html.py:870 sphinx/builders/html.py:1133
@@ -94,11 +91,11 @@ msgstr "fait"
 
 #: sphinx/application.py:287
 msgid "not available for built-in messages"
-msgstr "traductions indisponibles"
+msgstr "non disponible pour les messages intrinsèques"
 
 #: sphinx/application.py:298
 msgid "loading pickled environment"
-msgstr "chargement de l'environnement pickled"
+msgstr ""
 
 #: sphinx/application.py:303
 #, python-format
@@ -111,36 +108,36 @@ msgstr "Aucun constructeur sélectionné, utilisation du défaut : html"
 
 #: sphinx/application.py:344
 msgid "succeeded"
-msgstr "a réussi"
+msgstr "réussi"
 
 #: sphinx/application.py:344
 msgid "finished with problems"
-msgstr "s'est terminée avec des problèmes"
+msgstr "s'est terminé avec des problèmes"
 
 #: sphinx/application.py:346
 #, python-format
 msgid "build %s, %s warning."
-msgstr "la compilation %s, %s avertissement."
+msgstr "compilation %s, %s avertissement."
 
 #: sphinx/application.py:350
 #, python-format
 msgid "build %s."
-msgstr "la compilation %s."
+msgstr "compilation %s."
 
 #: sphinx/application.py:557
 #, python-format
 msgid "node class %r is already registered, its visitors will be overridden"
-msgstr "La classe de nœud %r est déjà enregistrée, ses visiteurs seront écrasés"
+msgstr ""
 
 #: sphinx/application.py:654
 #, python-format
 msgid "directive %r is already registered, it will be overridden"
-msgstr "La directive %r est déjà enregistrée, elle sera écrasée"
+msgstr ""
 
 #: sphinx/application.py:677 sphinx/application.py:696
 #, python-format
 msgid "role %r is already registered, it will be overridden"
-msgstr "Le rôle %r est déjà enregistré, il sera écrasé"
+msgstr ""
 
 #: sphinx/application.py:1179
 #, python-format
@@ -161,7 +158,7 @@ msgstr "l’extension %s ne se déclare pas compatible à l’écriture en paral
 #: sphinx/application.py:1196
 #, python-format
 msgid "doing serial %s"
-msgstr "serialisation en cours %s"
+msgstr ""
 
 #: sphinx/config.py:220
 #, python-format
@@ -218,7 +215,7 @@ msgstr "Il y a une erreur de programmation dans votre fichier de configuration :
 msgid ""
 "The config value `source_suffix' expects a string, list of strings, or "
 "dictionary. But `%r' is given."
-msgstr "Le paramètre `source_suffix` s'attend à recevoir une chaîne de caractères, une liste de chaînes de caractères ou un dictionnaire. Mais vous avez fourni un `%r`."
+msgstr ""
 
 #: sphinx/config.py:405
 #, python-format
@@ -250,7 +247,7 @@ msgstr "La valeur saisie `{current}` est erronée, la valeur de configuration `{
 msgid ""
 "The config value `{name}' has type `{current.__name__}'; expected "
 "{permitted}."
-msgstr "Le paramètre de configuration `{name}' est de type `{current.__name__}'; le type attendu doit être {permitted}."
+msgstr ""
 
 #: sphinx/config.py:478
 msgid ""
@@ -274,7 +271,7 @@ msgstr "primary_domain %r non trouvé; ignoré."
 msgid ""
 "Since v2.0, Sphinx uses \"index\" as master_doc by default. Please add "
 "\"master_doc = 'contents'\" to your conf.py."
-msgstr "Depuis la v2.0, Sphinx utilise \"index\" en tant que master_doc par défault. Merci d'ajouter \"master_doc = 'contents'\" dans votre conf.py."
+msgstr ""
 
 #: sphinx/events.py:54
 #, python-format
@@ -291,7 +288,7 @@ msgstr "Nom d'évènement inconnu : %s"
 msgid ""
 "The %s extension is required by needs_extensions settings, but it is not "
 "loaded."
-msgstr "L'extension %s  est exigée par le paramètre needs_extensions, mais n'est pas chargée."
+msgstr ""
 
 #: sphinx/extension.py:57
 #, python-format
@@ -303,7 +300,7 @@ msgstr "Ce projet nécessite que l'extension %s soit au minimum en version %s et
 #: sphinx/highlighting.py:142
 #, python-format
 msgid "Pygments lexer name %r is not known"
-msgstr "Le nom du lexeur Pygments %r est inconnu"
+msgstr ""
 
 #: sphinx/highlighting.py:163
 #, python-format
@@ -322,7 +319,7 @@ msgstr "La classe Builder %s n'a pas d'attribut « name »"
 #: sphinx/registry.py:133
 #, python-format
 msgid "Builder %r already exists (in module %s)"
-msgstr "Le constructeur %r existe déjà (dans le module %s)"
+msgstr ""
 
 #: sphinx/registry.py:147
 #, python-format
@@ -347,17 +344,17 @@ msgstr "domaine 1%s non encore enregistré"
 #: sphinx/registry.py:201
 #, python-format
 msgid "The %r directive is already registered to domain %s"
-msgstr "La directive %r est déjà enregistrée sur le domaine %s"
+msgstr ""
 
 #: sphinx/registry.py:215
 #, python-format
 msgid "The %r role is already registered to domain %s"
-msgstr "Le rôle %r est déjà enregistré sur le domaine %s"
+msgstr ""
 
 #: sphinx/registry.py:226
 #, python-format
 msgid "The %r index is already registered to domain %s"
-msgstr "L'index %r est déjà enregistré sur le domaine %s"
+msgstr ""
 
 #: sphinx/registry.py:250
 #, python-format
@@ -387,7 +384,7 @@ msgstr "source_parser pour %s non enregistré"
 #: sphinx/registry.py:344
 #, python-format
 msgid "source_input for %r is already registered"
-msgstr "source_input pour %r est déjà enregistré"
+msgstr ""
 
 #: sphinx/registry.py:363
 #, python-format
@@ -397,7 +394,7 @@ msgstr "Il existe déjà un traducteur pour %r"
 #: sphinx/registry.py:375
 #, python-format
 msgid "kwargs for add_node() must be a (visit, depart) function tuple: %r=%r"
-msgstr "Les kwargs pour add_node() doivent être un tuple de fonction (visite, départ) : %r=%r"
+msgstr ""
 
 #: sphinx/registry.py:445
 #, python-format
@@ -407,7 +404,7 @@ msgstr "enumerable_node %r est déjà enregistré"
 #: sphinx/registry.py:453
 #, python-format
 msgid "math renderer %s is already registred"
-msgstr "Le générateur de rendu mathématique %s est déjà enregistré"
+msgstr ""
 
 #: sphinx/registry.py:464
 #, python-format
@@ -454,22 +451,22 @@ msgstr "Python Enhancement Proposals; PEP %s"
 #: sphinx/theming.py:79
 #, python-format
 msgid "theme %r doesn't have \"theme\" setting"
-msgstr "Le thème %r n'a pas de paramètre \"theme\""
+msgstr ""
 
 #: sphinx/theming.py:81
 #, python-format
 msgid "theme %r doesn't have \"inherit\" setting"
-msgstr "Le thème %r n'a pas de paramètre \"inherit\""
+msgstr ""
 
 #: sphinx/theming.py:87
 #, python-format
 msgid "no theme named %r found, inherited by %r"
-msgstr "Aucun thème nommé %r n'est trouvé, hérité de %r"
+msgstr ""
 
 #: sphinx/theming.py:112
 #, python-format
 msgid "setting %s.%s occurs in none of the searched theme configs"
-msgstr "paramètre %s.%s n'apparaît dans aucunes des configurations de thème recherchées"
+msgstr ""
 
 #: sphinx/theming.py:132
 #, python-format
@@ -495,12 +492,12 @@ msgstr "Aucun thème nommé %r n'est trouvé (il manque le fichier theme.conf?)"
 #: sphinx/builders/__init__.py:205
 #, python-format
 msgid "a suitable image for %s builder not found: %s (%s)"
-msgstr "image appropriée pour le constructeur %s non trouvée : %s (%s)"
+msgstr ""
 
 #: sphinx/builders/__init__.py:209
 #, python-format
 msgid "a suitable image for %s builder not found: %s"
-msgstr "image appropriée pour le constructeur %s non trouvée : %s"
+msgstr ""
 
 #: sphinx/builders/__init__.py:231
 msgid "building [mo]: "
@@ -509,7 +506,7 @@ msgstr "construction en cours [mo]:"
 #: sphinx/builders/__init__.py:232 sphinx/builders/__init__.py:574
 #: sphinx/builders/__init__.py:602
 msgid "writing output... "
-msgstr "écriture... "
+msgstr "écriture de la sortie..."
 
 #: sphinx/builders/__init__.py:245
 #, python-format
@@ -519,12 +516,12 @@ msgstr "tout les %d fichiers po"
 #: sphinx/builders/__init__.py:266
 #, python-format
 msgid "targets for %d po files that are specified"
-msgstr "cibles pour les fichiers po %d qui sont spécifiées"
+msgstr ""
 
 #: sphinx/builders/__init__.py:276
 #, python-format
 msgid "targets for %d po files that are out of date"
-msgstr "cibles pour les fichiers po %d qui sont périmées"
+msgstr ""
 
 #: sphinx/builders/__init__.py:284
 msgid "all source files"
@@ -549,16 +546,16 @@ msgstr "%d fichier source saisi en ligne de commande"
 #: sphinx/builders/__init__.py:325
 #, python-format
 msgid "targets for %d source files that are out of date"
-msgstr "cibles pour les fichiers sources %d qui sont périmées"
+msgstr ""
 
 #: sphinx/builders/__init__.py:335
 #, python-format
 msgid "building [%s]"
-msgstr "construction en cours [%s]"
+msgstr "construction en cours[%s]"
 
 #: sphinx/builders/__init__.py:342
 msgid "looking for now-outdated files... "
-msgstr "recherche des fichiers périmés... "
+msgstr "recherche des fichiers périmés"
 
 #: sphinx/builders/__init__.py:347
 #, python-format
@@ -571,37 +568,37 @@ msgstr "aucun résultat"
 
 #: sphinx/builders/__init__.py:354
 msgid "pickling environment"
-msgstr "environnement de sérialisation"
+msgstr ""
 
 #: sphinx/builders/__init__.py:360
 msgid "checking consistency"
-msgstr "vérification de la cohérence"
+msgstr ""
 
 #: sphinx/builders/__init__.py:364
 msgid "no targets are out of date."
-msgstr "aucune cible n'est périmée."
+msgstr "aucune cible n'est périmée"
 
 #: sphinx/builders/__init__.py:404
 msgid "updating environment: "
-msgstr "mise-à-jour de l'environnement :"
+msgstr ""
 
 #: sphinx/builders/__init__.py:423
 #, python-format
 msgid "%s added, %s changed, %s removed"
-msgstr "%s ajouté, %s modifié, %s supprimé"
+msgstr ""
 
 #: sphinx/builders/__init__.py:462 sphinx/builders/__init__.py:492
 msgid "reading sources... "
-msgstr "lecture des sources... "
+msgstr "lecture des sources..."
 
 #: sphinx/builders/__init__.py:497 sphinx/builders/__init__.py:612
 msgid "waiting for workers..."
-msgstr "En attente des processus parallélisés..."
+msgstr ""
 
 #: sphinx/builders/__init__.py:551
 #, python-format
 msgid "docnames to write: %s"
-msgstr "documents à écrire : %s"
+msgstr ""
 
 #: sphinx/builders/__init__.py:560 sphinx/builders/singlehtml.py:166
 msgid "preparing documents"
@@ -610,12 +607,12 @@ msgstr "document en préparation"
 #: sphinx/builders/_epub_base.py:218
 #, python-format
 msgid "duplicated ToC entry found: %s"
-msgstr "Entrée de la table des matières dupliquée trouvée: %s"
+msgstr ""
 
 #: sphinx/builders/_epub_base.py:414 sphinx/builders/html.py:761
 #: sphinx/builders/latex/__init__.py:415 sphinx/builders/texinfo.py:190
 msgid "copying images... "
-msgstr "copie des images... "
+msgstr "copie des images..."
 
 #: sphinx/builders/_epub_base.py:421
 #, python-format
@@ -642,7 +639,7 @@ msgstr "Pillow non trouvé - copie des fichiers image"
 #: sphinx/builders/_epub_base.py:757 sphinx/builders/epub3.py:183
 #, python-format
 msgid "writing %s file..."
-msgstr "fichier %s en cours d'écriture..."
+msgstr "fichier %s en cours d'écriture"
 
 #: sphinx/builders/_epub_base.py:565
 #, python-format
@@ -661,7 +658,7 @@ msgstr "aucun changement dans la version %s"
 
 #: sphinx/builders/changes.py:70
 msgid "writing summary file..."
-msgstr "écriture du fichier de résumé..."
+msgstr ""
 
 #: sphinx/builders/changes.py:86
 msgid "Builtins"
@@ -673,16 +670,16 @@ msgstr "Module"
 
 #: sphinx/builders/changes.py:133
 msgid "copying source files..."
-msgstr "copie des fichiers sources..."
+msgstr "copie du fichier source..."
 
 #: sphinx/builders/changes.py:140
 #, python-format
 msgid "could not read %r for changelog creation"
-msgstr "impossible de lire %r pour la création du changelog"
+msgstr ""
 
 #: sphinx/builders/dummy.py:24
 msgid "The dummy builder generates no files."
-msgstr "Le constructeur factice ne génère aucun fichier."
+msgstr ""
 
 #: sphinx/builders/epub3.py:68
 #, python-format
@@ -747,20 +744,20 @@ msgstr "construction [%s]:"
 #: sphinx/builders/gettext.py:246
 #, python-format
 msgid "targets for %d template files"
-msgstr "cibles pour les modèles de fichiers %d"
+msgstr ""
 
 #: sphinx/builders/gettext.py:250
 msgid "reading templates... "
-msgstr "lecture des gabarits... "
+msgstr "lecture de la template..."
 
 #: sphinx/builders/gettext.py:277
 msgid "writing message catalogs... "
-msgstr "écriture des catalogues de messages... "
+msgstr "écriture de la liste des messages..."
 
 #: sphinx/builders/html.py:182
 #, python-format
 msgid "build info file is broken: %r"
-msgstr "le fichier de configuration de construction est corrompu : %r"
+msgstr ""
 
 #: sphinx/builders/html.py:217
 #, python-format
@@ -770,7 +767,7 @@ msgstr "Les pages HTML sont dans %(outdir)s ."
 #: sphinx/builders/html.py:399
 #, python-format
 msgid "Failed to read build info file: %r"
-msgstr "Échec de lecture du fichier de configuration de construction : %r"
+msgstr ""
 
 #: sphinx/builders/html.py:488 sphinx/builders/latex/__init__.py:206
 #: sphinx/transforms/__init__.py:121 sphinx/writers/manpage.py:118
@@ -801,24 +798,24 @@ msgstr "précédent"
 
 #: sphinx/builders/html.py:677
 msgid "generating indices..."
-msgstr "production des indices..."
+msgstr "génération des indices.."
 
 #: sphinx/builders/html.py:695
 msgid "writing additional pages..."
-msgstr "écriture de pages supplémentaires..."
+msgstr "écriture des pages supplémentaires..."
 
 #: sphinx/builders/html.py:780
 msgid "copying downloadable files... "
-msgstr "copie des fichiers téléchargeables... "
+msgstr "copie des fichiers  téléchargeables..."
 
 #: sphinx/builders/html.py:788
 #, python-format
 msgid "cannot copy downloadable file %r: %s"
-msgstr "impossible de copier le fichier téléchargeable %r: %s"
+msgstr ""
 
 #: sphinx/builders/html.py:795
 msgid "copying static files... "
-msgstr "copie des fichiers statiques... "
+msgstr "copie des fichiers statiques..."
 
 #: sphinx/builders/html.py:830
 #, python-format
@@ -842,7 +839,7 @@ msgstr "impossible de copier le fichier static %r"
 
 #: sphinx/builders/html.py:860
 msgid "copying extra files... "
-msgstr "copie de fichiers supplémentaires... "
+msgstr "copie des fichiers supplémentaires..."
 
 #: sphinx/builders/html.py:866
 #, python-format
@@ -857,18 +854,18 @@ msgstr "copie des fichiers supplémentaires impossible %r"
 #: sphinx/builders/html.py:880
 #, python-format
 msgid "Failed to write build info file: %r"
-msgstr "Échec d'écriture du fichier de configuration de construction : %r"
+msgstr ""
 
 #: sphinx/builders/html.py:927
 msgid ""
 "search index couldn't be loaded, but not all documents will be built: the "
 "index will be incomplete."
-msgstr "L'index de recherche n'a pas pu être chargé, mais tous les documents ne seront pas construits: l'index sera incomplet."
+msgstr ""
 
 #: sphinx/builders/html.py:996
 #, python-format
 msgid "page %s matches two patterns in html_sidebars: %r and %r"
-msgstr "la page %s correspond à deux modèles dans html_sidebars: %r et %r"
+msgstr ""
 
 #: sphinx/builders/html.py:1094
 #, python-format
@@ -892,12 +889,12 @@ msgstr "erreur lors l'écriture du fichier %s : %s"
 
 #: sphinx/builders/html.py:1131
 msgid "dumping object inventory... "
-msgstr "enregistrement de l'inventaire des objets... "
+msgstr ""
 
 #: sphinx/builders/html.py:1138
 #, python-format
 msgid "dumping search index in %s ... "
-msgstr "enregistrement de l'index de recherche dans %s ... "
+msgstr ""
 
 #: sphinx/builders/html.py:1184
 #, python-format
@@ -911,7 +908,7 @@ msgstr "Plusieurs math_renderers sont enregistrés. Mais aucun n'est sélectionn
 #: sphinx/builders/html.py:1231
 #, python-format
 msgid "Unknown math_renderer %r is given."
-msgstr "math_renderer saisi %r inconnu."
+msgstr ""
 
 #: sphinx/builders/html.py:1264
 #, python-format
@@ -921,7 +918,7 @@ msgstr "Documentation %s %s"
 #: sphinx/builders/linkcheck.py:80
 #, python-format
 msgid "Look for any errors in the above output or in %(outdir)s/output.txt"
-msgstr "Recherchez les éventuelles erreurs dans la sortie ci-dessus ou dans %(outdir)s/output.txt"
+msgstr ""
 
 #: sphinx/builders/linkcheck.py:144
 #, python-format
@@ -945,12 +942,12 @@ msgstr "aucun valeur de configuration \"man_pages\" trouvée; aucun page du manu
 #: sphinx/builders/latex/__init__.py:272 sphinx/builders/manpage.py:64
 #: sphinx/builders/singlehtml.py:174 sphinx/builders/texinfo.py:120
 msgid "writing"
-msgstr "enregistrement"
+msgstr ""
 
 #: sphinx/builders/manpage.py:76
 #, python-format
 msgid "\"man_pages\" config value references unknown document %s"
-msgstr "le paramètre de configuration \"man_pages\" référence un document inconnu %s"
+msgstr ""
 
 #: sphinx/builders/singlehtml.py:37
 #, python-format
@@ -959,11 +956,11 @@ msgstr "Les pages HTML sont dans %(outdir)s ."
 
 #: sphinx/builders/singlehtml.py:169
 msgid "assembling single document"
-msgstr "création du document unique"
+msgstr ""
 
 #: sphinx/builders/singlehtml.py:188
 msgid "writing additional files"
-msgstr "enregistrement des fichiers supplémentaires"
+msgstr ""
 
 #: sphinx/builders/texinfo.py:50
 #, python-format
@@ -975,7 +972,7 @@ msgid ""
 "\n"
 "Run 'make' in that directory to run these through makeinfo\n"
 "(use 'make info' here to do that automatically)."
-msgstr "\nExécuter 'make' dans ce répertoire pour les soumettre à makeinfo\n(ou 'make info' directement ici pour l'automatiser)."
+msgstr ""
 
 #: sphinx/builders/texinfo.py:85
 msgid "no \"texinfo_documents\" config value found; no documents will be written"
@@ -989,7 +986,7 @@ msgstr "La valeur du paramètre \"texinfo_documents\" référence un document in
 #: sphinx/builders/latex/__init__.py:255 sphinx/builders/texinfo.py:116
 #, python-format
 msgid "processing %s"
-msgstr "traitement en cours %s"
+msgstr ""
 
 #: sphinx/builders/latex/__init__.py:323 sphinx/builders/texinfo.py:164
 msgid "resolving references..."
@@ -1001,12 +998,12 @@ msgstr "(dans"
 
 #: sphinx/builders/texinfo.py:205
 msgid "copying Texinfo support files"
-msgstr "copie des fichiers de support TeX"
+msgstr ""
 
 #: sphinx/builders/texinfo.py:209
 #, python-format
 msgid "error writing file Makefile: %s"
-msgstr "erreur lors l'écriture du fichier Makefile : %s"
+msgstr ""
 
 #: sphinx/builders/text.py:33
 #, python-format
@@ -1033,7 +1030,7 @@ msgid ""
 "\n"
 "Run 'make' in that directory to run these through (pdf)latex\n"
 "(use `make latexpdf' here to do that automatically)."
-msgstr "\nExécuter 'make' dans ce répertoire pour les soumettre à (pdf)latex\n(ou 'make latexpdf' directement ici pour l’automatiser)."
+msgstr ""
 
 #: sphinx/builders/latex/__init__.py:165
 msgid "no \"latex_documents\" config value found; no documents will be written"
@@ -1063,36 +1060,36 @@ msgstr "Version"
 #: sphinx/builders/latex/__init__.py:224 sphinx/writers/latex.py:549
 #, python-format
 msgid "no Babel option known for language %r"
-msgstr "Aucune option Babel disponible pour la langue %r"
+msgstr ""
 
 #: sphinx/builders/latex/__init__.py:363
 msgid "copying TeX support files"
-msgstr "copie des fichiers de support TeX"
+msgstr ""
 
 #: sphinx/builders/latex/__init__.py:384
 msgid "copying TeX support files..."
-msgstr "copie des fichiers de support TeX..."
+msgstr "copie des fichiers de support Tex..."
 
 #: sphinx/builders/latex/__init__.py:404
 msgid "copying additional files"
-msgstr "copie de fichiers supplémentaires"
+msgstr ""
 
 #: sphinx/builders/latex/__init__.py:447
 #, python-format
 msgid "Unknown configure key: latex_elements[%r]. ignored."
-msgstr "Paramètre de configuration inconnu : latex_elements[%r]. Il sera ignoré."
+msgstr "paramètre de configuration inconnu : latex_elements[%r]. il sera ignoré"
 
 #: sphinx/cmd/build.py:38
 msgid "Exception occurred while building, starting debugger:"
-msgstr "Une exception a été levée lors de la génération, démarrage du débogueur :"
+msgstr "Une exception s'est produite lors de la génération, démarrage du debugger :"
 
 #: sphinx/cmd/build.py:48
 msgid "interrupted!"
-msgstr "interrompu !"
+msgstr "interrompu!"
 
 #: sphinx/cmd/build.py:50
 msgid "reST markup error:"
-msgstr "Erreur de balise reST  :"
+msgstr "erreur de balise reST  :"
 
 #: sphinx/cmd/build.py:56
 msgid "Encoding error:"
@@ -1103,26 +1100,26 @@ msgstr "Erreur d'encodage :"
 msgid ""
 "The full traceback has been saved in %s, if you want to report the issue to "
 "the developers."
-msgstr "Le traceback complet a été sauvé dans %s, au cas où vous souhaiteriez signaler le problème aux développeurs."
+msgstr ""
 
 #: sphinx/cmd/build.py:63
 msgid "Recursion error:"
-msgstr "Erreur de récursion :"
+msgstr "Erreur récurrente:"
 
 #: sphinx/cmd/build.py:66
 msgid ""
 "This can happen with very large or deeply nested source files.  You can "
 "carefully increase the default Python recursion limit of 1000 in conf.py "
 "with e.g.:"
-msgstr "Cela peut se produire avec des fichiers sources très volumineux ou profondément imbriqués. Vous pouvez soigneusement augmenter la limite de récursivité par défaut de Python de 1000 dans conf.py avec p. ex. :"
+msgstr ""
 
 #: sphinx/cmd/build.py:69
 msgid "    import sys; sys.setrecursionlimit(1500)"
-msgstr "import sys; sys.setrecursionlimit(1500)"
+msgstr ""
 
 #: sphinx/cmd/build.py:71
 msgid "Exception occurred:"
-msgstr "Une exception a été levée :"
+msgstr "une exception s'est produit :"
 
 #: sphinx/cmd/build.py:77
 msgid ""
@@ -1138,7 +1135,7 @@ msgstr "Un rapport d'erreur peut être déposé dans le système de tickets à <
 
 #: sphinx/cmd/build.py:97
 msgid "job number should be a positive number"
-msgstr "Le numéro du job doit être strictement positif"
+msgstr "le numéro du job doit être positif"
 
 #: sphinx/cmd/build.py:106 sphinx/cmd/quickstart.py:497
 #: sphinx/ext/apidoc.py:298 sphinx/ext/autosummary/generate.py:363
@@ -1190,19 +1187,19 @@ msgstr "enregistrement des tous les fichiers (par défaut : enregistrement des n
 
 #: sphinx/cmd/build.py:143
 msgid "don't use a saved environment, always read all files"
-msgstr "ne pas utiliser un environnement sauvegardé, relire toujours tous les fichiers"
+msgstr "ne pas utiliser un environnement sauvegardé, toujours les tous les fichiers"
 
 #: sphinx/cmd/build.py:146
 msgid ""
 "path for the cached environment and doctree files (default: "
 "OUTPUTDIR/.doctrees)"
-msgstr "chemin pour le cache d'environnement et de fichiers doctree (défaut : OUTPUTDIR/.doctrees) "
+msgstr ""
 
 #: sphinx/cmd/build.py:149
 msgid ""
 "build in parallel with N processes where possible (special value \"auto\" "
 "will set N to cpu-count)"
-msgstr "build parallèle avec N processus si possible (la valeur spéciale \"auto\" ajuste N à cpu-count)"
+msgstr ""
 
 #: sphinx/cmd/build.py:153
 msgid ""
@@ -1224,11 +1221,11 @@ msgstr "passer une valeur aux templates HTML"
 
 #: sphinx/cmd/build.py:165
 msgid "define tag: include \"only\" blocks with TAG"
-msgstr "définit une balise : seules les blocs \"only\" avec TAG seront inclus"
+msgstr ""
 
 #: sphinx/cmd/build.py:167
 msgid "nit-picky mode, warn about all missing references"
-msgstr "mode sourcilleux, signale toute référence manquante"
+msgstr ""
 
 #: sphinx/cmd/build.py:170
 msgid "console output options"
@@ -1236,7 +1233,7 @@ msgstr "options de la console de sortie"
 
 #: sphinx/cmd/build.py:172
 msgid "increase verbosity (can be repeated)"
-msgstr "augmenter la verbosité (peut être répété)"
+msgstr ""
 
 #: sphinx/cmd/build.py:174
 msgid "no output on stdout, just warnings on stderr"
@@ -1248,11 +1245,11 @@ msgstr "aucune sortie du tout, même pas les avertissements"
 
 #: sphinx/cmd/build.py:179
 msgid "do emit colored output (default: auto-detect)"
-msgstr "émettre une sortie de couleur (par défaut : auto-détection)"
+msgstr ""
 
 #: sphinx/cmd/build.py:182
 msgid "do not emit colored output (default: auto-detect)"
-msgstr "ne pas émettre une sortie de couleur (par défaut : auto-détection)"
+msgstr ""
 
 #: sphinx/cmd/build.py:185
 msgid "write warnings (and errors) to given file"
@@ -1268,7 +1265,7 @@ msgstr "Avec l'option -W, continuer l'exécution quand vous avez des avertisseme
 
 #: sphinx/cmd/build.py:191
 msgid "show full traceback on exception"
-msgstr "montrer le retraçage complet en cas d'exception"
+msgstr ""
 
 #: sphinx/cmd/build.py:193
 msgid "run Pdb on exception"
@@ -1286,7 +1283,7 @@ msgstr "impossible de combiner l'option -a avec le nom du fichier"
 #: sphinx/cmd/build.py:249
 #, python-format
 msgid "cannot open warning file %r: %s"
-msgstr "impossible d'ouvrir le fichier des avertissements %r : %s"
+msgstr "impossible d'ouvrir le fichier des avertissements : %s"
 
 #: sphinx/cmd/build.py:259
 msgid "-D option argument must be in the form name=value"
@@ -1298,11 +1295,11 @@ msgstr "l'option -A doit être sous la forme nom=valeur"
 
 #: sphinx/cmd/quickstart.py:52
 msgid "automatically insert docstrings from modules"
-msgstr "insère automatiquement les docstrings des modules"
+msgstr ""
 
 #: sphinx/cmd/quickstart.py:53
 msgid "automatically test code snippets in doctest blocks"
-msgstr "tester automatiquement des extraits de code dans des blocs doctest"
+msgstr ""
 
 #: sphinx/cmd/quickstart.py:54
 msgid "link between Sphinx documentation of different projects"
@@ -1310,19 +1307,19 @@ msgstr "lien entre la documentation Sphinx de différents projets"
 
 #: sphinx/cmd/quickstart.py:55
 msgid "write \"todo\" entries that can be shown or hidden on build"
-msgstr "entrées \"todo\" pouvant être montrées ou cachées à la compilation"
+msgstr ""
 
 #: sphinx/cmd/quickstart.py:56
 msgid "checks for documentation coverage"
-msgstr "vérification de la couverture de la documentation"
+msgstr ""
 
 #: sphinx/cmd/quickstart.py:57
 msgid "include math, rendered as PNG or SVG images"
-msgstr "expressions mathématiques, traduites en images PNG ou SVG"
+msgstr ""
 
 #: sphinx/cmd/quickstart.py:58
 msgid "include math, rendered in the browser by MathJax"
-msgstr "expressions mathématiques, transmises dans le navigateur à MathJax"
+msgstr ""
 
 #: sphinx/cmd/quickstart.py:59
 msgid "conditional inclusion of content based on config values"
@@ -1334,7 +1331,7 @@ msgstr "inclure des liens vers le code source documenté des objets Python"
 
 #: sphinx/cmd/quickstart.py:63
 msgid "create .nojekyll file to publish the document on GitHub pages"
-msgstr "crée un fichier .nojekyll pour publier le document sur GitHub pages"
+msgstr ""
 
 #: sphinx/cmd/quickstart.py:107
 msgid "Please enter a valid path name."
@@ -1361,7 +1358,7 @@ msgstr "Merci de saisir l'extension du fichier, par exemple '.rst' ou '.txt'."
 msgid ""
 "* Note: non-ASCII characters entered and terminal encoding unknown -- "
 "assuming UTF-8 or Latin-1."
-msgstr "* Note: caractères non-ASCII en entrée et l'encodage de terminal est inconnu -- UTF-8 ou Latin-1 présupposé"
+msgstr ""
 
 #: sphinx/cmd/quickstart.py:248
 #, python-format
@@ -1410,7 +1407,7 @@ msgid ""
 "You have two options for placing the build directory for Sphinx output.\n"
 "Either, you use a directory \"_build\" within the root path, or you separate\n"
 "\"source\" and \"build\" directories within the root path."
-msgstr "\nVous avez deux possibilités pour le répertoire de construction du projet Sphinx. Soit un répertoire \"_build\" à l'intérieur du répertoire racine, soit deux répertoires \"source\" et \"build\" à l'intérieur du répertoire racine."
+msgstr "\nVous avez deux options pour positionner les répertoire de construction du projet Sphinx. Soit vous utilisez le répertoire \"_build\" à l'intérieur du répertoire racine, soit vous séparez les répertoires \"source\" et \"build\" à l'intérieur du répertoire racine."
 
 #: sphinx/cmd/quickstart.py:278
 msgid "Separate source and build directories (y/n)"
@@ -1426,7 +1423,7 @@ msgstr "\nDans le répertoire racine, deux autres répertoires vont être créé
 
 #: sphinx/cmd/quickstart.py:286
 msgid "Name prefix for templates and static dir"
-msgstr "Préfixe de nom pour les répertoires static et de gabarits (templates)"
+msgstr ""
 
 #: sphinx/cmd/quickstart.py:289
 msgid ""
@@ -1469,7 +1466,7 @@ msgid ""
 "\n"
 "For a list of supported codes, see\n"
 "https://www.sphinx-doc.org/en/master/usage/configuration.html#confval-language."
-msgstr "\nSi les documents sont dans une langue autre que l’anglais, vous\npouvez sélectionner une langue ici par son code. Sphinx traduira alors\ndans cette langue le texte venant de lui.\n\nPour une liste des codes supportés, voir\nhttps://www.sphinx-doc.org/en/master/usage/configuration.html#confval-language."
+msgstr "\nSi le documents doit être écrit dans une autre langue que l'anglais, vous pouvez choisir une langue ici en saisissant son code. Sphinx traduira le texte qu'il génère dans cette langue. Pour une liste des codes supportés : https://www.sphinx-doc.org/en/master/usage/configuration.html#confval-language."
 
 #: sphinx/cmd/quickstart.py:314
 msgid "Project language"
@@ -1480,7 +1477,7 @@ msgid ""
 "\n"
 "The file name suffix for source files. Commonly, this is either \".txt\"\n"
 "or \".rst\".  Only files with this suffix are considered documents."
-msgstr "\nLes extensions des fichiers sources, habituellement \".txt\" ou \".rst\". Seuls les\nfichiers avec ces extensions seront considérés comme étant des documents."
+msgstr "\nLes extensions des fichiers sources sont habituellement soit \".txt\" ou \".rst\". Seuls ces extensions seront considérées comme étant des documents."
 
 #: sphinx/cmd/quickstart.py:322
 msgid "Source file suffix"
@@ -1516,7 +1513,7 @@ msgstr "Merci de saisir un nouveau nom de fichier, ou de renommer le fichier exi
 
 #: sphinx/cmd/quickstart.py:344
 msgid "Indicate which of the following Sphinx extensions should be enabled:"
-msgstr "Indiquer lesquelles de ces extensions Sphinx doivent être activées :"
+msgstr "Indiquer quelles extensions Sphinx doivent être activées"
 
 #: sphinx/cmd/quickstart.py:353
 msgid ""
@@ -1543,7 +1540,7 @@ msgstr "Création du fichier de commandes Windows ? (y/n)"
 #: sphinx/cmd/quickstart.py:408 sphinx/ext/apidoc.py:74
 #, python-format
 msgid "Creating file %s."
-msgstr "Fichier en cours de création %s."
+msgstr "fichier en cours de création %s."
 
 #: sphinx/cmd/quickstart.py:413 sphinx/ext/apidoc.py:72
 #, python-format
@@ -1560,13 +1557,13 @@ msgid ""
 "\n"
 "You should now populate your master file %s and create other documentation\n"
 "source files. "
-msgstr "\nVous devez maintenant compléter votre fichier principal %s et créer d'autres fichiers sources de documentation. "
+msgstr "\nVous devez maintenant remplir votre fichier principal %s et créer d'autres fichiers sources\nde documentation."
 
 #: sphinx/cmd/quickstart.py:452
 msgid ""
 "Use the Makefile to build the docs, like so:\n"
 "   make builder\n"
-msgstr "Utilisez le Makefile pour construire la documentation, ainsi :\n make builder\n"
+msgstr "Utilisez le fichier Makefile pour construire la documentation, comme ceci :\n make builder\n"
 
 #: sphinx/cmd/quickstart.py:455
 #, python-format
@@ -1579,7 +1576,7 @@ msgstr "Utiliser sphinxdoc-build pour construire la documentation comme ceci : \
 msgid ""
 "where \"builder\" is one of the supported builders, e.g. html, latex or "
 "linkcheck.\n"
-msgstr "où « builder » est l'un des constructeurs disponibles, tel que html, latex, ou linkcheck.\n"
+msgstr ""
 
 #: sphinx/cmd/quickstart.py:498
 msgid ""
@@ -1589,7 +1586,7 @@ msgid ""
 "sphinx-quickstart is an interactive tool that asks some questions about your\n"
 "project and then generates a complete documentation directory and sample\n"
 "Makefile to be used with sphinx-build.\n"
-msgstr "\nEngendre les fichiers requis pour un projet Sphinx.\n\nsphinx-quickstart est un outil interactif qui pose des questions à propos de votre projet et génère un répertoire avec la structure complète nécessaire ainsi qu'un Makefile qui peut être utilisé comme alternative à sphinx-build.\n"
+msgstr "\nGénération des fichiers requis pour un projet Sphinx\n\nsphinx-quickstart est un outil interactif qui vous pose des questions à propos de votre \nprojet et génère une structure complète de répertoires et un exemple\nde fichier Makefile qui peut être utilisé avec sphinx-build.\n"
 
 #: sphinx/cmd/quickstart.py:508
 msgid "quiet mode"
@@ -1601,7 +1598,7 @@ msgstr "répertoire de sortie"
 
 #: sphinx/cmd/quickstart.py:515
 msgid "Structure options"
-msgstr "Options de structure"
+msgstr ""
 
 #: sphinx/cmd/quickstart.py:517
 msgid "if specified, separate source and build dirs"
@@ -1609,7 +1606,7 @@ msgstr "si spécifié, les répertoires source et build seront séparés"
 
 #: sphinx/cmd/quickstart.py:519
 msgid "replacement for dot in _templates etc."
-msgstr "remplace le point dans _templates etc."
+msgstr ""
 
 #: sphinx/cmd/quickstart.py:521
 msgid "Project basic options"
@@ -1649,7 +1646,7 @@ msgstr "utilisé epub"
 
 #: sphinx/cmd/quickstart.py:539
 msgid "Extension options"
-msgstr "Options d'extension"
+msgstr ""
 
 #: sphinx/cmd/quickstart.py:543 sphinx/ext/apidoc.py:379
 #, python-format
@@ -1658,7 +1655,7 @@ msgstr "autoriser l'extension %s"
 
 #: sphinx/cmd/quickstart.py:545 sphinx/ext/apidoc.py:375
 msgid "enable arbitrary extensions"
-msgstr "active l'emploi d'extensions quelconques"
+msgstr ""
 
 #: sphinx/cmd/quickstart.py:547
 msgid "Makefile and Batchfile creation"
@@ -1690,7 +1687,7 @@ msgstr "ne pas utiliser make-mode pour Makefile/make.bat"
 
 #: sphinx/cmd/quickstart.py:564
 msgid "Project templating"
-msgstr "Gabarits de projet"
+msgstr ""
 
 #: sphinx/cmd/quickstart.py:567
 msgid "template directory for template files"
@@ -1722,7 +1719,7 @@ msgstr "Variable de template invalide : %s"
 
 #: sphinx/directives/code.py:74
 msgid "Over dedent has detected"
-msgstr "Contre-indentation excessive détectée"
+msgstr ""
 
 #: sphinx/directives/code.py:94
 #, python-format
@@ -1759,12 +1756,12 @@ msgstr "L'objet nommé %r est introuvable dans le fichier d'include %r"
 
 #: sphinx/directives/code.py:301
 msgid "Cannot use \"lineno-match\" with a disjoint set of \"lines\""
-msgstr "On ne peut pas utiliser \"lineno-match\" avec un \"lines\" non contigu "
+msgstr ""
 
 #: sphinx/directives/code.py:306
 #, python-format
 msgid "Line spec %r: no lines pulled from include file %r"
-msgstr "Spécification de lignes %r : aucune ligne extraite du fichier inclus %r"
+msgstr ""
 
 #: sphinx/directives/other.py:172
 msgid "Section author: "
@@ -1881,7 +1878,7 @@ msgstr "Déclenche"
 #: sphinx/domains/cpp.py:6579
 #, python-format
 msgid "%s (C++ %s)"
-msgstr "%s (C++ %s)"
+msgstr ""
 
 #: sphinx/domains/cpp.py:7027 sphinx/domains/javascript.py:299
 #: sphinx/domains/python.py:744
@@ -1890,7 +1887,7 @@ msgstr "classe"
 
 #: sphinx/domains/cpp.py:7028
 msgid "union"
-msgstr "union"
+msgstr ""
 
 #: sphinx/domains/cpp.py:7032
 msgid "concept"
@@ -1965,7 +1962,7 @@ msgstr "module"
 #: sphinx/domains/math.py:101 sphinx/writers/latex.py:2459
 #, python-format
 msgid "Invalid math_eqref_format: %r"
-msgstr "math_eqref_format invalide : %r"
+msgstr ""
 
 #: sphinx/domains/math.py:126
 #, python-format
@@ -2201,15 +2198,15 @@ msgstr "nouvelle configuration"
 
 #: sphinx/environment/__init__.py:70
 msgid "config changed"
-msgstr "la configuration a changé"
+msgstr "la configuration a changée"
 
 #: sphinx/environment/__init__.py:71
 msgid "extensions changed"
-msgstr "les extensions ont changé"
+msgstr "les extensions ont changées"
 
 #: sphinx/environment/__init__.py:210
 msgid "build environment version not current"
-msgstr "version non à jour de l’environnement de construction"
+msgstr ""
 
 #: sphinx/environment/__init__.py:212
 msgid "source directory has changed"
@@ -2219,12 +2216,12 @@ msgstr "le répertoire racine a changé"
 msgid ""
 "This environment is incompatible with the selected builder, please choose "
 "another doctree directory."
-msgstr "Cet environnement est incompatible avec le constructeur sélectionné, veuillez choisir un autre répertoire doctree."
+msgstr ""
 
 #: sphinx/environment/__init__.py:404
 #, python-format
 msgid "Failed to scan documents in %s: %r"
-msgstr "Échec du scan des documents dans %s : %r"
+msgstr ""
 
 #: sphinx/environment/__init__.py:532
 #, python-format
@@ -2233,7 +2230,7 @@ msgstr "le domaine %r n'est pas enregistré."
 
 #: sphinx/environment/__init__.py:617
 msgid "self referenced toctree found. Ignored."
-msgstr "une table des matières auto-référencée a été trouvée. Elle sera ignorée."
+msgstr "une table des matières auto-référencée a été trouvé. Elle sera ignorée."
 
 #: sphinx/environment/__init__.py:658
 msgid "document isn't included in any toctree"
@@ -2262,7 +2259,7 @@ msgstr "Symboles"
 #: sphinx/environment/adapters/toctree.py:153
 #, python-format
 msgid "circular toctree references detected, ignoring: %s <- %s"
-msgstr "table des matières avec une référence circulaire détectée, elle sera ignorée : %s <- %s"
+msgstr "table des matières avec une référence circulaire détectée, elle sera ignorée %s <- %s"
 
 #: sphinx/environment/adapters/toctree.py:172
 #, python-format
@@ -2274,7 +2271,7 @@ msgstr "la table des matière contient une référence à un document %r qui n'a
 #: sphinx/environment/adapters/toctree.py:178
 #, python-format
 msgid "toctree contains reference to excluded document %r"
-msgstr "le toctree contient une référence à des documents exclus %r"
+msgstr ""
 
 #: sphinx/environment/adapters/toctree.py:180
 #, python-format
@@ -2294,17 +2291,17 @@ msgstr "fichier image %s illisible : %s"
 #: sphinx/environment/collectors/asset.py:134
 #, python-format
 msgid "download file not readable: %s"
-msgstr "le fichier téléchargé n’est pas lisible: %s"
+msgstr ""
 
 #: sphinx/environment/collectors/toctree.py:196
 #, python-format
 msgid "%s is already assigned section numbers (nested numbered toctree?)"
-msgstr "%s a déjà des numéros de section attribués (toctree numérotés emboîtés ?)"
+msgstr ""
 
 #: sphinx/ext/apidoc.py:69
 #, python-format
 msgid "Would create file %s."
-msgstr "Créerait le fichier %s."
+msgstr ""
 
 #: sphinx/ext/apidoc.py:299
 msgid ""
@@ -2316,16 +2313,16 @@ msgid ""
 "excluded from generation.\n"
 "\n"
 "Note: By default this script will not overwrite already created files."
-msgstr "\nCherche récursivement dans <MODULE_PATH> des modules et packages Python et crée\ndans <OUTPUT_PATH> un fichier reST par package avec des directives automodule.\n\nLes <EXCLUDE_PATTERN>s peuvent être tout pattern de fichiers et/ou de répertoires à exclure.\n\nNote : par défaut ce script n'écrasera pas des fichiers déjà créés."
+msgstr ""
 
 #: sphinx/ext/apidoc.py:312
 msgid "path to module to document"
-msgstr "chemin vers le module à documenter"
+msgstr ""
 
 #: sphinx/ext/apidoc.py:314
 msgid ""
 "fnmatch-style file and/or directory patterns to exclude from generation"
-msgstr "patterns de fichier fnmatch-style et/ou répertoire à exclure"
+msgstr ""
 
 #: sphinx/ext/apidoc.py:319
 msgid "directory to place all output"
@@ -2359,7 +2356,7 @@ msgstr "inclure le module \"_private\""
 
 #: sphinx/ext/apidoc.py:339
 msgid "filename of table of contents (default: modules)"
-msgstr "nom du fichier de table des matières (défaut : modules)"
+msgstr ""
 
 #: sphinx/ext/apidoc.py:341
 msgid "don't create a table of contents file"
@@ -2369,7 +2366,7 @@ msgstr "ne pas créer de fichier de table des matières"
 msgid ""
 "don't create headings for the module/package packages (e.g. when the "
 "docstrings already contain them)"
-msgstr "ne pas créer de titres pour le module ou package (e.g. lorsque les doctrings en fournissent déjà)"
+msgstr ""
 
 #: sphinx/ext/apidoc.py:349
 msgid "put module documentation before submodule documentation"
@@ -2379,7 +2376,7 @@ msgstr "mettre la documentation du module avant celle du sous-module"
 msgid ""
 "interpret module paths according to PEP-0420 implicit namespaces "
 "specification"
-msgstr "interprète les chemins de module selon la spécification PEP-0420 des espaces implicites de noms"
+msgstr ""
 
 #: sphinx/ext/apidoc.py:357
 msgid "file suffix (default: rst)"
@@ -2391,7 +2388,7 @@ msgstr "générer un projet complet avec sphinx-quickstart"
 
 #: sphinx/ext/apidoc.py:362
 msgid "append module_path to sys.path, used when --full is given"
-msgstr "ajoute module_path à la fin de sys.path, utilisé lorsque --full est présent"
+msgstr ""
 
 #: sphinx/ext/apidoc.py:364
 msgid "project name (default: root module name)"
@@ -2399,7 +2396,7 @@ msgstr "nom du projet (par défaut : nom du module principal)"
 
 #: sphinx/ext/apidoc.py:366
 msgid "project author(s), used when --full is given"
-msgstr "auteur(s) du projet, utilisé quand l'option -full est précisée"
+msgstr "Auteur(s) du projet, utilisé quand l'option -full est précisée"
 
 #: sphinx/ext/apidoc.py:368
 msgid "project version, used when --full is given"
@@ -2407,11 +2404,11 @@ msgstr "version du projet, utilisé quand l'option -full est précisée"
 
 #: sphinx/ext/apidoc.py:370
 msgid "project release, used when --full is given, defaults to --doc-version"
-msgstr "révision du projet, utilisé lorsque --full est présent, par défaut reprend --doc-version"
+msgstr ""
 
 #: sphinx/ext/apidoc.py:373
 msgid "extension options"
-msgstr "options relatives aux extensions"
+msgstr ""
 
 #: sphinx/ext/apidoc.py:402
 #, python-format
@@ -2421,14 +2418,14 @@ msgstr "%s n'est pas un répertoire"
 #: sphinx/ext/coverage.py:46
 #, python-format
 msgid "invalid regex %r in %s"
-msgstr "regex invalide %r dans %s"
+msgstr "regex invalide dans %s"
 
 #: sphinx/ext/coverage.py:55
 #, python-format
 msgid ""
 "Testing of coverage in the sources finished, look at the results in "
 "%(outdir)spython.txt."
-msgstr "Vérification du taux de couverture documentaire dans les sources achevée, voir les résultats dans %(outdir)spython.txt."
+msgstr ""
 
 #: sphinx/ext/coverage.py:70
 #, python-format
@@ -2464,17 +2461,17 @@ msgstr "type TestCode invalide"
 msgid ""
 "Testing of doctests in the sources finished, look at the results in "
 "%(outdir)s/output.txt."
-msgstr "Exécution des doctests des sources achevée, voir les résultats dans %(outdir)s/output.txt."
+msgstr ""
 
 #: sphinx/ext/doctest.py:446
 #, python-format
 msgid "no code/output in %s block at %s:%s"
-msgstr "pas de code ou sortie dans le bloc %s en %s : %s"
+msgstr ""
 
 #: sphinx/ext/doctest.py:535
 #, python-format
 msgid "ignoring invalid doctest code: %r"
-msgstr "code doctest invalide ignoré : %r"
+msgstr ""
 
 #: sphinx/ext/graphviz.py:140
 msgid "Graphviz directive cannot have both content and a filename argument"
@@ -2483,7 +2480,7 @@ msgstr "La directive Graphviz ne peut pas avoir simultanément du contenu et un 
 #: sphinx/ext/graphviz.py:150
 #, python-format
 msgid "External Graphviz file %r not found or reading it failed"
-msgstr "Fichier externe Graphviz %r non trouvé ou échec de sa lecture"
+msgstr ""
 
 #: sphinx/ext/graphviz.py:156
 msgid "Ignoring \"graphviz\" directive without content."
@@ -2497,7 +2494,7 @@ msgid ""
 "%r\n"
 "[stdout]\n"
 "%r"
-msgstr "dot n'a pas produit de fichier de sortie : \n[stderr]\n%r\n[stdout]\n%r"
+msgstr ""
 
 #: sphinx/ext/graphviz.py:254
 #, python-format
@@ -2514,7 +2511,7 @@ msgid ""
 "%r\n"
 "[stdout]\n"
 "%r"
-msgstr "dot a terminé avec une erreur :\n[stderr]\n%r\n[stdout]\n%r"
+msgstr ""
 
 #: sphinx/ext/graphviz.py:271
 #, python-format
@@ -2549,31 +2546,31 @@ msgid ""
 "%r\n"
 "[stdout]\n"
 "%r"
-msgstr "convert a terminé avec une erreur :\n[stderr]\n%r\n[stdout]\n%r"
+msgstr ""
 
 #: sphinx/ext/imgmath.py:139
 #, python-format
 msgid ""
 "LaTeX command %r cannot be run (needed for math display), check the "
 "imgmath_latex setting"
-msgstr "La commande LaTeX %r (nécessaire pour le rendu des équations mathématiques), ne peut pas être exécutée, vérifier le paramètre imgmath_latex"
+msgstr "La commande LaTex %r ne peut pas être exécutée (nécessaire pour l'affichage math), vérifier le paramètre imgmath_latex"
 
 #: sphinx/ext/imgmath.py:154
 #, python-format
 msgid ""
 "%s command %r cannot be run (needed for math display), check the imgmath_%s "
 "setting"
-msgstr "La commande de %s, %r, ne pas être exécuté (nécessaire pour display mathématique), vérifier la configuration imgmath_%s"
+msgstr ""
 
 #: sphinx/ext/imgmath.py:289
 #, python-format
 msgid "display latex %r: %s"
-msgstr "latex de type display %r : %s"
+msgstr ""
 
 #: sphinx/ext/imgmath.py:316
 #, python-format
 msgid "inline latex %r: %s"
-msgstr "latex en ligne %r : %s"
+msgstr ""
 
 #: sphinx/ext/imgmath.py:323 sphinx/ext/mathjax.py:54
 msgid "Permalink to this equation"
@@ -2582,22 +2579,22 @@ msgstr "Lien permanent vers cette équation"
 #: sphinx/ext/intersphinx.py:182
 #, python-format
 msgid "intersphinx inventory has moved: %s -> %s"
-msgstr "l’inventaire intersphinx a bougé : %s -> %s"
+msgstr ""
 
 #: sphinx/ext/intersphinx.py:217
 #, python-format
 msgid "loading intersphinx inventory from %s..."
-msgstr "chargement de l'inventaire intersphinx de %s..."
+msgstr ""
 
 #: sphinx/ext/intersphinx.py:232
 msgid ""
 "encountered some issues with some of the inventories, but they had working "
 "alternatives:"
-msgstr "quelques problèmes ont été rencontrés avec quelques uns des inventaires, mais ils disposaient d'alternatives fonctionnelles :"
+msgstr ""
 
 #: sphinx/ext/intersphinx.py:238
 msgid "failed to reach any of the inventories with the following issues:"
-msgstr "échec d'accès à un quelconque inventaire, messages de contexte suivants :"
+msgstr ""
 
 #: sphinx/ext/intersphinx.py:311
 #, python-format
@@ -2617,7 +2614,7 @@ msgstr "l'indentifiant intersphinx %r n'est pas une chaine, il sera ignoré"
 #: sphinx/ext/intersphinx.py:360
 #, python-format
 msgid "Fail to read intersphinx_mapping[%s], Ignored: %r"
-msgstr "Échec de lecture de intersphinx-mapping [%s], ignoré : %r"
+msgstr ""
 
 #: sphinx/ext/linkcode.py:72 sphinx/ext/viewcode.py:117
 msgid "[source]"
@@ -2647,7 +2644,7 @@ msgstr "entrée originale"
 
 #: sphinx/ext/viewcode.py:158
 msgid "highlighting module code... "
-msgstr "coloration syntaxique du code du module..."
+msgstr ""
 
 #: sphinx/ext/viewcode.py:187
 msgid "[docs]"
@@ -2673,7 +2670,7 @@ msgstr "<h1>Modules pour lesquels le code est disponible</h1>"
 #: sphinx/ext/autodoc/__init__.py:300
 #, python-format
 msgid "invalid signature for auto%s (%r)"
-msgstr "signature invalide pour auto%s (%r)"
+msgstr ""
 
 #: sphinx/ext/autodoc/__init__.py:400
 #, python-format
@@ -2690,7 +2687,7 @@ msgstr "attribut manquant %s dans l'objet %s"
 msgid ""
 "autodoc: failed to determine %r to be documented.the following exception was raised:\n"
 "%s"
-msgstr "autodoc : échec pour déterminer quel %r à documenter. L'exception suivante a été levée :\n%s"
+msgstr ""
 
 #: sphinx/ext/autodoc/__init__.py:692
 #, python-format
@@ -2698,29 +2695,29 @@ msgid ""
 "don't know which module to import for autodocumenting %r (try placing a "
 "\"module\" or \"currentmodule\" directive in the document, or giving an "
 "explicit module name)"
-msgstr "module à importer pour auto-documenter %r est inconnu (essayer de placer une directive \"module\" ou \"currentmodule\" dans le document, ou de donner un nom de module explicite)"
+msgstr ""
 
 #: sphinx/ext/autodoc/__init__.py:786
 msgid "\"::\" in automodule name doesn't make sense"
-msgstr "\"::\" dans le nom d'automodule n'a pas de sens"
+msgstr ""
 
 #: sphinx/ext/autodoc/__init__.py:794
 #, python-format
 msgid "signature arguments or return annotation given for automodule %s"
-msgstr "arguments de signature ou annotation de return donnés pour l’automodule %s"
+msgstr ""
 
 #: sphinx/ext/autodoc/__init__.py:827
 #, python-format
 msgid ""
 "__all__ should be a list of strings, not %r (in module %s) -- ignoring "
 "__all__"
-msgstr "__all__ devrait être une liste de chaînes, pas %r (dans module %s) -- __all__ sera ignoré"
+msgstr ""
 
 #: sphinx/ext/autodoc/__init__.py:842
 #, python-format
 msgid ""
 "missing attribute mentioned in :members: or __all__: module %s, attribute %s"
-msgstr "attribut mentionné dans :members: ou _all_:module %s est manquant, attribut %s"
+msgstr ""
 
 #: sphinx/ext/autodoc/__init__.py:1126
 #, python-format
@@ -2740,43 +2737,43 @@ msgstr "option invalide dans autodoc_default_flags: %r, elle sera ignorée"
 #: sphinx/ext/autosummary/__init__.py:256
 #, python-format
 msgid "toctree references excluded document %r"
-msgstr "le toctree fait référence au document exclu %r"
+msgstr ""
 
 #: sphinx/ext/autosummary/__init__.py:258
 #, python-format
 msgid "toctree references unknown document %r"
-msgstr "le toctree fait référence au document inconnu %r"
+msgstr ""
 
 #: sphinx/ext/autosummary/__init__.py:292
 #, python-format
 msgid "failed to import %s"
-msgstr "échec d'importation de %s"
+msgstr ""
 
 #: sphinx/ext/autosummary/__init__.py:307
 #, python-format
 msgid "failed to parse name %s"
-msgstr "échec de l’analyse du nom %s"
+msgstr ""
 
 #: sphinx/ext/autosummary/__init__.py:311
 #, python-format
 msgid "failed to import object %s"
-msgstr "échec d’importation de l'object %s"
+msgstr ""
 
 #: sphinx/ext/autosummary/__init__.py:702
 msgid ""
 "autosummary generats .rst files internally. But your source_suffix does not "
 "contain .rst. Skipped."
-msgstr "autosummary engendre les fichiers .rst de manière interne. Mais votre source_suffix ne contient pas .rst. Ignoré."
+msgstr ""
 
 #: sphinx/ext/autosummary/generate.py:100
 #, python-format
 msgid "[autosummary] generating autosummary for: %s"
-msgstr "[autosummary] engendrement d’un auto-sommaire pour : %s"
+msgstr ""
 
 #: sphinx/ext/autosummary/generate.py:104
 #, python-format
 msgid "[autosummary] writing to %s"
-msgstr "[autosummary] écriture dans %s"
+msgstr ""
 
 #: sphinx/ext/autosummary/generate.py:364
 msgid ""
@@ -2791,11 +2788,11 @@ msgid ""
 "``sphinx.ext.autosummary`` Python module and can be read using::\n"
 "\n"
 "  pydoc sphinx.ext.autosummary\n"
-msgstr "\nEngendre du ReStructuredText par les directives autosummary.\n\nsphinx-autogen est une interface à sphinx.ext.autosummary.generate. Il\nengendre les fichiers reStructuredText à partir des directives autosummary\ncontenues dans les fichiers donnés en entrée.\n\nLe format de la directive autosummary est documentée dans le module\nPython \"sphinx.ext.autosummary\" et peut être lu via : ::\n\npydoc sphinx.ext.autosummary\n"
+msgstr ""
 
 #: sphinx/ext/autosummary/generate.py:381
 msgid "source files to generate rST files for"
-msgstr "fichiers sources pour lesquels il faut produire des fichiers rST"
+msgstr ""
 
 #: sphinx/ext/autosummary/generate.py:385
 msgid "directory to place all output in"
@@ -2814,7 +2811,7 @@ msgstr "répertoire des templates spécifiques (par défaut : %(default)s)"
 #: sphinx/ext/autosummary/generate.py:396
 #, python-format
 msgid "document imported members (default: %(default)s)"
-msgstr "membres importés du document (défaut : %(default)s)"
+msgstr ""
 
 #: sphinx/ext/napoleon/__init__.py:330 sphinx/ext/napoleon/docstring.py:669
 msgid "Keyword Arguments"
@@ -2846,7 +2843,7 @@ msgstr "Avertissements"
 
 #: sphinx/ext/napoleon/docstring.py:759
 msgid "Yields"
-msgstr "Yields"
+msgstr ""
 
 #: sphinx/locale/__init__.py:307
 msgid "Attention"
@@ -2903,7 +2900,7 @@ msgstr "suite sur la page suivante"
 
 #: sphinx/templates/latex/sphinxmessages.sty_t:10
 msgid "Non-alphabetical"
-msgstr "Non alphabétique"
+msgstr ""
 
 #: sphinx/templates/latex/sphinxmessages.sty_t:12
 msgid "Numbers"
@@ -2950,7 +2947,7 @@ msgstr "dernière modification"
 
 #: sphinx/themes/basic/defindex.html:20
 msgid "Indices and tables:"
-msgstr "Indices et tables :"
+msgstr "Indices et Tables :"
 
 #: sphinx/themes/basic/defindex.html:23
 msgid "Complete Table of Contents"
@@ -3175,7 +3172,7 @@ msgstr "Contenu"
 #, python-format
 msgid ""
 "4 column based index found. It might be a bug of extensions you use: %r"
-msgstr "index trouvé avec style ancien à 4 colonnes. Possiblement un bogue d’extensions que vous utilisez : %r"
+msgstr ""
 
 #: sphinx/transforms/__init__.py:303
 #, python-format
@@ -3190,30 +3187,30 @@ msgstr "La note de bas de page [#] n'est pas référencée."
 msgid ""
 "inconsistent footnote references in translated message. original: {0}, "
 "translated: {1}"
-msgstr "incohérences de références de notes de bas de page dans le message traduit. Original : {0}, traduit : {1} "
+msgstr ""
 
 #: sphinx/transforms/i18n.py:335
 msgid ""
 "inconsistent references in translated message. original: {0}, translated: "
 "{1}"
-msgstr "incohérences de références dans le message traduit. Original : {0}, traduit : {1}"
+msgstr ""
 
 #: sphinx/transforms/i18n.py:382
 msgid ""
 "inconsistent citation references in translated message. original: {0}, "
 "translated: {1}"
-msgstr "incohérences de références de citation dans le message traduit. Original : {0}, traduit : {1}"
+msgstr ""
 
 #: sphinx/transforms/i18n.py:402
 msgid ""
 "inconsistent term references in translated message. original: {0}, "
 "translated: {1}"
-msgstr "ncohérences de références de terme dans le message traduit. Original : {0}, traduit : {1}"
+msgstr ""
 
 #: sphinx/transforms/post_transforms/__init__.py:110
 #, python-format
 msgid "more than one target found for 'any' cross-reference %r: could be %s"
-msgstr "plus d'une cible trouvée pour la référence %r de type 'any' : pourrait être %s"
+msgstr ""
 
 #: sphinx/transforms/post_transforms/__init__.py:142
 #, python-format
@@ -3247,15 +3244,15 @@ msgstr "le caractère source est indécodable, il sera remplacé par \"?\" : %r"
 
 #: sphinx/util/__init__.py:695
 msgid "skipped"
-msgstr "ignoré"
+msgstr ""
 
 #: sphinx/util/__init__.py:700
 msgid "failed"
-msgstr "échoué"
+msgstr ""
 
 #: sphinx/util/docutils.py:320
 msgid "when adding directive classes, no additional arguments may be given"
-msgstr "lors de l'ajout de classes de directive, aucun argument supplémentaire ne peut être donné"
+msgstr ""
 
 #: sphinx/util/i18n.py:74
 #, python-format
@@ -3282,14 +3279,14 @@ msgstr "la table des matières contient des références à des fichiers inexist
 #: sphinx/util/nodes.py:501
 #, python-format
 msgid "exception while evaluating only directive expression: %s"
-msgstr "exception pendant l’évaluation de l'expression de la directive only : %s"
+msgstr ""
 
 #: sphinx/util/pycompat.py:82
 #, python-format
 msgid ""
 "Support for evaluating Python 2 syntax is deprecated and will be removed in "
 "Sphinx 4.0. Convert %s to Python 3 syntax."
-msgstr "Le support pour l’évaluation de la syntaxe de Python 2 est dépréciée et sera expurgé dans Sphinx 4.0. Convertissez %s à la syntaxe Python 3."
+msgstr ""
 
 #: sphinx/util/rst.py:49
 #, python-format
@@ -3304,7 +3301,7 @@ msgstr "numfig_format n'est pas défini %s"
 #: sphinx/writers/html.py:355 sphinx/writers/html5.py:323
 #, python-format
 msgid "Any IDs not assigned for %s node"
-msgstr "Aucun ID assigné au node %s"
+msgstr ""
 
 #: sphinx/writers/html.py:463 sphinx/writers/html5.py:409
 msgid "Permalink to this table"
@@ -3329,20 +3326,20 @@ msgstr "impossible d'obtenir la taille de l'image. L'option :scale: est ignorée
 #: sphinx/writers/latex.py:510
 #, python-format
 msgid "unknown %r toplevel_sectioning for class %r"
-msgstr "toplevel_sectioning %r inconnu pour la classe %r"
+msgstr ""
 
 #: sphinx/writers/latex.py:603
 msgid "too large :maxdepth:, ignored."
-msgstr ":maxdepth: trop grand, ignoré."
+msgstr ""
 
 #: sphinx/writers/latex.py:893
 msgid "document title is not a single Text node"
-msgstr "le titre du document n'est pas un unique node de type Text"
+msgstr ""
 
 #: sphinx/writers/latex.py:926 sphinx/writers/texinfo.py:658
 msgid ""
 "encountered title node not in section, topic, table, admonition or sidebar"
-msgstr "le titre de node rencontré n'est apparenté à aucun parmi section, topic, table, admonition ou sidebar"
+msgstr ""
 
 #: sphinx/writers/latex.py:1102 sphinx/writers/manpage.py:277
 #: sphinx/writers/texinfo.py:675
@@ -3352,17 +3349,17 @@ msgstr "Notes de bas de page"
 #: sphinx/writers/latex.py:1150
 msgid ""
 "both tabularcolumns and :widths: option are given. :widths: is ignored."
-msgstr "options tabularcolumns et :widths: simultanément présentes. :widths: sera ignoré."
+msgstr ""
 
 #: sphinx/writers/latex.py:1521
 #, python-format
 msgid "dimension unit %s is invalid. Ignored."
-msgstr "%s est invalide comme unité de dimension. Ignoré."
+msgstr ""
 
 #: sphinx/writers/latex.py:1847
 #, python-format
 msgid "unknown index entry type %s found"
-msgstr "le type inconnu d’entrée d’index %s a été trouvé"
+msgstr ""
 
 #: sphinx/writers/latex.py:2560
 #, python-format
@@ -3385,9 +3382,9 @@ msgstr "la légende n'est pas à l'intérieur de la figure."
 #: sphinx/writers/texinfo.py:1422
 #, python-format
 msgid "unimplemented node type: %r"
-msgstr "type de node non-implémenté : %r"
+msgstr ""
 
 #: sphinx/writers/texinfo.py:1427
 #, python-format
 msgid "unknown node type: %r"
-msgstr "type de node inconnu : %r"
+msgstr ""

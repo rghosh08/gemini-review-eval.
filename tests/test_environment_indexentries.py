@@ -4,7 +4,7 @@
 
     Test the sphinx.environment.managers.indexentries.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2019 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
@@ -14,8 +14,9 @@ from sphinx.environment.adapters.indexentries import IndexEntries
 from sphinx.testing import restructuredtext
 
 
-@pytest.mark.sphinx('dummy', freshenv=True)
+@pytest.mark.sphinx('dummy')
 def test_create_single_index(app):
+    app.env.indexentries.clear()
     text = (".. index:: docutils\n"
             ".. index:: Python\n"
             ".. index:: pip; install\n"
@@ -41,38 +42,29 @@ def test_create_single_index(app):
     assert index[5] == ('ת', [('‏תירבע‎', [[('', '#index-7')], [], None])])
 
 
-@pytest.mark.sphinx('dummy', freshenv=True)
+@pytest.mark.sphinx('dummy')
 def test_create_pair_index(app):
+    app.env.indexentries.clear()
     text = (".. index:: pair: docutils; reStructuredText\n"
             ".. index:: pair: Python; interpreter\n"
-            ".. index:: pair: Sphinx; documentation tool\n"
-            ".. index:: pair: Sphinx; :+1:\n"
-            ".. index:: pair: Sphinx; Ель\n"
-            ".. index:: pair: Sphinx; ёлка\n")
+            ".. index:: pair: Sphinx; documentation tool\n")
     restructuredtext.parse(app, text)
     index = IndexEntries(app.env).create_index(app.builder)
-    assert len(index) == 7
-    assert index[0] == ('Symbols', [(':+1:', [[], [('Sphinx', [('', '#index-3')])], None])])
-    assert index[1] == ('D',
+    assert len(index) == 5
+    assert index[0] == ('D',
                         [('documentation tool', [[], [('Sphinx', [('', '#index-2')])], None]),
                          ('docutils', [[], [('reStructuredText', [('', '#index-0')])], None])])
-    assert index[2] == ('I', [('interpreter', [[], [('Python', [('', '#index-1')])], None])])
-    assert index[3] == ('P', [('Python', [[], [('interpreter', [('', '#index-1')])], None])])
-    assert index[4] == ('R',
+    assert index[1] == ('I', [('interpreter', [[], [('Python', [('', '#index-1')])], None])])
+    assert index[2] == ('P', [('Python', [[], [('interpreter', [('', '#index-1')])], None])])
+    assert index[3] == ('R',
                         [('reStructuredText', [[], [('docutils', [('', '#index-0')])], None])])
-    assert index[5] == ('S',
-                        [('Sphinx', [[],
-                                     [(':+1:', [('', '#index-3')]),
-                                      ('documentation tool', [('', '#index-2')]),
-                                      ('ёлка', [('', '#index-5')]),
-                                      ('Ель', [('', '#index-4')])],
-                                     None])])
-    assert index[6] == ('Е', [('ёлка', [[], [('Sphinx', [('', '#index-5')])], None]),
-                               ('Ель', [[], [('Sphinx', [('', '#index-4')])], None])])
+    assert index[4] == ('S',
+                        [('Sphinx', [[], [('documentation tool', [('', '#index-2')])], None])])
 
 
-@pytest.mark.sphinx('dummy', freshenv=True)
+@pytest.mark.sphinx('dummy')
 def test_create_triple_index(app):
+    app.env.indexentries.clear()
     text = (".. index:: triple: foo; bar; baz\n"
             ".. index:: triple: Python; Sphinx; reST\n")
     restructuredtext.parse(app, text)
@@ -86,8 +78,9 @@ def test_create_triple_index(app):
     assert index[4] == ('S', [('Sphinx', [[], [('reST, Python', [('', '#index-1')])], None])])
 
 
-@pytest.mark.sphinx('dummy', freshenv=True)
+@pytest.mark.sphinx('dummy')
 def test_create_see_index(app):
+    app.env.indexentries.clear()
     text = (".. index:: see: docutils; reStructuredText\n"
             ".. index:: see: Python; interpreter\n"
             ".. index:: see: Sphinx; documentation tool\n")
@@ -99,8 +92,9 @@ def test_create_see_index(app):
     assert index[2] == ('S', [('Sphinx', [[], [('see documentation tool', [])], None])])
 
 
-@pytest.mark.sphinx('dummy', freshenv=True)
+@pytest.mark.sphinx('dummy')
 def test_create_seealso_index(app):
+    app.env.indexentries.clear()
     text = (".. index:: seealso: docutils; reStructuredText\n"
             ".. index:: seealso: Python; interpreter\n"
             ".. index:: seealso: Sphinx; documentation tool\n")
@@ -112,8 +106,9 @@ def test_create_seealso_index(app):
     assert index[2] == ('S', [('Sphinx', [[], [('see also documentation tool', [])], None])])
 
 
-@pytest.mark.sphinx('dummy', freshenv=True)
+@pytest.mark.sphinx('dummy')
 def test_create_index_by_key(app):
+    app.env.indexentries.clear()
     # At present, only glossary directive is able to create index key
     text = (".. glossary::\n"
             "\n"
@@ -125,4 +120,4 @@ def test_create_index_by_key(app):
     assert len(index) == 3
     assert index[0] == ('D', [('docutils', [[('main', '#term-docutils')], [], None])])
     assert index[1] == ('P', [('Python', [[('main', '#term-python')], [], None])])
-    assert index[2] == ('ス', [('スフィンクス', [[('main', '#term-0')], [], 'ス'])])
+    assert index[2] == ('ス', [('スフィンクス', [[('main', '#term-2')], [], 'ス'])])

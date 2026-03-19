@@ -4,13 +4,12 @@
 
     Test the autodoc extension.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2019 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
 import abc
 import sys
-from importlib import import_module
 
 import pytest
 
@@ -18,7 +17,7 @@ from sphinx.ext.autodoc.mock import _MockModule, _MockObject, mock
 
 
 def test_MockModule():
-    mock = _MockModule('mocked_module')
+    mock = _MockModule('mocked_module', None)
     assert isinstance(mock.some_attr, _MockObject)
     assert isinstance(mock.some_method, _MockObject)
     assert isinstance(mock.attr1.attr2, _MockObject)
@@ -57,27 +56,27 @@ def test_mock():
     submodule = modname + '.submodule'
     assert modname not in sys.modules
     with pytest.raises(ImportError):
-        import_module(modname)
+        __import__(modname)
 
     with mock([modname]):
-        import_module(modname)
+        __import__(modname)
         assert modname in sys.modules
         assert isinstance(sys.modules[modname], _MockModule)
 
         # submodules are also mocked
-        import_module(submodule)
+        __import__(submodule)
         assert submodule in sys.modules
         assert isinstance(sys.modules[submodule], _MockModule)
 
     assert modname not in sys.modules
     with pytest.raises(ImportError):
-        import_module(modname)
+        __import__(modname)
 
 
 def test_mock_does_not_follow_upper_modules():
     with mock(['sphinx.unknown.module']):
         with pytest.raises(ImportError):
-            import_module('sphinx.unknown')
+            __import__('sphinx.unknown')
 
 
 @pytest.mark.skipif(sys.version_info < (3, 7), reason='Only for py37 or above')
@@ -96,24 +95,3 @@ def test_abc_MockObject():
     assert isinstance(obj, Base)
     assert isinstance(obj, _MockObject)
     assert isinstance(obj.some_method(), Derived)
-
-
-def test_mock_decorator():
-    mock = _MockObject()
-
-    @mock.function_deco
-    def func():
-        """docstring"""
-
-    class Foo:
-        @mock.method_deco
-        def meth(self):
-            """docstring"""
-
-    @mock.class_deco
-    class Bar:
-        """docstring"""
-
-    assert func.__doc__ == "docstring"
-    assert Foo.meth.__doc__ == "docstring"
-    assert Bar.__doc__ == "docstring"

@@ -4,25 +4,23 @@
 
     Docutils transforms used by Sphinx when reading documents.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2019 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
 from os import path
 from textwrap import indent
-from typing import Any, Dict, List, Tuple, TypeVar
+from typing import Any, TypeVar
 
 from docutils import nodes
 from docutils.io import StringInput
-from docutils.nodes import Element
 from docutils.utils import relative_path
 
 from sphinx import addnodes
-from sphinx.config import Config
 from sphinx.domains.std import make_glossary_term, split_term_classifiers
 from sphinx.locale import __, init as init_locale
 from sphinx.transforms import SphinxTransform
-from sphinx.util import split_index_msg, logging, get_filetype
+from sphinx.util import split_index_msg, logging
 from sphinx.util.i18n import docname_to_domain
 from sphinx.util.nodes import (
     LITERAL_TYPE_NODES, IMAGE_TYPE_NODES, NodeMatcher,
@@ -31,17 +29,17 @@ from sphinx.util.nodes import (
 
 if False:
     # For type annotation
-    from typing import Type  # for python3.5.1
-    from sphinx.application import Sphinx
-
+    from typing import Dict, List, Tuple, Type  # NOQA
+    from sphinx.application import Sphinx  # NOQA
+    from sphinx.config import Config  # NOQA
 
 logger = logging.getLogger(__name__)
 
 N = TypeVar('N', bound=nodes.Node)
 
 
-def publish_msgstr(app: "Sphinx", source: str, source_path: str, source_line: int,
-                   config: Config, settings: Any) -> Element:
+def publish_msgstr(app, source, source_path, source_line, config, settings):
+    # type: (Sphinx, str, str, int, Config, Any) -> nodes.Element
     """Publish msgstr (single line) into docutils document
 
     :param sphinx.application.Sphinx app: sphinx application
@@ -53,29 +51,20 @@ def publish_msgstr(app: "Sphinx", source: str, source_path: str, source_line: in
     :return: document
     :rtype: docutils.nodes.document
     """
+    from sphinx.io import SphinxI18nReader
+    reader = SphinxI18nReader(app)
+    parser = app.registry.create_source_parser(app, 'restructuredtext')
+    doc = reader.read(
+        source=StringInput(source=source,
+                           source_path="%s:%s:<translated>" % (source_path, source_line)),
+        parser=parser,
+        settings=settings,
+    )
     try:
-        # clear rst_prolog temporarily
-        rst_prolog = config.rst_prolog
-        config.rst_prolog = None  # type: ignore
-
-        from sphinx.io import SphinxI18nReader
-        reader = SphinxI18nReader()
-        reader.setup(app)
-        filetype = get_filetype(config.source_suffix, source_path)
-        parser = app.registry.create_source_parser(app, filetype)
-        doc = reader.read(
-            source=StringInput(source=source,
-                               source_path="%s:%s:<translated>" % (source_path, source_line)),
-            parser=parser,
-            settings=settings,
-        )
-        try:
-            doc = doc[0]  # type: ignore
-        except IndexError:  # empty node
-            pass
-        return doc
-    finally:
-        config.rst_prolog = rst_prolog  # type: ignore
+        doc = doc[0]  # type: ignore
+    except IndexError:  # empty node
+        pass
+    return doc
 
 
 class PreserveTranslatableMessages(SphinxTransform):
@@ -84,7 +73,8 @@ class PreserveTranslatableMessages(SphinxTransform):
     """
     default_priority = 10  # this MUST be invoked before Locale transform
 
-    def apply(self, **kwargs: Any) -> None:
+    def apply(self, **kwargs):
+        # type: (Any) -> None
         for node in self.document.traverse(addnodes.translatable):
             node.preserve_original_messages()
 
@@ -95,7 +85,8 @@ class Locale(SphinxTransform):
     """
     default_priority = 20
 
-    def apply(self, **kwargs: Any) -> None:
+    def apply(self, **kwargs):
+        # type: (Any) -> None
         settings, source = self.document.settings, self.document['source']
         msgstr = ''
 
@@ -142,7 +133,7 @@ class Locale(SphinxTransform):
             processed = False  # skip flag
 
             # update title(section) target name-id mapping
-            if isinstance(node, nodes.title) and isinstance(node.parent, nodes.section):
+            if isinstance(node, nodes.title):
                 section_node = node.parent
                 new_name = nodes.fully_normalize_name(patch.astext())
                 old_name = nodes.fully_normalize_name(node.astext())
@@ -202,13 +193,18 @@ class Locale(SphinxTransform):
 
             # glossary terms update refid
             if isinstance(node, nodes.term):
-                for _id in node['ids']:
+                gloss_entries = self.env.temp_data.setdefault('gloss_entries', set())
+                for _id in node['names']:
+                    if _id in gloss_entries:
+                        gloss_entries.remove(_id)
+
                     parts = split_term_classifiers(msgstr)
                     patch = publish_msgstr(self.app, parts[0], source,
                                            node.line, self.config, settings)
                     patch = make_glossary_term(self.env, patch, parts[1],
-                                               source, node.line, _id,
-                                               self.document)
+                                               source, node.line, _id)
+                    node['ids'] = patch['ids']
+                    node['names'] = patch['names']
                     processed = True
 
             # update leaves with processed nodes
@@ -270,7 +266,7 @@ class Locale(SphinxTransform):
             unexpected = (
                 nodes.paragraph,    # expected form of translation
                 nodes.title         # generated by above "Subelements phase2"
-            )  # type: Tuple[Type[Element], ...]
+            )  # type: Tuple[Type[nodes.Element], ...]
 
             # following types are expected if
             # config.gettext_additional_targets is configured
@@ -281,7 +277,8 @@ class Locale(SphinxTransform):
                 continue  # skip
 
             # auto-numbered foot note reference should use original 'ids'.
-            def list_replace_or_append(lst: List[N], old: N, new: N) -> None:
+            def list_replace_or_append(lst, old, new):
+                # type: (List[N], N, N) -> None
                 if old in lst:
                     lst[lst.index(old)] = new
                 else:
@@ -407,7 +404,8 @@ class Locale(SphinxTransform):
                                .format(old_xref_rawsources, new_xref_rawsources),
                                location=node)
 
-            def get_ref_key(node: addnodes.pending_xref) -> Tuple[str, str, str]:
+            def get_ref_key(node):
+                # type: (addnodes.pending_xref) -> Tuple[str, str, str]
                 case = node["refdomain"], node["reftype"]
                 if case == ('std', 'term'):
                     return None
@@ -465,7 +463,7 @@ class Locale(SphinxTransform):
                 node['entries'] = new_entries
 
         # remove translated attribute that is used for avoiding double translation.
-        for translated in self.document.traverse(NodeMatcher(translated=Any)):  # type: Element  # NOQA
+        for translated in self.document.traverse(NodeMatcher(translated=Any)):  # type: nodes.Element  # NOQA
             translated.delattr('translated')
 
 
@@ -475,7 +473,8 @@ class RemoveTranslatableInline(SphinxTransform):
     """
     default_priority = 999
 
-    def apply(self, **kwargs: Any) -> None:
+    def apply(self, **kwargs):
+        # type: (Any) -> None
         from sphinx.builders.gettext import MessageCatalogBuilder
         if isinstance(self.app.builder, MessageCatalogBuilder):
             return
@@ -486,7 +485,8 @@ class RemoveTranslatableInline(SphinxTransform):
             inline.parent += inline.children
 
 
-def setup(app: "Sphinx") -> Dict[str, Any]:
+def setup(app):
+    # type: (Sphinx) -> Dict[str, Any]
     app.add_transform(PreserveTranslatableMessages)
     app.add_transform(Locale)
     app.add_transform(RemoveTranslatableInline)

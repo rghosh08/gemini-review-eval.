@@ -1,18 +1,17 @@
-from docutils import nodes
 from docutils.parsers.rst import Directive
+
+from sphinx.ext.mathbase import math, displaymath
 
 extensions = ['sphinx.ext.mathjax']
 
 
 def my_math_role(role, rawtext, text, lineno, inliner, options={}, content=[]):
-    text = 'E = mc^2'
-    return [nodes.math(text, text)], []
+    return [math(latex='E = mc^2')], []
 
 
 class MyMathDirective(Directive):
     def run(self):
-        text = 'E = mc^2'
-        return [nodes.math_block(text, text)]
+        return [displaymath(latex='E = mc^2')]
 
 
 def setup(app):

@@ -19,14 +19,10 @@ matrix:
         - TOXENV=du13
     - python: '3.7'
       env:
-        - TOXENV=du14
-    - python: '3.8'
-      env:
-        - TOXENV=du15
+        - TOXENV=py37
         - PYTEST_ADDOPTS="--cov ./ --cov-append --cov-config setup.cfg"
     - python: 'nightly'
-      env:
-        - TOXENV=du16
+      env: TOXENV=py38
     - python: '3.6'
       env: TOXENV=docs
     - python: '3.6'
