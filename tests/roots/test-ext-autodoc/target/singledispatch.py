@@ -1,5 +1,5 @@
-import inspect
 from functools import singledispatch
+import inspect
 
 
 def assign_signature(func):

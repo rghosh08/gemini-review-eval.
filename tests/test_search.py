@@ -8,8 +8,8 @@
     :license: BSD, see LICENSE for details.
 """
 
-from collections import namedtuple
 from io import BytesIO
+from collections import namedtuple
 
 import pytest
 from docutils import frontend, utils

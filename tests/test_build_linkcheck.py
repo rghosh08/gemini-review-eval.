@@ -11,16 +11,13 @@
 import http.server
 import json
 import re
-import textwrap
+import threading
 from unittest import mock
-
 import pytest
-
-from utils import http_server
 
 
 @pytest.mark.sphinx('linkcheck', testroot='linkcheck', freshenv=True)
-def test_defaults(app):
+def test_defaults(app, status, warning):
     app.builder.build_all()
 
     assert (app.outdir / 'output.txt').exists()
@@ -41,7 +38,7 @@ def test_defaults(app):
 
 
 @pytest.mark.sphinx('linkcheck', testroot='linkcheck', freshenv=True)
-def test_defaults_json(app):
+def test_defaults_json(app, status, warning):
     app.builder.build_all()
 
     assert (app.outdir / 'output.json').exists()
@@ -102,7 +99,7 @@ def test_defaults_json(app):
                        'https://www.google.com/image2.png',
                        'path/to/notfound']
                    })
-def test_anchors_ignored(app):
+def test_anchors_ignored(app, status, warning):
     app.builder.build_all()
 
     assert (app.outdir / 'output.txt').exists()
@@ -111,14 +108,14 @@ def test_anchors_ignored(app):
     # expect all ok when excluding #top
     assert not content
 
-@pytest.mark.sphinx('linkcheck', testroot='linkcheck-localserver-anchor', freshenv=True)
-def test_raises_for_invalid_status(app):
-    class InternalServerErrorHandler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):
-            self.send_error(500, "Internal Server Error")
-
-    with http_server(InternalServerErrorHandler):
+@pytest.mark.sphinx('linkcheck', testroot='linkcheck-localserver', freshenv=True)
+def test_raises_for_invalid_status(app, status, warning):
+    server_thread = HttpServerThread(InternalServerErrorHandler, daemon=True)
+    server_thread.start()
+    try:
         app.builder.build_all()
+    finally:
+        server_thread.terminate()
     content = (app.outdir / 'output.txt').read_text()
     assert content == (
         "index.rst:1: [broken] http://localhost:7777/#anchor: "
@@ -134,7 +131,7 @@ def test_raises_for_invalid_status(app):
                         (r'.+google\.com.+', 'authinfo2'),
                    ]
                   })
-def test_auth(app):
+def test_auth(app, status, warning):
     mock_req = mock.MagicMock()
     mock_req.return_value = 'fake-response'
 
@@ -162,7 +159,7 @@ def test_auth(app):
             "X-Secret": "open sesami",
         }
     }})
-def test_linkcheck_request_headers(app):
+def test_linkcheck_request_headers(app, status, warning):
     mock_req = mock.MagicMock()
     mock_req.return_value = 'fake-response'
 
@@ -181,60 +178,21 @@ def test_linkcheck_request_headers(app):
             else:
                 assert headers["Accept"] == "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8"
 
-def make_redirect_handler(*, support_head):
-    class RedirectOnceHandler(http.server.BaseHTTPRequestHandler):
-        def do_HEAD(self):
-            if support_head:
-                self.do_GET()
-            else:
-                self.send_response(405, "Method Not Allowed")
-                self.end_headers()
 
-        def do_GET(self):
-            if self.path == "/?redirected=1":
-                self.send_response(204, "No content")
-            else:
-                self.send_response(302, "Found")
-                self.send_header("Location", "http://localhost:7777/?redirected=1")
-            self.end_headers()
+class HttpServerThread(threading.Thread):
+    def __init__(self, handler, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.server = http.server.HTTPServer(("localhost", 7777), handler)
 
-        def log_date_time_string(self):
-            """Strip date and time from logged messages for assertions."""
-            return ""
+    def run(self):
+        self.server.serve_forever(poll_interval=0.01)
 
-    return RedirectOnceHandler
+    def terminate(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.join()
 
-@pytest.mark.sphinx('linkcheck', testroot='linkcheck-localserver', freshenv=True)
-def test_follows_redirects_on_HEAD(app, capsys):
-    with http_server(make_redirect_handler(support_head=True)):
-        app.builder.build_all()
-    stdout, stderr = capsys.readouterr()
-    content = (app.outdir / 'output.txt').read_text()
-    assert content == (
-        "index.rst:1: [redirected with Found] "
-        "http://localhost:7777/ to http://localhost:7777/?redirected=1\n"
-    )
-    assert stderr == textwrap.dedent(
-        """\
-        127.0.0.1 - - [] "HEAD / HTTP/1.1" 302 -
-        127.0.0.1 - - [] "HEAD /?redirected=1 HTTP/1.1" 204 -
-        """
-    )
 
-@pytest.mark.sphinx('linkcheck', testroot='linkcheck-localserver', freshenv=True)
-def test_follows_redirects_on_GET(app, capsys):
-    with http_server(make_redirect_handler(support_head=False)):
-        app.builder.build_all()
-    stdout, stderr = capsys.readouterr()
-    content = (app.outdir / 'output.txt').read_text()
-    assert content == (
-        "index.rst:1: [redirected with Found] "
-        "http://localhost:7777/ to http://localhost:7777/?redirected=1\n"
-    )
-    assert stderr == textwrap.dedent(
-        """\
-        127.0.0.1 - - [] "HEAD / HTTP/1.1" 405 -
-        127.0.0.1 - - [] "GET / HTTP/1.1" 302 -
-        127.0.0.1 - - [] "GET /?redirected=1 HTTP/1.1" 204 -
-        """
-    )
+class InternalServerErrorHandler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_error(500, "Internal Server Error")

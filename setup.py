@@ -43,7 +43,7 @@ extras_require = {
     ],
     'lint': [
         'flake8>=3.5.0',
-        'isort',
+        'flake8-import-order',
         'mypy>=0.790',
         'docutils-stubs',
     ],
@@ -76,10 +76,9 @@ class Tee:
 
 
 try:
-    from json import dump
-
-    from babel.messages.frontend import compile_catalog
     from babel.messages.pofile import read_po
+    from babel.messages.frontend import compile_catalog
+    from json import dump
 except ImportError:
     pass
 else:

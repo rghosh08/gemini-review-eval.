@@ -1,4 +1,4 @@
-from typing import Callable, List
+from typing import List, Callable
 
 #: A list of int
 T = List[int]

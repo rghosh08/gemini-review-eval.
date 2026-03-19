@@ -13,7 +13,7 @@ import posixpath
 import re
 import subprocess
 from os import path
-from subprocess import PIPE, CalledProcessError
+from subprocess import CalledProcessError, PIPE
 from typing import Any, Dict, List, Tuple
 
 from docutils import nodes

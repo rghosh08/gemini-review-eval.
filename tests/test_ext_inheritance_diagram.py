@@ -8,14 +8,15 @@
     :license: BSD, see LICENSE for details.
 """
 
-import os
 import re
+import os
 import sys
 
 import pytest
 
-from sphinx.ext.inheritance_diagram import (InheritanceDiagram, InheritanceException,
-                                            import_classes)
+from sphinx.ext.inheritance_diagram import (
+    InheritanceDiagram, InheritanceException, import_classes
+)
 
 
 @pytest.mark.sphinx(buildername="html", testroot="inheritance")

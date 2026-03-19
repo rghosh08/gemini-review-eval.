@@ -1,4 +1,5 @@
-from typing import Generic, TypeVar
+from typing import TypeVar, Generic
+
 
 T = TypeVar('T')
 

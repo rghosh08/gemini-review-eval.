@@ -10,7 +10,8 @@
 """
 
 import warnings
-from typing import Any, Dict, List, Tuple, Union, cast
+from typing import Any, Dict, List, Tuple, Union
+from typing import cast
 
 from docutils import nodes
 from docutils.nodes import Node
@@ -22,9 +23,8 @@ from sphinx.util.typing import TextlikeNode
 if False:
     # For type annotation
     from typing import Type  # for python3.5.1
-
-    from sphinx.directive import ObjectDescription
     from sphinx.environment import BuildEnvironment
+    from sphinx.directive import ObjectDescription
 
 
 def _is_single_paragraph(node: nodes.field_body) -> bool:
