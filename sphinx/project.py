@@ -1,36 +1,36 @@
-# -*- coding: utf-8 -*-
 """
     sphinx.project
     ~~~~~~~~~~~~~~
 
     Utility function and classes for Sphinx projects.
 
-    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
 import os
-from typing import TYPE_CHECKING
 
 from sphinx.locale import __
 from sphinx.util import get_matching_files
 from sphinx.util import logging
+from sphinx.util import path_stabilize
 from sphinx.util.matching import compile_matchers
 from sphinx.util.osutil import SEP, relpath
 
-if TYPE_CHECKING:
+if False:
+    # For type annotation
     from typing import Dict, List, Set  # NOQA
-    from sphinx.util.typing import unicode  # NOQA
+
 
 logger = logging.getLogger(__name__)
-EXCLUDE_PATHS = ['**/_sources', '.#*', '**/.#*', '*.lproj/**']  # type: List[unicode]
+EXCLUDE_PATHS = ['**/_sources', '.#*', '**/.#*', '*.lproj/**']
 
 
-class Project(object):
+class Project:
     """A project is source code set of Sphinx document."""
 
     def __init__(self, srcdir, source_suffix):
-        # type: (unicode, Dict[unicode, unicode]) -> None
+        # type: (str, Dict[str, str]) -> None
         #: Source directory.
         self.srcdir = srcdir
 
@@ -38,7 +38,7 @@ class Project(object):
         self.source_suffix = source_suffix
 
         #: The name of documents belongs to this project.
-        self.docnames = set()  # type: Set[unicode]
+        self.docnames = set()  # type: Set[str]
 
     def restore(self, other):
         # type: (Project) -> None
@@ -46,7 +46,7 @@ class Project(object):
         self.docnames = other.docnames
 
     def discover(self, exclude_paths=[]):
-        # type: (List[unicode]) -> Set[unicode]
+        # type: (List[str]) -> Set[str]
         """Find all document files in the source directory and put them in
         :attr:`docnames`.
         """
@@ -63,7 +63,7 @@ class Project(object):
         return self.docnames
 
     def path2doc(self, filename):
-        # type: (unicode) -> unicode
+        # type: (str) -> str
         """Return the docname for the filename if the file is document.
 
         *filename* should be absolute or relative to the source directory.
@@ -72,13 +72,14 @@ class Project(object):
             filename = relpath(filename, self.srcdir)
         for suffix in self.source_suffix:
             if filename.endswith(suffix):
+                filename = path_stabilize(filename)
                 return filename[:-len(suffix)]
 
         # the file does not have docname
         return None
 
     def doc2path(self, docname, basedir=True):
-        # type: (unicode, bool) -> unicode
+        # type: (str, bool) -> str
         """Return the filename for the document name.
 
         If *basedir* is True, return as an absolute path.
