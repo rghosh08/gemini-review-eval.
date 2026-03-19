@@ -27,7 +27,7 @@ def register_application_for_autosummary(app: "Sphinx") -> None:
     """Register application object to autosummary module.
 
     Since Sphinx-1.7, documenters and attrgetters are registered into
-    application object.  As a result, the arguments of
+    applicaiton object.  As a result, the arguments of
     ``get_documenter()`` has been changed.  To keep compatibility,
     this handler registers application object to the module.
     """
@@ -46,7 +46,7 @@ class IndexEntriesMigrator(SphinxTransform):
                 if len(entries) == 4:
                     source, line = get_source_line(node)
                     warnings.warn('An old styled index node found: %r at (%s:%s)' %
-                                  (node, source, line), RemovedInSphinx40Warning, stacklevel=2)
+                                  (node, source, line), RemovedInSphinx40Warning)
                     node['entries'][i] = entries + (None,)
 
 

@@ -19,10 +19,7 @@ from sphinx import addnodes
 from sphinx.ext.autosummary import (
     autosummary_table, autosummary_toc, mangle_signature, import_by_name, extract_summary
 )
-from sphinx.ext.autosummary.generate import (
-    AutosummaryEntry, generate_autosummary_content, generate_autosummary_docs,
-    main as autogen_main
-)
+from sphinx.ext.autosummary.generate import AutosummaryEntry, generate_autosummary_docs, main as autogen_main
 from sphinx.testing.util import assert_node, etree_parse
 from sphinx.util.docutils import new_document
 from sphinx.util.osutil import cd
@@ -97,7 +94,7 @@ def test_extract_summary(capsys):
 
     # abbreviations
     doc = ['Blabla, i.e. bla.']
-    assert extract_summary(doc, document) == ' '.join(doc)
+    assert extract_summary(doc, document) == 'Blabla, i.e.'
 
     # literal
     doc = ['blah blah::']
@@ -107,12 +104,6 @@ def test_extract_summary(capsys):
     doc = ['blah blah',
            '=========']
     assert extract_summary(doc, document) == 'blah blah'
-
-    # hyperlink target
-    doc = ['Do `this <https://www.sphinx-doc.org/>`_ and that. '
-           'blah blah blah.']
-    assert (extract_summary(doc, document) ==
-            'Do `this <https://www.sphinx-doc.org/>`_ and that.')
 
     _, err = capsys.readouterr()
     assert err == ''
@@ -198,84 +189,6 @@ def test_escaping(app, status, warning):
     assert str_content(title) == 'underscore_module_'
 
 
-@pytest.mark.sphinx(testroot='ext-autosummary')
-def test_autosummary_generate_content_for_module(app):
-    import autosummary_dummy_module
-    template = Mock()
-
-    generate_autosummary_content('autosummary_dummy_module', autosummary_dummy_module, None,
-                                 template, None, False, app, False, {})
-    assert template.render.call_args[0][0] == 'module'
-
-    context = template.render.call_args[0][1]
-    assert context['members'] == ['CONSTANT1', 'CONSTANT2', 'Exc', 'Foo', '_Baz', '_Exc',
-                                  '__builtins__', '__cached__', '__doc__', '__file__',
-                                  '__name__', '__package__', '_quux', 'bar', 'qux']
-    assert context['functions'] == ['bar']
-    assert context['all_functions'] == ['_quux', 'bar']
-    assert context['classes'] == ['Foo']
-    assert context['all_classes'] == ['Foo', '_Baz']
-    assert context['exceptions'] == ['Exc']
-    assert context['all_exceptions'] == ['Exc', '_Exc']
-    assert context['attributes'] == ['CONSTANT1', 'qux']
-    assert context['all_attributes'] == ['CONSTANT1', 'qux']
-    assert context['fullname'] == 'autosummary_dummy_module'
-    assert context['module'] == 'autosummary_dummy_module'
-    assert context['objname'] == ''
-    assert context['name'] == ''
-    assert context['objtype'] == 'module'
-
-
-@pytest.mark.sphinx(testroot='ext-autosummary')
-def test_autosummary_generate_content_for_module_skipped(app):
-    import autosummary_dummy_module
-    template = Mock()
-
-    def skip_member(app, what, name, obj, skip, options):
-        if name in ('Foo', 'bar', 'Exc'):
-            return True
-
-    app.connect('autodoc-skip-member', skip_member)
-    generate_autosummary_content('autosummary_dummy_module', autosummary_dummy_module, None,
-                                 template, None, False, app, False, {})
-    context = template.render.call_args[0][1]
-    assert context['members'] == ['CONSTANT1', 'CONSTANT2', '_Baz', '_Exc', '__builtins__',
-                                  '__cached__', '__doc__', '__file__', '__name__',
-                                  '__package__', '_quux', 'qux']
-    assert context['functions'] == []
-    assert context['classes'] == []
-    assert context['exceptions'] == []
-
-
-@pytest.mark.sphinx(testroot='ext-autosummary')
-def test_autosummary_generate_content_for_module_imported_members(app):
-    import autosummary_dummy_module
-    template = Mock()
-
-    generate_autosummary_content('autosummary_dummy_module', autosummary_dummy_module, None,
-                                 template, None, True, app, False, {})
-    assert template.render.call_args[0][0] == 'module'
-
-    context = template.render.call_args[0][1]
-    assert context['members'] == ['CONSTANT1', 'CONSTANT2', 'Exc', 'Foo', 'Union', '_Baz',
-                                  '_Exc', '__builtins__', '__cached__', '__doc__',
-                                  '__file__', '__loader__', '__name__', '__package__',
-                                  '__spec__', '_quux', 'bar', 'path', 'qux']
-    assert context['functions'] == ['bar']
-    assert context['all_functions'] == ['_quux', 'bar']
-    assert context['classes'] == ['Foo']
-    assert context['all_classes'] == ['Foo', '_Baz']
-    assert context['exceptions'] == ['Exc']
-    assert context['all_exceptions'] == ['Exc', '_Exc']
-    assert context['attributes'] == ['CONSTANT1', 'qux']
-    assert context['all_attributes'] == ['CONSTANT1', 'qux']
-    assert context['fullname'] == 'autosummary_dummy_module'
-    assert context['module'] == 'autosummary_dummy_module'
-    assert context['objname'] == ''
-    assert context['name'] == ''
-    assert context['objtype'] == 'module'
-
-
 @pytest.mark.sphinx('dummy', testroot='ext-autosummary')
 def test_autosummary_generate(app, status, warning):
     app.builder.build_all()
@@ -292,28 +205,18 @@ def test_autosummary_generate(app, status, warning):
                                                                 [nodes.tbody, (nodes.row,
                                                                                nodes.row,
                                                                                nodes.row,
-                                                                               nodes.row,
-                                                                               nodes.row,
                                                                                nodes.row)])])
     assert_node(doctree[4][0], addnodes.toctree, caption="An autosummary")
 
-    assert len(doctree[3][0][0][2]) == 6
     assert doctree[3][0][0][2][0].astext() == 'autosummary_dummy_module\n\n'
     assert doctree[3][0][0][2][1].astext() == 'autosummary_dummy_module.Foo()\n\n'
-    assert doctree[3][0][0][2][2].astext() == 'autosummary_dummy_module.Foo.Bar()\n\n'
-    assert doctree[3][0][0][2][3].astext() == 'autosummary_dummy_module.Foo.value\n\ndocstring'
-    assert doctree[3][0][0][2][4].astext() == 'autosummary_dummy_module.bar(x[, y])\n\n'
-    assert doctree[3][0][0][2][5].astext() == 'autosummary_dummy_module.qux\n\na module-level attribute'
+    assert doctree[3][0][0][2][2].astext() == 'autosummary_dummy_module.bar(x[, y])\n\n'
+    assert doctree[3][0][0][2][3].astext() == 'autosummary_importfail\n\n'
 
     module = (app.srcdir / 'generated' / 'autosummary_dummy_module.rst').read_text()
     assert ('   .. autosummary::\n'
             '   \n'
             '      Foo\n'
-            '   \n' in module)
-    assert ('   .. autosummary::\n'
-            '   \n'
-            '      CONSTANT1\n'
-            '      qux\n'
             '   \n' in module)
 
     Foo = (app.srcdir / 'generated' / 'autosummary_dummy_module.Foo.rst').read_text()
@@ -325,25 +228,8 @@ def test_autosummary_generate(app, status, warning):
             '   \n' in Foo)
     assert ('   .. autosummary::\n'
             '   \n'
-            '      ~Foo.CONSTANT3\n'
-            '      ~Foo.CONSTANT4\n'
             '      ~Foo.baz\n'
             '   \n' in Foo)
-
-    FooBar = (app.srcdir / 'generated' / 'autosummary_dummy_module.Foo.Bar.rst').read_text()
-    assert ('.. currentmodule:: autosummary_dummy_module\n'
-            '\n'
-            '.. autoclass:: Foo.Bar\n' in FooBar)
-
-    Foo_value = (app.srcdir / 'generated' / 'autosummary_dummy_module.Foo.value.rst').read_text()
-    assert ('.. currentmodule:: autosummary_dummy_module\n'
-            '\n'
-            '.. autoattribute:: Foo.value' in Foo_value)
-
-    qux = (app.srcdir / 'generated' / 'autosummary_dummy_module.qux.rst').read_text()
-    assert ('.. currentmodule:: autosummary_dummy_module\n'
-            '\n'
-            '.. autodata:: qux' in qux)
 
 
 @pytest.mark.sphinx('dummy', testroot='ext-autosummary',
@@ -399,20 +285,6 @@ def test_autosummary_recursive(app, status, warning):
 
     content = (app.srcdir / 'generated' / 'package.package.rst').read_text()
     assert 'package.package.module' in content
-
-
-@pytest.mark.sphinx('dummy', testroot='ext-autosummary-filename-map')
-def test_autosummary_filename_map(app, status, warning):
-    app.build()
-
-    assert (app.srcdir / 'generated' / 'module_mangled.rst').exists()
-    assert not (app.srcdir / 'generated' / 'autosummary_dummy_module.rst').exists()
-    assert (app.srcdir / 'generated' / 'bar.rst').exists()
-    assert not (app.srcdir / 'generated' / 'autosummary_dummy_module.bar.rst').exists()
-    assert (app.srcdir / 'generated' / 'autosummary_dummy_module.Foo.rst').exists()
-
-    html_warnings = app._warning.getvalue()
-    assert html_warnings == ''
 
 
 @pytest.mark.sphinx('latex', **default_kw)
@@ -486,7 +358,7 @@ def test_autosummary_imported_members(app, status, warning):
 def test_generate_autosummary_docs_property(app):
     with patch('sphinx.ext.autosummary.generate.find_autosummary_in_files') as mock:
         mock.return_value = [AutosummaryEntry('target.methods.Base.prop', 'prop', None, False)]
-        generate_autosummary_docs([], output_dir=app.srcdir, app=app)
+        generate_autosummary_docs([], output_dir=app.srcdir, builder=app.builder, app=app)
 
     content = (app.srcdir / 'target.methods.Base.prop.rst').read_text()
     assert content == ("target.methods.Base.prop\n"
@@ -518,7 +390,7 @@ def test_autosummary_template(app):
                     confoverrides={'autosummary_generate': []})
 def test_empty_autosummary_generate(app, status, warning):
     app.build()
-    assert ("WARNING: autosummary: failed to import autosummary_importfail"
+    assert ("WARNING: autosummary: stub file not found 'autosummary_importfail'"
             in warning.getvalue())
 
 

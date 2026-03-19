@@ -173,7 +173,7 @@ class EpubBuilder(StandaloneHTMLBuilder):
         """Replace all characters not allowed in text an attribute values."""
         warnings.warn(
             '%s.esc() is deprecated. Use html.escape() instead.' % self.__class__.__name__,
-            RemovedInSphinx40Warning, stacklevel=2)
+            RemovedInSphinx40Warning)
         name = name.replace('&', '&amp;')
         name = name.replace('<', '&lt;')
         name = name.replace('>', '&gt;')
@@ -208,12 +208,7 @@ class EpubBuilder(StandaloneHTMLBuilder):
         appeared = set()  # type: Set[str]
         for node in nodes:
             if node['refuri'] in appeared:
-                logger.warning(
-                    __('duplicated ToC entry found: %s'),
-                    node['refuri'],
-                    type="epub",
-                    subtype="duplicated_toc_entry",
-                )
+                logger.warning(__('duplicated ToC entry found: %s'), node['refuri'])
             else:
                 appeared.add(node['refuri'])
 
@@ -393,7 +388,7 @@ class EpubBuilder(StandaloneHTMLBuilder):
         return ext in VECTOR_GRAPHICS_EXTENSIONS
 
     def copy_image_files_pil(self) -> None:
-        """Copy images using Pillow, the Python Imaging Library.
+        """Copy images using Pillow, the Python Imaging Libary.
         The method tries to read and write the files with Pillow, converting
         the format and resizing the image if necessary/possible.
         """

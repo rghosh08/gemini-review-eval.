@@ -26,47 +26,6 @@ The following is a list of deprecated interfaces.
      - (will be) Removed
      - Alternatives
 
-
-   * - The ``follow_wrapped`` argument of ``sphinx.util.inspect.signature()``
-     - 3.4
-     - 5.0
-     - N/A
-
-   * - ``sphinx.builders.latex.LaTeXBuilder.usepackages``
-     - 3.3
-     - 5.0
-     - N/A
-
-   * - ``sphinx.builders.latex.LaTeXBuilder.usepackages_afger_hyperref``
-     - 3.3
-     - 5.0
-     - N/A
-
-   * - ``sphinx.ext.autodoc.SingledispatchFunctionDocumenter``
-     - 3.3
-     - 5.0
-     - ``sphinx.ext.autodoc.FunctionDocumenter``
-
-   * - ``sphinx.ext.autodoc.SingledispatchMethodDocumenter``
-     - 3.3
-     - 5.0
-     - ``sphinx.ext.autodoc.MethodDocumenter``
-
-   * - ``sphinx.ext.autodoc.members_set_option()``
-     - 3.2
-     - 5.0
-     - N/A
-
-   * - ``sphinx.ext.autodoc.merge_special_members_option()``
-     - 3.2
-     - 5.0
-     - ``sphinx.ext.autodoc.merge_members_option()``
-
-   * - ``sphinx.writers.texinfo.TexinfoWriter.desc``
-     - 3.2
-     - 5.0
-     - ``sphinx.writers.texinfo.TexinfoWriter.descs``
-
    * - The first argument for
        ``sphinx.ext.autosummary.generate.AutosummaryRenderer`` has been changed
        to Sphinx object
@@ -76,11 +35,6 @@ The following is a list of deprecated interfaces.
 
    * - ``sphinx.ext.autosummary.generate.AutosummaryRenderer`` takes an object
        type as an argument
-     - 3.1
-     - 5.0
-     - N/A
-
-   * - The ``ignore`` argument of ``sphinx.ext.autodoc.Documenter.get_doc()``
      - 3.1
      - 5.0
      - N/A
@@ -113,16 +67,6 @@ The following is a list of deprecated interfaces.
      - 3.1
      - 5.0
      - N/A
-
-   * - The ``ignore`` argument of ``sphinx.util.docstring.prepare_docstring()``
-     - 3.1
-     - 5.0
-     - N/A
-
-   * - ``sphinx.util.rpartition()``
-     - 3.1
-     - 5.0
-     - ``str.rpartition()``
 
    * - ``desc_signature['first']``
      -

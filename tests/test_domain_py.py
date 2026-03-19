@@ -40,22 +40,22 @@ def parse(sig):
 
 def test_function_signatures():
     rv = parse('func(a=1) -> int object')
-    assert rv == '(a=1)'
+    assert rv == 'a=1'
 
     rv = parse('func(a=1, [b=None])')
-    assert rv == '(a=1, [b=None])'
+    assert rv == 'a=1, [b=None]'
 
     rv = parse('func(a=1[, b=None])')
-    assert rv == '(a=1, [b=None])'
+    assert rv == 'a=1, [b=None]'
 
     rv = parse("compile(source : string, filename, symbol='file')")
-    assert rv == "(source : string, filename, symbol='file')"
+    assert rv == "source : string, filename, symbol='file'"
 
     rv = parse('func(a=[], [b=None])')
-    assert rv == '(a=[], [b=None])'
+    assert rv == 'a=[], [b=None]'
 
     rv = parse('func(a=[][, b=None])')
-    assert rv == '(a=[], [b=None])'
+    assert rv == 'a=[], [b=None]'
 
 
 @pytest.mark.sphinx('dummy', testroot='domain-py')
@@ -236,18 +236,18 @@ def test_get_full_qualified_name():
     assert domain.get_full_qualified_name(node) == 'module1.Class.func'
 
 
-def test_parse_annotation(app):
-    doctree = _parse_annotation("int", app.env)
+def test_parse_annotation():
+    doctree = _parse_annotation("int")
     assert_node(doctree, ([pending_xref, "int"],))
     assert_node(doctree[0], pending_xref, refdomain="py", reftype="class", reftarget="int")
 
-    doctree = _parse_annotation("List[int]", app.env)
+    doctree = _parse_annotation("List[int]")
     assert_node(doctree, ([pending_xref, "List"],
                           [desc_sig_punctuation, "["],
                           [pending_xref, "int"],
                           [desc_sig_punctuation, "]"]))
 
-    doctree = _parse_annotation("Tuple[int, int]", app.env)
+    doctree = _parse_annotation("Tuple[int, int]")
     assert_node(doctree, ([pending_xref, "Tuple"],
                           [desc_sig_punctuation, "["],
                           [pending_xref, "int"],
@@ -255,22 +255,14 @@ def test_parse_annotation(app):
                           [pending_xref, "int"],
                           [desc_sig_punctuation, "]"]))
 
-    doctree = _parse_annotation("Tuple[()]", app.env)
+    doctree = _parse_annotation("Tuple[()]")
     assert_node(doctree, ([pending_xref, "Tuple"],
                           [desc_sig_punctuation, "["],
                           [desc_sig_punctuation, "("],
                           [desc_sig_punctuation, ")"],
                           [desc_sig_punctuation, "]"]))
 
-    doctree = _parse_annotation("Tuple[int, ...]", app.env)
-    assert_node(doctree, ([pending_xref, "Tuple"],
-                          [desc_sig_punctuation, "["],
-                          [pending_xref, "int"],
-                          [desc_sig_punctuation, ", "],
-                          [desc_sig_punctuation, "..."],
-                          [desc_sig_punctuation, "]"]))
-
-    doctree = _parse_annotation("Callable[[int, int], int]", app.env)
+    doctree = _parse_annotation("Callable[[int, int], int]")
     assert_node(doctree, ([pending_xref, "Callable"],
                           [desc_sig_punctuation, "["],
                           [desc_sig_punctuation, "["],
@@ -282,16 +274,11 @@ def test_parse_annotation(app):
                           [pending_xref, "int"],
                           [desc_sig_punctuation, "]"]))
 
-    doctree = _parse_annotation("List[None]", app.env)
-    assert_node(doctree, ([pending_xref, "List"],
-                          [desc_sig_punctuation, "["],
-                          [pending_xref, "None"],
-                          [desc_sig_punctuation, "]"]))
-
     # None type makes an object-reference (not a class reference)
-    doctree = _parse_annotation("None", app.env)
+    doctree = _parse_annotation("None")
     assert_node(doctree, ([pending_xref, "None"],))
     assert_node(doctree[0], pending_xref, refdomain="py", reftype="obj", reftarget="None")
+
 
 
 def test_pyfunction_signature(app):
@@ -313,7 +300,7 @@ def test_pyfunction_signature(app):
 
 def test_pyfunction_signature_full(app):
     text = (".. py:function:: hello(a: str, b = 1, *args: str, "
-            "c: bool = True, d: tuple = (1, 2), **kwargs: str) -> str")
+            "c: bool = True, **kwargs: str) -> str")
     doctree = restructuredtext.parse(app, text)
     assert_node(doctree, (addnodes.index,
                           [desc, ([desc_signature, ([desc_name, "hello"],
@@ -343,14 +330,6 @@ def test_pyfunction_signature_full(app):
                                                         [desc_sig_operator, "="],
                                                         " ",
                                                         [nodes.inline, "True"])],
-                                      [desc_parameter, ([desc_sig_name, "d"],
-                                                        [desc_sig_punctuation, ":"],
-                                                        " ",
-                                                        [desc_sig_name, pending_xref, "tuple"],
-                                                        " ",
-                                                        [desc_sig_operator, "="],
-                                                        " ",
-                                                        [nodes.inline, "(1, 2)"])],
                                       [desc_parameter, ([desc_sig_operator, "**"],
                                                         [desc_sig_name, "kwargs"],
                                                         [desc_sig_punctuation, ":"],
@@ -392,19 +371,6 @@ def test_pyfunction_signature_full_py38(app):
     assert_node(doctree[1][0][1],
                 [desc_parameterlist, ([desc_parameter, desc_sig_name, "a"],
                                       [desc_parameter, desc_sig_operator, "/"])])
-
-
-@pytest.mark.skipif(sys.version_info < (3, 8), reason='python 3.8+ is required.')
-def test_pyfunction_with_number_literals(app):
-    text = ".. py:function:: hello(age=0x10, height=1_6_0)"
-    doctree = restructuredtext.parse(app, text)
-    assert_node(doctree[1][0][1],
-                [desc_parameterlist, ([desc_parameter, ([desc_sig_name, "age"],
-                                                        [desc_sig_operator, "="],
-                                                        [nodes.inline, "0x10"])],
-                                      [desc_parameter, ([desc_sig_name, "height"],
-                                                        [desc_sig_operator, "="],
-                                                        [nodes.inline, "1_6_0"])])])
 
 
 def test_optional_pyfunction_signature(app):
@@ -454,8 +420,7 @@ def test_pydata_signature(app):
     doctree = restructuredtext.parse(app, text)
     assert_node(doctree, (addnodes.index,
                           [desc, ([desc_signature, ([desc_name, "version"],
-                                                    [desc_annotation, (": ",
-                                                                       [pending_xref, "int"])],
+                                                    [desc_annotation, ": int"],
                                                     [desc_annotation, " = 1"])],
                                   desc_content)]))
     assert_node(doctree[1], addnodes.desc, desctype="data",
@@ -487,27 +452,19 @@ def test_pyobject_prefix(app):
                                                   desc,
                                                   addnodes.index,
                                                   desc)])]))
-    assert doctree[1][1][1].astext().strip() == 'say()'           # prefix is stripped
-    assert doctree[1][1][3].astext().strip() == 'FooBar.say()'    # not stripped
+    assert doctree[1][1][1].astext().strip() == 'say'           # prefix is stripped
+    assert doctree[1][1][3].astext().strip() == 'FooBar.say'    # not stripped
 
 
 def test_pydata(app):
-    text = (".. py:module:: example\n"
-            ".. py:data:: var\n"
-            "   :type: int\n")
+    text = ".. py:data:: var\n"
     domain = app.env.get_domain('py')
     doctree = restructuredtext.parse(app, text)
-    assert_node(doctree, (nodes.target,
-                          addnodes.index,
-                          addnodes.index,
-                          [desc, ([desc_signature, ([desc_addname, "example."],
-                                                    [desc_name, "var"],
-                                                    [desc_annotation, (": ",
-                                                                       [pending_xref, "int"])])],
+    assert_node(doctree, (addnodes.index,
+                          [desc, ([desc_signature, desc_name, "var"],
                                   [desc_content, ()])]))
-    assert_node(doctree[3][0][2][1], pending_xref, **{"py:module": "example"})
-    assert 'example.var' in domain.objects
-    assert domain.objects['example.var'] == ('index', 'example.var', 'data')
+    assert 'var' in domain.objects
+    assert domain.objects['var'] == ('index', 'var', 'data')
 
 
 def test_pyfunction(app):
@@ -721,7 +678,7 @@ def test_pyattribute(app):
     text = (".. py:class:: Class\n"
             "\n"
             "   .. py:attribute:: attr\n"
-            "      :type: Optional[str]\n"
+            "      :type: str\n"
             "      :value: ''\n")
     domain = app.env.get_domain('py')
     doctree = restructuredtext.parse(app, text)
@@ -733,15 +690,9 @@ def test_pyattribute(app):
     assert_node(doctree[1][1][0], addnodes.index,
                 entries=[('single', 'attr (Class attribute)', 'Class.attr', '', None)])
     assert_node(doctree[1][1][1], ([desc_signature, ([desc_name, "attr"],
-                                                     [desc_annotation, (": ",
-                                                                        [pending_xref, "Optional"],
-                                                                        [desc_sig_punctuation, "["],
-                                                                        [pending_xref, "str"],
-                                                                        [desc_sig_punctuation, "]"])],
+                                                     [desc_annotation, ": str"],
                                                      [desc_annotation, " = ''"])],
                                    [desc_content, ()]))
-    assert_node(doctree[1][1][1][0][1][1], pending_xref, **{"py:class": "Class"})
-    assert_node(doctree[1][1][1][0][1][3], pending_xref, **{"py:class": "Class"})
     assert 'Class.attr' in domain.objects
     assert domain.objects['Class.attr'] == ('index', 'Class.attr', 'attribute')
 
@@ -843,27 +794,3 @@ def test_modindex_common_prefix(app):
     )
 
 
-def test_noindexentry(app):
-    text = (".. py:function:: f()\n"
-            ".. py:function:: g()\n"
-            "   :noindexentry:\n")
-    doctree = restructuredtext.parse(app, text)
-    assert_node(doctree, (addnodes.index, desc, addnodes.index, desc))
-    assert_node(doctree[0], addnodes.index, entries=[('pair', 'built-in function; f()', 'f', '', None)])
-    assert_node(doctree[2], addnodes.index, entries=[])
-
-    text = (".. py:class:: f\n"
-            ".. py:class:: g\n"
-            "   :noindexentry:\n")
-    doctree = restructuredtext.parse(app, text)
-    assert_node(doctree, (addnodes.index, desc, addnodes.index, desc))
-    assert_node(doctree[0], addnodes.index, entries=[('single', 'f (built-in class)', 'f', '', None)])
-    assert_node(doctree[2], addnodes.index, entries=[])
-
-
-@pytest.mark.sphinx('dummy', testroot='domain-py-xref-warning')
-def test_warn_missing_reference(app, status, warning):
-    app.build()
-    assert 'index.rst:6: WARNING: undefined label: no-label' in warning.getvalue()
-    assert ('index.rst:6: WARNING: Failed to create a cross reference. A title or caption not found: existing-label'
-            in warning.getvalue())

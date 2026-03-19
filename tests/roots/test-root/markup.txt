@@ -22,9 +22,7 @@ Meta markup
 Generic reST
 ------------
 
-A |subst|!
-
-.. |subst| replace:: global substitution
+A |subst| (the definition is in rst_epilog).
 
 .. highlight:: none
 

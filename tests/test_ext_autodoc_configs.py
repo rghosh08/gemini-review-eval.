@@ -9,13 +9,10 @@
 """
 
 import platform
-import sys
 
 import pytest
 
-from sphinx.testing import restructuredtext
-
-from test_ext_autodoc import do_autodoc
+from test_autodoc import do_autodoc
 
 IS_PYPY = platform.python_implementation() == 'PyPy'
 
@@ -30,7 +27,7 @@ def test_autoclass_content_class(app):
         '.. py:module:: target.autoclass_content',
         '',
         '',
-        '.. py:class:: A()',
+        '.. py:class:: A',
         '   :module: target.autoclass_content',
         '',
         '   A class having no __init__, no __new__',
@@ -48,13 +45,13 @@ def test_autoclass_content_class(app):
         '   A class having __init__, no __new__',
         '',
         '',
-        '.. py:class:: D()',
+        '.. py:class:: D',
         '   :module: target.autoclass_content',
         '',
         '   A class having no __init__, __new__(no docstring)',
         '',
         '',
-        '.. py:class:: E()',
+        '.. py:class:: E',
         '   :module: target.autoclass_content',
         '',
         '   A class having no __init__, __new__',
@@ -90,7 +87,7 @@ def test_autoclass_content_init(app):
         '.. py:module:: target.autoclass_content',
         '',
         '',
-        '.. py:class:: A()',
+        '.. py:class:: A',
         '   :module: target.autoclass_content',
         '',
         '   A class having no __init__, no __new__',
@@ -108,13 +105,13 @@ def test_autoclass_content_init(app):
         '   __init__ docstring',
         '',
         '',
-        '.. py:class:: D()',
+        '.. py:class:: D',
         '   :module: target.autoclass_content',
         '',
         '   A class having no __init__, __new__(no docstring)',
         '',
         '',
-        '.. py:class:: E()',
+        '.. py:class:: E',
         '   :module: target.autoclass_content',
         '',
         '   __new__ docstring',
@@ -150,7 +147,7 @@ def test_autoclass_content_both(app):
         '.. py:module:: target.autoclass_content',
         '',
         '',
-        '.. py:class:: A()',
+        '.. py:class:: A',
         '   :module: target.autoclass_content',
         '',
         '   A class having no __init__, no __new__',
@@ -170,13 +167,13 @@ def test_autoclass_content_both(app):
         '   __init__ docstring',
         '',
         '',
-        '.. py:class:: D()',
+        '.. py:class:: D',
         '   :module: target.autoclass_content',
         '',
         '   A class having no __init__, __new__(no docstring)',
         '',
         '',
-        '.. py:class:: E()',
+        '.. py:class:: E',
         '   :module: target.autoclass_content',
         '',
         '   A class having no __init__, __new__',
@@ -240,7 +237,7 @@ def test_autodoc_docstring_signature(app):
     actual = do_autodoc(app, 'class', 'target.DocstringSig', options)
     assert list(actual) == [
         '',
-        '.. py:class:: DocstringSig()',
+        '.. py:class:: DocstringSig',
         '   :module: target',
         '',
         '',
@@ -282,7 +279,7 @@ def test_autodoc_docstring_signature(app):
     actual = do_autodoc(app, 'class', 'target.DocstringSig', options)
     assert list(actual) == [
         '',
-        '.. py:class:: DocstringSig()',
+        '.. py:class:: DocstringSig',
         '   :module: target',
         '',
         '',
@@ -348,10 +345,6 @@ def test_autoclass_content_and_docstring_signature_class(app):
         '',
         '.. py:class:: D()',
         '   :module: target.docstring_signature',
-        '',
-        '',
-        '.. py:class:: E()',
-        '   :module: target.docstring_signature',
         ''
     ]
 
@@ -380,11 +373,6 @@ def test_autoclass_content_and_docstring_signature_init(app):
         '',
         '',
         '.. py:class:: D(foo, bar, baz)',
-        '   :module: target.docstring_signature',
-        '',
-        '',
-        '.. py:class:: E(foo: int, bar: int, baz: int) -> None',
-        '              E(foo: str, bar: str, baz: str) -> None',
         '   :module: target.docstring_signature',
         ''
     ]
@@ -420,11 +408,6 @@ def test_autoclass_content_and_docstring_signature_both(app):
         '.. py:class:: D(foo, bar, baz)',
         '   :module: target.docstring_signature',
         '',
-        '',
-        '.. py:class:: E(foo: int, bar: int, baz: int) -> None',
-        '              E(foo: str, bar: str, baz: str) -> None',
-        '   :module: target.docstring_signature',
-        '',
     ]
 
 
@@ -452,7 +435,7 @@ def test_mocked_module_imports(app, warning):
         '.. py:module:: target.need_mocks',
         '',
         '',
-        '.. py:class:: TestAutodoc()',
+        '.. py:class:: TestAutodoc',
         '   :module: target.need_mocks',
         '',
         '   TestAutodoc docstring.',
@@ -490,7 +473,7 @@ def test_autodoc_typehints_signature(app):
         '.. py:module:: target.typehints',
         '',
         '',
-        '.. py:class:: Math(s: str, o: Any = None)',
+        '.. py:class:: Math(s: str, o: object = None)',
         '   :module: target.typehints',
         '',
         '',
@@ -510,18 +493,6 @@ def test_autodoc_typehints_signature(app):
         '      :module: target.typehints',
         '',
         '',
-        '.. py:class:: NewAnnotation(i: int)',
-        '   :module: target.typehints',
-        '',
-        '',
-        '.. py:class:: NewComment(i: int)',
-        '   :module: target.typehints',
-        '',
-        '',
-        '.. py:class:: SignatureFromMetaclass(a: int)',
-        '   :module: target.typehints',
-        '',
-        '',
         '.. py:function:: complex_func(arg1: str, arg2: List[int], arg3: Tuple[int, '
         'Union[str, Unknown]] = None, *args: str, **kwargs: str) -> None',
         '   :module: target.typehints',
@@ -537,11 +508,7 @@ def test_autodoc_typehints_signature(app):
         '',
         '.. py:function:: missing_attr(c, a: str, b: Optional[str] = None) -> str',
         '   :module: target.typehints',
-        '',
-        '',
-        '.. py:function:: tuple_args(x: Tuple[int, Union[int, str]]) -> Tuple[int, int]',
-        '   :module: target.typehints',
-        '',
+        ''
     ]
 
 
@@ -576,18 +543,6 @@ def test_autodoc_typehints_none(app):
         '      :module: target.typehints',
         '',
         '',
-        '.. py:class:: NewAnnotation(i)',
-        '   :module: target.typehints',
-        '',
-        '',
-        '.. py:class:: NewComment(i)',
-        '   :module: target.typehints',
-        '',
-        '',
-        '.. py:class:: SignatureFromMetaclass(a)',
-        '   :module: target.typehints',
-        '',
-        '',
         '.. py:function:: complex_func(arg1, arg2, arg3=None, *args, **kwargs)',
         '   :module: target.typehints',
         '',
@@ -602,59 +557,7 @@ def test_autodoc_typehints_none(app):
         '',
         '.. py:function:: missing_attr(c, a, b=None)',
         '   :module: target.typehints',
-        '',
-        '',
-        '.. py:function:: tuple_args(x)',
-        '   :module: target.typehints',
-        '',
-    ]
-
-
-@pytest.mark.sphinx('html', testroot='ext-autodoc',
-                    confoverrides={'autodoc_typehints': 'none'})
-def test_autodoc_typehints_none_for_overload(app):
-    options = {"members": None}
-    actual = do_autodoc(app, 'module', 'target.overload', options)
-    assert list(actual) == [
-        '',
-        '.. py:module:: target.overload',
-        '',
-        '',
-        '.. py:class:: Bar(x, y)',
-        '   :module: target.overload',
-        '',
-        '   docstring',
-        '',
-        '',
-        '.. py:class:: Baz(x, y)',
-        '   :module: target.overload',
-        '',
-        '   docstring',
-        '',
-        '',
-        '.. py:class:: Foo(x, y)',
-        '   :module: target.overload',
-        '',
-        '   docstring',
-        '',
-        '',
-        '.. py:class:: Math()',
-        '   :module: target.overload',
-        '',
-        '   docstring',
-        '',
-        '',
-        '   .. py:method:: Math.sum(x, y)',
-        '      :module: target.overload',
-        '',
-        '      docstring',
-        '',
-        '',
-        '.. py:function:: sum(x, y)',
-        '   :module: target.overload',
-        '',
-        '   docstring',
-        '',
+        ''
     ]
 
 
@@ -673,75 +576,12 @@ def test_autodoc_typehints_description(app):
             '   Return type:\n'
             '      int\n'
             in context)
-    assert ('target.typehints.tuple_args(x)\n'
-            '\n'
-            '   Parameters:\n'
-            '      **x** (*Tuple**[**int**, **Union**[**int**, **str**]**]*) --\n'
-            '\n'
-            '   Return type:\n'
-            '      Tuple[int, int]\n'
-            in context)
-
-
-@pytest.mark.sphinx('text', testroot='ext-autodoc',
-                    confoverrides={'autodoc_typehints': "description"})
-def test_autodoc_typehints_description_for_invalid_node(app):
-    text = ".. py:function:: hello; world"
-    restructuredtext.parse(app, text)  # raises no error
-
-
-@pytest.mark.skipif(sys.version_info < (3, 7), reason='python 3.7+ is required.')
-@pytest.mark.sphinx('text', testroot='ext-autodoc')
-def test_autodoc_type_aliases(app):
-    # default
-    options = {"members": None}
-    actual = do_autodoc(app, 'module', 'target.annotations', options)
-    assert list(actual) == [
-        '',
-        '.. py:module:: target.annotations',
-        '',
-        '',
-        '.. py:function:: mult(x: int, y: int) -> int',
-        '                 mult(x: float, y: float) -> float',
-        '   :module: target.annotations',
-        '',
-        '   docstring',
-        '',
-        '',
-        '.. py:function:: sum(x: int, y: int) -> int',
-        '   :module: target.annotations',
-        '',
-        '   docstring',
-        '',
-    ]
-
-    # define aliases
-    app.config.autodoc_type_aliases = {'myint': 'myint'}
-    actual = do_autodoc(app, 'module', 'target.annotations', options)
-    assert list(actual) == [
-        '',
-        '.. py:module:: target.annotations',
-        '',
-        '',
-        '.. py:function:: mult(x: myint, y: myint) -> myint',
-        '                 mult(x: float, y: float) -> float',
-        '   :module: target.annotations',
-        '',
-        '   docstring',
-        '',
-        '',
-        '.. py:function:: sum(x: myint, y: myint) -> myint',
-        '   :module: target.annotations',
-        '',
-        '   docstring',
-        '',
-    ]
 
 
 @pytest.mark.sphinx('html', testroot='ext-autodoc')
 def test_autodoc_default_options(app):
     # no settings
-    actual = do_autodoc(app, 'class', 'target.enums.EnumCls')
+    actual = do_autodoc(app, 'class', 'target.enum.EnumCls')
     assert '   .. py:attribute:: EnumCls.val1' not in actual
     assert '   .. py:attribute:: EnumCls.val4' not in actual
     actual = do_autodoc(app, 'class', 'target.CustomIter')
@@ -751,13 +591,13 @@ def test_autodoc_default_options(app):
 
     # with :members:
     app.config.autodoc_default_options = {'members': None}
-    actual = do_autodoc(app, 'class', 'target.enums.EnumCls')
+    actual = do_autodoc(app, 'class', 'target.enum.EnumCls')
     assert '   .. py:attribute:: EnumCls.val1' in actual
     assert '   .. py:attribute:: EnumCls.val4' not in actual
 
     # with :members: = True
     app.config.autodoc_default_options = {'members': True}
-    actual = do_autodoc(app, 'class', 'target.enums.EnumCls')
+    actual = do_autodoc(app, 'class', 'target.enum.EnumCls')
     assert '   .. py:attribute:: EnumCls.val1' in actual
     assert '   .. py:attribute:: EnumCls.val4' not in actual
 
@@ -766,7 +606,7 @@ def test_autodoc_default_options(app):
         'members': None,
         'undoc-members': None,
     }
-    actual = do_autodoc(app, 'class', 'target.enums.EnumCls')
+    actual = do_autodoc(app, 'class', 'target.enum.EnumCls')
     assert '   .. py:attribute:: EnumCls.val1' in actual
     assert '   .. py:attribute:: EnumCls.val4' in actual
 
@@ -792,7 +632,7 @@ def test_autodoc_default_options(app):
         'members': None,
         'exclude-members': None,
     }
-    actual = do_autodoc(app, 'class', 'target.enums.EnumCls')
+    actual = do_autodoc(app, 'class', 'target.enum.EnumCls')
     assert '   .. py:attribute:: EnumCls.val1' in actual
     assert '   .. py:attribute:: EnumCls.val4' not in actual
     app.config.autodoc_default_options = {
@@ -816,7 +656,7 @@ def test_autodoc_default_options(app):
 def test_autodoc_default_options_with_values(app):
     # with :members:
     app.config.autodoc_default_options = {'members': 'val1,val2'}
-    actual = do_autodoc(app, 'class', 'target.enums.EnumCls')
+    actual = do_autodoc(app, 'class', 'target.enum.EnumCls')
     assert '   .. py:attribute:: EnumCls.val1' in actual
     assert '   .. py:attribute:: EnumCls.val2' in actual
     assert '   .. py:attribute:: EnumCls.val3' not in actual
@@ -861,7 +701,7 @@ def test_autodoc_default_options_with_values(app):
         'members': None,
         'exclude-members': 'val1'
     }
-    actual = do_autodoc(app, 'class', 'target.enums.EnumCls')
+    actual = do_autodoc(app, 'class', 'target.enum.EnumCls')
     assert '   .. py:attribute:: EnumCls.val1' not in actual
     assert '   .. py:attribute:: EnumCls.val2' in actual
     assert '   .. py:attribute:: EnumCls.val3' in actual

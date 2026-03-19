@@ -69,4 +69,4 @@ subsubsection
 
    otherdoc
 
-* Embedded standalone hyperlink reference(refs: #5948): `subsection <section1_>`_.
+* Embeded standalone hyperlink reference(refs: #5948): `subsection <section1_>`_.

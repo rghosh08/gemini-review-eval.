@@ -368,10 +368,7 @@ deprecated_alias('sphinx.directives.other',
                  {
                      'Index': IndexDirective,
                  },
-                 RemovedInSphinx40Warning,
-                 {
-                     'Index': 'sphinx.domains.index.IndexDirective',
-                 })
+                 RemovedInSphinx40Warning)
 
 
 def setup(app: "Sphinx") -> Dict[str, Any]:

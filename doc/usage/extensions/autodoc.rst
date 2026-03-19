@@ -136,22 +136,9 @@ inserting them into the page source under a suitable :rst:dir:`py:module`,
            :undoc-members:
 
    * "Private" members (that is, those named like ``_private`` or ``__private``)
-     will be included if the ``private-members`` flag option is given::
-
-        .. automodule:: noodle
-           :members:
-           :private-members:
-
-     It can also take an explicit list of member names to be documented as
-     arguments::
-
-        .. automodule:: noodle
-           :members:
-           :private-members: _spicy, _garlickly
+     will be included if the ``private-members`` flag option is given.
 
      .. versionadded:: 1.1
-     .. versionchanged:: 3.2
-        The option can now take arguments.
 
    * autodoc considers a member private if its docstring contains
      ``:meta private:`` in its :ref:`info-field-lists`.
@@ -229,7 +216,7 @@ inserting them into the page source under a suitable :rst:dir:`py:module`,
 
      .. versionchanged:: 3.0
 
-        It takes an ancestor class name as an argument.
+        It takes an anchestor class name as an argument.
 
    * It's possible to override the signature for explicitly documented callable
      objects (functions, methods, classes) with the regular syntax that will
@@ -292,12 +279,6 @@ inserting them into the page source under a suitable :rst:dir:`py:module`,
      are not importable at build time.
 
      .. versionadded:: 1.3
-
-   * As a hint to autodoc extension, you can put a ``::`` separator in between
-     module name and object name to let autodoc know the correct module name if
-     it is ambiguous. ::
-
-        .. autoclass:: module.name::Noodle
 
 
 .. rst:directive:: autofunction
@@ -473,14 +454,7 @@ There are also config values that you can set:
    looks like a signature, use the line as the signature and remove it from the
    docstring content.
 
-   If the signature line ends with backslash, autodoc considers the function has
-   multiple signatures and look at the next line of the docstring.  It is useful
-   for overloaded function.
-
    .. versionadded:: 1.1
-   .. versionchanged:: 3.1
-
-      Support overloaded signatures
 
 .. confval:: autodoc_mock_imports
 
@@ -514,44 +488,6 @@ There are also config values that you can set:
    .. versionadded:: 3.0
 
       New option ``'description'`` is added.
-
-.. confval:: autodoc_type_aliases
-
-   A dictionary for users defined `type aliases`__ that maps a type name to the
-   full-qualified object name.  It is used to keep type aliases not evaluated in
-   the document.  Defaults to empty (``{}``).
-
-   The type aliases are only available if your program enables `Postponed
-   Evaluation of Annotations (PEP 563)`__ feature via ``from __future__ import
-   annotations``.
-
-   For example, there is code using a type alias::
-
-     from __future__ import annotations
-
-     AliasType = Union[List[Dict[Tuple[int, str], Set[int]]], Tuple[str, List[str]]]
-
-     def f() -> AliasType:
-         ...
-
-   If ``autodoc_type_aliases`` is not set, autodoc will generate internal mark-up
-   from this code as following::
-
-     .. py:function:: f() -> Union[List[Dict[Tuple[int, str], Set[int]]], Tuple[str, List[str]]]
-
-        ...
-
-   If you set ``autodoc_type_aliases`` as
-   ``{'AliasType': 'your.module.TypeAlias'}``, it generates a following document
-   internally::
-
-     .. py:function:: f() -> your.module.AliasType:
-
-        ...
-
-   .. __: https://www.python.org/dev/peps/pep-0563/
-   .. __: https://mypy.readthedocs.io/en/latest/kinds_of_types.html#type-aliases
-   .. versionadded:: 3.3
 
 .. confval:: autodoc_warningiserror
 

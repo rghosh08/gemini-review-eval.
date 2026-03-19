@@ -4,8 +4,7 @@
 
 .. _changes:
 
-=========
-Changelog
-=========
+Changes in Sphinx
+*****************
 
 .. include:: ../CHANGES

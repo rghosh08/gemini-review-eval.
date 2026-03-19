@@ -29,9 +29,8 @@ if False:
     # For type annotation
     from typing import Type  # for python3.5.1
     from sphinx.builders import Builder
-    from sphinx.domain import IndexEntry
     from sphinx.environment import BuildEnvironment
-    from sphinx.util.tags import Tags
+    from sphinx.utils.tags import Tags
 
 logger = logging.getLogger(__name__)
 
@@ -63,8 +62,8 @@ class NodeMatcher:
         # => [<reference ...>, <reference ...>, ...]
     """
 
-    def __init__(self, *node_classes: "Type[Node]", **attrs: Any) -> None:
-        self.classes = node_classes
+    def __init__(self, *classes: "Type[Node]", **attrs: Any) -> None:
+        self.classes = classes
         self.attrs = attrs
 
     def match(self, node: Node) -> bool:
@@ -242,7 +241,6 @@ def is_translatable(node: Node) -> bool:
 LITERAL_TYPE_NODES = (
     nodes.literal_block,
     nodes.doctest_block,
-    nodes.math_block,
     nodes.raw,
 )
 IMAGE_TYPE_NODES = (
@@ -282,7 +280,7 @@ def extract_messages(doctree: Element) -> Iterable[Tuple[Element, str]]:
 
 def find_source_node(node: Element) -> str:
     warnings.warn('find_source_node() is deprecated.',
-                  RemovedInSphinx40Warning, stacklevel=2)
+                  RemovedInSphinx40Warning)
     return get_node_source(node)
 
 
@@ -315,7 +313,7 @@ def get_prev_node(node: Node) -> Node:
         return None
 
 
-def traverse_translatable_index(doctree: Element) -> Iterable[Tuple[Element, List["IndexEntry"]]]:  # NOQA
+def traverse_translatable_index(doctree: Element) -> Iterable[Tuple[Element, List[str]]]:
     """Traverse translatable index node from a document tree."""
     for node in doctree.traverse(NodeMatcher(addnodes.index, inline=False)):  # type: addnodes.index  # NOQA
         if 'raw_entries' in node:

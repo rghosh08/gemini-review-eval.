@@ -11,7 +11,6 @@
 import abc
 import sys
 from importlib import import_module
-from typing import TypeVar
 
 import pytest
 
@@ -40,7 +39,6 @@ def test_MockObject():
     assert isinstance(mock.attr1.attr2, _MockObject)
     assert isinstance(mock.attr1.attr2.meth(), _MockObject)
 
-    # subclassing
     class SubClass(mock.SomeClass):
         """docstring of SubClass"""
 
@@ -52,16 +50,6 @@ def test_MockObject():
     assert isinstance(obj, SubClass)
     assert obj.method() == "string"
     assert isinstance(obj.other_method(), SubClass)
-
-    # parametrized type
-    T = TypeVar('T')
-
-    class SubClass2(mock.SomeClass[T]):
-        """docstring of SubClass"""
-
-    obj2 = SubClass2()
-    assert SubClass2.__doc__ == "docstring of SubClass"
-    assert isinstance(obj2, SubClass2)
 
 
 def test_mock():

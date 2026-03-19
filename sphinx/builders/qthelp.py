@@ -23,11 +23,7 @@ deprecated_alias('sphinx.builders.qthelp',
                      'render_file': render_file,
                      'QtHelpBuilder': QtHelpBuilder,
                  },
-                 RemovedInSphinx40Warning,
-                 {
-                     'render_file': 'sphinxcontrib.qthelp.render_file',
-                     'QtHelpBuilder': 'sphinxcontrib.qthelp.QtHelpBuilder',
-                 })
+                 RemovedInSphinx40Warning)
 
 
 def setup(app: Sphinx) -> Dict[str, Any]:

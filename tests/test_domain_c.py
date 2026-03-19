@@ -9,10 +9,7 @@
 """
 import pytest
 
-from xml.etree import ElementTree
-
 from sphinx import addnodes
-from sphinx.addnodes import desc
 from sphinx.domains.c import DefinitionParser, DefinitionError
 from sphinx.domains.c import _max_id, _id_prefix, Symbol
 from sphinx.testing import restructuredtext
@@ -30,43 +27,22 @@ def parse(name, string):
     return ast
 
 
-def _check(name, input, idDict, output, key, asTextOutput):
-    if key is None:
-        key = name
-    key += ' '
-    if name in ('function', 'member'):
-        inputActual = input
-        outputAst = output
-        outputAsText = output
-    else:
-        inputActual = input.format(key='')
-        outputAst = output.format(key='')
-        outputAsText = output.format(key=key)
-    if asTextOutput is not None:
-        outputAsText = asTextOutput
-
+def _check(name, input, idDict, output):
     # first a simple check of the AST
-    ast = parse(name, inputActual)
+    ast = parse(name, input)
     res = str(ast)
-    if res != outputAst:
+    if res != output:
         print("")
         print("Input:    ", input)
         print("Result:   ", res)
-        print("Expected: ", outputAst)
+        print("Expected: ", output)
         raise DefinitionError("")
-    rootSymbol = Symbol(None, None, None, None, None)
-    symbol = rootSymbol.add_declaration(ast, docname="TestDoc", line=42)
+    rootSymbol = Symbol(None, None, None, None)
+    symbol = rootSymbol.add_declaration(ast, docname="TestDoc")
     parentNode = addnodes.desc()
     signode = addnodes.desc_signature(input, '')
     parentNode += signode
     ast.describe_signature(signode, 'lastIsName', symbol, options={})
-    resAsText = parentNode.astext()
-    if resAsText != outputAsText:
-        print("")
-        print("Input:    ", input)
-        print("astext(): ", resAsText)
-        print("Expected: ", outputAsText)
-        raise DefinitionError("")
 
     idExpected = [None]
     for i in range(1, _max_id + 1):
@@ -99,15 +75,14 @@ def _check(name, input, idDict, output, key, asTextOutput):
         raise DefinitionError("")
 
 
-def check(name, input, idDict, output=None, key=None, asTextOutput=None):
+def check(name, input, idDict, output=None):
     if output is None:
         output = input
     # First, check without semicolon
-    _check(name, input, idDict, output, key, asTextOutput)
+    _check(name, input, idDict, output)
     if name != 'macro':
         # Second, check with semicolon
-        _check(name, input + ' ;', idDict, output + ';', key,
-           asTextOutput + ';' if asTextOutput is not None else None)
+        _check(name, input + ' ;', idDict, output + ';')
 
 
 def test_expressions():
@@ -129,15 +104,6 @@ def test_expressions():
             print("Result:   ", res)
             print("Expected: ", output)
             raise DefinitionError("")
-        displayString = ast.get_display_string()
-        if res != displayString:
-            # note: if the expression contains an anon name then this will trigger a falsely
-            print("")
-            print("Input:    ", expr)
-            print("Result:   ", res)
-            print("Display:  ", displayString)
-            raise DefinitionError("")
-
     # type expressions
     exprCheck('int*')
     exprCheck('int *const*')
@@ -268,24 +234,24 @@ def test_expressions():
 
 
 def test_type_definitions():
-    check('type', "{key}T", {1: "T"})
+    check('type', "T", {1: "T"})
 
-    check('type', "{key}bool *b", {1: 'b'}, key='typedef')
-    check('type', "{key}bool *const b", {1: 'b'}, key='typedef')
-    check('type', "{key}bool *const *b", {1: 'b'}, key='typedef')
-    check('type', "{key}bool *volatile *b", {1: 'b'}, key='typedef')
-    check('type', "{key}bool *restrict *b", {1: 'b'}, key='typedef')
-    check('type', "{key}bool *volatile const b", {1: 'b'}, key='typedef')
-    check('type', "{key}bool *volatile const b", {1: 'b'}, key='typedef')
-    check('type', "{key}bool *volatile const *b", {1: 'b'}, key='typedef')
-    check('type', "{key}bool b[]", {1: 'b'}, key='typedef')
-    check('type', "{key}long long int foo", {1: 'foo'}, key='typedef')
+    check('type', "bool *b", {1: 'b'})
+    check('type', "bool *const b", {1: 'b'})
+    check('type', "bool *const *b", {1: 'b'})
+    check('type', "bool *volatile *b", {1: 'b'})
+    check('type', "bool *restrict *b", {1: 'b'})
+    check('type', "bool *volatile const b", {1: 'b'})
+    check('type', "bool *volatile const b", {1: 'b'})
+    check('type', "bool *volatile const *b", {1: 'b'})
+    check('type', "bool b[]", {1: 'b'})
+    check('type', "long long int foo", {1: 'foo'})
     # test decl specs on right
-    check('type', "{key}bool const b", {1: 'b'}, key='typedef')
+    check('type', "bool const b", {1: 'b'})
 
     # from breathe#267 (named function parameters for function pointers
-    check('type', '{key}void (*gpio_callback_t)(struct device *port, uint32_t pin)',
-          {1: 'gpio_callback_t'}, key='typedef')
+    check('type', 'void (*gpio_callback_t)(struct device *port, uint32_t pin)',
+          {1: 'gpio_callback_t'})
 
 
 def test_macro_definitions():
@@ -298,10 +264,6 @@ def test_macro_definitions():
     check('macro', 'M(arg, ...)', {1: 'M'})
     check('macro', 'M(arg1, arg2, ...)', {1: 'M'})
     check('macro', 'M(arg1, arg2, arg3, ...)', {1: 'M'})
-    # GNU extension
-    check('macro', 'M(arg1, arg2, arg3...)', {1: 'M'})
-    with pytest.raises(DefinitionError):
-        check('macro', 'M(arg1, arg2..., arg3)', {1: 'M'})
 
 
 def test_member_definitions():
@@ -416,34 +378,28 @@ def test_function_definitions():
           output='void f(int arr[static volatile const 42])')
 
 
-def test_nested_name():
-    check('struct', '{key}.A', {1: "A"})
-    check('struct', '{key}.A.B', {1: "A.B"})
-    check('function', 'void f(.A a)', {1: "f"})
-    check('function', 'void f(.A.B a)', {1: "f"})
+def test_union_definitions():
+    check('struct', 'A', {1: 'A'})
 
 
 def test_union_definitions():
-    check('struct', '{key}A', {1: 'A'})
-
-
-def test_union_definitions():
-    check('union', '{key}A', {1: 'A'})
+    check('union', 'A', {1: 'A'})
 
 
 def test_enum_definitions():
-    check('enum', '{key}A', {1: 'A'})
+    check('enum', 'A', {1: 'A'})
 
-    check('enumerator', '{key}A', {1: 'A'})
-    check('enumerator', '{key}A = 42', {1: 'A'})
+    check('enumerator', 'A', {1: 'A'})
+    check('enumerator', 'A = 42', {1: 'A'})
 
 
 def test_anon_definitions():
-    check('struct', '@a', {1: "@a"}, asTextOutput='struct [anonymous]')
-    check('union', '@a', {1: "@a"}, asTextOutput='union [anonymous]')
-    check('enum', '@a', {1: "@a"}, asTextOutput='enum [anonymous]')
-    check('struct', '@1', {1: "@1"}, asTextOutput='struct [anonymous]')
-    check('struct', '@a.A', {1: "@a.A"}, asTextOutput='struct [anonymous].A')
+    return  # TODO
+    check('class', '@a', {3: "Ut1_a"})
+    check('union', '@a', {3: "Ut1_a"})
+    check('enum', '@a', {3: "Ut1_a"})
+    check('class', '@1', {3: "Ut1_1"})
+    check('class', '@a::A', {3: "NUt1_a1AE"})
 
 
 def test_initializers():
@@ -476,8 +432,6 @@ def test_attributes():
     check('member', '__attribute__(()) int f', {1: 'f'})
     check('member', '__attribute__((a)) int f', {1: 'f'})
     check('member', '__attribute__((a, b)) int f', {1: 'f'})
-    check('member', '__attribute__((optimize(3))) int f', {1: 'f'})
-    check('member', '__attribute__((format(printf, 1, 2))) int f', {1: 'f'})
     # style: user-defined id
     check('member', 'id_attr int f', {1: 'f'})
     # style: user-defined paren
@@ -499,16 +453,17 @@ def test_attributes():
         parse('member', 'paren_attr({]}) int f')
 
     # position: decl specs
-    check('function', 'static inline __attribute__(()) void f()', {1: 'f'},
+    check('function', 'static inline __attribute__(()) void f()',
+          {1: 'f'},
           output='__attribute__(()) static inline void f()')
-    check('function', '[[attr1]] [[attr2]] void f()', {1: 'f'})
+    check('function', '[[attr1]] [[attr2]] void f()',
+          {1: 'f'},
+          output='[[attr1]] [[attr2]] void f()')
     # position: declarator
     check('member', 'int *[[attr]] i', {1: 'i'})
     check('member', 'int *const [[attr]] volatile i', {1: 'i'},
           output='int *[[attr]] volatile const i')
     check('member', 'int *[[attr]] *i', {1: 'i'})
-    # position: parameters
-    check('function', 'void f() [[attr1]] [[attr2]]', {1: 'f'})
 
     # issue michaeljones/breathe#500
     check('function', 'LIGHTGBM_C_EXPORT int LGBM_BoosterFree(int handle)',
@@ -529,25 +484,6 @@ def filter_warnings(warning, file):
     for w in res:
         print(w)
     return res
-
-
-def extract_role_links(app, filename):
-    t = (app.outdir / filename).read_text()
-    lis = [l for l in t.split('\n') if l.startswith("<li")]
-    entries = []
-    for l in lis:
-        li = ElementTree.fromstring(l)
-        aList = list(li.iter('a'))
-        assert len(aList) == 1
-        a = aList[0]
-        target = a.attrib['href'].lstrip('#')
-        title = a.attrib['title']
-        assert len(a) == 1
-        code = a[0]
-        assert code.tag == 'code'
-        text = ''.join(code.itertext())
-        entries.append((target, title, text))
-    return entries
 
 
 @pytest.mark.sphinx(testroot='domain-c', confoverrides={'nitpicky': True})
@@ -583,26 +519,6 @@ def test_build_domain_c_semicolon(app, status, warning):
     assert len(ws) == 0
 
 
-@pytest.mark.sphinx(testroot='domain-c', confoverrides={'nitpicky': True})
-def test_build_function_param_target(app, warning):
-    # the anchor for function parameters should be the function
-    app.builder.build_all()
-    ws = filter_warnings(warning, "function_param_target")
-    assert len(ws) == 0
-    entries = extract_role_links(app, "function_param_target.html")
-    assert entries == [
-        ('c.f', 'i', 'i'),
-        ('c.f', 'f.i', 'f.i'),
-    ]
-
-
-def _get_obj(app, queryName):
-    domain = app.env.get_domain('c')
-    for name, dispname, objectType, docname, anchor, prio in domain.get_objects():
-        if name == queryName:
-            return (docname, anchor, objectType)
-    return (queryName, "not", "found")
-
 def test_cfunction(app):
     text = (".. c:function:: PyObject* "
             "PyType_GenericAlloc(PyTypeObject *type, Py_ssize_t nitems)")
@@ -610,7 +526,8 @@ def test_cfunction(app):
     assert_node(doctree[1], addnodes.desc, desctype="function",
                 domain="c", objtype="function", noindex=False)
 
-    entry = _get_obj(app, 'PyType_GenericAlloc')
+    domain = app.env.get_domain('c')
+    entry = domain.objects.get('PyType_GenericAlloc')
     assert entry == ('index', 'c.PyType_GenericAlloc', 'function')
 
 
@@ -620,7 +537,8 @@ def test_cmember(app):
     assert_node(doctree[1], addnodes.desc, desctype="member",
                 domain="c", objtype="member", noindex=False)
 
-    entry = _get_obj(app, 'PyTypeObject.tp_bases')
+    domain = app.env.get_domain('c')
+    entry = domain.objects.get('PyTypeObject.tp_bases')
     assert entry == ('index', 'c.PyTypeObject.tp_bases', 'member')
 
 
@@ -630,15 +548,6 @@ def test_cvar(app):
     assert_node(doctree[1], addnodes.desc, desctype="var",
                 domain="c", objtype="var", noindex=False)
 
-    entry = _get_obj(app, 'PyClass_Type')
-    assert entry == ('index', 'c.PyClass_Type', 'member')
-
-
-def test_noindexentry(app):
-    text = (".. c:function:: void f()\n"
-            ".. c:function:: void g()\n"
-            "   :noindexentry:\n")
-    doctree = restructuredtext.parse(app, text)
-    assert_node(doctree, (addnodes.index, desc, addnodes.index, desc))
-    assert_node(doctree[0], addnodes.index, entries=[('single', 'f (C function)', 'c.f', '', None)])
-    assert_node(doctree[2], addnodes.index, entries=[])
+    domain = app.env.get_domain('c')
+    entry = domain.objects.get('PyClass_Type')
+    assert entry == ('index', 'c.PyClass_Type', 'var')

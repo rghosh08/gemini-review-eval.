@@ -9,5 +9,3 @@
    :members:
 
 .. autofunction:: target.typehints.incr
-
-.. autofunction:: target.typehints.tuple_args

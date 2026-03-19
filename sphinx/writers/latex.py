@@ -96,7 +96,7 @@ class LaTeXWriter(writers.Writer):
             visitor = self.builder.create_translator(self.document, self.builder, self.theme)
         except TypeError:
             warnings.warn('LaTeXTranslator now takes 3rd argument; "theme".',
-                          RemovedInSphinx50Warning, stacklevel=2)
+                          RemovedInSphinx50Warning)
             visitor = self.builder.create_translator(self.document, self.builder)
 
         self.document.walkabout(visitor)
@@ -292,7 +292,7 @@ class LaTeXTranslator(SphinxTranslator):
 
         if theme is None:
             warnings.warn('LaTeXTranslator now takes 3rd argument; "theme".',
-                          RemovedInSphinx50Warning, stacklevel=2)
+                          RemovedInSphinx50Warning)
 
         # flags
         self.in_title = 0
@@ -651,7 +651,7 @@ class LaTeXTranslator(SphinxTranslator):
                 if len(node.children) != 1 and not isinstance(node.children[0],
                                                               nodes.Text):
                     logger.warning(__('document title is not a single Text node'),
-                                   location=node)
+                                   location=(self.curfilestack[-1], node.line))
                 if not self.elements['title']:
                     # text needs to be escaped since it is inserted into
                     # the output literally
@@ -684,7 +684,7 @@ class LaTeXTranslator(SphinxTranslator):
         else:
             logger.warning(__('encountered title node not in section, topic, table, '
                               'admonition or sidebar'),
-                           location=node)
+                           location=(self.curfilestack[-1], node.line or ''))
             self.body.append('\\sphinxstyleothertitle{')
             self.context.append('}\n')
         self.in_title = 1
@@ -1431,8 +1431,6 @@ class LaTeXTranslator(SphinxTranslator):
 
         if 'refuri' in node:
             return
-        if 'anonymous' in node:
-            return
         if node.get('refid'):
             prev_node = get_prev_node(node)
             if isinstance(prev_node, nodes.reference) and node['refid'] == prev_node['refid']:
@@ -1762,7 +1760,7 @@ class LaTeXTranslator(SphinxTranslator):
 
             hlcode = self.highlighter.highlight_block(
                 node.rawsource, lang, opts=opts, linenos=linenos,
-                location=node, **highlight_args
+                location=(self.curfilestack[-1], node.line), **highlight_args
             )
             if self.in_footnote:
                 self.body.append('\n\\sphinxSetupCodeBlockInFootnote')
@@ -1977,8 +1975,7 @@ class LaTeXTranslator(SphinxTranslator):
         #       mainly, %, #, {, } and \ need escaping via a \ escape
         # in \href, the tilde is allowed and must be represented literally
         return self.encode(text).replace('\\textasciitilde{}', '~').\
-            replace('\\sphinxhyphen{}', '-').\
-            replace('\\textquotesingle{}', "'")
+            replace('\\sphinxhyphen{}', '-')
 
     def visit_Text(self, node: Text) -> None:
         text = self.encode(node.astext())
@@ -2075,7 +2072,7 @@ class LaTeXTranslator(SphinxTranslator):
 
     def babel_defmacro(self, name: str, definition: str) -> str:
         warnings.warn('babel_defmacro() is deprecated.',
-                      RemovedInSphinx40Warning, stacklevel=2)
+                      RemovedInSphinx40Warning)
 
         if self.elements['babel']:
             prefix = '\\addto\\extras%s{' % self.babel.get_language()
@@ -2088,7 +2085,7 @@ class LaTeXTranslator(SphinxTranslator):
 
     def generate_numfig_format(self, builder: "LaTeXBuilder") -> str:
         warnings.warn('generate_numfig_format() is deprecated.',
-                      RemovedInSphinx40Warning, stacklevel=2)
+                      RemovedInSphinx40Warning)
         ret = []  # type: List[str]
         figure = self.builder.config.numfig_format['figure'].split('%s', 1)
         if len(figure) == 1:
@@ -2140,24 +2137,7 @@ deprecated_alias('sphinx.writers.latex',
                      'XELATEX_GREEK_DEFAULT_FONTPKG': constants.XELATEX_GREEK_DEFAULT_FONTPKG,
                      'ExtBabel': ExtBabel,
                  },
-                 RemovedInSphinx40Warning,
-                 {
-                     'ADDITIONAL_SETTINGS':
-                     'sphinx.builders.latex.constants.ADDITIONAL_SETTINGS',
-                     'DEFAULT_SETTINGS':
-                     'sphinx.builders.latex.constants.DEFAULT_SETTINGS',
-                     'LUALATEX_DEFAULT_FONTPKG':
-                     'sphinx.builders.latex.constants.LUALATEX_DEFAULT_FONTPKG',
-                     'PDFLATEX_DEFAULT_FONTPKG':
-                     'sphinx.builders.latex.constants.PDFLATEX_DEFAULT_FONTPKG',
-                     'SHORTHANDOFF':
-                     'sphinx.builders.latex.constants.SHORTHANDOFF',
-                     'XELATEX_DEFAULT_FONTPKG':
-                     'sphinx.builders.latex.constants.XELATEX_DEFAULT_FONTPKG',
-                     'XELATEX_GREEK_DEFAULT_FONTPKG':
-                     'sphinx.builders.latex.constants.XELATEX_GREEK_DEFAULT_FONTPKG',
-                     'ExtBabel': 'sphinx.builders.latex.util.ExtBabel',
-                 })
+                 RemovedInSphinx40Warning)
 
 # FIXME: Workaround to avoid circular import
 # refs: https://github.com/sphinx-doc/sphinx/issues/5433

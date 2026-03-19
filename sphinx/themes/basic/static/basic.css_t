@@ -15,12 +15,6 @@ div.clearer {
     clear: both;
 }
 
-div.section::after {
-    display: block;
-    content: '';
-    clear: left;
-}
-
 /* -- relbar ---------------------------------------------------------------- */
 
 div.related {
@@ -322,7 +316,7 @@ img.align-default, .figure.align-default {
 div.sidebar {
     margin: 0 0 0.5em 1em;
     border: 1px solid #ddb;
-    padding: 7px;
+    padding: 7px 7px 0 7px;
     background-color: #ffe;
     width: 40%;
     float: right;
@@ -334,16 +328,17 @@ p.sidebar-title {
     font-weight: bold;
 }
 
-div.admonition, div.topic, blockquote {
-    clear: left;
+div.admonition, div.topic, pre, div[class|="highlight"] {
+    clear: both;
 }
 
 /* -- topics ---------------------------------------------------------------- */
 
 div.topic {
     border: 1px solid #ccc;
-    padding: 7px;
+    padding: 7px 7px 0 7px;
     margin: 10px 0 10px 0;
+    overflow-x: auto;
 }
 
 p.topic-title {
@@ -358,10 +353,15 @@ div.admonition {
     margin-top: 10px;
     margin-bottom: 10px;
     padding: 7px;
+    overflow-x: auto;
 }
 
 div.admonition dt {
     font-weight: bold;
+}
+
+div.admonition dl {
+    margin-bottom: 0;
 }
 
 p.admonition-title {
@@ -372,23 +372,6 @@ p.admonition-title {
 div.body p.centered {
     text-align: center;
     margin-top: 25px;
-}
-
-/* -- content of sidebars/topics/admonitions -------------------------------- */
-
-div.sidebar > :last-child,
-div.topic > :last-child,
-div.admonition > :last-child {
-    margin-bottom: 0;
-}
-
-div.sidebar::after,
-div.topic::after,
-div.admonition::after,
-blockquote::after {
-    display: block;
-    content: '';
-    clear: both;
 }
 
 /* -- tables ---------------------------------------------------------------- */
@@ -443,13 +426,13 @@ table.citation td {
     border-bottom: none;
 }
 
-th > :first-child,
-td > :first-child {
+th > p:first-child,
+td > p:first-child {
     margin-top: 0px;
 }
 
-th > :last-child,
-td > :last-child {
+th > p:last-child,
+td > p:last-child {
     margin-bottom: 0px;
 }
 
@@ -495,10 +478,6 @@ table.field-list td, table.field-list th {
 
 /* -- hlist styles ---------------------------------------------------------- */
 
-table.hlist {
-    margin: 1em 0;
-}
-
 table.hlist td {
     vertical-align: top;
 }
@@ -526,31 +505,12 @@ ol.upperroman {
     list-style: upper-roman;
 }
 
-:not(li) > ol > li:first-child > :first-child,
-:not(li) > ul > li:first-child > :first-child {
+li > p:first-child {
     margin-top: 0px;
 }
 
-:not(li) > ol > li:last-child > :last-child,
-:not(li) > ul > li:last-child > :last-child {
+li > p:last-child {
     margin-bottom: 0px;
-}
-
-ol.simple ol p,
-ol.simple ul p,
-ul.simple ol p,
-ul.simple ul p {
-    margin-top: 0;
-}
-
-ol.simple > li:not(:first-child) > p,
-ul.simple > li:not(:first-child) > p {
-    margin-top: 0;
-}
-
-ol.simple p,
-ul.simple p {
-    margin-bottom: 0;
 }
 
 dl.footnote > dt,
@@ -597,7 +557,7 @@ dl {
     margin-bottom: 15px;
 }
 
-dd > :first-child {
+dd > p:first-child {
     margin-top: 0px;
 }
 
@@ -609,11 +569,6 @@ dd {
     margin-top: 3px;
     margin-bottom: 10px;
     margin-left: 30px;
-}
-
-dl > dd:last-child,
-dl > dd:last-child > :last-child {
-    margin-bottom: 0;
 }
 
 dt:target, span.highlighted {
@@ -693,19 +648,11 @@ pre {
     overflow-y: hidden;  /* fixes display issues on Chrome browsers */
 }
 
-pre, div[class*="highlight-"] {
-    clear: both;
-}
-
 span.pre {
     -moz-hyphens: none;
     -ms-hyphens: none;
     -webkit-hyphens: none;
     hyphens: none;
-}
-
-div[class*="highlight-"] {
-    margin: 1em 0;
 }
 
 td.linenos pre {
@@ -716,6 +663,7 @@ td.linenos pre {
 
 table.highlighttable {
     display: block;
+    margin: 1em 0;
 }
 
 table.highlighttable tbody {
@@ -732,7 +680,7 @@ table.highlighttable td {
 }
 
 table.highlighttable td.linenos {
-    padding-right: 0.5em;
+    padding: 0 0.5em;
 }
 
 table.highlighttable td.code {
@@ -744,12 +692,11 @@ table.highlighttable td.code {
     display: block;
 }
 
-div.highlight pre,
 table.highlighttable pre {
     margin: 0;
 }
 
-div.code-block-caption + div {
+div.code-block-caption + div > table.highlighttable {
     margin-top: 0;
 }
 
@@ -763,8 +710,11 @@ div.code-block-caption code {
     background-color: transparent;
 }
 
+div.code-block-caption + div > div.highlight > pre {
+    margin-top: 0;
+}
+
 table.highlighttable td.linenos,
-span.linenos,
 div.doctest > div.highlight span.gp {  /* gp: Generic.Prompt */
     user-select: none;
 }

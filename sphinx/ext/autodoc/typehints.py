@@ -46,16 +46,11 @@ def merge_typehints(app: Sphinx, domain: str, objtype: str, contentnode: Element
     if objtype == 'class' and app.config.autoclass_content not in ('init', 'both'):
         return
 
-    try:
-        signature = cast(addnodes.desc_signature, contentnode.parent[0])
-        if signature['module']:
-            fullname = '.'.join([signature['module'], signature['fullname']])
-        else:
-            fullname = signature['fullname']
-    except KeyError:
-        # signature node does not have valid context info for the target object
-        return
-
+    signature = cast(addnodes.desc_signature, contentnode.parent[0])
+    if signature['module']:
+        fullname = '.'.join([signature['module'], signature['fullname']])
+    else:
+        fullname = signature['fullname']
     annotations = app.env.temp_data.get('annotations', {})
     if annotations.get(fullname, {}):
         field_lists = [n for n in contentnode if isinstance(n, nodes.field_list)]
@@ -109,16 +104,24 @@ def modify_field_list(node: nodes.field_list, annotations: Dict[str, str]) -> No
             continue
 
         arg = arguments.get(name, {})
-        if not arg.get('type'):
-            field = nodes.field()
+        field = nodes.field()
+        if arg.get('param') and arg.get('type'):
+            # both param and type are already filled manually
+            continue
+        elif arg.get('param'):
+            # only param: fill type field
             field += nodes.field_name('', 'type ' + name)
             field += nodes.field_body('', nodes.paragraph('', annotation))
-            node += field
-        if not arg.get('param'):
-            field = nodes.field()
+        elif arg.get('type'):
+            # only type: It's odd...
             field += nodes.field_name('', 'param ' + name)
             field += nodes.field_body('', nodes.paragraph('', ''))
-            node += field
+        else:
+            # both param and type are not found
+            field += nodes.field_name('', 'param ' + annotation + ' ' + name)
+            field += nodes.field_body('', nodes.paragraph('', ''))
+
+        node += field
 
     if 'return' in annotations and 'return' not in arguments:
         field = nodes.field()

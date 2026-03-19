@@ -21,33 +21,6 @@ if False:
     from sphinx.application import Sphinx
 
 
-class document(nodes.document):
-    """The document root element patched by Sphinx.
-
-    This fixes that document.set_id() does not support a node having multiple node Ids.
-    see https://sourceforge.net/p/docutils/patches/167/
-
-    .. important:: This is only for Sphinx internal use.  Please don't use this
-                   in your extensions.  It will be removed without deprecation period.
-    """
-
-    def set_id(self, node: Element, msgnode: Element = None,
-               suggested_prefix: str = '') -> str:
-        from sphinx.util import docutils
-        if docutils.__version_info__ >= (0, 16):
-            ret = super().set_id(node, msgnode, suggested_prefix)  # type: ignore
-        else:
-            ret = super().set_id(node, msgnode)
-
-        if docutils.__version_info__ < (0, 17):
-            # register other node IDs forcedly
-            for node_id in node['ids']:
-                if node_id not in self.ids:
-                    self.ids[node_id] = node
-
-        return ret
-
-
 class translatable(nodes.Node):
     """Node which supports translation.
 
@@ -139,13 +112,6 @@ class desc_signature(nodes.Part, nodes.Inline, nodes.TextElement):
     In that case all child nodes must be ``desc_signature_line`` nodes.
     """
 
-    @property
-    def child_text_separator(self):
-        if self.get('is_multiline'):
-            return ' '
-        else:
-            return super().child_text_separator
-
 
 class desc_signature_line(nodes.Part, nodes.Inline, nodes.FixedTextElement):
     """Node for a line in a multi-line object signatures.
@@ -183,9 +149,6 @@ class desc_name(nodes.Part, nodes.Inline, nodes.FixedTextElement):
 class desc_parameterlist(nodes.Part, nodes.Inline, nodes.FixedTextElement):
     """Node for a general parameter list."""
     child_text_separator = ', '
-
-    def astext(self):
-        return '({})'.format(super().astext())
 
 
 class desc_parameter(nodes.Part, nodes.Inline, nodes.FixedTextElement):

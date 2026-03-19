@@ -180,9 +180,7 @@ Others
 
 .. option:: arg
 
-.. option:: -j[=N]
-
-Link to :option:`perl +p`, :option:`--ObjC++`, :option:`--plugin.option`, :option:`create-auth-token`, :option:`arg` and :option:`-j`
+Link to :option:`perl +p`, :option:`--ObjC++`, :option:`--plugin.option`, :option:`create-auth-token` and :option:`arg`
 
 .. program:: hg
 

@@ -18,7 +18,6 @@
 """
 
 import argparse
-import inspect
 import locale
 import os
 import pkgutil
@@ -41,13 +40,11 @@ from sphinx.builders import Builder
 from sphinx.config import Config
 from sphinx.deprecation import RemovedInSphinx40Warning, RemovedInSphinx50Warning
 from sphinx.ext.autodoc import Documenter
-from sphinx.ext.autosummary import import_by_name, import_ivar_by_name, get_documenter
+from sphinx.ext.autosummary import import_by_name, get_documenter
 from sphinx.locale import __
-from sphinx.pycode import ModuleAnalyzer, PycodeError
 from sphinx.registry import SphinxComponentRegistry
 from sphinx.util import logging
 from sphinx.util import rst
-from sphinx.util import split_full_qualified_name
 from sphinx.util.inspect import safe_getattr
 from sphinx.util.osutil import ensuredir
 from sphinx.util.template import SphinxTemplateLoader
@@ -74,7 +71,6 @@ class DummyApplication:
         self.warningiserror = False
 
         self.config.add('autosummary_context', {}, True, None)
-        self.config.add('autosummary_filename_map', {}, True, None)
         self.config.init_values()
 
     def emit_firstresult(self, *args: Any) -> None:
@@ -92,14 +88,14 @@ def setup_documenters(app: Any) -> None:
         ModuleDocumenter, ClassDocumenter, ExceptionDocumenter, DataDocumenter,
         FunctionDocumenter, MethodDocumenter, AttributeDocumenter,
         InstanceAttributeDocumenter, DecoratorDocumenter, PropertyDocumenter,
-        SlotsAttributeDocumenter, DataDeclarationDocumenter, GenericAliasDocumenter,
+        SlotsAttributeDocumenter, DataDeclarationDocumenter,
         SingledispatchFunctionDocumenter,
     )
     documenters = [
         ModuleDocumenter, ClassDocumenter, ExceptionDocumenter, DataDocumenter,
         FunctionDocumenter, MethodDocumenter, AttributeDocumenter,
         InstanceAttributeDocumenter, DecoratorDocumenter, PropertyDocumenter,
-        SlotsAttributeDocumenter, DataDeclarationDocumenter, GenericAliasDocumenter,
+        SlotsAttributeDocumenter, DataDeclarationDocumenter,
         SingledispatchFunctionDocumenter,
     ]  # type: List[Type[Documenter]]
     for documenter in documenters:
@@ -130,7 +126,7 @@ class AutosummaryRenderer:
                           RemovedInSphinx50Warning, stacklevel=2)
         if template_dir:
             warnings.warn('template_dir argument for AutosummaryRenderer is deprecated.',
-                          RemovedInSphinx50Warning, stacklevel=2)
+                          RemovedInSphinx50Warning)
 
         system_templates_path = [os.path.join(package_dir, 'ext', 'autosummary', 'templates')]
         loader = SphinxTemplateLoader(app.srcdir, app.config.templates_path,
@@ -144,11 +140,11 @@ class AutosummaryRenderer:
         if isinstance(app, (Sphinx, DummyApplication)):
             if app.translator:
                 self.env.add_extension("jinja2.ext.i18n")
-                self.env.install_gettext_translations(app.translator)
+                self.env.install_gettext_translations(app.translator)  # type: ignore
         elif isinstance(app, Builder):
             if app.app.translator:
                 self.env.add_extension("jinja2.ext.i18n")
-                self.env.install_gettext_translations(app.app.translator)
+                self.env.install_gettext_translations(app.app.translator)  # type: ignore
 
     def exists(self, template_name: str) -> bool:
         """Check if template file exists."""
@@ -178,61 +174,10 @@ class AutosummaryRenderer:
 # -- Generating output ---------------------------------------------------------
 
 
-class ModuleScanner:
-    def __init__(self, app: Any, obj: Any) -> None:
-        self.app = app
-        self.object = obj
-
-    def get_object_type(self, name: str, value: Any) -> str:
-        return get_documenter(self.app, value, self.object).objtype
-
-    def is_skipped(self, name: str, value: Any, objtype: str) -> bool:
-        try:
-            return self.app.emit_firstresult('autodoc-skip-member', objtype,
-                                             name, value, False, {})
-        except Exception as exc:
-            logger.warning(__('autosummary: failed to determine %r to be documented, '
-                              'the following exception was raised:\n%s'),
-                           name, exc, type='autosummary')
-            return False
-
-    def scan(self, imported_members: bool) -> List[str]:
-        members = []
-        for name in dir(self.object):
-            try:
-                value = safe_getattr(self.object, name)
-            except AttributeError:
-                value = None
-
-            objtype = self.get_object_type(name, value)
-            if self.is_skipped(name, value, objtype):
-                continue
-
-            try:
-                if inspect.ismodule(value):
-                    imported = True
-                elif safe_getattr(value, '__module__') != self.object.__name__:
-                    imported = True
-                else:
-                    imported = False
-            except AttributeError:
-                imported = False
-
-            if imported_members:
-                # list all members up
-                members.append(name)
-            elif imported is False:
-                # list not-imported members up
-                members.append(name)
-
-        return members
-
-
 def generate_autosummary_content(name: str, obj: Any, parent: Any,
                                  template: AutosummaryRenderer, template_name: str,
                                  imported_members: bool, app: Any,
-                                 recursive: bool, context: Dict,
-                                 modname: str = None, qualname: str = None) -> str:
+                                 recursive: bool, context: Dict) -> str:
     doc = get_documenter(app, obj, parent)
 
     def skip_member(obj: Any, name: str, objtype: str) -> bool:
@@ -272,21 +217,6 @@ def generate_autosummary_content(name: str, obj: Any, parent: Any,
                             public.append(name)
         return public, items
 
-    def get_module_attrs(members: Any) -> Tuple[List[str], List[str]]:
-        """Find module attributes with docstrings."""
-        attrs, public = [], []
-        try:
-            analyzer = ModuleAnalyzer.for_module(name)
-            attr_docs = analyzer.find_attr_docs()
-            for namespace, attr_name in attr_docs:
-                if namespace == '' and attr_name in members:
-                    attrs.append(attr_name)
-                    if not attr_name.startswith('_'):
-                        public.append(attr_name)
-        except PycodeError:
-            pass    # give up if ModuleAnalyzer fails to parse code
-        return public, attrs
-
     def get_modules(obj: Any) -> Tuple[List[str], List[str]]:
         items = []  # type: List[str]
         for _, modname, ispkg in pkgutil.iter_modules(obj.__path__):
@@ -299,16 +229,13 @@ def generate_autosummary_content(name: str, obj: Any, parent: Any,
     ns.update(context)
 
     if doc.objtype == 'module':
-        scanner = ModuleScanner(app, obj)
-        ns['members'] = scanner.scan(imported_members)
+        ns['members'] = dir(obj)
         ns['functions'], ns['all_functions'] = \
             get_members(obj, {'function'}, imported=imported_members)
         ns['classes'], ns['all_classes'] = \
             get_members(obj, {'class'}, imported=imported_members)
         ns['exceptions'], ns['all_exceptions'] = \
             get_members(obj, {'exception'}, imported=imported_members)
-        ns['attributes'], ns['all_attributes'] = \
-            get_module_attrs(ns['members'])
         ispackage = hasattr(obj, '__path__')
         if ispackage and recursive:
             ns['modules'], ns['all_modules'] = get_modules(obj)
@@ -321,21 +248,19 @@ def generate_autosummary_content(name: str, obj: Any, parent: Any,
         ns['attributes'], ns['all_attributes'] = \
             get_members(obj, {'attribute', 'property'})
 
-    if modname is None or qualname is None:
-        modname, qualname = split_full_qualified_name(name)
-
+    parts = name.split('.')
     if doc.objtype in ('method', 'attribute', 'property'):
-        ns['class'] = qualname.rsplit(".", 1)[0]
-
-    if doc.objtype in ('class',):
-        shortname = qualname
+        mod_name = '.'.join(parts[:-2])
+        cls_name = parts[-2]
+        obj_name = '.'.join(parts[-2:])
+        ns['class'] = cls_name
     else:
-        shortname = qualname.rsplit(".", 1)[-1]
+        mod_name, obj_name = '.'.join(parts[:-1]), parts[-1]
 
     ns['fullname'] = name
-    ns['module'] = modname
-    ns['objname'] = qualname
-    ns['name'] = shortname
+    ns['module'] = mod_name
+    ns['objname'] = obj_name
+    ns['name'] = parts[-1]
 
     ns['objtype'] = doc.objtype
     ns['underline'] = len(name) * '='
@@ -351,28 +276,28 @@ def generate_autosummary_docs(sources: List[str], output_dir: str = None,
                               info: Callable = None, base_path: str = None,
                               builder: Builder = None, template_dir: str = None,
                               imported_members: bool = False, app: Any = None,
-                              overwrite: bool = True, encoding: str = 'utf-8') -> None:
+                              overwrite: bool = True) -> None:
     if info:
         warnings.warn('info argument for generate_autosummary_docs() is deprecated.',
-                      RemovedInSphinx40Warning, stacklevel=2)
+                      RemovedInSphinx40Warning)
         _info = info
     else:
         _info = logger.info
 
     if warn:
         warnings.warn('warn argument for generate_autosummary_docs() is deprecated.',
-                      RemovedInSphinx40Warning, stacklevel=2)
+                      RemovedInSphinx40Warning)
         _warn = warn
     else:
         _warn = logger.warning
 
     if builder:
         warnings.warn('builder argument for generate_autosummary_docs() is deprecated.',
-                      RemovedInSphinx50Warning, stacklevel=2)
+                      RemovedInSphinx50Warning)
 
     if template_dir:
         warnings.warn('template_dir argument for generate_autosummary_docs() is deprecated.',
-                      RemovedInSphinx50Warning, stacklevel=2)
+                      RemovedInSphinx50Warning)
 
     showed_sources = list(sorted(sources))
     if len(showed_sources) > 20:
@@ -394,11 +319,6 @@ def generate_autosummary_docs(sources: List[str], output_dir: str = None,
     # keep track of new files
     new_files = []
 
-    if app:
-        filename_map = app.config.autosummary_filename_map
-    else:
-        filename_map = {}
-
     # write
     for entry in sorted(set(items), key=str):
         if entry.path is None:
@@ -410,38 +330,31 @@ def generate_autosummary_docs(sources: List[str], output_dir: str = None,
         ensuredir(path)
 
         try:
-            name, obj, parent, modname = import_by_name(entry.name)
-            qualname = name.replace(modname + ".", "")
+            name, obj, parent, mod_name = import_by_name(entry.name)
         except ImportError as e:
-            try:
-                # try to importl as an instance attribute
-                name, obj, parent, modname = import_ivar_by_name(entry.name)
-                qualname = name.replace(modname + ".", "")
-            except ImportError:
-                _warn(__('[autosummary] failed to import %r: %s') % (entry.name, e))
-                continue
+            _warn(__('[autosummary] failed to import %r: %s') % (entry.name, e))
+            continue
 
         context = {}
         if app:
             context.update(app.config.autosummary_context)
 
         content = generate_autosummary_content(name, obj, parent, template, entry.template,
-                                               imported_members, app, entry.recursive, context,
-                                               modname, qualname)
+                                               imported_members, app, entry.recursive, context)
 
-        filename = os.path.join(path, filename_map.get(name, name) + suffix)
+        filename = os.path.join(path, name + suffix)
         if os.path.isfile(filename):
-            with open(filename, encoding=encoding) as f:
+            with open(filename) as f:
                 old_content = f.read()
 
             if content == old_content:
                 continue
             elif overwrite:  # content has changed
-                with open(filename, 'w', encoding=encoding) as f:
+                with open(filename, 'w') as f:
                     f.write(content)
                 new_files.append(filename)
         else:
-            with open(filename, 'w', encoding=encoding) as f:
+            with open(filename, 'w') as f:
                 f.write(content)
             new_files.append(filename)
 
@@ -477,7 +390,7 @@ def find_autosummary_in_docstring(name: str, module: str = None, filename: str =
     """
     if module:
         warnings.warn('module argument for find_autosummary_in_docstring() is deprecated.',
-                      RemovedInSphinx50Warning, stacklevel=2)
+                      RemovedInSphinx50Warning)
 
     try:
         real_name, obj, parent, modname = import_by_name(name)

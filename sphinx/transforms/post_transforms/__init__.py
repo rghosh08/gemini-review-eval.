@@ -82,8 +82,8 @@ class ReferencesResolver(SphinxPostTransform):
                     # let the domain try to resolve the reference
                     try:
                         domain = self.env.domains[node['refdomain']]
-                    except KeyError as exc:
-                        raise NoUri(target, typ) from exc
+                    except KeyError:
+                        raise NoUri(target, typ)
                     newnode = domain.resolve_xref(self.env, refdoc, self.app.builder,
                                                   typ, target, node, contnode)
                 # really hardwired reference types
@@ -92,8 +92,7 @@ class ReferencesResolver(SphinxPostTransform):
                 # no new node found? try the missing-reference event
                 if newnode is None:
                     newnode = self.app.emit_firstresult('missing-reference', self.env,
-                                                        node, contnode,
-                                                        allowed_exceptions=(NoUri,))
+                                                        node, contnode)
                     # still not found? warn if node wishes to be warned about or
                     # we are in nit-picky mode
                     if newnode is None:
@@ -166,10 +165,7 @@ class ReferencesResolver(SphinxPostTransform):
                     warn = False
         if not warn:
             return
-
-        if self.app.emit_firstresult('warn-missing-reference', domain, node):
-            return
-        elif domain and typ in domain.dangling_warnings:
+        if domain and typ in domain.dangling_warnings:
             msg = domain.dangling_warnings[typ]
         elif node.get('refdomain', 'std') not in ('', 'std'):
             msg = (__('%s:%s reference target not found: %%(target)s') %
