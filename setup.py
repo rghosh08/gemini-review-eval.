@@ -1,248 +1,281 @@
-import os
+#!/usr/bin/env python
+"""Distutils based setup script for SymPy.
+
+This uses Distutils (http://python.org/sigs/distutils-sig/) the standard
+python mechanism for installing packages. For the easiest installation
+just type the command (you'll probably need root privileges for that):
+
+    python setup.py install
+
+This will install the library in the default location. For instructions on
+how to customize the install procedure read the output of:
+
+    python setup.py --help install
+
+In addition, there are some other commands:
+
+    python setup.py clean -> will clean all trash (*.pyc and stuff)
+    python setup.py test  -> will run the complete test suite
+    python setup.py bench -> will run the complete benchmark suite
+    python setup.py audit -> will run pyflakes checker on source code
+
+To get a full list of avaiable commands, read the output of:
+
+    python setup.py --help-commands
+
+Or, if all else fails, feel free to write to the sympy list at
+sympy@googlegroups.com and ask for help.
+"""
+
+from distutils.core import setup
+from distutils.core import Command
 import sys
-from distutils import log
-from io import StringIO
+import subprocess
+import os
 
-from setuptools import find_packages, setup
+import sympy
 
-import sphinx
+# Make sure I have the right Python version.
+if sys.version_info[:2] < (2,5):
+    print("SymPy requires Python 2.5 or newer. Python %d.%d detected" % \
+          sys.version_info[:2])
+    sys.exit(-1)
 
-with open('README.rst') as f:
-    long_desc = f.read()
+# Check that this list is uptodate against the result of the command:
+# $ for i in `find sympy -name __init__.py | rev | cut -f 2- -d '/' | rev | egrep -v "^sympy$" `; do echo "'${i//\//.}',"; done | sort
+modules = [
+    'sympy.assumptions',
+    'sympy.assumptions.handlers',
+    'sympy.categories',
+    'sympy.combinatorics',
+    'sympy.concrete',
+    'sympy.core',
+    'sympy.external',
+    'sympy.functions',
+    'sympy.functions.combinatorial',
+    'sympy.functions.elementary',
+    'sympy.functions.special',
+    'sympy.galgebra',
+    'sympy.geometry',
+    'sympy.integrals',
+    'sympy.interactive',
+    'sympy.logic',
+    'sympy.logic.algorithms',
+    'sympy.logic.utilities',
+    'sympy.matrices',
+    'sympy.matrices.expressions',
+    'sympy.mpmath',
+    'sympy.mpmath.calculus',
+    'sympy.mpmath.functions',
+    'sympy.mpmath.libmp',
+    'sympy.mpmath.matrices',
+    'sympy.mpmath.tests',
+    'sympy.ntheory',
+    'sympy.parsing',
+    'sympy.physics',
+    'sympy.physics.mechanics',
+    'sympy.physics.quantum',
+    'sympy.plotting',
+    'sympy.plotting.intervalmath',
+    'sympy.plotting.pygletplot',
+    'sympy.polys',
+    'sympy.polys.agca',
+    'sympy.polys.domains',
+    'sympy.printing',
+    'sympy.printing.pretty',
+    'sympy.series',
+    'sympy.sets',
+    'sympy.simplify',
+    'sympy.solvers',
+    'sympy.statistics',
+    'sympy.stats',
+    'sympy.tensor',
+    'sympy.utilities',
+    'sympy.utilities.mathml',
+  ]
 
-if sys.version_info < (3, 6):
-    print('ERROR: Sphinx requires at least Python 3.6 to run.')
-    sys.exit(1)
+class audit(Command):
+    """Audits SymPy's source code for following issues:
+        - Names which are used but not defined or used before they are defined.
+        - Names which are redefined without having been used.
+    """
 
-install_requires = [
-    'sphinxcontrib-applehelp',
-    'sphinxcontrib-devhelp',
-    'sphinxcontrib-jsmath',
-    'sphinxcontrib-htmlhelp',
-    'sphinxcontrib-serializinghtml',
-    'sphinxcontrib-qthelp',
-    'Jinja2>=2.3',
-    'Pygments>=2.0',
-    'docutils>=0.14',
-    'snowballstemmer>=1.1',
-    'babel>=1.3',
-    'alabaster>=0.7,<0.8',
-    'imagesize',
-    'requests>=2.5.0',
-    'setuptools',
-    'packaging',
-]
+    description = "Audit SymPy source with PyFlakes"
+    user_options = []
 
-extras_require = {
-    # Environment Marker works for wheel 0.24 or later
-    ':sys_platform=="win32"': [
-        'colorama>=0.3.5',
-    ],
-    'docs': [
-        'sphinxcontrib-websupport',
-    ],
-    'lint': [
-        'flake8>=3.5.0',
-        'isort',
-        'mypy>=0.800',
-        'docutils-stubs',
-    ],
-    'test': [
-        'pytest',
-        'pytest-cov',
-        'html5lib',
-        "typed_ast; python_version < '3.8'",
-        'cython',
-    ],
-}
+    def initialize_options(self):
+        self.all = None
 
-# Provide a "compile_catalog" command that also creates the translated
-# JavaScript files if Babel is available.
+    def finalize_options(self):
+        pass
 
-cmdclass = {}
+    def run(self):
+        import os
+        try:
+            import pyflakes.scripts.pyflakes as flakes
+        except ImportError:
+            print("In order to run the audit, you need to have PyFlakes installed.")
+            sys.exit(-1)
+        # We don't want to audit external dependencies
+        ext = ('mpmath',)
+        dirs = (os.path.join(*d) for d in \
+                        (m.split('.') for m in modules) if d[1] not in ext)
+        warns = 0
+        for dir in dirs:
+            for filename in os.listdir(dir):
+                if filename.endswith('.py') and filename != '__init__.py':
+                    warns += flakes.checkPath(os.path.join(dir, filename))
+        if warns > 0:
+            print ("Audit finished with total %d warnings" % warns)
 
+class clean(Command):
+    """Cleans *.pyc and debian trashs, so you should get the same copy as
+    is in the VCS.
+    """
 
-class Tee:
-    def __init__(self, stream):
-        self.stream = stream
-        self.buffer = StringIO()
+    description = "remove build files"
+    user_options = [("all","a","the same")]
 
-    def write(self, s):
-        self.stream.write(s)
-        self.buffer.write(s)
+    def initialize_options(self):
+        self.all = None
 
-    def flush(self):
-        self.stream.flush()
+    def finalize_options(self):
+        pass
+
+    def run(self):
+        import os
+        os.system("py.cleanup")
+        os.system("rm -f python-build-stamp-2.4")
+        os.system("rm -f MANIFEST")
+        os.system("rm -rf build")
+        os.system("rm -rf dist")
+        os.system("rm -rf doc/_build")
 
 
-try:
-    from json import dump
+class test_sympy(Command):
+    """Runs all tests under the sympy/ folder
+    """
 
-    from babel.messages.frontend import compile_catalog
-    from babel.messages.pofile import read_po
-except ImportError:
-    pass
-else:
-    class compile_catalog_plusjs(compile_catalog):
-        """
-        An extended command that writes all message strings that occur in
-        JavaScript files to a JavaScript file along with the .mo file.
+    description = "run all tests and doctests; also see bin/test and bin/doctest"
+    user_options = []  # distutils complains if this is not here.
 
-        Unfortunately, babel's setup command isn't built very extensible, so
-        most of the run() code is duplicated here.
-        """
+    def __init__(self, *args):
+        self.args = args[0] # so we can pass it to other classes
+        Command.__init__(self, *args)
 
-        def run(self):
-            try:
-                sys.stderr = Tee(sys.stderr)
-                compile_catalog.run(self)
-            finally:
-                if sys.stderr.buffer.getvalue():
-                    print("Compiling failed.")
-                    sys.exit(1)
+    def initialize_options(self):  # distutils wants this
+        pass
 
-            if isinstance(self.domain, list):
-                for domain in self.domain:
-                    self._run_domain_js(domain)
-            else:
-                self._run_domain_js(self.domain)
+    def finalize_options(self):    # this too
+        pass
 
-        def _run_domain_js(self, domain):
-            po_files = []
-            js_files = []
+    def run(self):
+        sympy.utilities.runtests.run_all_tests()
 
-            if not self.input_file:
-                if self.locale:
-                    po_files.append((self.locale,
-                                     os.path.join(self.directory, self.locale,
-                                                  'LC_MESSAGES',
-                                                  domain + '.po')))
-                    js_files.append(os.path.join(self.directory, self.locale,
-                                                 'LC_MESSAGES',
-                                                 domain + '.js'))
-                else:
-                    for locale in os.listdir(self.directory):
-                        po_file = os.path.join(self.directory, locale,
-                                               'LC_MESSAGES',
-                                               domain + '.po')
-                        if os.path.exists(po_file):
-                            po_files.append((locale, po_file))
-                            js_files.append(os.path.join(self.directory, locale,
-                                                         'LC_MESSAGES',
-                                                         domain + '.js'))
-            else:
-                po_files.append((self.locale, self.input_file))
-                if self.output_file:
-                    js_files.append(self.output_file)
-                else:
-                    js_files.append(os.path.join(self.directory, self.locale,
-                                                 'LC_MESSAGES',
-                                                 domain + '.js'))
+class run_benchmarks(Command):
+    """Runs all SymPy benchmarks"""
 
-            for js_file, (locale, po_file) in zip(js_files, po_files):
-                with open(po_file, encoding='utf8') as infile:
-                    catalog = read_po(infile, locale)
+    description = "run all benchmarks"
+    user_options = []  # distutils complains if this is not here.
 
-                if catalog.fuzzy and not self.use_fuzzy:
-                    continue
+    def __init__(self, *args):
+        self.args = args[0] # so we can pass it to other classes
+        Command.__init__(self, *args)
 
-                log.info('writing JavaScript strings in catalog %r to %r',
-                         po_file, js_file)
+    def initialize_options(self):  # distutils wants this
+        pass
 
-                jscatalog = {}
-                for message in catalog:
-                    if any(x[0].endswith(('.js', '.js_t', '.html'))
-                           for x in message.locations):
-                        msgid = message.id
-                        if isinstance(msgid, (list, tuple)):
-                            msgid = msgid[0]
-                        jscatalog[msgid] = message.string
+    def finalize_options(self):    # this too
+        pass
 
-                with open(js_file, 'wt', encoding='utf8') as outfile:
-                    outfile.write('Documentation.addTranslations(')
-                    dump({
-                        'messages': jscatalog,
-                        'plural_expr': catalog.plural_expr,
-                        'locale': str(catalog.locale)
-                    }, outfile, sort_keys=True, indent=4)
-                    outfile.write(');')
+    # we use py.test like architecture:
+    #
+    # o collector   -- collects benchmarks
+    # o runner      -- executes benchmarks
+    # o presenter   -- displays benchmarks results
+    #
+    # this is done in sympy.utilities.benchmarking on top of py.test
+    def run(self):
+        from sympy.utilities import benchmarking
+        benchmarking.main(['sympy'])
 
-    cmdclass['compile_catalog'] = compile_catalog_plusjs
 
+# Check that this list is uptodate against the result of the command:
+# $ python bin/generate_test_list.py
+tests = [
+    'sympy.assumptions.tests',
+    'sympy.categories.tests',
+    'sympy.combinatorics.tests',
+    'sympy.concrete.tests',
+    'sympy.core.tests',
+    'sympy.external.tests',
+    'sympy.functions.combinatorial.tests',
+    'sympy.functions.elementary.tests',
+    'sympy.functions.special.tests',
+    'sympy.galgebra.tests',
+    'sympy.geometry.tests',
+    'sympy.integrals.tests',
+    'sympy.logic.tests',
+    'sympy.matrices.expressions.tests',
+    'sympy.matrices.tests',
+    'sympy.mpmath.tests',
+    'sympy.ntheory.tests',
+    'sympy.parsing.tests',
+    'sympy.physics.quantum.tests',
+    'sympy.physics.tests',
+    'sympy.plotting.tests',
+    'sympy.plotting.intervalmath.tests',
+    'sympy.polys.tests',
+    'sympy.polys.agca.tests',
+    'sympy.printing.pretty.tests',
+    'sympy.printing.tests',
+    'sympy.series.tests',
+    'sympy.simplify.tests',
+    'sympy.solvers.tests',
+    'sympy.statistics.tests',
+    'sympy.tensor.tests',
+    'sympy.utilities.tests',
+    ]
+
+classifiers = [
+    'License :: OSI Approved :: BSD License',
+    'Operating System :: OS Independent',
+    'Programming Language :: Python',
+    'Topic :: Scientific/Engineering',
+    'Topic :: Scientific/Engineering :: Mathematics',
+    'Topic :: Scientific/Engineering :: Physics',
+    'Programming Language :: Python :: 2',
+    'Programming Language :: Python :: 2.5',
+    'Programming Language :: Python :: 2.6',
+    'Programming Language :: Python :: 2.7',
+    'Programming Language :: Python :: 3',
+    'Programming Language :: Python :: 3.2',
+    ]
+
+long_description = '''SymPy is a Python library for symbolic mathematics. It aims
+to become a full-featured computer algebra system (CAS) while keeping the code
+as simple as possible in order to be comprehensible and easily extensible.
+SymPy is written entirely in Python and does not require any external libraries.'''
 
 setup(
-    name='Sphinx',
-    version=sphinx.__version__,
-    url='http://sphinx-doc.org/',
-    download_url='https://pypi.org/project/Sphinx/',
-    license='BSD',
-    author='Georg Brandl',
-    author_email='georg@python.org',
-    description='Python documentation generator',
-    long_description=long_desc,
-    long_description_content_type='text/x-rst',
-    project_urls={
-        "Code": "https://github.com/sphinx-doc/sphinx",
-        "Issue tracker": "https://github.com/sphinx-doc/sphinx/issues",
-    },
-    zip_safe=False,
-    classifiers=[
-        'Development Status :: 5 - Production/Stable',
-        'Environment :: Console',
-        'Environment :: Web Environment',
-        'Intended Audience :: Developers',
-        'Intended Audience :: Education',
-        'Intended Audience :: End Users/Desktop',
-        'Intended Audience :: Science/Research',
-        'Intended Audience :: System Administrators',
-        'License :: OSI Approved :: BSD License',
-        'Operating System :: OS Independent',
-        'Programming Language :: Python',
-        'Programming Language :: Python :: 3',
-        'Programming Language :: Python :: 3 :: Only',
-        'Programming Language :: Python :: 3.6',
-        'Programming Language :: Python :: 3.7',
-        'Programming Language :: Python :: 3.8',
-        'Programming Language :: Python :: 3.9',
-        'Programming Language :: Python :: Implementation :: CPython',
-        'Programming Language :: Python :: Implementation :: PyPy',
-        'Framework :: Setuptools Plugin',
-        'Framework :: Sphinx',
-        'Framework :: Sphinx :: Extension',
-        'Framework :: Sphinx :: Theme',
-        'Topic :: Documentation',
-        'Topic :: Documentation :: Sphinx',
-        'Topic :: Internet :: WWW/HTTP :: Site Management',
-        'Topic :: Printing',
-        'Topic :: Software Development',
-        'Topic :: Software Development :: Documentation',
-        'Topic :: Text Processing',
-        'Topic :: Text Processing :: General',
-        'Topic :: Text Processing :: Indexing',
-        'Topic :: Text Processing :: Markup',
-        'Topic :: Text Processing :: Markup :: HTML',
-        'Topic :: Text Processing :: Markup :: LaTeX',
-        'Topic :: Utilities',
-    ],
-    platforms='any',
-    packages=find_packages(exclude=['tests', 'utils']),
-    package_data = {
-        'sphinx': ['py.typed'],
-    },
-    include_package_data=True,
-    entry_points={
-        'console_scripts': [
-            'sphinx-build = sphinx.cmd.build:main',
-            'sphinx-quickstart = sphinx.cmd.quickstart:main',
-            'sphinx-apidoc = sphinx.ext.apidoc:main',
-            'sphinx-autogen = sphinx.ext.autosummary.generate:main',
-        ],
-        'distutils.commands': [
-            'build_sphinx = sphinx.setup_command:BuildDoc',
-        ],
-    },
-    python_requires=">=3.6",
-    install_requires=install_requires,
-    extras_require=extras_require,
-    cmdclass=cmdclass,
-)
+      name = 'sympy',
+      version = sympy.__version__,
+      description = 'Computer algebra system (CAS) in Python',
+      long_description = long_description,
+      author = 'SymPy development team',
+      author_email = 'sympy@googlegroups.com',
+      license = 'BSD',
+      keywords = "Math CAS",
+      url = 'http://code.google.com/p/sympy',
+      packages = ['sympy'] + modules + tests,
+      scripts = ['bin/isympy'],
+      ext_modules = [],
+      package_data = { 'sympy.utilities.mathml' : ['data/*.xsl'] },
+      data_files = [('share/man/man1', ['doc/man/isympy.1'])],
+      cmdclass    = {'test': test_sympy,
+                     'bench': run_benchmarks,
+                     'clean': clean,
+                     'audit' : audit,
+                     },
+      classifiers = classifiers,
+      )

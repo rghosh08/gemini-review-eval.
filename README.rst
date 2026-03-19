@@ -1,132 +1,155 @@
-========
- Sphinx
-========
+SymPy
+=====
 
-.. image:: https://img.shields.io/pypi/v/sphinx.svg
-   :target: https://pypi.org/project/Sphinx/
-   :alt: Package on PyPI
+A Python library for symbolic mathematics.
 
-.. image:: https://readthedocs.org/projects/sphinx/badge/?version=master
-   :target: http://www.sphinx-doc.org/
-   :alt: Documentation Status
+http://sympy.org/
 
-.. image:: https://travis-ci.org/sphinx-doc/sphinx.svg?branch=master
-   :target: https://travis-ci.org/sphinx-doc/sphinx
-   :alt: Build Status (Travis CI)
+See the AUTHORS file for the list of authors.
 
-.. image:: https://ci.appveyor.com/api/projects/status/github/sphinx-doc/sphinx?branch=master&svg=true
-   :target: https://ci.appveyor.com/project/sphinxdoc/sphinx
-   :alt: Build Status (AppVeyor)
+And many more people helped on the SymPy mailinglist, reported bugs, helped
+organize SymPy's participation in the Google Summer of Code, the Google Highly
+Open Participation Contest, wrote and blogged about SymPy...
 
-.. image:: https://circleci.com/gh/sphinx-doc/sphinx.svg?style=shield
-   :target: https://circleci.com/gh/sphinx-doc/sphinx
-   :alt: Build Status (CircleCI)
+License: New BSD License (see the LICENSE file for details)
+covers all files in the sympy repository unless stated otherwise.
 
-.. image:: https://codecov.io/gh/sphinx-doc/sphinx/branch/master/graph/badge.svg
-   :target: https://codecov.io/gh/sphinx-doc/sphinx
-   :alt: Code Coverage Status (Codecov)
+0. Download
+-----------
 
-.. image:: https://img.shields.io/badge/License-BSD%203--Clause-blue.svg
-   :target: https://opensource.org/licenses/BSD-3-Clause
-   :alt: BSD 3 Clause
+::
 
-.. image:: https://codetriage.com/sphinx-doc/sphinx/badges/users.svg
-   :target: https://codetriage.com/sphinx-doc/sphinx
-   :alt: Open Source Helpers badge
+    $ git clone git://github.com/sympy/sympy.git
 
-Sphinx is a tool that makes it easy to create intelligent and beautiful
-documentation for Python projects (or other documents consisting of multiple
-reStructuredText sources), written by Georg Brandl.  It was originally created
-for the new Python documentation, and has excellent facilities for Python
-project documentation, but C/C++ is supported as well, and more languages are
-planned.
+For other options (tarballs, debs, etc.), see the web page of SymPy.
 
-Sphinx uses reStructuredText as its markup language, and many of its strengths
-come from the power and straightforwardness of reStructuredText and its parsing
-and translating suite, the Docutils.
+1. Documentation and usage
+--------------------------
 
-Among its features are the following:
+Everything is at:
 
-* Output formats: HTML (including derivative formats such as HTML Help, Epub
-  and Qt Help), plain text, manual pages and LaTeX or direct PDF output
-  using rst2pdf
-* Extensive cross-references: semantic markup and automatic links
-  for functions, classes, glossary terms and similar pieces of information
-* Hierarchical structure: easy definition of a document tree, with automatic
-  links to siblings, parents and children
-* Automatic indices: general index as well as a module index
-* Code handling: automatic highlighting using the Pygments highlighter
-* Flexible HTML output using the Jinja 2 templating engine
-* Various extensions are available, e.g. for automatic testing of snippets
-  and inclusion of appropriately formatted docstrings
-* Setuptools integration
+http://docs.sympy.org/
 
-For more information, refer to the `the documentation`__.
+You can generate everything at the above site in your local copy of SymPy by::
 
-.. __: http://www.sphinx-doc.org/
+    $ cd doc
+    $ make html
+    $ epiphany _build/html/index.html # Or your preferred web browser
 
-Installation
-============
+If you don't want to read that, here is a short usage:
 
-Sphinx is published on `PyPI`__ and can be installed from there::
+From this directory, start python and::
 
-   pip install -U sphinx
+    >>> from sympy import Symbol, cos
+    >>> x = Symbol('x')
+    >>> e = 1/cos(x)
+    >>> print e.series(x, 0, 10)
+    1 + (1/2)*x**2 + (5/24)*x**4 + (61/720)*x**6 + (277/8064)*x**8 + O(x**10)
 
-We also publish beta releases::
+SymPy also comes with a console that is a simple wrapper around the
+classic python console (or ipython when available) that loads the
+sympy namespace and executes some common commands for you.
 
-   pip install -U --pre sphinx
+To start it, issue::
 
-If you wish to install `Sphinx` for development purposes, refer to `the
-contributors guide`__.
+    $ bin/isympy
 
-__ https://pypi.org/project/Sphinx/
-__ http://www.sphinx-doc.org/en/master/internals/contributing.html
+from this directory if SymPy is not installed or simply::
 
-Documentation
-=============
+    $ isympy
 
-Documentation is available from `sphinx-doc.org`__.
+if SymPy is installed somewhere in your ``PATH``.
 
-__ http://www.sphinx-doc.org/
+3. Installation
+---------------
 
-Get in touch
-============
+To install SymPy, simply run::
 
-- Report bugs, suggest features or view the source code `on GitHub`_.
-- For less well defined questions or ideas, use the `mailing list`_.
+    $ python setup.py install
 
-.. _on GitHub: https://github.com/sphinx-doc/sphinx
-.. _mailing list: https://groups.google.com/forum/#!forum/sphinx-users
+If you install it system-wide, you may need to prefix the previous command with ``sudo``::
 
-Please adhere to our `code of conduct`__.
+    $ sudo python setup.py install
 
-__ http://www.sphinx-doc.org/en/master/code_of_conduct.html
+4. Tests
+--------
 
-Testing
-=======
+To execute all tests, run::
 
-Continuous testing is provided by `Travis`__ (for unit tests and style checks
-on Linux), `AppVeyor`__ (for unit tests on Windows), and `CircleCI`__ (for
-large processes like TeX compilation).
+    $./setup.py test
 
-For information on running tests locally, refer to `the contributors guide`__.
+in the current directory.
 
-__ https://travis-ci.org/sphinx-doc/sphinx
-__ https://ci.appveyor.com/project/sphinxdoc/sphinx
-__ https://circleci.com/gh/sphinx-doc/sphinx
-__ http://www.sphinx-doc.org/en/master/internals/contributing.html
+For more fine-grained running of tests, use ``bin/test`` or respectively
+``bin/doctest``. The master branch is automatically tested by Travis CI,
+the results can be seen here:
 
-Contributing
-============
+.. image:: https://secure.travis-ci.org/sympy/sympy.png?branch=master
+    :target: http://travis-ci.org/sympy/sympy
 
-Refer to `the contributors guide`__.
+To test pull requests, use `sympy-bot <https://github.com/sympy/sympy-bot>`_.
 
-__ http://www.sphinx-doc.org/en/master/internals/contributing.html
+5. Usage in Python 3
+-------------------
 
-Release signatures
-==================
+SymPy also supports Python 3. Currently, this is implemented by maintaining a
+Python 2 compatible codebase and running our own 2to3 script on it. Run it with::
 
-Releases are signed with following keys:
+    $ bin/use2to3
 
-* `498D6B9E <https://pgp.mit.edu/pks/lookup?op=vindex&search=0x102C2C17498D6B9E>`_
-* `5EBA0E07 <https://pgp.mit.edu/pks/lookup?op=vindex&search=0x1425F8CE5EBA0E07>`_
+When ran, it will create a new directory, py3k-sympy, which holds a Python 3
+compatible version of the code. SymPy can then be used normally with Python 3
+from that directory (installation, interactive shell, etc.).
+
+6. Clean
+--------
+
+To clean everything (thus getting the same tree as in the repository)::
+
+    $./setup.py clean
+
+7. Brief History
+----------------
+
+SymPy was started by Ondrej Certik in 2005, he wrote some code during the
+summer, then he wrote some more code during the summer 2006. In February 2007,
+Fabian Pedregosa joined the project and helped fixed many things, contributed
+documentation and made it alive again. 5 students (Mateusz Paprocki, Brian
+Jorgensen, Jason Gedge, Robert Schwarz and Chris Wu) improved SymPy incredibly
+during the summer 2007 as part of the Google Summer of Code. Pearu Peterson
+joined the development during the summer 2007 and he has made SymPy much more
+competitive by rewriting the core from scratch, that has made it from 10x to
+100x faster. Jurjen N.E. Bos has contributed pretty printing and other patches.
+Fredrik Johansson has wrote mpmath and contributed a lot of patches. Since
+then, a lot more people have joined the development and some people have also
+left. You can see the full list in doc/src/aboutus.rst, or online at:
+
+http://docs.sympy.org/aboutus.html#sympy-development-team
+
+For people that don't want to be listed there, see the git history.
+
+
+8. Citation
+-----------
+
+To cite SymPy in publications use::
+
+    SymPy Development Team (2012). SymPy: Python library for symbolic mathematics
+    URL http://www.sympy.org.
+
+A BibTeX entry for LaTeX users is::
+
+    @Manual{,
+    title = {SymPy: Python library for symbolic mathematics},
+    author = {{SymPy Development Team}},
+    year = {2012},
+    url = {http://www.sympy.org},
+    }
+
+SymPy is BSD licensed, so you are free to use it whatever you like, be it
+academic, commercial, creating forks or derivatives, as long as you copy the BSD
+statement if you redistribute it (see the LICENSE file for details).
+That said, although not required by the SymPy license, if it is convenient for
+you, please cite SymPy when using it in your work and also consider
+contributing all your changes back, so that we can incorporate it and all of us
+will benefit in the end.
