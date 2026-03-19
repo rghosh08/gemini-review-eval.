@@ -2,9 +2,7 @@
 The :mod:`sklearn.mixture` module implements mixture modeling algorithms.
 """
 
-from .gaussian_mixture import GaussianMixture
-from .bayesian_mixture import BayesianGaussianMixture
-
-
-__all__ = ['GaussianMixture',
-           'BayesianGaussianMixture']
+from .gmm import normalize, sample_gaussian, lmvnpdf
+from .gmm import GMM, _distribute_covar_matrix_to_match_cvtype
+from .gmm import _validate_covars
+from .dpgmm import DPGMM, VBGMM

@@ -14,27 +14,24 @@ a BayesianRidge as supervised estimator.
 """
 
 # Author: Alexandre Gramfort <alexandre.gramfort@inria.fr>
-# License: BSD 3 clause
+# License: BSD Style.
 
-print(__doc__)
-
-import shutil
-import tempfile
+print __doc__
 
 import numpy as np
-import matplotlib.pyplot as plt
+import pylab as pl
 from scipy import linalg, ndimage
 
 from sklearn.feature_extraction.image import grid_to_graph
 from sklearn import feature_selection
-from sklearn.cluster import FeatureAgglomeration
+from sklearn.cluster import WardAgglomeration
 from sklearn.linear_model import BayesianRidge
 from sklearn.pipeline import Pipeline
-from sklearn.utils import Memory
-from sklearn.model_selection import GridSearchCV
-from sklearn.model_selection import KFold
+from sklearn.grid_search import GridSearchCV
+from sklearn.externals.joblib import Memory
+from sklearn.cross_validation import KFold
 
-# #############################################################################
+###############################################################################
 # Generate data
 n_samples = 200
 size = 40  # image size
@@ -58,17 +55,16 @@ noise = np.random.randn(y.shape[0])
 noise_coef = (linalg.norm(y, 2) / np.exp(snr / 20.)) / linalg.norm(noise, 2)
 y += noise_coef * noise  # add noise
 
-# #############################################################################
+###############################################################################
 # Compute the coefs of a Bayesian Ridge with GridSearch
-cv = KFold(2)  # cross-validation generator for model selection
+cv = KFold(len(y), 2)  # cross-validation generator for model selection
 ridge = BayesianRidge()
-cachedir = tempfile.mkdtemp()
-mem = Memory(cachedir=cachedir, verbose=1)
+mem = Memory(cachedir='.', verbose=1)
 
 # Ward agglomeration followed by BayesianRidge
-connectivity = grid_to_graph(n_x=size, n_y=size)
-ward = FeatureAgglomeration(n_clusters=10, connectivity=connectivity,
-                            memory=mem)
+A = grid_to_graph(n_x=size, n_y=size)
+ward = WardAgglomeration(n_clusters=10, connectivity=A, memory=mem,
+                         n_components=1)
 clf = Pipeline([('ward', ward), ('ridge', ridge)])
 # Select the optimal number of parcels with grid search
 clf = GridSearchCV(clf, {'ward__n_clusters': [10, 20, 30]}, n_jobs=1, cv=cv)
@@ -85,24 +81,21 @@ clf = Pipeline([('anova', anova), ('ridge', ridge)])
 clf = GridSearchCV(clf, {'anova__percentile': [5, 10, 20]}, cv=cv)
 clf.fit(X, y)  # set the best parameters
 coef_ = clf.best_estimator_.steps[-1][1].coef_
-coef_ = clf.best_estimator_.steps[0][1].inverse_transform(coef_.reshape(1, -1))
+coef_ = clf.best_estimator_.steps[0][1].inverse_transform(coef_)
 coef_selection_ = coef_.reshape(size, size)
 
-# #############################################################################
+###############################################################################
 # Inverse the transformation to plot the results on an image
-plt.close('all')
-plt.figure(figsize=(7.3, 2.7))
-plt.subplot(1, 3, 1)
-plt.imshow(coef, interpolation="nearest", cmap=plt.cm.RdBu_r)
-plt.title("True weights")
-plt.subplot(1, 3, 2)
-plt.imshow(coef_selection_, interpolation="nearest", cmap=plt.cm.RdBu_r)
-plt.title("Feature Selection")
-plt.subplot(1, 3, 3)
-plt.imshow(coef_agglomeration_, interpolation="nearest", cmap=plt.cm.RdBu_r)
-plt.title("Feature Agglomeration")
-plt.subplots_adjust(0.04, 0.0, 0.98, 0.94, 0.16, 0.26)
-plt.show()
-
-# Attempt to remove the temporary cachedir, but don't worry if it fails
-shutil.rmtree(cachedir, ignore_errors=True)
+pl.close('all')
+pl.figure(figsize=(7.3, 2.7))
+pl.subplot(1, 3, 1)
+pl.imshow(coef, interpolation="nearest", cmap=pl.cm.RdBu_r)
+pl.title("True weights")
+pl.subplot(1, 3, 2)
+pl.imshow(coef_selection_, interpolation="nearest", cmap=pl.cm.RdBu_r)
+pl.title("Feature Selection")
+pl.subplot(1, 3, 3)
+pl.imshow(coef_agglomeration_, interpolation="nearest", cmap=pl.cm.RdBu_r)
+pl.title("Feature Agglomeration")
+pl.subplots_adjust(0.04, 0.0, 0.98, 0.94, 0.16, 0.26)
+pl.show()

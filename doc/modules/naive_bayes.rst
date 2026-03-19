@@ -8,18 +8,17 @@ Naive Bayes
 
 
 Naive Bayes methods are a set of supervised learning algorithms
-based on applying Bayes' theorem with the "naive" assumption of
-conditional independence between every pair of features given the
-value of the class variable. Bayes' theorem states the following
-relationship, given class variable :math:`y` and dependent feature
-vector :math:`x_1` through :math:`x_n`, :
+based on applying Bayes' theorem with the "naive" assumption of independence
+between every pair of features. Given a class variable :math:`y` and a
+dependent feature vector :math:`x_1` through :math:`x_n`,
+Bayes' theorem states the following relationship:
 
 .. math::
 
    P(y \mid x_1, \dots, x_n) = \frac{P(y) P(x_1, \dots x_n \mid y)}
                                     {P(x_1, \dots, x_n)}
 
-Using the naive conditional independence assumption that
+Using the naive independence assumption that
 
 .. math::
 
@@ -48,14 +47,14 @@ and we can use Maximum A Posteriori (MAP) estimation to estimate
 the former is then the relative frequency of class :math:`y`
 in the training set.
 
-The different naive Bayes classifiers differ mainly by the assumptions they
-make regarding the distribution of :math:`P(x_i \mid y)`.
+The different Naive Bayes classifiers differ mainly by the assumptions they make
+regarding the distribution of :math:`P(x_i \mid y)`.
 
-In spite of their apparently over-simplified assumptions, naive Bayes
+In spite of their apparently over-simplified assumptions, Naive Bayes
 classifiers have worked quite well in many real-world situations, famously
-document classification and spam filtering. They require a small amount
+document classification and spam filtering. They requires a small amount
 of training data to estimate the necessary parameters. (For theoretical
-reasons why naive Bayes works well, and on which types of data it does, see
+reasons why Naive Bayes works well, and on which types of data it does, see
 the references below.)
 
 Naive Bayes learners and classifiers can be extremely fast compared to more
@@ -65,17 +64,16 @@ distribution can be independently estimated as a one dimensional distribution.
 This in turn helps to alleviate problems stemming from the curse of
 dimensionality.
 
-On the flip side, although naive Bayes is known as a decent classifier,
+On the flip side, although Naive Bayes is known as a decent classifier,
 it is known to be a bad estimator, so the probability outputs from
 ``predict_proba`` are not to be taken too seriously.
 
 .. topic:: References:
 
  * H. Zhang (2004). `The optimality of Naive Bayes.
-   <http://www.cs.unb.ca/~hzhang/publications/FLAIRS04ZhangH.pdf>`_
+   <http://www.cs.unb.ca/profs/hzhang/publications/FLAIRS04ZhangH.pdf>`_
    Proc. FLAIRS.
 
-.. _gaussian_naive_bayes:
 
 Gaussian Naive Bayes
 --------------------
@@ -85,7 +83,7 @@ classification. The likelihood of the features is assumed to be Gaussian:
 
 .. math::
 
-   P(x_i \mid y) &= \frac{1}{\sqrt{2\pi\sigma^2_y}} \exp\left(-\frac{(x_i - \mu_y)^2}{2\sigma^2_y}\right)
+   P(x_i \mid y) &= \frac{1}{\sqrt{2\pi\sigma^2_y}} \exp\left(-\frac{ (x_i - \mu_y)^2}{2\pi\sigma^2_y}\right)
 
 The parameters :math:`\sigma_y` and :math:`\mu_y`
 are estimated using maximum likelihood.
@@ -95,17 +93,16 @@ are estimated using maximum likelihood.
     >>> from sklearn.naive_bayes import GaussianNB
     >>> gnb = GaussianNB()
     >>> y_pred = gnb.fit(iris.data, iris.target).predict(iris.data)
-    >>> print("Number of mislabeled points out of a total %d points : %d"
-    ...       % (iris.data.shape[0],(iris.target != y_pred).sum()))
-    Number of mislabeled points out of a total 150 points : 6
+    >>> print "Number of mislabeled points : %d" % (iris.target != y_pred).sum()
+    Number of mislabeled points : 6
 
 .. _multinomial_naive_bayes:
 
 Multinomial Naive Bayes
 -----------------------
 
-:class:`MultinomialNB` implements the naive Bayes algorithm for multinomially
-distributed data, and is one of the two classic naive Bayes variants used in
+:class:`MultinomialNB` implements the Naive Bayes algorithm for multinomially
+distributed data, and is one of the two classic Naive Bayes variants used in
 text classification (where the data are typically represented as word vector
 counts, although tf-idf vectors are also known to work well in practice).
 The distribution is parametrized by vectors
@@ -134,68 +131,25 @@ in further computations.
 Setting :math:`\alpha = 1` is called Laplace smoothing,
 while :math:`\alpha < 1` is called Lidstone smoothing.
 
-.. _complement_naive_bayes:
-
-Complement Naive Bayes
-----------------------
-
-:class:`ComplementNB` implements the complement naive Bayes (CNB) algorithm.
-CNB is an adaptation of the standard multinomial naive Bayes (MNB) algorithm
-that is particularly suited for imbalanced data sets. Specifically, CNB uses
-statistics from the *complement* of each class to compute the model's weights.
-The inventors of CNB show empirically that the parameter estimates for CNB are
-more stable than those for MNB. Further, CNB regularly outperforms MNB (often
-by a considerable margin) on text classification tasks. The procedure for
-calculating the weights is as follows:
-
-.. math::
-
-    \hat{\theta}_{ci} = \frac{\alpha_i + \sum_{j:y_j \neq c} d_{ij}}
-                             {\alpha + \sum_{j:y_j \neq c} \sum_{k} d_{kj}}
-
-    w_{ci} = \log \hat{\theta}_{ci}
-
-    w_{ci} = \frac{w_{ci}}{\sum_{j} |w_{cj}|}
-
-where the summations are over all documents :math:`j` not in class :math:`c`,
-:math:`d_{ij}` is either the count or tf-idf value of term :math:`i` in document
-:math:`j`, :math:`\alpha_i` is a smoothing hyperparameter like that found in
-MNB, and :math:`\alpha = \sum_{i} \alpha_i`. The second normalization addresses
-the tendency for longer documents to dominate parameter estimates in MNB. The
-classification rule is:
-
-.. math::
-
-    \hat{c} = \arg\min_c \sum_{i} t_i w_{ci}
-
-i.e., a document is assigned to the class that is the *poorest* complement
-match.
-
-.. topic:: References:
-
- * Rennie, J. D., Shih, L., Teevan, J., & Karger, D. R. (2003).
-   `Tackling the poor assumptions of naive bayes text classifiers.
-   <http://people.csail.mit.edu/jrennie/papers/icml03-nb.pdf>`_
-   In ICML (Vol. 3, pp. 616-623).
 
 .. _bernoulli_naive_bayes:
 
 Bernoulli Naive Bayes
 ---------------------
 
-:class:`BernoulliNB` implements the naive Bayes training and classification
+:class:`BernoulliNB` implements the Naive Bayes training and classification
 algorithms for data that is distributed according to multivariate Bernoulli
 distributions; i.e., there may be multiple features but each one is assumed
 to be a binary-valued (Bernoulli, boolean) variable.
 Therefore, this class requires samples to be represented as binary-valued
 feature vectors; if handed any other kind of data, a ``BernoulliNB`` instance
-may binarize its input (depending on the ``binarize`` parameter).
+may binarizes its input (depending on the ``binarize`` parameter).
 
-The decision rule for Bernoulli naive Bayes is based on
+The decision rule for Bernoulli Naive Bayes is based on
 
 .. math::
 
-    P(x_i \mid y) = P(i \mid y) x_i + (1 - P(i \mid y)) (1 - x_i)
+    P(x_i \mid y) = P(i \mid y) x_i \times (1 - P(i \mid y)) (1 - x_i)
 
 which differs from multinomial NB's rule
 in that it explicitly penalizes the non-occurrence of a feature :math:`i`
@@ -222,26 +176,3 @@ It is advisable to evaluate both models, if time permits.
    <http://citeseerx.ist.psu.edu/viewdoc/summary?doi=10.1.1.61.5542>`_
    3rd Conf. on Email and Anti-Spam (CEAS).
 
-
-Out-of-core naive Bayes model fitting
--------------------------------------
-
-Naive Bayes models can be used to tackle large scale classification problems
-for which the full training set might not fit in memory. To handle this case,
-:class:`MultinomialNB`, :class:`BernoulliNB`, and :class:`GaussianNB`
-expose a ``partial_fit`` method that can be used
-incrementally as done with other classifiers as demonstrated in
-:ref:`sphx_glr_auto_examples_applications_plot_out_of_core_classification.py`. All naive Bayes
-classifiers support sample weighting.
-
-Contrary to the ``fit`` method, the first call to ``partial_fit`` needs to be
-passed the list of all the expected class labels.
-
-For an overview of available strategies in scikit-learn, see also the
-:ref:`out-of-core learning <scaling_strategies>` documentation.
-
-.. note::
-
-   The ``partial_fit`` method call of naive Bayes models introduces some
-   computational overhead. It is recommended to use data chunk sizes that are as
-   large as possible, that is as the available RAM allows.

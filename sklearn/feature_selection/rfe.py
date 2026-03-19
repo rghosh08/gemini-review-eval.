@@ -2,62 +2,42 @@
 #          Vincent Michel <vincent.michel@inria.fr>
 #          Gilles Louppe <g.louppe@gmail.com>
 #
-# License: BSD 3 clause
+# License: BSD Style.
 
 """Recursive feature elimination for feature ranking"""
 
 import numpy as np
-from ..utils import check_X_y, safe_sqr
-from ..utils.metaestimators import if_delegate_has_method
-from ..utils.metaestimators import _safe_split
-from ..utils.validation import check_is_fitted
 from ..base import BaseEstimator
-from ..base import MetaEstimatorMixin
 from ..base import clone
 from ..base import is_classifier
-from ..utils import Parallel, delayed
-from ..model_selection import check_cv
-from ..model_selection._validation import _score
-from ..metrics.scorer import check_scoring
-from .base import SelectorMixin
+from ..cross_validation import check_cv
 
 
-def _rfe_single_fit(rfe, estimator, X, y, train, test, scorer):
-    """
-    Return the score for a fit across one fold.
-    """
-    X_train, y_train = _safe_split(estimator, X, y, train)
-    X_test, y_test = _safe_split(estimator, X, y, test, train)
-    return rfe._fit(
-        X_train, y_train, lambda estimator, features:
-        _score(estimator, X_test[:, features], y_test, scorer)).scores_
-
-
-class RFE(BaseEstimator, MetaEstimatorMixin, SelectorMixin):
+class RFE(BaseEstimator):
     """Feature ranking with recursive feature elimination.
 
     Given an external estimator that assigns weights to features (e.g., the
     coefficients of a linear model), the goal of recursive feature elimination
     (RFE) is to select features by recursively considering smaller and smaller
-    sets of features. First, the estimator is trained on the initial set of
-    features and the importance of each feature is obtained either through a
-    ``coef_`` attribute or through a ``feature_importances_`` attribute.
-    Then, the least important features are pruned from current set of features.
+    sets of features.  First, the estimator is trained on the initial set of
+    features and weights are assigned to each one of them. Then, features whose
+    absolute weights are the smallest are pruned from the current set features.
     That procedure is recursively repeated on the pruned set until the desired
     number of features to select is eventually reached.
-
-    Read more in the :ref:`User Guide <rfe>`.
 
     Parameters
     ----------
     estimator : object
-        A supervised learning estimator with a ``fit`` method that provides
-        information about feature importance either through a ``coef_``
-        attribute or through a ``feature_importances_`` attribute.
+        A supervised learning estimator with a `fit` method that updates a
+        `coef_` attribute that holds the fitted parameters. Important features
+        must correspond to high absolute values in the `coef_` array.
 
-    n_features_to_select : int or None (default=None)
-        The number of features to select. If `None`, half of the features
-        are selected.
+        For instance, this is the case for most supervised learning
+        algorithms such as Support Vector Classifiers and Generalized
+        Linear Models from the `svm` and `linear_model` modules.
+
+    n_features_to_select : int
+        The number of features to select.
 
     step : int or float, optional (default=1)
         If greater than or equal to 1, then `step` corresponds to the (integer)
@@ -65,24 +45,18 @@ class RFE(BaseEstimator, MetaEstimatorMixin, SelectorMixin):
         If within (0.0, 1.0), then `step` corresponds to the percentage
         (rounded down) of features to remove at each iteration.
 
-    verbose : int, default=0
-        Controls verbosity of output.
-
     Attributes
     ----------
-    n_features_ : int
+    `n_features_` : int
         The number of selected features.
 
-    support_ : array of shape [n_features]
+    `support_` : array of shape [n_features]
         The mask of selected features.
 
-    ranking_ : array of shape [n_features]
-        The feature ranking, such that ``ranking_[i]`` corresponds to the
-        ranking position of the i-th feature. Selected (i.e., estimated
+    `ranking_` : array of shape [n_features]
+        The feature ranking, such that `ranking_[i]` corresponds to the \
+        ranking position of the i-th feature. Selected (i.e., estimated \
         best) features are assigned rank 1.
-
-    estimator_ : object
-        The external estimator fit on the reduced dataset.
 
     Examples
     --------
@@ -97,33 +71,23 @@ class RFE(BaseEstimator, MetaEstimatorMixin, SelectorMixin):
     >>> selector = RFE(estimator, 5, step=1)
     >>> selector = selector.fit(X, y)
     >>> selector.support_ # doctest: +NORMALIZE_WHITESPACE
-    array([ True,  True,  True,  True,  True, False, False, False, False,
-           False])
+    array([ True,  True,  True,  True,  True,
+            False, False, False, False, False], dtype=bool)
     >>> selector.ranking_
     array([1, 1, 1, 1, 1, 6, 4, 3, 2, 5])
 
-    See also
-    --------
-    RFECV : Recursive feature elimination with built-in cross-validated
-        selection of the best number of features
-
-    References
-    ----------
+    Notes
+    -----
+    **References**:
 
     .. [1] Guyon, I., Weston, J., Barnhill, S., & Vapnik, V., "Gene selection
            for cancer classification using support vector machines",
            Mach. Learn., 46(1-3), 389--422, 2002.
     """
-    def __init__(self, estimator, n_features_to_select=None, step=1,
-                 verbose=0):
+    def __init__(self, estimator, n_features_to_select, step=1):
         self.estimator = estimator
         self.n_features_to_select = n_features_to_select
         self.step = step
-        self.verbose = verbose
-
-    @property
-    def _estimator_type(self):
-        return self.estimator._estimator_type
 
     def fit(self, X, y):
         """Fit the RFE model and then the underlying estimator on the selected
@@ -131,30 +95,17 @@ class RFE(BaseEstimator, MetaEstimatorMixin, SelectorMixin):
 
         Parameters
         ----------
-        X : {array-like, sparse matrix}, shape = [n_samples, n_features]
+        X : array of shape [n_samples, n_features]
             The training input samples.
 
-        y : array-like, shape = [n_samples]
+        y : array of shape [n_samples]
             The target values.
         """
-        return self._fit(X, y)
-
-    def _fit(self, X, y, step_score=None):
-        # Parameter step_score controls the calculation of self.scores_
-        # step_score is not exposed to users
-        # and is used when implementing RFECV
-        # self.scores_ will not be calculated when calling _fit through fit
-
-        X, y = check_X_y(X, y, "csc")
         # Initialization
         n_features = X.shape[1]
-        if self.n_features_to_select is None:
-            n_features_to_select = n_features // 2
-        else:
-            n_features_to_select = self.n_features_to_select
 
         if 0.0 < self.step < 1.0:
-            step = int(max(1, self.step * n_features))
+            step = int(self.step * n_features)
         else:
             step = int(self.step)
         if step <= 0:
@@ -163,66 +114,33 @@ class RFE(BaseEstimator, MetaEstimatorMixin, SelectorMixin):
         support_ = np.ones(n_features, dtype=np.bool)
         ranking_ = np.ones(n_features, dtype=np.int)
 
-        if step_score:
-            self.scores_ = []
-
         # Elimination
-        while np.sum(support_) > n_features_to_select:
+        while np.sum(support_) > self.n_features_to_select:
             # Remaining features
             features = np.arange(n_features)[support_]
 
             # Rank the remaining features
             estimator = clone(self.estimator)
-            if self.verbose > 0:
-                print("Fitting estimator with %d features." % np.sum(support_))
-
             estimator.fit(X[:, features], y)
 
-            # Get coefs
-            if hasattr(estimator, 'coef_'):
-                coefs = estimator.coef_
+            if estimator.coef_.ndim > 1:
+                ranks = np.argsort(np.sum(estimator.coef_ ** 2, axis=0))
             else:
-                coefs = getattr(estimator, 'feature_importances_', None)
-            if coefs is None:
-                raise RuntimeError('The classifier does not expose '
-                                   '"coef_" or "feature_importances_" '
-                                   'attributes')
-
-            # Get ranks
-            if coefs.ndim > 1:
-                ranks = np.argsort(safe_sqr(coefs).sum(axis=0))
-            else:
-                ranks = np.argsort(safe_sqr(coefs))
-
-            # for sparse case ranks is matrix
-            ranks = np.ravel(ranks)
+                ranks = np.argsort(estimator.coef_ ** 2)
 
             # Eliminate the worse features
-            threshold = min(step, np.sum(support_) - n_features_to_select)
-
-            # Compute step score on the previous selection iteration
-            # because 'estimator' must use features
-            # that have not been eliminated yet
-            if step_score:
-                self.scores_.append(step_score(estimator, features))
+            threshold = min(step, np.sum(support_) - self.n_features_to_select)
             support_[features[ranks][:threshold]] = False
             ranking_[np.logical_not(support_)] += 1
 
         # Set final attributes
-        features = np.arange(n_features)[support_]
-        self.estimator_ = clone(self.estimator)
-        self.estimator_.fit(X[:, features], y)
-
-        # Compute step score when only n_features_to_select features left
-        if step_score:
-            self.scores_.append(step_score(self.estimator_, features))
+        self.estimator.fit(X[:, support_], y)
         self.n_features_ = support_.sum()
         self.support_ = support_
         self.ranking_ = ranking_
 
         return self
 
-    @if_delegate_has_method(delegate='estimator')
     def predict(self, X):
         """Reduce X to the selected features and then predict using the
            underlying estimator.
@@ -237,10 +155,8 @@ class RFE(BaseEstimator, MetaEstimatorMixin, SelectorMixin):
         y : array of shape [n_samples]
             The predicted target values.
         """
-        check_is_fitted(self, 'estimator_')
-        return self.estimator_.predict(self.transform(X))
+        return self.estimator.predict(X[:, self.support_])
 
-    @if_delegate_has_method(delegate='estimator')
     def score(self, X, y):
         """Reduce X to the selected features and then return the score of the
            underlying estimator.
@@ -253,41 +169,39 @@ class RFE(BaseEstimator, MetaEstimatorMixin, SelectorMixin):
         y : array of shape [n_samples]
             The target values.
         """
-        check_is_fitted(self, 'estimator_')
-        return self.estimator_.score(self.transform(X), y)
+        return self.estimator.score(X[:, self.support_], y)
 
-    def _get_support_mask(self):
-        check_is_fitted(self, 'support_')
-        return self.support_
+    def transform(self, X):
+        """Reduce X to the selected features during the elimination.
 
-    @if_delegate_has_method(delegate='estimator')
-    def decision_function(self, X):
-        check_is_fitted(self, 'estimator_')
-        return self.estimator_.decision_function(self.transform(X))
+        Parameters
+        ----------
+        X : array of shape [n_samples, n_features]
+            The input samples.
 
-    @if_delegate_has_method(delegate='estimator')
-    def predict_proba(self, X):
-        check_is_fitted(self, 'estimator_')
-        return self.estimator_.predict_proba(self.transform(X))
-
-    @if_delegate_has_method(delegate='estimator')
-    def predict_log_proba(self, X):
-        check_is_fitted(self, 'estimator_')
-        return self.estimator_.predict_log_proba(self.transform(X))
+        Returns
+        -------
+        X_r : array of shape [n_samples, n_selected_features]
+            The input samples with only the features selected during the \
+            elimination.
+        """
+        return X[:, self.support_]
 
 
-class RFECV(RFE, MetaEstimatorMixin):
+class RFECV(RFE):
     """Feature ranking with recursive feature elimination and cross-validated
-    selection of the best number of features.
-
-    Read more in the :ref:`User Guide <rfe>`.
+       selection of the best number of features.
 
     Parameters
     ----------
     estimator : object
-        A supervised learning estimator with a ``fit`` method that provides
-        information about feature importance either through a ``coef_``
-        attribute or through a ``feature_importances_`` attribute.
+        A supervised learning estimator with a `fit` method that updates a
+        `coef_` attribute that holds the fitted parameters. Important features
+        must correspond to high absolute values in the `coef_` array.
+
+        For instance, this is the case for most supervised learning
+        algorithms such as Support Vector Classifiers and Generalized
+        Linear Models from the `svm` and `linear_model` modules.
 
     step : int or float, optional (default=1)
         If greater than or equal to 1, then `step` corresponds to the (integer)
@@ -295,63 +209,34 @@ class RFECV(RFE, MetaEstimatorMixin):
         If within (0.0, 1.0), then `step` corresponds to the percentage
         (rounded down) of features to remove at each iteration.
 
-    cv : int, cross-validation generator or an iterable, optional
-        Determines the cross-validation splitting strategy.
-        Possible inputs for cv are:
+    cv : int or cross-validation generator, optional (default=None)
+        If int, it is the number of folds.
+        If None, 3-fold cross-validation is performed by default.
+        Specific cross-validation objects can also be passed, see
+        `scikits.learn.cross_validation module` for details.
 
-        - None, to use the default 3-fold cross-validation,
-        - integer, to specify the number of folds.
-        - An object to be used as a cross-validation generator.
-        - An iterable yielding train/test splits.
-
-        For integer/None inputs, if ``y`` is binary or multiclass,
-        :class:`sklearn.model_selection.StratifiedKFold` is used. If the
-        estimator is a classifier or if ``y`` is neither binary nor multiclass,
-        :class:`sklearn.model_selection.KFold` is used.
-
-        Refer :ref:`User Guide <cross_validation>` for the various
-        cross-validation strategies that can be used here.
-
-    scoring : string, callable or None, optional, default: None
-        A string (see model evaluation documentation) or
-        a scorer callable object / function with signature
-        ``scorer(estimator, X, y)``.
-
-    verbose : int, default=0
-        Controls verbosity of output.
-
-    n_jobs : int, default 1
-        Number of cores to run in parallel while fitting across folds.
-        Defaults to 1 core. If `n_jobs=-1`, then number of jobs is set
-        to number of cores.
+    loss_function : function, optional (default=None)
+        The loss function to minimize by cross-validation. If None, then the
+        score function of the estimator is maximized.
 
     Attributes
     ----------
-    n_features_ : int
+    `n_features_` : int
         The number of selected features with cross-validation.
-
-    support_ : array of shape [n_features]
+    `support_` : array of shape [n_features]
         The mask of selected features.
 
-    ranking_ : array of shape [n_features]
+    `ranking_` : array of shape [n_features]
         The feature ranking, such that `ranking_[i]`
         corresponds to the ranking
         position of the i-th feature.
         Selected (i.e., estimated best)
         features are assigned rank 1.
 
-    grid_scores_ : array of shape [n_subsets_of_features]
+    `cv_scores_` : array of shape [n_subsets_of_features]
         The cross-validation scores such that
-        ``grid_scores_[i]`` corresponds to
+        `cv_scores_[i]` corresponds to
         the CV score of the i-th subset of features.
-
-    estimator_ : object
-        The external estimator fit on the reduced dataset.
-
-    Notes
-    -----
-    The size of ``grid_scores_`` is equal to ceil((n_features - 1) / step) + 1,
-    where step is the number of features removed at each iteration.
 
     Examples
     --------
@@ -366,111 +251,100 @@ class RFECV(RFE, MetaEstimatorMixin):
     >>> selector = RFECV(estimator, step=1, cv=5)
     >>> selector = selector.fit(X, y)
     >>> selector.support_ # doctest: +NORMALIZE_WHITESPACE
-    array([ True,  True,  True,  True,  True, False, False, False, False,
-           False])
+    array([ True,  True,  True,  True,  True,
+            False, False, False, False, False], dtype=bool)
     >>> selector.ranking_
     array([1, 1, 1, 1, 1, 6, 4, 3, 2, 5])
 
-    See also
-    --------
-    RFE : Recursive feature elimination
-
-    References
-    ----------
+    Notes
+    -----
+    **References**:
 
     .. [1] Guyon, I., Weston, J., Barnhill, S., & Vapnik, V., "Gene selection
            for cancer classification using support vector machines",
            Mach. Learn., 46(1-3), 389--422, 2002.
     """
-    def __init__(self, estimator, step=1, cv=None, scoring=None, verbose=0,
-                 n_jobs=1):
+    def __init__(self, estimator, step=1, cv=None, loss_func=None):
         self.estimator = estimator
-        self.step = step
+        self.step = 1
         self.cv = cv
-        self.scoring = scoring
-        self.verbose = verbose
-        self.n_jobs = n_jobs
+        self.loss_func = loss_func
 
-    def fit(self, X, y, groups=None):
+    def fit(self, X, y):
         """Fit the RFE model and automatically tune the number of selected
            features.
 
         Parameters
         ----------
-        X : {array-like, sparse matrix}, shape = [n_samples, n_features]
+        X : array of shape [n_samples, n_features]
             Training vector, where `n_samples` is the number of samples and
             `n_features` is the total number of features.
 
-        y : array-like, shape = [n_samples]
+        y : array of shape [n_samples]
             Target values (integers for classification, real numbers for
             regression).
-
-        groups : array-like, shape = [n_samples], optional
-            Group labels for the samples used while splitting the dataset into
-            train/test set.
         """
-        X, y = check_X_y(X, y, "csr")
-
         # Initialization
-        cv = check_cv(self.cv, y, is_classifier(self.estimator))
-        scorer = check_scoring(self.estimator, scoring=self.scoring)
-        n_features = X.shape[1]
-        n_features_to_select = 1
-
-        if 0.0 < self.step < 1.0:
-            step = int(max(1, self.step * n_features))
-        else:
-            step = int(self.step)
-        if step <= 0:
-            raise ValueError("Step must be >0")
-
         rfe = RFE(estimator=self.estimator,
-                  n_features_to_select=n_features_to_select,
-                  step=self.step, verbose=self.verbose)
+                  n_features_to_select=1,
+                  step=self.step)
 
-        # Determine the number of subsets of features by fitting across
-        # the train folds and choosing the "features_to_select" parameter
-        # that gives the least averaged error across all folds.
+        cv = check_cv(self.cv, X, y, is_classifier(self.estimator))
+        scores = {}
 
-        # Note that joblib raises a non-picklable error for bound methods
-        # even if n_jobs is set to 1 with the default multiprocessing
-        # backend.
-        # This branching is done so that to
-        # make sure that user code that sets n_jobs to 1
-        # and provides bound methods as scorers is not broken with the
-        # addition of n_jobs parameter in version 0.18.
+        # Cross-validation
+        n = 0
 
-        if self.n_jobs == 1:
-            parallel, func = list, _rfe_single_fit
-        else:
-            parallel, func, = Parallel(n_jobs=self.n_jobs), delayed(_rfe_single_fit)
+        for train, test in cv:
+            # Compute a full ranking of the features
+            ranking_ = rfe.fit(X[train], y[train]).ranking_
 
-        scores = parallel(
-            func(rfe, self.estimator, X, y, train, test, scorer)
-            for train, test in cv.split(X, y, groups))
+            # Score each subset of features
+            for k in xrange(1, max(ranking_)):
+                mask = ranking_ <= k
+                estimator = clone(self.estimator)
+                estimator.fit(X[train][:, mask], y[train])
 
-        scores = np.sum(scores, axis=0)
-        scores_rev = scores[::-1]
-        argmax_idx = len(scores) - np.argmax(scores_rev) - 1
-        n_features_to_select = max(
-            n_features - (argmax_idx * step),
-            n_features_to_select)
+                if self.loss_func is None:
+                    score_k = 1.0 - estimator.score(
+                                  X[test][:, mask],
+                                  y[test])
+                else:
+                    score_k = self.loss_func(
+                                  y[test],
+                                  estimator.predict(X[test][:, mask]))
+
+                if not k in scores:
+                    scores[k] = 0.0
+
+                scores[k] += score_k
+
+            n += 1
+
+        # Pick the best number of features on average
+        best_score = np.inf
+        best_k = None
+
+        for k, score in sorted(scores.iteritems()):
+            if score < best_score:
+                best_score = score
+                best_k = k
 
         # Re-execute an elimination with best_k over the whole set
         rfe = RFE(estimator=self.estimator,
-                  n_features_to_select=n_features_to_select, step=self.step,
-                  verbose=self.verbose)
+                  n_features_to_select=best_k,
+                  step=self.step)
 
         rfe.fit(X, y)
 
         # Set final attributes
-        self.support_ = rfe.support_
+        self.estimator.fit(X[:, rfe.support_], y)
         self.n_features_ = rfe.n_features_
+        self.support_ = rfe.support_
         self.ranking_ = rfe.ranking_
-        self.estimator_ = clone(self.estimator)
-        self.estimator_.fit(self.transform(X), y)
 
-        # Fixing a normalization error, n is equal to get_n_splits(X, y) - 1
-        # here, the scores are normalized by get_n_splits(X, y)
-        self.grid_scores_ = scores[::-1] / cv.get_n_splits(X, y, groups)
+        self.cv_scores_ = [0] * len(scores)
+        for k, score in scores.iteritems():
+            self.cv_scores_[k - 1] = score / n
+
         return self

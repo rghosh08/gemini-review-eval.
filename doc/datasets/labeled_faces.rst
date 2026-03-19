@@ -1,7 +1,7 @@
 .. _labeled_faces_in_the_wild:
 
 The Labeled Faces in the Wild face recognition dataset
-------------------------------------------------------
+======================================================
 
 This dataset is a collection of JPEG pictures of famous people collected
 over the internet, all details are available on the official website:
@@ -19,21 +19,21 @@ identified persons.
 
 Both Face Verification and Face Recognition are tasks that are typically
 performed on the output of a model trained to perform Face Detection. The
-most popular model for Face Detection is called Viola-Jones and is
+most popular model for Face Detection is called Viola-Johns and is
 implemented in the OpenCV library. The LFW faces were extracted by this
 face detector from various online websites.
 
 
 Usage
-~~~~~
+-----
 
 ``scikit-learn`` provides two loaders that will automatically download,
 cache, parse the metadata files, decode the jpeg and convert the
-interesting slices into memmapped numpy arrays. This dataset size is more
+interesting slices into memmaped numpy arrays. This dataset size is more
 than 200 MB. The first load typically takes more than a couple of minutes
 to fully decode the relevant part of the JPEG files into numpy arrays. If
 the dataset has  been loaded once, the following times the loading times
-less than 200ms by using a memmapped version memoized on the disk in the
+less than 200ms by using a memmaped version memoized on the disk in the
 ``~/scikit_learn_data/lfw_home/`` folder using ``joblib``.
 
 The first loader is used for the Face Identification task: a multi-class
@@ -43,7 +43,7 @@ classification task (hence supervised learning)::
   >>> lfw_people = fetch_lfw_people(min_faces_per_person=70, resize=0.4)
 
   >>> for name in lfw_people.target_names:
-  ...     print(name)
+  ...     print name
   ...
   Ariel Sharon
   Colin Powell
@@ -60,9 +60,6 @@ most of the background::
   dtype('float32')
 
   >>> lfw_people.data.shape
-  (1288, 1850)
-
-  >>> lfw_people.images.shape
   (1288, 50, 37)
 
 Each of the ``1140`` faces is assigned to a single person id in the ``target``
@@ -83,25 +80,21 @@ is a pair of two picture belonging or not to the same person::
   >>> list(lfw_pairs_train.target_names)
   ['Different persons', 'Same person']
 
-  >>> lfw_pairs_train.pairs.shape
-  (2200, 2, 62, 47)
-
   >>> lfw_pairs_train.data.shape
-  (2200, 5828)
+  (2200, 2, 62, 47)
 
   >>> lfw_pairs_train.target.shape
   (2200,)
 
-Both for the :func:`sklearn.datasets.fetch_lfw_people` and
-:func:`sklearn.datasets.fetch_lfw_pairs` function it is
+Both for the ``fetch_lfw_people`` and ``fetch_lfw_pairs`` function it is
 possible to get an additional dimension with the RGB color channels by
 passing ``color=True``, in that case the shape will be
 ``(2200, 2, 62, 47, 3)``.
 
-The :func:`sklearn.datasets.fetch_lfw_pairs` datasets is subdivided into
-3 subsets: the development ``train`` set, the development ``test`` set and
-an evaluation ``10_folds`` set meant to compute performance metrics using a
-10-folds cross validation scheme.
+The ``fetch_lfw_pairs`` datasets is subdived in 3 subsets: the development
+``train`` set, the development ``test`` set and an evaluation ``10_folds``
+set meant to compute performance metrics using a 10-folds cross
+validation scheme.
 
 .. topic:: References:
 
@@ -113,6 +106,8 @@ an evaluation ``10_folds`` set meant to compute performance metrics using a
 
 
 Examples
-~~~~~~~~
+--------
 
-:ref:`sphx_glr_auto_examples_applications_plot_face_recognition.py`
+:ref:`example_applications_face_recognition.py`
+
+

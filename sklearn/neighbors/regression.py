@@ -3,22 +3,18 @@
 # Authors: Jake Vanderplas <vanderplas@astro.washington.edu>
 #          Fabian Pedregosa <fabian.pedregosa@inria.fr>
 #          Alexandre Gramfort <alexandre.gramfort@inria.fr>
-#          Sparseness support by Lars Buitinck
-#          Multi-output support by Arnaud Joly <a.joly@ulg.ac.be>
-#          Empty radius support by Andreas Bjerre-Nielsen
+#          Sparseness support by Lars Buitinck <L.J.Buitinck@uva.nl>
 #
-# License: BSD 3 clause (C) INRIA, University of Amsterdam,
-#                           University of Copenhagen
-
-import warnings
+# License: BSD, (C) INRIA, University of Amsterdam
 
 import numpy as np
-from scipy.sparse import issparse
 
-from .base import _get_weights, _check_weights, NeighborsBase, KNeighborsMixin
-from .base import RadiusNeighborsMixin, SupervisedFloatMixin
+from .base import \
+    _get_weights, _check_weights, \
+    NeighborsBase, KNeighborsMixin, \
+    RadiusNeighborsMixin, SupervisedFloatMixin
 from ..base import RegressorMixin
-from ..utils import check_array
+from ..utils import atleast2d_or_csr
 
 
 class KNeighborsRegressor(NeighborsBase, KNeighborsMixin,
@@ -29,12 +25,10 @@ class KNeighborsRegressor(NeighborsBase, KNeighborsMixin,
     The target is predicted by local interpolation of the targets
     associated of the nearest neighbors in the training set.
 
-    Read more in the :ref:`User Guide <regression>`.
-
     Parameters
     ----------
     n_neighbors : int, optional (default = 5)
-        Number of neighbors to use by default for :meth:`kneighbors` queries.
+        Number of neighbors to use by default for :meth:`k_neighbors` queries.
 
     weights : str or callable
         weight function used in prediction.  Possible values:
@@ -54,7 +48,7 @@ class KNeighborsRegressor(NeighborsBase, KNeighborsMixin,
         Algorithm used to compute the nearest neighbors:
 
         - 'ball_tree' will use :class:`BallTree`
-        - 'kd_tree' will use :class:`KDTree`
+        - 'kd_tree' will use :class:`scipy.spatial.cKDtree`
         - 'brute' will use a brute-force search.
         - 'auto' will attempt to decide the most appropriate algorithm
           based on the values passed to :meth:`fit` method.
@@ -63,29 +57,18 @@ class KNeighborsRegressor(NeighborsBase, KNeighborsMixin,
         this parameter, using brute force.
 
     leaf_size : int, optional (default = 30)
-        Leaf size passed to BallTree or KDTree.  This can affect the
+        Leaf size passed to BallTree or cKDTree.  This can affect the
         speed of the construction and query, as well as the memory
         required to store the tree.  The optimal value depends on the
         nature of the problem.
 
-    p : integer, optional (default = 2)
-        Power parameter for the Minkowski metric. When p = 1, this is
-        equivalent to using manhattan_distance (l1), and euclidean_distance
-        (l2) for p = 2. For arbitrary p, minkowski_distance (l_p) is used.
-
-    metric : string or callable, default 'minkowski'
-        the distance metric to use for the tree.  The default metric is
-        minkowski, and with p=2 is equivalent to the standard Euclidean
-        metric. See the documentation of the DistanceMetric class for a
-        list of available metrics.
-
-    metric_params : dict, optional (default = None)
-        Additional keyword arguments for the metric function.
-
-    n_jobs : int, optional (default = 1)
-        The number of parallel jobs to run for neighbors search.
-        If ``-1``, then the number of jobs is set to the number of CPU cores.
-        Doesn't affect :meth:`fit` method.
+    warn_on_equidistant : boolean, optional.  Defaults to True.
+        Generate a warning if equidistant neighbors are discarded.
+        For classification or regression based on k-neighbors, if
+        neighbor k and neighbor k+1 have identical distances but
+        different labels, then the result will be dependent on the
+        ordering of the training data.
+        If the fit method is ``'kd_tree'``, no warnings will be generated.
 
     Examples
     --------
@@ -95,8 +78,8 @@ class KNeighborsRegressor(NeighborsBase, KNeighborsMixin,
     >>> neigh = KNeighborsRegressor(n_neighbors=2)
     >>> neigh.fit(X, y) # doctest: +ELLIPSIS
     KNeighborsRegressor(...)
-    >>> print(neigh.predict([[1.5]]))
-    [0.5]
+    >>> print neigh.predict([[1.5]])
+    [ 0.5]
 
     See also
     --------
@@ -110,25 +93,15 @@ class KNeighborsRegressor(NeighborsBase, KNeighborsMixin,
     See :ref:`Nearest Neighbors <neighbors>` in the online documentation
     for a discussion of the choice of ``algorithm`` and ``leaf_size``.
 
-    .. warning::
-
-       Regarding the Nearest Neighbors algorithms, if it is found that two
-       neighbors, neighbor `k+1` and `k`, have identical distances but
-       different labels, the results will depend on the ordering of the
-       training data.
-
-    https://en.wikipedia.org/wiki/K-nearest_neighbor_algorithm
+    http://en.wikipedia.org/wiki/K-nearest_neighbor_algorithm
     """
 
     def __init__(self, n_neighbors=5, weights='uniform',
-                 algorithm='auto', leaf_size=30,
-                 p=2, metric='minkowski', metric_params=None, n_jobs=1,
-                 **kwargs):
-        super(KNeighborsRegressor, self).__init__(
-              n_neighbors=n_neighbors,
-              algorithm=algorithm,
-              leaf_size=leaf_size, metric=metric, p=p,
-              metric_params=metric_params, n_jobs=n_jobs, **kwargs)
+                 algorithm='auto', leaf_size=30, warn_on_equidistant=True):
+        self._init_params(n_neighbors=n_neighbors,
+                          algorithm=algorithm,
+                          leaf_size=leaf_size,
+                          warn_on_equidistant=warn_on_equidistant)
         self.weights = _check_weights(weights)
 
     def predict(self, X):
@@ -136,44 +109,26 @@ class KNeighborsRegressor(NeighborsBase, KNeighborsMixin,
 
         Parameters
         ----------
-        X : array-like, shape (n_query, n_features), \
-                or (n_query, n_indexed) if metric == 'precomputed'
-            Test samples.
+        X : array
+            A 2-D array representing the test data.
 
         Returns
         -------
-        y : array of int, shape = [n_samples] or [n_samples, n_outputs]
-            Target values
+        y: array
+            List of target values (one for each data sample).
         """
-        if issparse(X) and self.metric == 'precomputed':
-            raise ValueError(
-                "Sparse matrices not supported for prediction with "
-                "precomputed kernels. Densify your matrix."
-            )
-        X = check_array(X, accept_sparse='csr')
+        X = atleast2d_or_csr(X)
 
         neigh_dist, neigh_ind = self.kneighbors(X)
 
         weights = _get_weights(neigh_dist, self.weights)
 
-        _y = self._y
-        if _y.ndim == 1:
-            _y = _y.reshape((-1, 1))
-
         if weights is None:
-            y_pred = np.mean(_y[neigh_ind], axis=1)
+            return np.mean(self._y[neigh_ind], axis=1)
         else:
-            y_pred = np.empty((X.shape[0], _y.shape[1]), dtype=np.float64)
+            num = np.sum(self._y[neigh_ind] * weights, axis=1)
             denom = np.sum(weights, axis=1)
-
-            for j in range(_y.shape[1]):
-                num = np.sum(_y[neigh_ind, j] * weights, axis=1)
-                y_pred[:, j] = num / denom
-
-        if self._y.ndim == 1:
-            y_pred = y_pred.ravel()
-
-        return y_pred
+            return num / denom
 
 
 class RadiusNeighborsRegressor(NeighborsBase, RadiusNeighborsMixin,
@@ -184,12 +139,10 @@ class RadiusNeighborsRegressor(NeighborsBase, RadiusNeighborsMixin,
     The target is predicted by local interpolation of the targets
     associated of the nearest neighbors in the training set.
 
-    Read more in the :ref:`User Guide <regression>`.
-
     Parameters
     ----------
     radius : float, optional (default = 1.0)
-        Range of parameter space to use by default for :meth:`radius_neighbors`
+        Range of parameter space to use by default for :meth`radius_neighbors`
         queries.
 
     weights : str or callable
@@ -210,7 +163,7 @@ class RadiusNeighborsRegressor(NeighborsBase, RadiusNeighborsMixin,
         Algorithm used to compute the nearest neighbors:
 
         - 'ball_tree' will use :class:`BallTree`
-        - 'kd_tree' will use :class:`KDTree`
+        - 'kd_tree' will use :class:`scipy.spatial.cKDtree`
         - 'brute' will use a brute-force search.
         - 'auto' will attempt to decide the most appropriate algorithm
           based on the values passed to :meth:`fit` method.
@@ -219,28 +172,10 @@ class RadiusNeighborsRegressor(NeighborsBase, RadiusNeighborsMixin,
         this parameter, using brute force.
 
     leaf_size : int, optional (default = 30)
-        Leaf size passed to BallTree or KDTree.  This can affect the
+        Leaf size passed to BallTree or cKDTree.  This can affect the
         speed of the construction and query, as well as the memory
         required to store the tree.  The optimal value depends on the
         nature of the problem.
-
-    p : integer, optional (default = 2)
-        Power parameter for the Minkowski metric. When p = 1, this is
-        equivalent to using manhattan_distance (l1), and euclidean_distance
-        (l2) for p = 2. For arbitrary p, minkowski_distance (l_p) is used.
-
-    metric : string or callable, default 'minkowski'
-        the distance metric to use for the tree.  The default metric is
-        minkowski, and with p=2 is equivalent to the standard Euclidean
-        metric. See the documentation of the DistanceMetric class for a
-        list of available metrics.
-
-    metric_params : dict, optional (default = None)
-        Additional keyword arguments for the metric function.
-
-    n_jobs : int, optional (default = 1)
-        The number of parallel jobs to run for neighbors search.
-        If ``-1``, then the number of jobs is set to the number of CPU cores.
 
     Examples
     --------
@@ -250,8 +185,8 @@ class RadiusNeighborsRegressor(NeighborsBase, RadiusNeighborsMixin,
     >>> neigh = RadiusNeighborsRegressor(radius=1.0)
     >>> neigh.fit(X, y) # doctest: +ELLIPSIS
     RadiusNeighborsRegressor(...)
-    >>> print(neigh.predict([[1.5]]))
-    [0.5]
+    >>> print neigh.predict([[1.5]])
+    [ 0.5]
 
     See also
     --------
@@ -265,19 +200,14 @@ class RadiusNeighborsRegressor(NeighborsBase, RadiusNeighborsMixin,
     See :ref:`Nearest Neighbors <neighbors>` in the online documentation
     for a discussion of the choice of ``algorithm`` and ``leaf_size``.
 
-    https://en.wikipedia.org/wiki/K-nearest_neighbor_algorithm
+    http://en.wikipedia.org/wiki/K-nearest_neighbor_algorithm
     """
 
     def __init__(self, radius=1.0, weights='uniform',
-                 algorithm='auto', leaf_size=30,
-                 p=2, metric='minkowski', metric_params=None, n_jobs=1,
-                 **kwargs):
-        super(RadiusNeighborsRegressor, self).__init__(
-              radius=radius,
-              algorithm=algorithm,
-              leaf_size=leaf_size,
-              p=p, metric=metric, metric_params=metric_params,
-              n_jobs=n_jobs, **kwargs)
+                 algorithm='auto', leaf_size=30):
+        self._init_params(radius=radius,
+                          algorithm=algorithm,
+                          leaf_size=leaf_size)
         self.weights = _check_weights(weights)
 
     def predict(self, X):
@@ -285,45 +215,24 @@ class RadiusNeighborsRegressor(NeighborsBase, RadiusNeighborsMixin,
 
         Parameters
         ----------
-        X : array-like, shape (n_query, n_features), \
-                or (n_query, n_indexed) if metric == 'precomputed'
-            Test samples.
+        X : array
+            A 2-D array representing the test data.
 
         Returns
         -------
-        y : array of float, shape = [n_samples] or [n_samples, n_outputs]
-            Target values
+        y: array
+            List of target values (one for each data sample).
         """
-        X = check_array(X, accept_sparse='csr')
+        X = atleast2d_or_csr(X)
 
         neigh_dist, neigh_ind = self.radius_neighbors(X)
 
         weights = _get_weights(neigh_dist, self.weights)
 
-        _y = self._y
-        if _y.ndim == 1:
-            _y = _y.reshape((-1, 1))
-
-        empty_obs = np.full_like(_y[0], np.nan)
-
         if weights is None:
-            y_pred = np.array([np.mean(_y[ind, :], axis=0)
-                               if len(ind) else empty_obs
-                               for (i, ind) in enumerate(neigh_ind)])
-
+            return np.array([np.mean(self._y[ind])
+                             for ind in neigh_ind])
         else:
-            y_pred = np.array([np.average(_y[ind, :], axis=0,
-                               weights=weights[i])
-                               if len(ind) else empty_obs
-                               for (i, ind) in enumerate(neigh_ind)])
-
-        if np.max(np.isnan(y_pred)):
-            empty_warning_msg = ("One or more samples have no neighbors "
-                                 "within specified radius; predicting NaN.")
-            warnings.warn(empty_warning_msg)
-
-
-        if self._y.ndim == 1:
-            y_pred = y_pred.ravel()
-
-        return y_pred
+            return np.array([(np.sum(self._y[ind] * weights[i])
+                              / np.sum(weights[i]))
+                             for (i, ind) in enumerate(neigh_ind)])

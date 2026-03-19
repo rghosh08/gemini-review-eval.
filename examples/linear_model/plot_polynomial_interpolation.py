@@ -18,27 +18,23 @@ points raised to some power). The matrix is akin to (but different from) the
 matrix induced by a polynomial kernel.
 
 This example shows that you can do non-linear regression with a linear model,
-using a pipeline to add non-linear features. Kernel methods extend this idea
-and can induce very high (even infinite) dimensional feature spaces.
+by manually adding non-linear features. Kernel methods extend this idea and can
+induce very high (even infinite) dimensional feature spaces.
 """
-print(__doc__)
+print __doc__
 
 # Author: Mathieu Blondel
-#         Jake Vanderplas
-# License: BSD 3 clause
+# License: BSD Style.
 
 import numpy as np
-import matplotlib.pyplot as plt
+import pylab as pl
 
 from sklearn.linear_model import Ridge
-from sklearn.preprocessing import PolynomialFeatures
-from sklearn.pipeline import make_pipeline
 
 
 def f(x):
     """ function to approximate by polynomial interpolation"""
     return x * np.sin(x)
-
 
 # generate points used to plot
 x_plot = np.linspace(0, 10, 100)
@@ -50,23 +46,15 @@ rng.shuffle(x)
 x = np.sort(x[:20])
 y = f(x)
 
-# create matrix versions of these arrays
-X = x[:, np.newaxis]
-X_plot = x_plot[:, np.newaxis]
+pl.plot(x_plot, f(x_plot), label="ground truth")
+pl.scatter(x, y, label="training points")
 
-colors = ['teal', 'yellowgreen', 'gold']
-lw = 2
-plt.plot(x_plot, f(x_plot), color='cornflowerblue', linewidth=lw,
-         label="ground truth")
-plt.scatter(x, y, color='navy', s=30, marker='o', label="training points")
+for degree in [3, 4, 5]:
+    ridge = Ridge()
+    ridge.fit(np.vander(x, degree + 1), y)
+    pl.plot(x_plot, ridge.predict(np.vander(x_plot, degree + 1)),
+            label="degree %d" % degree)
 
-for count, degree in enumerate([3, 4, 5]):
-    model = make_pipeline(PolynomialFeatures(degree), Ridge())
-    model.fit(X, y)
-    y_plot = model.predict(X_plot)
-    plt.plot(x_plot, y_plot, color=colors[count], linewidth=lw,
-             label="degree %d" % degree)
+pl.legend(loc='lower left')
 
-plt.legend(loc='lower left')
-
-plt.show()
+pl.show()

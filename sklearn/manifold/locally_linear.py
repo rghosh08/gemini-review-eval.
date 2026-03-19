@@ -2,18 +2,14 @@
 
 # Author: Fabian Pedregosa -- <fabian.pedregosa@inria.fr>
 #         Jake Vanderplas  -- <vanderplas@astro.washington.edu>
-# License: BSD 3 clause (C) INRIA 2011
+# License: BSD, (C) INRIA 2011
 
 import numpy as np
 from scipy.linalg import eigh, svd, qr, solve
 from scipy.sparse import eye, csr_matrix
-from scipy.sparse.linalg import eigsh
-
-from ..base import BaseEstimator, TransformerMixin
-from ..utils import check_random_state, check_array
-from ..utils.extmath import stable_cumsum
-from ..utils.validation import check_is_fitted
-from ..utils.validation import FLOAT_DTYPES
+from ..base import BaseEstimator
+from ..utils import array2d, check_random_state
+from ..utils.arpack import eigsh
 from ..neighbors import NearestNeighbors
 
 
@@ -29,7 +25,7 @@ def barycenter_weights(X, Z, reg=1e-3):
 
     Z : array-like, shape (n_samples, n_neighbors, n_dim)
 
-    reg : float, optional
+    reg: float, optional
         amount of regularization to add for the problem to be
         well-posed in the case of n_neighbors > n_dim
 
@@ -41,10 +37,14 @@ def barycenter_weights(X, Z, reg=1e-3):
     -----
     See developers note for more information.
     """
-    X = check_array(X, dtype=FLOAT_DTYPES)
-    Z = check_array(Z, dtype=FLOAT_DTYPES, allow_nd=True)
+    X = np.asarray(X)
+    Z = np.asarray(Z)
 
     n_samples, n_neighbors = X.shape[0], Z.shape[1]
+    if X.dtype.kind == 'i':
+        X = X.astype(np.float)
+    if Z.dtype.kind == 'i':
+        Z = Z.astype(np.float)
     B = np.empty((n_samples, n_neighbors), dtype=X.dtype)
     v = np.ones(n_neighbors, dtype=X.dtype)
 
@@ -64,14 +64,15 @@ def barycenter_weights(X, Z, reg=1e-3):
     return B
 
 
-def barycenter_kneighbors_graph(X, n_neighbors, reg=1e-3, n_jobs=1):
+def barycenter_kneighbors_graph(X, n_neighbors, reg=1e-3):
     """Computes the barycenter weighted graph of k-Neighbors for points in X
 
     Parameters
     ----------
-    X : {array-like, NearestNeighbors}
+    X : {array-like, sparse matrix, BallTree, cKDTree, NearestNeighbors}
         Sample data, shape = (n_samples, n_features), in the form of a
-        numpy array or a NearestNeighbors object.
+        numpy array, sparse array, precomputed tree, or NearestNeighbors
+        object.
 
     n_neighbors : int
         Number of neighbors for each sample.
@@ -80,10 +81,6 @@ def barycenter_kneighbors_graph(X, n_neighbors, reg=1e-3, n_jobs=1):
         Amount of regularization when solving the least-squares
         problem. Only relevant if mode='barycenter'. If None, use the
         default.
-
-    n_jobs : int, optional (default = 1)
-        The number of parallel jobs to run for neighbors search.
-        If ``-1``, then the number of jobs is set to the number of CPU cores.
 
     Returns
     -------
@@ -95,7 +92,7 @@ def barycenter_kneighbors_graph(X, n_neighbors, reg=1e-3, n_jobs=1):
     sklearn.neighbors.kneighbors_graph
     sklearn.neighbors.radius_neighbors_graph
     """
-    knn = NearestNeighbors(n_neighbors + 1, n_jobs=n_jobs).fit(X)
+    knn = NearestNeighbors(n_neighbors + 1).fit(X)
     X = knn._fit_X
     n_samples = X.shape[0]
     ind = knn.kneighbors(X, return_distance=False)[:, 1:]
@@ -126,8 +123,6 @@ def null_space(M, k, k_skip=1, eigen_solver='arpack', tol=1E-6, max_iter=100,
         arpack : use arnoldi iteration in shift-invert mode.
                     For this method, M may be a dense matrix, sparse matrix,
                     or general linear operator.
-                    Warning: ARPACK can be unstable for some problems.  It is
-                    best to try several random seeds in order to check results.
         dense  : use standard dense matrix operations for the eigenvalue
                     decomposition.  For this method, M must be an array
                     or matrix type.  This method should be avoided for
@@ -137,16 +132,12 @@ def null_space(M, k, k_skip=1, eigen_solver='arpack', tol=1E-6, max_iter=100,
         Tolerance for 'arpack' method.
         Not used if eigen_solver=='dense'.
 
-    max_iter : int
-        Maximum number of iterations for 'arpack' method.
-        Not used if eigen_solver=='dense'
+    max_iter : maximum number of iterations for 'arpack' method
+        not used if eigen_solver=='dense'
 
-    random_state : int, RandomState instance or None, optional (default=None)
-        If int, random_state is the seed used by the random number generator;
-        If RandomState instance, random_state is the random number generator;
-        If None, the random number generator is the RandomState instance used
-        by `np.random`. Used when ``solver`` == 'arpack'.
-
+    random_state: numpy.RandomState, optional
+        The generator used to initialize the centers. Defaults to numpy.random.
+        Used to determine the starting vector for arpack iterations
     """
     if eigen_solver == 'auto':
         if M.shape[0] > 200 and k + k_skip < 10:
@@ -156,8 +147,7 @@ def null_space(M, k, k_skip=1, eigen_solver='arpack', tol=1E-6, max_iter=100,
 
     if eigen_solver == 'arpack':
         random_state = check_random_state(random_state)
-        # initialize with [-1,1] as in ARPACK
-        v0 = random_state.uniform(-1, 1, M.shape[0])
+        v0 = random_state.rand(M.shape[0])
         try:
             eigen_values, eigen_vectors = eigsh(M, k + k_skip, sigma=0.0,
                                                 tol=tol, maxiter=max_iter,
@@ -170,6 +160,9 @@ def null_space(M, k, k_skip=1, eigen_solver='arpack', tol=1E-6, max_iter=100,
                              "ill-behaved.  method='dense' is recommended. "
                              "See online documentation for more information."
                              % msg)
+        except:
+            #let other errors pass through
+            raise
 
         return eigen_vectors[:, k_skip:], np.sum(eigen_values[k_skip:])
     elif eigen_solver == 'dense':
@@ -184,23 +177,23 @@ def null_space(M, k, k_skip=1, eigen_solver='arpack', tol=1E-6, max_iter=100,
 
 
 def locally_linear_embedding(
-        X, n_neighbors, n_components, reg=1e-3, eigen_solver='auto', tol=1e-6,
-        max_iter=100, method='standard', hessian_tol=1E-4, modified_tol=1E-12,
-        random_state=None, n_jobs=1):
+    X, n_neighbors, out_dim, reg=1e-3, eigen_solver='auto',
+    tol=1e-6, max_iter=100, method='standard',
+    hessian_tol=1E-4, modified_tol=1E-12,
+    random_state=None):
     """Perform a Locally Linear Embedding analysis on the data.
-
-    Read more in the :ref:`User Guide <locally_linear_embedding>`.
 
     Parameters
     ----------
-    X : {array-like, NearestNeighbors}
+    X : {array-like, sparse matrix, BallTree, cKDTree, NearestNeighbors}
         Sample data, shape = (n_samples, n_features), in the form of a
-        numpy array or a NearestNeighbors object.
+        numpy array, sparse array, precomputed tree, or NearestNeighbors
+        object.
 
     n_neighbors : integer
         number of neighbors to consider for each point.
 
-    n_components : integer
+    out_dim : integer
         number of coordinates for the manifold.
 
     reg : float
@@ -213,8 +206,6 @@ def locally_linear_embedding(
         arpack : use arnoldi iteration in shift-invert mode.
                     For this method, M may be a dense matrix, sparse matrix,
                     or general linear operator.
-                    Warning: ARPACK can be unstable for some problems.  It is
-                    best to try several random seeds in order to check results.
 
         dense  : use standard dense matrix operations for the eigenvalue
                     decomposition.  For this method, M must be an array
@@ -230,14 +221,14 @@ def locally_linear_embedding(
 
     method : {'standard', 'hessian', 'modified', 'ltsa'}
         standard : use the standard locally linear embedding algorithm.
-                   see reference [1]_
+                   see reference [Roweis2000]_
         hessian  : use the Hessian eigenmap method.  This method requires
-                   n_neighbors > n_components * (1 + (n_components + 1) / 2.
-                   see reference [2]_
+                   n_neighbors > out_dim * (1 + (out_dim + 1) / 2.
+                   see reference [Donoho2003]_
         modified : use the modified locally linear embedding algorithm.
-                   see reference [3]_
+                   see reference [Zhang2007]_
         ltsa     : use local tangent space alignment algorithm
-                   see reference [4]_
+                   see reference [Zhang2004]_
 
     hessian_tol : float, optional
         Tolerance for Hessian eigenmapping method.
@@ -247,39 +238,33 @@ def locally_linear_embedding(
         Tolerance for modified LLE method.
         Only used if method == 'modified'
 
-    random_state : int, RandomState instance or None, optional (default=None)
-        If int, random_state is the seed used by the random number generator;
-        If RandomState instance, random_state is the random number generator;
-        If None, the random number generator is the RandomState instance used
-        by `np.random`. Used when ``solver`` == 'arpack'.
-
-    n_jobs : int, optional (default = 1)
-        The number of parallel jobs to run for neighbors search.
-        If ``-1``, then the number of jobs is set to the number of CPU cores.
+    random_state: numpy.RandomState, optional
+        The generator used to initialize the centers. Defaults to numpy.random.
 
     Returns
     -------
-    Y : array-like, shape [n_samples, n_components]
+    Y : array-like, shape [n_samples, out_dim]
         Embedding vectors.
 
     squared_error : float
         Reconstruction error for the embedding vectors. Equivalent to
         ``norm(Y - W Y, 'fro')**2``, where W are the reconstruction weights.
 
-    References
-    ----------
+    Notes
+    -----
+    **References**:
 
-    .. [1] `Roweis, S. & Saul, L. Nonlinear dimensionality reduction
-        by locally linear embedding.  Science 290:2323 (2000).`
-    .. [2] `Donoho, D. & Grimes, C. Hessian eigenmaps: Locally
-        linear embedding techniques for high-dimensional data.
-        Proc Natl Acad Sci U S A.  100:5591 (2003).`
-    .. [3] `Zhang, Z. & Wang, J. MLLE: Modified Locally Linear
-        Embedding Using Multiple Weights.`
-        http://citeseerx.ist.psu.edu/viewdoc/summary?doi=10.1.1.70.382
-    .. [4] `Zhang, Z. & Zha, H. Principal manifolds and nonlinear
-        dimensionality reduction via tangent space alignment.
-        Journal of Shanghai Univ.  8:406 (2004)`
+      .. [Roweis2000] `Roweis, S. & Saul, L. Nonlinear dimensionality reduction
+          by locally linear embedding.  Science 290:2323 (2000).`
+      .. [Donoho2003] `Donoho, D. & Grimes, C. Hessian eigenmaps: Locally
+          linear embedding techniques for high-dimensional data.
+          Proc Natl Acad Sci U S A.  100:5591 (2003).`
+      .. [Zhang2007] `Zhang, Z. & Wang, J. MLLE: Modified Locally Linear
+          Embedding Using Multiple Weights.`
+          http://citeseerx.ist.psu.edu/viewdoc/summary?doi=10.1.1.70.382
+      .. [Zhang2004] `Zhang, Z. & Zha, H. Principal manifolds and nonlinear
+          dimensionality reduction via tangent space alignment.
+          Journal of Shanghai Univ.  8:406 (2004)`
     """
     if eigen_solver not in ('auto', 'arpack', 'dense'):
         raise ValueError("unrecognized eigen_solver '%s'" % eigen_solver)
@@ -287,21 +272,17 @@ def locally_linear_embedding(
     if method not in ('standard', 'hessian', 'modified', 'ltsa'):
         raise ValueError("unrecognized method '%s'" % method)
 
-    nbrs = NearestNeighbors(n_neighbors=n_neighbors + 1, n_jobs=n_jobs)
+    nbrs = NearestNeighbors(n_neighbors=n_neighbors + 1)
     nbrs.fit(X)
     X = nbrs._fit_X
 
     N, d_in = X.shape
 
-    if n_components > d_in:
+    if out_dim > d_in:
         raise ValueError("output dimension must be less than or equal "
                          "to input dimension")
     if n_neighbors >= N:
-        raise ValueError(
-            "Expected n_neighbors <= n_samples, "
-            " but n_samples = %d, n_neighbors = %d" %
-            (N, n_neighbors)
-        )
+        raise ValueError("n_neighbors must be less than number of points")
 
     if n_neighbors <= 0:
         raise ValueError("n_neighbors must be positive")
@@ -310,7 +291,7 @@ def locally_linear_embedding(
 
     if method == 'standard':
         W = barycenter_kneighbors_graph(
-            nbrs, n_neighbors=n_neighbors, reg=reg, n_jobs=n_jobs)
+            nbrs, n_neighbors=n_neighbors, reg=reg)
 
         # we'll compute M = (I-W)'(I-W)
         # depending on the solver, we'll do this differently
@@ -322,21 +303,20 @@ def locally_linear_embedding(
             M.flat[::M.shape[0] + 1] += 1  # W = W - I = W - I
 
     elif method == 'hessian':
-        dp = n_components * (n_components + 1) // 2
+        dp = out_dim * (out_dim + 1) / 2
 
-        if n_neighbors <= n_components + dp:
+        if n_neighbors <= out_dim + dp:
             raise ValueError("for method='hessian', n_neighbors must be "
-                             "greater than "
-                             "[n_components * (n_components + 3) / 2]")
+                             "greater than [out_dim * (out_dim + 3) / 2]")
 
         neighbors = nbrs.kneighbors(X, n_neighbors=n_neighbors + 1,
                                     return_distance=False)
         neighbors = neighbors[:, 1:]
 
-        Yi = np.empty((n_neighbors, 1 + n_components + dp), dtype=np.float64)
+        Yi = np.empty((n_neighbors, 1 + out_dim + dp), dtype=np.float)
         Yi[:, 0] = 1
 
-        M = np.zeros((N, N), dtype=np.float64)
+        M = np.zeros((N, N), dtype=np.float)
 
         use_svd = (n_neighbors > d_in)
 
@@ -344,24 +324,23 @@ def locally_linear_embedding(
             Gi = X[neighbors[i]]
             Gi -= Gi.mean(0)
 
-            # build Hessian estimator
+            #build Hessian estimator
             if use_svd:
                 U = svd(Gi, full_matrices=0)[0]
             else:
                 Ci = np.dot(Gi, Gi.T)
                 U = eigh(Ci)[1][:, ::-1]
 
-            Yi[:, 1:1 + n_components] = U[:, :n_components]
+            Yi[:, 1:1 + out_dim] = U[:, :out_dim]
 
-            j = 1 + n_components
-            for k in range(n_components):
-                Yi[:, j:j + n_components - k] = (U[:, k:k + 1] *
-                                                 U[:, k:n_components])
-                j += n_components - k
+            j = 1 + out_dim
+            for k in range(out_dim):
+                Yi[:, j:j + out_dim - k] = U[:, k:k + 1] * U[:, k:out_dim]
+                j += out_dim - k
 
             Q, R = qr(Yi)
 
-            w = Q[:, n_components + 1:]
+            w = Q[:, out_dim + 1:]
             S = w.sum(0)
 
             S[np.where(abs(S) < hessian_tol)] = 1
@@ -374,22 +353,21 @@ def locally_linear_embedding(
             M = csr_matrix(M)
 
     elif method == 'modified':
-        if n_neighbors < n_components:
-            raise ValueError("modified LLE requires "
-                             "n_neighbors >= n_components")
+        if n_neighbors < out_dim:
+            raise ValueError("modified LLE requires n_neighbors >= out_dim")
 
         neighbors = nbrs.kneighbors(X, n_neighbors=n_neighbors + 1,
                                     return_distance=False)
         neighbors = neighbors[:, 1:]
 
-        # find the eigenvectors and eigenvalues of each local covariance
+        #find the eigenvectors and eigenvalues of each local covariance
         # matrix. We want V[i] to be a [n_neighbors x n_neighbors] matrix,
         # where the columns are eigenvectors
         V = np.zeros((N, n_neighbors, n_neighbors))
         nev = min(d_in, n_neighbors)
         evals = np.zeros([N, nev])
 
-        # choose the most efficient way to find the eigenvectors
+        #choose the most efficient way to find the eigenvectors
         use_svd = (n_neighbors > d_in)
 
         if use_svd:
@@ -406,7 +384,7 @@ def locally_linear_embedding(
                 evals[i] = evi[::-1]
                 V[i] = vi[:, ::-1]
 
-        # find regularized weights: this is like normal LLE.
+        #find regularized weights: this is like normal LLE.
         # because we've already computed the SVD of each covariance matrix,
         # it's faster to use this rather than np.linalg.solve
         reg = 1E-3 * evals.sum(1)
@@ -420,32 +398,32 @@ def locally_linear_embedding(
             w_reg[i] = np.dot(V[i], tmp[i])
         w_reg /= w_reg.sum(1)[:, None]
 
-        # calculate eta: the median of the ratio of small to large eigenvalues
+        #calculate eta: the median of the ratio of small to large eigenvalues
         # across the points.  This is used to determine s_i, below
-        rho = evals[:, n_components:].sum(1) / evals[:, :n_components].sum(1)
+        rho = evals[:, out_dim:].sum(1) / evals[:, :out_dim].sum(1)
         eta = np.median(rho)
 
-        # find s_i, the size of the "almost null space" for each point:
+        #find s_i, the size of the "almost null space" for each point:
         # this is the size of the largest set of eigenvalues
         # such that Sum[v; v in set]/Sum[v; v not in set] < eta
         s_range = np.zeros(N, dtype=int)
-        evals_cumsum = stable_cumsum(evals, 1)
+        evals_cumsum = np.cumsum(evals, 1)
         eta_range = evals_cumsum[:, -1:] / evals_cumsum[:, :-1] - 1
         for i in range(N):
             s_range[i] = np.searchsorted(eta_range[i, ::-1], eta)
         s_range += n_neighbors - nev  # number of zero eigenvalues
 
-        # Now calculate M.
+        #Now calculate M.
         # This is the [N x N] matrix whose null space is the desired embedding
-        M = np.zeros((N, N), dtype=np.float64)
+        M = np.zeros((N, N), dtype=np.float)
         for i in range(N):
             s_i = s_range[i]
 
-            # select bottom s_i eigenvectors and calculate alpha
+            #select bottom s_i eigenvectors and calculate alpha
             Vi = V[i, :, n_neighbors - s_i:]
             alpha_i = np.linalg.norm(Vi.sum(0)) / np.sqrt(s_i)
 
-            # compute Householder matrix which satisfies
+            #compute Householder matrix which satisfies
             #  Hi*Vi.T*ones(n_neighbors) = alpha_i*ones(s)
             # using prescription from paper
             h = alpha_i * np.ones(s_i) - np.dot(Vi.T, np.ones(n_neighbors))
@@ -456,20 +434,20 @@ def locally_linear_embedding(
             else:
                 h /= norm_h
 
-            # Householder matrix is
+            #Householder matrix is
             #  >> Hi = np.identity(s_i) - 2*np.outer(h,h)
-            # Then the weight matrix is
+            #Then the weight matrix is
             #  >> Wi = np.dot(Vi,Hi) + (1-alpha_i) * w_reg[i,:,None]
-            # We do this much more efficiently:
-            Wi = (Vi - 2 * np.outer(np.dot(Vi, h), h) +
-                  (1 - alpha_i) * w_reg[i, :, None])
+            #We do this much more efficiently:
+            Wi = (Vi - 2 * np.outer(np.dot(Vi, h), h)
+                  + (1 - alpha_i) * w_reg[i, :, None])
 
-            # Update M as follows:
+            #Update M as follows:
             # >> W_hat = np.zeros( (N,s_i) )
             # >> W_hat[neighbors[i],:] = Wi
             # >> W_hat[i] -= 1
             # >> M += np.dot(W_hat,W_hat.T)
-            # We can do this much more efficiently:
+            #We can do this much more efficiently:
             nbrs_x, nbrs_y = np.meshgrid(neighbors[i], neighbors[i])
             M[nbrs_x, nbrs_y] += np.dot(Wi, Wi.T)
             Wi_sum1 = Wi.sum(1)
@@ -493,15 +471,15 @@ def locally_linear_embedding(
             Xi = X[neighbors[i]]
             Xi -= Xi.mean(0)
 
-            # compute n_components largest eigenvalues of Xi * Xi^T
+            # compute out_dim largest eigenvalues of Xi * Xi^T
             if use_svd:
                 v = svd(Xi, full_matrices=True)[0]
             else:
                 Ci = np.dot(Xi, Xi.T)
                 v = eigh(Ci)[1][:, ::-1]
 
-            Gi = np.zeros((n_neighbors, n_components + 1))
-            Gi[:, 1:] = v[:, :n_components]
+            Gi = np.zeros((n_neighbors, out_dim + 1))
+            Gi[:, 1:] = v[:, :out_dim]
             Gi[:, 0] = 1. / np.sqrt(n_neighbors)
 
             GiGiT = np.dot(Gi, Gi.T)
@@ -510,21 +488,19 @@ def locally_linear_embedding(
             M[nbrs_x, nbrs_y] -= GiGiT
             M[neighbors[i], neighbors[i]] += 1
 
-    return null_space(M, n_components, k_skip=1, eigen_solver=eigen_solver,
+    return null_space(M, out_dim, k_skip=1, eigen_solver=eigen_solver,
                       tol=tol, max_iter=max_iter, random_state=random_state)
 
 
-class LocallyLinearEmbedding(BaseEstimator, TransformerMixin):
+class LocallyLinearEmbedding(BaseEstimator):
     """Locally Linear Embedding
-
-    Read more in the :ref:`User Guide <locally_linear_embedding>`.
 
     Parameters
     ----------
     n_neighbors : integer
         number of neighbors to consider for each point.
 
-    n_components : integer
+    out_dim : integer
         number of coordinates for the manifold
 
     reg : float
@@ -537,8 +513,6 @@ class LocallyLinearEmbedding(BaseEstimator, TransformerMixin):
         arpack : use arnoldi iteration in shift-invert mode.
                     For this method, M may be a dense matrix, sparse matrix,
                     or general linear operator.
-                    Warning: ARPACK can be unstable for some problems.  It is
-                    best to try several random seeds in order to check results.
 
         dense  : use standard dense matrix operations for the eigenvalue
                     decomposition.  For this method, M must be an array
@@ -553,11 +527,11 @@ class LocallyLinearEmbedding(BaseEstimator, TransformerMixin):
         maximum number of iterations for the arpack solver.
         Not used if eigen_solver=='dense'.
 
-    method : string ('standard', 'hessian', 'modified' or 'ltsa')
-        standard : use the standard locally linear embedding algorithm.  see
-                   reference [1]
-        hessian  : use the Hessian eigenmap method. This method requires
-                   ``n_neighbors > n_components * (1 + (n_components + 1) / 2``
+    method : string ['standard' | 'hessian' | 'modified']
+        standard : use the standard locally linear embedding algorithm.
+                   see reference [1]
+        hessian  : use the Hessian eigenmap method.  This method requires
+                   n_neighbors > out_dim * (1 + (out_dim + 1) / 2.
                    see reference [2]
         modified : use the modified locally linear embedding algorithm.
                    see reference [3]
@@ -566,60 +540,39 @@ class LocallyLinearEmbedding(BaseEstimator, TransformerMixin):
 
     hessian_tol : float, optional
         Tolerance for Hessian eigenmapping method.
-        Only used if ``method == 'hessian'``
+        Only used if method == 'hessian'
 
     modified_tol : float, optional
         Tolerance for modified LLE method.
-        Only used if ``method == 'modified'``
+        Only used if method == 'modified'
 
     neighbors_algorithm : string ['auto'|'brute'|'kd_tree'|'ball_tree']
         algorithm to use for nearest neighbors search,
         passed to neighbors.NearestNeighbors instance
 
-    random_state : int, RandomState instance or None, optional (default=None)
-        If int, random_state is the seed used by the random number generator;
-        If RandomState instance, random_state is the random number generator;
-        If None, the random number generator is the RandomState instance used
-        by `np.random`. Used when ``eigen_solver`` == 'arpack'.
-
-    n_jobs : int, optional (default = 1)
-        The number of parallel jobs to run.
-        If ``-1``, then the number of jobs is set to the number of CPU cores.
+    random_state: numpy.RandomState, optional
+        The generator used to initialize the centers. Defaults to numpy.random.
+        Used to determine the starting vector for arpack iterations
 
     Attributes
     ----------
-    embedding_ : array-like, shape [n_samples, n_components]
+    `embedding_vectors_` : array-like, shape [out_dim, n_samples]
         Stores the embedding vectors
 
-    reconstruction_error_ : float
-        Reconstruction error associated with `embedding_`
+    `reconstruction_error_` : float
+        Reconstruction error associated with `embedding_vectors_`
 
-    nbrs_ : NearestNeighbors object
+    `nbrs_` : NearestNeighbors object
         Stores nearest neighbors instance, including BallTree or KDtree
         if applicable.
-
-    References
-    ----------
-
-    .. [1] `Roweis, S. & Saul, L. Nonlinear dimensionality reduction
-        by locally linear embedding.  Science 290:2323 (2000).`
-    .. [2] `Donoho, D. & Grimes, C. Hessian eigenmaps: Locally
-        linear embedding techniques for high-dimensional data.
-        Proc Natl Acad Sci U S A.  100:5591 (2003).`
-    .. [3] `Zhang, Z. & Wang, J. MLLE: Modified Locally Linear
-        Embedding Using Multiple Weights.`
-        http://citeseerx.ist.psu.edu/viewdoc/summary?doi=10.1.1.70.382
-    .. [4] `Zhang, Z. & Zha, H. Principal manifolds and nonlinear
-        dimensionality reduction via tangent space alignment.
-        Journal of Shanghai Univ.  8:406 (2004)`
     """
 
-    def __init__(self, n_neighbors=5, n_components=2, reg=1E-3,
+    def __init__(self, n_neighbors=5, out_dim=2, reg=1E-3,
                  eigen_solver='auto', tol=1E-6, max_iter=100,
                  method='standard', hessian_tol=1E-4, modified_tol=1E-12,
-                 neighbors_algorithm='auto', random_state=None, n_jobs=1):
+                 neighbors_algorithm='auto', random_state=None):
         self.n_neighbors = n_neighbors
-        self.n_components = n_components
+        self.out_dim = out_dim
         self.reg = reg
         self.eigen_solver = eigen_solver
         self.tol = tol
@@ -628,24 +581,19 @@ class LocallyLinearEmbedding(BaseEstimator, TransformerMixin):
         self.hessian_tol = hessian_tol
         self.modified_tol = modified_tol
         self.random_state = random_state
-        self.neighbors_algorithm = neighbors_algorithm
-        self.n_jobs = n_jobs
+        self.nbrs_ = NearestNeighbors(n_neighbors,
+                                      algorithm=neighbors_algorithm)
 
     def _fit_transform(self, X):
-        self.nbrs_ = NearestNeighbors(self.n_neighbors,
-                                      algorithm=self.neighbors_algorithm,
-                                      n_jobs=self.n_jobs)
-
-        random_state = check_random_state(self.random_state)
-        X = check_array(X, dtype=float)
+        self.random_state = check_random_state(self.random_state)
         self.nbrs_.fit(X)
         self.embedding_, self.reconstruction_error_ = \
             locally_linear_embedding(
-                self.nbrs_, self.n_neighbors, self.n_components,
+                self.nbrs_, self.n_neighbors, self.out_dim,
                 eigen_solver=self.eigen_solver, tol=self.tol,
                 max_iter=self.max_iter, method=self.method,
                 hessian_tol=self.hessian_tol, modified_tol=self.modified_tol,
-                random_state=random_state, reg=self.reg, n_jobs=self.n_jobs)
+                random_state=self.random_state)
 
     def fit(self, X, y=None):
         """Compute the embedding vectors for data X
@@ -654,8 +602,6 @@ class LocallyLinearEmbedding(BaseEstimator, TransformerMixin):
         ----------
         X : array-like of shape [n_samples, n_features]
             training set.
-
-        y : Ignored
 
         Returns
         -------
@@ -672,11 +618,9 @@ class LocallyLinearEmbedding(BaseEstimator, TransformerMixin):
         X : array-like of shape [n_samples, n_features]
             training set.
 
-        y : Ignored
-
         Returns
         -------
-        X_new : array-like, shape (n_samples, n_components)
+        X_new: array-like, shape (n_samples, out_dim)
         """
         self._fit_transform(X)
         return self.embedding_
@@ -691,21 +635,19 @@ class LocallyLinearEmbedding(BaseEstimator, TransformerMixin):
 
         Returns
         -------
-        X_new : array, shape = [n_samples, n_components]
+        X_new : array, shape = [n_samples, out_dim]
 
         Notes
         -----
         Because of scaling performed by this method, it is discouraged to use
         it together with methods that are not scale-invariant (like SVMs)
         """
-        check_is_fitted(self, "nbrs_")
-
-        X = check_array(X)
+        X = array2d(X)
         ind = self.nbrs_.kneighbors(X, n_neighbors=self.n_neighbors,
                                     return_distance=False)
         weights = barycenter_weights(X, self.nbrs_._fit_X[ind],
                                      reg=self.reg)
-        X_new = np.empty((X.shape[0], self.n_components))
+        X_new = np.empty((X.shape[0], self.out_dim))
         for i in range(X.shape[0]):
             X_new[i] = np.dot(self.embedding_[ind[i]].T, weights[i])
         return X_new

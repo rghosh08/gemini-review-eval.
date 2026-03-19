@@ -7,7 +7,7 @@ the Floyd-Warshall algorithm, or Dykstra's algorithm with Fibonacci Heaps.
 """
 
 # Author: Jake Vanderplas  -- <vanderplas@astro.washington.edu>
-# License: BSD 3 clause, (C) 2011
+# License: BSD, (C) 2011
 
 import numpy as np
 cimport numpy as np
@@ -17,8 +17,6 @@ from scipy.sparse import csr_matrix, isspmatrix, isspmatrix_csr
 cimport cython
 
 from libc.stdlib cimport malloc, free
-
-np.import_array()
 
 DTYPE = np.float64
 ctypedef np.float64_t DTYPE_t
@@ -101,7 +99,7 @@ cdef np.ndarray floyd_warshall(np.ndarray[DTYPE_t, ndim=2, mode='c'] graph,
     Parameters
     ----------
     graph : ndarray
-        on input, graph is the matrix of distances between connected points.
+        on input, graph is the matrix of distances betweeen connected points.
         unconnected points have distance=0
         on exit, graph is overwritten with the output
     directed : bool, default = False
@@ -164,14 +162,14 @@ cdef np.ndarray dijkstra(dist_matrix,
     Parameters
     ----------
     graph : array or sparse matrix
-        dist_matrix is the matrix of distances between connected points.
+        dist_matrix is the matrix of distances betweeen connected points.
         unconnected points have distance=0.  It will be converted to
         a csr_matrix internally
     indptr :
         These arrays encode a distance matrix in compressed-sparse-row
         format.
     graph : ndarray
-        on input, graph is the matrix of distances between connected points.
+        on input, graph is the matrix of distances betweeen connected points.
         unconnected points have distance=0
         on exit, graph is overwritten with the output
     directed : bool, default = False
@@ -370,8 +368,6 @@ cdef void decrease_val(FibonacciHeap* heap,
     if node.parent and (node.parent.val >= newval):
         remove(node)
         insert_node(heap, node)
-    elif heap.min_node.val > node.val:
-        heap.min_node = node
 
 
 cdef void link(FibonacciHeap* heap, FibonacciNode* node):
@@ -379,9 +375,7 @@ cdef void link(FibonacciHeap* heap, FibonacciNode* node):
     #              - node is a valid pointer
     #              - node is already within heap
 
-    cdef FibonacciNode *linknode
-    cdef FibonacciNode *parent
-    cdef FibonacciNode *child
+    cdef FibonacciNode *linknode, *parent, *child
 
     if heap.roots_by_rank[node.rank] == NULL:
         heap.roots_by_rank[node.rank] = node
@@ -402,9 +396,7 @@ cdef void link(FibonacciHeap* heap, FibonacciNode* node):
 cdef FibonacciNode* remove_min(FibonacciHeap* heap):
     # Assumptions: - heap is a valid pointer
     #              - heap.min_node is a valid pointer
-    cdef FibonacciNode *temp
-    cdef FibonacciNode *temp_right
-    cdef FibonacciNode *out
+    cdef FibonacciNode *temp, *temp_right, *out
     cdef unsigned int i
 
     # make all min_node children into root nodes
@@ -494,13 +486,12 @@ cdef void dijkstra_directed_one_row(
     graph : array, shape = (N,N)
         on return, graph[i_node] contains the path lengths from
         i_node to each target
-    heap : the Fibonacci heap object to use
+    heap: the Fibonacci heap object to use
     nodes : the array of nodes to use
     """
     cdef unsigned int N = graph.shape[0]
     cdef unsigned int i
-    cdef FibonacciNode *v
-    cdef FibonacciNode *current_neighbor
+    cdef FibonacciNode *v, *current_neighbor
     cdef DTYPE_t dist
 
     # initialize nodes
@@ -559,13 +550,12 @@ cdef void dijkstra_one_row(unsigned int i_node,
     graph : array, shape = (N,)
         on return, graph[i_node] contains the path lengths from
         i_node to each target
-    heap : the Fibonacci heap object to use
+    heap: the Fibonacci heap object to use
     nodes : the array of nodes to use
     """
     cdef unsigned int N = graph.shape[0]
     cdef unsigned int i
-    cdef FibonacciNode *v
-    cdef FibonacciNode *current_neighbor
+    cdef FibonacciNode *v, *current_neighbor
     cdef DTYPE_t dist
 
     # re-initialize nodes

@@ -8,55 +8,36 @@ agglomeration.
 import numpy as np
 
 from ..base import TransformerMixin
-from ..utils import check_array
-from ..utils.validation import check_is_fitted
-from scipy.sparse import issparse
+from ..utils import array2d
+
 
 ###############################################################################
 # Mixin class for feature agglomeration.
-
 
 class AgglomerationTransform(TransformerMixin):
     """
     A class for feature agglomeration via the transform interface
     """
 
-    pooling_func = np.mean
-
-    def transform(self, X):
+    def transform(self, X, pooling_func=np.mean):
         """
         Transform a new matrix using the built clustering
 
         Parameters
-        ----------
-        X : array-like, shape = [n_samples, n_features] or [n_features]
+        ---------
+        X : array-like, shape = [n_samples, n_features]
             A M by N array of M observations in N dimensions or a length
             M array of M one-dimensional observations.
 
-        Returns
-        -------
-        Y : array, shape = [n_samples, n_clusters] or [n_clusters]
-            The pooled values for each feature cluster.
+        pooling_func : a function that takes an array of shape = [M, N] and
+                       return an array of value of size M.
+                       Defaut is np.mean
         """
-        check_is_fitted(self, "labels_")
-
-        pooling_func = self.pooling_func
-        X = check_array(X)
-        if len(self.labels_) != X.shape[1]:
-            raise ValueError("X has a different number of features than "
-                             "during fitting.")
-        if pooling_func == np.mean and not issparse(X):
-            size = np.bincount(self.labels_)
-            n_samples = X.shape[0]
-            # a fast way to compute the mean of grouped features
-            nX = np.array([np.bincount(self.labels_, X[i, :]) / size
-                          for i in range(n_samples)])
-        else:
-            nX = []
-            for l in np.unique(self.labels_):
-                nX.append(pooling_func(X[:, self.labels_ == l], axis=1))
-            nX = np.array(nX).T
-        return nX
+        X = np.asarray(X)
+        nX = []
+        for l in np.unique(self.labels_):
+            nX.append(pooling_func(X[:, self.labels_ == l], axis=1))
+        return np.array(nX).T
 
     def inverse_transform(self, Xred):
         """
@@ -66,16 +47,25 @@ class AgglomerationTransform(TransformerMixin):
 
         Parameters
         ----------
-        Xred : array-like, shape=[n_samples, n_clusters] or [n_clusters,]
+        Xred : array of size k
             The values to be assigned to each cluster of samples
 
         Returns
         -------
-        X : array, shape=[n_samples, n_features] or [n_features]
-            A vector of size n_samples with the values of Xred assigned to
+        X : array of size nb_samples
+            A vector of size nb_samples with the values of Xred assigned to
             each of the cluster of samples.
         """
-        check_is_fitted(self, "labels_")
-
-        unil, inverse = np.unique(self.labels_, return_inverse=True)
-        return Xred[..., inverse]
+        if np.size((Xred.shape)) == 1:
+            X = np.zeros([self.labels_.shape[0]])
+        else:
+            X = np.zeros([Xred.shape[0], self.labels_.shape[0]])
+        unil = np.unique(self.labels_)
+        for i in range(len(unil)):
+            if np.size((Xred.shape)) == 1:
+                X[self.labels_ == unil[i]] = Xred[i]
+            else:
+                ncol = np.sum(self.labels_ == unil[i])
+                X[:, self.labels_ == unil[i]] = np.tile(array2d(Xred[:, i]).T,
+                                                        ncol)
+        return X
