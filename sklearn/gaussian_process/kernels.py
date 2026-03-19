@@ -22,14 +22,15 @@ optimization.
 from abc import ABCMeta, abstractmethod
 from collections import namedtuple
 import math
-from inspect import signature
 
 import numpy as np
 from scipy.special import kv, gamma
 from scipy.spatial.distance import pdist, cdist, squareform
 
 from ..metrics.pairwise import pairwise_kernels
+from ..externals import six
 from ..base import clone
+from ..utils.fixes import signature
 
 
 def _check_length_scale(X, length_scale):
@@ -90,7 +91,7 @@ class Hyperparameter(namedtuple('Hyperparameter',
     __slots__ = ()
 
     def __new__(cls, name, value_type, bounds, n_elements=1, fixed=None):
-        if not isinstance(bounds, str) or bounds != "fixed":
+        if not isinstance(bounds, six.string_types) or bounds != "fixed":
             bounds = np.atleast_2d(bounds)
             if n_elements > 1:  # vector-valued parameter
                 if bounds.shape[0] == 1:
@@ -101,7 +102,7 @@ class Hyperparameter(namedtuple('Hyperparameter',
                                      % (name, n_elements, bounds.shape[0]))
 
         if fixed is None:
-            fixed = isinstance(bounds, str) and bounds == "fixed"
+            fixed = isinstance(bounds, six.string_types) and bounds == "fixed"
         return super(Hyperparameter, cls).__new__(
             cls, name, value_type, bounds, n_elements, fixed)
 
@@ -115,7 +116,7 @@ class Hyperparameter(namedtuple('Hyperparameter',
                 self.fixed == other.fixed)
 
 
-class Kernel(metaclass=ABCMeta):
+class Kernel(six.with_metaclass(ABCMeta)):
     """Base class for all kernels.
 
     .. versionadded:: 0.18
@@ -175,7 +176,7 @@ class Kernel(metaclass=ABCMeta):
             # Simple optimisation to gain speed (inspect is slow)
             return self
         valid_params = self.get_params(deep=True)
-        for key, value in params.items():
+        for key, value in six.iteritems(params):
             split = key.split('__', 1)
             if len(split) > 1:
                 # nested objects case
@@ -217,8 +218,10 @@ class Kernel(metaclass=ABCMeta):
     @property
     def hyperparameters(self):
         """Returns a list of all hyperparameter specifications."""
-        r = [getattr(self, attr) for attr in dir(self)
-             if attr.startswith("hyperparameter_")]
+        r = []
+        for attr in dir(self):
+            if attr.startswith("hyperparameter_"):
+                r.append(getattr(self, attr))
         return r
 
     @property
@@ -283,9 +286,10 @@ class Kernel(metaclass=ABCMeta):
         bounds : array, shape (n_dims, 2)
             The log-transformed bounds on the kernel's hyperparameters theta
         """
-        bounds = [hyperparameter.bounds
-                  for hyperparameter in self.hyperparameters
-                  if not hyperparameter.fixed]
+        bounds = []
+        for hyperparameter in self.hyperparameters:
+            if not hyperparameter.fixed:
+                bounds.append(hyperparameter.bounds)
         if len(bounds) > 0:
             return np.log(np.vstack(bounds))
         else:
@@ -570,11 +574,12 @@ class KernelOperator(Kernel):
     @property
     def hyperparameters(self):
         """Returns a list of all hyperparameter."""
-        r = [Hyperparameter("k1__" + hyperparameter.name,
-                            hyperparameter.value_type,
-                            hyperparameter.bounds, hyperparameter.n_elements)
-             for hyperparameter in self.k1.hyperparameters]
-
+        r = []
+        for hyperparameter in self.k1.hyperparameters:
+            r.append(Hyperparameter("k1__" + hyperparameter.name,
+                                    hyperparameter.value_type,
+                                    hyperparameter.bounds,
+                                    hyperparameter.n_elements))
         for hyperparameter in self.k2.hyperparameters:
             r.append(Hyperparameter("k2__" + hyperparameter.name,
                                     hyperparameter.value_type,

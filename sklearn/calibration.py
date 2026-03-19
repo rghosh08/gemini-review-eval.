@@ -9,13 +9,10 @@
 
 from __future__ import division
 import warnings
-from inspect import signature
 
 from math import log
 import numpy as np
 
-from scipy.special import expit
-from scipy.special import xlogy
 from scipy.optimize import fmin_bfgs
 from sklearn.preprocessing import LabelEncoder
 
@@ -23,6 +20,7 @@ from .base import BaseEstimator, ClassifierMixin, RegressorMixin, clone
 from .preprocessing import label_binarize, LabelBinarizer
 from .utils import check_X_y, check_array, indexable, column_or_1d
 from .utils.validation import check_is_fitted, check_consistent_length
+from .utils.fixes import signature
 from .isotonic import IsotonicRegression
 from .svm import LinearSVC
 from .model_selection import check_cv
@@ -432,6 +430,7 @@ def _sigmoid_calibration(df, y, sample_weight=None):
     y = column_or_1d(y)
 
     F = df  # F follows Platt's notations
+    tiny = np.finfo(np.float).tiny  # to avoid division by 0 warning
 
     # Bayesian priors (see Platt end of section 2.2)
     prior0 = float(np.sum(y <= 0))
@@ -443,12 +442,13 @@ def _sigmoid_calibration(df, y, sample_weight=None):
 
     def objective(AB):
         # From Platt (beginning of Section 2.2)
-        P = expit(-(AB[0] * F + AB[1]))
-        loss = -(xlogy(T, P) + xlogy(T1, 1. - P))
+        E = np.exp(AB[0] * F + AB[1])
+        P = 1. / (1. + E)
+        l = -(T * np.log(P + tiny) + T1 * np.log(1. - P + tiny))
         if sample_weight is not None:
-            return (sample_weight * loss).sum()
+            return (sample_weight * l).sum()
         else:
-            return loss.sum()
+            return l.sum()
 
     def grad(AB):
         # gradient of the objective function
@@ -517,7 +517,7 @@ class _SigmoidCalibration(BaseEstimator, RegressorMixin):
             The predicted data.
         """
         T = column_or_1d(T)
-        return expit(-(self.a_ * T + self.b_))
+        return 1. / (1. + np.exp(self.a_ * T + self.b_))
 
 
 def calibration_curve(y_true, y_prob, normalize=False, n_bins=5):

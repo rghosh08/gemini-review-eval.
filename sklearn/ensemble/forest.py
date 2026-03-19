@@ -51,6 +51,7 @@ from scipy.sparse import hstack as sparse_hstack
 
 from ..base import ClassifierMixin, RegressorMixin
 from ..utils._joblib import Parallel, delayed
+from ..externals import six
 from ..metrics import r2_score
 from ..preprocessing import OneHotEncoder
 from ..tree import (DecisionTreeClassifier, DecisionTreeRegressor,
@@ -122,7 +123,7 @@ def _parallel_build_trees(tree, forest, X, y, sample_weight, tree_idx, n_trees,
     return tree
 
 
-class BaseForest(BaseEnsemble, metaclass=ABCMeta):
+class BaseForest(six.with_metaclass(ABCMeta, BaseEnsemble)):
     """Base class for forests of trees.
 
     Warning: This class should not be used directly. Use derived classes
@@ -242,7 +243,7 @@ class BaseForest(BaseEnsemble, metaclass=ABCMeta):
 
         if self.n_estimators == 'warn':
             warn("The default value of n_estimators will change from "
-                 "10 in version 0.20 to 100 in 0.22.", FutureWarning)
+                          "10 in version 0.20 to 100 in 0.22.", FutureWarning)
             self.n_estimators = 10
 
         # Validate or convert input data
@@ -312,9 +313,11 @@ class BaseForest(BaseEnsemble, metaclass=ABCMeta):
                 # would have got if we hadn't used a warm_start.
                 random_state.randint(MAX_INT, size=len(self.estimators_))
 
-            trees = [self._make_estimator(append=False,
-                                          random_state=random_state)
-                     for i in range(n_more_estimators)]
+            trees = []
+            for i in range(n_more_estimators):
+                tree = self._make_estimator(append=False,
+                                            random_state=random_state)
+                trees.append(tree)
 
             # Parallel loop: we prefer the threading backend as the Cython code
             # for fitting the trees is internally releasing the Python GIL
@@ -392,7 +395,8 @@ def _accumulate_prediction(predict, X, out, lock):
                 out[i] += prediction[i]
 
 
-class ForestClassifier(BaseForest, ClassifierMixin, metaclass=ABCMeta):
+class ForestClassifier(six.with_metaclass(ABCMeta, BaseForest,
+                                          ClassifierMixin)):
     """Base class for forest of trees-based classifiers.
 
     Warning: This class should not be used directly. Use derived classes
@@ -432,8 +436,10 @@ class ForestClassifier(BaseForest, ClassifierMixin, metaclass=ABCMeta):
 
         oob_decision_function = []
         oob_score = 0.0
-        predictions = [np.zeros((n_samples, n_classes_[k]))
-                       for k in range(self.n_outputs_)]
+        predictions = []
+
+        for k in range(self.n_outputs_):
+            predictions.append(np.zeros((n_samples, n_classes_[k])))
 
         for estimator in self.estimators_:
             unsampled_indices = _generate_unsampled_indices(
@@ -487,7 +493,7 @@ class ForestClassifier(BaseForest, ClassifierMixin, metaclass=ABCMeta):
 
         if self.class_weight is not None:
             valid_presets = ('balanced', 'balanced_subsample')
-            if isinstance(self.class_weight, str):
+            if isinstance(self.class_weight, six.string_types):
                 if self.class_weight not in valid_presets:
                     raise ValueError('Valid presets for class_weight include '
                                      '"balanced" and "balanced_subsample". Given "%s".'
@@ -541,10 +547,7 @@ class ForestClassifier(BaseForest, ClassifierMixin, metaclass=ABCMeta):
 
         else:
             n_samples = proba[0].shape[0]
-            # all dtypes should be the same, so just take the first
-            class_type = self.classes_[0].dtype
-            predictions = np.empty((n_samples, self.n_outputs_),
-                                   dtype=class_type)
+            predictions = np.zeros((n_samples, self.n_outputs_))
 
             for k in range(self.n_outputs_):
                 predictions[:, k] = self.classes_[k].take(np.argmax(proba[k],
@@ -633,7 +636,7 @@ class ForestClassifier(BaseForest, ClassifierMixin, metaclass=ABCMeta):
             return proba
 
 
-class ForestRegressor(BaseForest, RegressorMixin, metaclass=ABCMeta):
+class ForestRegressor(six.with_metaclass(ABCMeta, BaseForest, RegressorMixin)):
     """Base class for forest of trees-based regressors.
 
     Warning: This class should not be used directly. Use derived classes
@@ -860,8 +863,7 @@ class RandomForestClassifier(ForestClassifier):
 
 
     bootstrap : boolean, optional (default=True)
-        Whether bootstrap samples are used when building trees. If False, the
-        whole datset is used to build each tree.
+        Whether bootstrap samples are used when building trees.
 
     oob_score : bool (default=False)
         Whether to use out-of-bag samples to estimate
@@ -954,7 +956,7 @@ class RandomForestClassifier(ForestClassifier):
     ...                            random_state=0, shuffle=False)
     >>> clf = RandomForestClassifier(n_estimators=100, max_depth=2,
     ...                              random_state=0)
-    >>> clf.fit(X, y)  # doctest: +NORMALIZE_WHITESPACE
+    >>> clf.fit(X, y)
     RandomForestClassifier(bootstrap=True, class_weight=None, criterion='gini',
                 max_depth=2, max_features='auto', max_leaf_nodes=None,
                 min_impurity_decrease=0.0, min_impurity_split=None,
@@ -1151,8 +1153,7 @@ class RandomForestRegressor(ForestRegressor):
            will be removed in 0.25. Use ``min_impurity_decrease`` instead.
 
     bootstrap : boolean, optional (default=True)
-        Whether bootstrap samples are used when building trees. If False, the
-        whole datset is used to build each tree.
+        Whether bootstrap samples are used when building trees.
 
     oob_score : bool, optional (default=False)
         whether to use out-of-bag samples to estimate
@@ -1207,7 +1208,7 @@ class RandomForestRegressor(ForestRegressor):
     ...                        random_state=0, shuffle=False)
     >>> regr = RandomForestRegressor(max_depth=2, random_state=0,
     ...                              n_estimators=100)
-    >>> regr.fit(X, y)  # doctest: +NORMALIZE_WHITESPACE
+    >>> regr.fit(X, y)
     RandomForestRegressor(bootstrap=True, criterion='mse', max_depth=2,
                max_features='auto', max_leaf_nodes=None,
                min_impurity_decrease=0.0, min_impurity_split=None,
@@ -1234,7 +1235,7 @@ class RandomForestRegressor(ForestRegressor):
     search of the best split. To obtain a deterministic behaviour during
     fitting, ``random_state`` has to be fixed.
 
-    The default value ``max_features="auto"`` uses ``n_features``
+    The default value ``max_features="auto"`` uses ``n_features`` 
     rather than ``n_features / 3``. The latter was originally suggested in
     [1], whereas the former was more recently justified empirically in [2].
 
@@ -1243,7 +1244,7 @@ class RandomForestRegressor(ForestRegressor):
 
     .. [1] L. Breiman, "Random Forests", Machine Learning, 45(1), 5-32, 2001.
 
-    .. [2] P. Geurts, D. Ernst., and L. Wehenkel, "Extremely randomized
+    .. [2] P. Geurts, D. Ernst., and L. Wehenkel, "Extremely randomized 
            trees", Machine Learning, 63(1), 3-42, 2006.
 
     See also
@@ -1402,8 +1403,7 @@ class ExtraTreesClassifier(ForestClassifier):
            will be removed in 0.25. Use ``min_impurity_decrease`` instead.
 
     bootstrap : boolean, optional (default=False)
-        Whether bootstrap samples are used when building trees. If False, the
-        whole datset is used to build each tree.
+        Whether bootstrap samples are used when building trees.
 
     oob_score : bool, optional (default=False)
         Whether to use out-of-bag samples to estimate
@@ -1496,7 +1496,7 @@ class ExtraTreesClassifier(ForestClassifier):
     References
     ----------
 
-    .. [1] P. Geurts, D. Ernst., and L. Wehenkel, "Extremely randomized
+    .. [1] P. Geurts, D. Ernst., and L. Wehenkel, "Extremely randomized 
            trees", Machine Learning, 63(1), 3-42, 2006.
 
     See also
@@ -1664,8 +1664,7 @@ class ExtraTreesRegressor(ForestRegressor):
            will be removed in 0.25. Use ``min_impurity_decrease`` instead.
 
     bootstrap : boolean, optional (default=False)
-        Whether bootstrap samples are used when building trees. If False, the
-        whole datset is used to build each tree.
+        Whether bootstrap samples are used when building trees.
 
     oob_score : bool, optional (default=False)
         Whether to use out-of-bag samples to estimate the R^2 on unseen data.

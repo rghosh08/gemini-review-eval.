@@ -26,6 +26,7 @@ from .utils.metaestimators import if_delegate_has_method
 from .utils.validation import check_is_fitted, has_fit_parameter
 from .utils.multiclass import check_classification_targets
 from .utils._joblib import Parallel, delayed
+from .externals import six
 
 __all__ = ["MultiOutputRegressor", "MultiOutputClassifier",
            "ClassifierChain", "RegressorChain"]
@@ -59,8 +60,8 @@ def _partial_fit_estimator(estimator, X, y, classes=None, sample_weight=None,
     return estimator
 
 
-class MultiOutputEstimator(BaseEstimator, MetaEstimatorMixin,
-                           metaclass=ABCMeta):
+class MultiOutputEstimator(six.with_metaclass(ABCMeta, BaseEstimator,
+                                              MetaEstimatorMixin)):
     @abstractmethod
     def __init__(self, estimator, n_jobs=None):
         self.estimator = estimator
@@ -367,7 +368,7 @@ class MultiOutputClassifier(MultiOutputEstimator, ClassifierMixin):
         return np.mean(np.all(y == y_pred, axis=1))
 
 
-class _BaseChain(BaseEstimator, metaclass=ABCMeta):
+class _BaseChain(six.with_metaclass(ABCMeta, BaseEstimator)):
     def __init__(self, base_estimator, order=None, cv=None, random_state=None):
         self.base_estimator = base_estimator
         self.order = order
@@ -562,9 +563,9 @@ class ClassifierChain(_BaseChain, ClassifierMixin, MetaEstimatorMixin):
         self : object
         """
         super(ClassifierChain, self).fit(X, Y)
-        self.classes_ = [estimator.classes_
-                         for chain_idx, estimator
-                         in enumerate(self.estimators_)]
+        self.classes_ = []
+        for chain_idx, estimator in enumerate(self.estimators_):
+            self.classes_.append(estimator.classes_)
         return self
 
     @if_delegate_has_method('base_estimator')

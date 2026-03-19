@@ -1,5 +1,5 @@
 import sys
-from io import StringIO
+from sklearn.externals.six.moves import cStringIO as StringIO
 import numpy as np
 import scipy.sparse as sp
 

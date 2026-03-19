@@ -6,15 +6,23 @@ from os.path import join
 from warnings import warn
 from contextlib import closing
 from functools import wraps
+import warnings
 
-from urllib.request import urlopen, Request
+try:
+    # Python 3+
+    from urllib.request import urlopen, Request
+except ImportError:
+    # Python 2
+    from urllib2 import urlopen, Request
+
 
 import numpy as np
 import scipy.sparse
 
 from sklearn.externals import _arff
 from .base import get_data_home
-from urllib.error import HTTPError
+from ..externals.six import string_types, PY2, BytesIO
+from ..externals.six.moves.urllib.error import HTTPError
 from ..utils import Bunch
 
 __all__ = ['fetch_openml']
@@ -45,7 +53,9 @@ def _retry_with_clean_cache(openml_path, data_home):
             except HTTPError:
                 raise
             except Exception:
-                warn("Invalid cache, redownloading file", RuntimeWarning)
+                warnings.warn(
+                    "Invalid cache, redownloading file",
+                    RuntimeWarning)
                 local_path = _get_local_path(openml_path, data_home)
                 if os.path.exists(local_path):
                     os.unlink(local_path)
@@ -82,6 +92,8 @@ def _open_openml_url(openml_path, data_home):
     if data_home is None:
         fsrc = urlopen(req)
         if is_gzip(fsrc):
+            if PY2:
+                fsrc = BytesIO(fsrc.read())
             return gzip.GzipFile(fileobj=fsrc, mode='rb')
         return fsrc
 
@@ -348,9 +360,16 @@ def _download_data_arff(file_id, sparse, data_home, encode_nominal=True):
             else:
                 return_type = _arff.DENSE
 
-            arff_file = _arff.loads(response.read().decode('utf-8'),
-                                    encode_nominal=encode_nominal,
-                                    return_type=return_type)
+            if PY2:
+                arff_file = _arff.load(
+                    response.read(),
+                    encode_nominal=encode_nominal,
+                    return_type=return_type,
+                )
+            else:
+                arff_file = _arff.loads(response.read().decode('utf-8'),
+                                        encode_nominal=encode_nominal,
+                                        return_type=return_type)
         return arff_file
 
     return _arff_load()
@@ -548,14 +567,14 @@ def fetch_openml(name=None, version='active', data_id=None, data_home=None,
         # see issue: https://github.com/openml/OpenML/issues/768)
         target_column = [feature['name'] for feature in features_list
                          if feature['is_target'] == 'true']
-    elif isinstance(target_column, str):
+    elif isinstance(target_column, string_types):
         # for code-simplicity, make target_column by default a list
         target_column = [target_column]
     elif target_column is None:
         target_column = []
     elif not isinstance(target_column, list):
         raise TypeError("Did not recognize type of target_column"
-                        "Should be str, list or None. Got: "
+                        "Should be six.string_type, list or None. Got: "
                         "{}".format(type(target_column)))
     data_columns = _valid_data_column_names(features_list,
                                             target_column)

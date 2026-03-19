@@ -17,33 +17,23 @@ echo 'List files from cached directories'
 echo 'pip:'
 ls $HOME/.cache/pip
 
-if [ $TRAVIS_OS_NAME = "linux" ]
-then
-	export CC=/usr/lib/ccache/gcc
-	export CXX=/usr/lib/ccache/g++
-	# Useful for debugging how ccache is used
-	# export CCACHE_LOGFILE=/tmp/ccache.log
-	# ~60M is used by .ccache when compiling from scratch at the time of writing
-	ccache --max-size 100M --show-stats
-fi
+export CC=/usr/lib/ccache/gcc
+export CXX=/usr/lib/ccache/g++
+# Useful for debugging how ccache is used
+# export CCACHE_LOGFILE=/tmp/ccache.log
+# ~60M is used by .ccache when compiling from scratch at the time of writing
+ccache --max-size 100M --show-stats
 
 make_conda() {
 	TO_INSTALL="$@"
     # Deactivate the travis-provided virtual environment and setup a
     # conda-based environment instead
-    # If Travvis has language=generic, deactivate does not exist. `|| :` will pass.
-    deactivate || :
+    deactivate
 
     # Install miniconda
-    if [ $TRAVIS_OS_NAME = "osx" ]
-	then
-		fname=Miniconda3-latest-MacOSX-x86_64.sh
-	else
-		fname=Miniconda3-latest-Linux-x86_64.sh
-	fi
-    wget https://repo.continuum.io/miniconda/$fname \
+    wget https://repo.continuum.io/miniconda/Miniconda3-latest-Linux-x86_64.sh \
         -O miniconda.sh
-    MINICONDA_PATH=$HOME/miniconda
+    MINICONDA_PATH=/home/travis/miniconda
     chmod +x miniconda.sh && ./miniconda.sh -b -p $MINICONDA_PATH
     export PATH=$MINICONDA_PATH/bin:$PATH
     conda update --yes conda
@@ -80,6 +70,11 @@ if [[ "$DISTRIB" == "conda" ]]; then
     fi
 	  make_conda $TO_INSTALL
 
+    # for python 3.4, conda does not have recent pytest packages
+    if [[ "$PYTHON_VERSION" == "3.4" ]]; then
+        pip install pytest==3.5
+    fi
+
 elif [[ "$DISTRIB" == "ubuntu" ]]; then
     # At the time of writing numpy 1.9.1 is included in the travis
     # virtualenv but we want to use the numpy installed through apt-get
@@ -87,9 +82,9 @@ elif [[ "$DISTRIB" == "ubuntu" ]]; then
     deactivate
     # Create a new virtualenv using system site packages for python, numpy
     # and scipy
-    virtualenv --system-site-packages --python=python3 testvenv
+    virtualenv --system-site-packages testvenv
     source testvenv/bin/activate
-    pip install pytest pytest-cov cython joblib==$JOBLIB_VERSION
+    pip install pytest pytest-cov cython==$CYTHON_VERSION
 
 elif [[ "$DISTRIB" == "scipy-dev" ]]; then
     make_conda python=3.7
@@ -125,9 +120,6 @@ except ImportError:
     pass
 "
 python setup.py develop
-if [ $TRAVIS_OS_NAME = "linux" ]
-then
-	ccache --show-stats
-fi
+ccache --show-stats
 # Useful for debugging how ccache is used
 # cat $CCACHE_LOGFILE

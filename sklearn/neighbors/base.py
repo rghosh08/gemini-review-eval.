@@ -24,6 +24,7 @@ from ..metrics.pairwise import PAIRWISE_DISTANCE_FUNCTIONS
 from ..utils import check_X_y, check_array, gen_even_slices
 from ..utils.multiclass import check_classification_targets
 from ..utils.validation import check_is_fitted
+from ..externals import six
 from ..exceptions import DataConversionWarning
 from ..utils._joblib import Parallel, delayed, effective_n_jobs
 from ..utils._joblib import __version__ as joblib_version
@@ -102,7 +103,7 @@ def _get_weights(dist, weights):
                          "'distance', or a callable function")
 
 
-class NeighborsBase(BaseEstimator, metaclass=ABCMeta):
+class NeighborsBase(six.with_metaclass(ABCMeta, BaseEstimator)):
     """Base class for nearest neighbors estimators."""
 
     @abstractmethod
@@ -438,12 +439,11 @@ class KNeighborsMixin(object):
                 raise ValueError(
                     "%s does not work with sparse matrices. Densify the data, "
                     "or set algorithm='brute'" % self._fit_method)
-            old_joblib = LooseVersion(joblib_version) < LooseVersion('0.12')
-            if sys.version_info < (3,) or old_joblib:
+            if (sys.version_info < (3,) or
+                    LooseVersion(joblib_version) < LooseVersion('0.12')):
                 # Deal with change of API in joblib
-                check_pickle = False if old_joblib else None
                 delayed_query = delayed(_tree_query_parallel_helper,
-                                        check_pickle=check_pickle)
+                                        check_pickle=False)
                 parallel_kwargs = {"backend": "threading"}
             else:
                 delayed_query = delayed(_tree_query_parallel_helper)

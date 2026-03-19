@@ -19,6 +19,8 @@ from scipy.special import gammaln
 from scipy.sparse import issparse
 from scipy.sparse.linalg import svds
 
+from ..externals import six
+
 from .base import _BasePCA
 from ..utils import check_random_state
 from ..utils import check_array
@@ -274,7 +276,7 @@ class PCA(_BasePCA):
     >>> from sklearn.decomposition import PCA
     >>> X = np.array([[-1, -1], [-2, -1], [-3, -2], [1, 1], [2, 1], [3, 2]])
     >>> pca = PCA(n_components=2)
-    >>> pca.fit(X)  # doctest: +NORMALIZE_WHITESPACE
+    >>> pca.fit(X)
     PCA(copy=True, iterated_power='auto', n_components=2, random_state=None,
       svd_solver='auto', tol=0.0, whiten=False)
     >>> print(pca.explained_variance_ratio_)  # doctest: +ELLIPSIS
@@ -292,7 +294,7 @@ class PCA(_BasePCA):
     [6.30061... 0.54980...]
 
     >>> pca = PCA(n_components=1, svd_solver='arpack')
-    >>> pca.fit(X)  # doctest: +NORMALIZE_WHITESPACE
+    >>> pca.fit(X)
     PCA(copy=True, iterated_power='auto', n_components=1, random_state=None,
       svd_solver='arpack', tol=0.0, whiten=False)
     >>> print(pca.explained_variance_ratio_)  # doctest: +ELLIPSIS
@@ -477,7 +479,7 @@ class PCA(_BasePCA):
         """
         n_samples, n_features = X.shape
 
-        if isinstance(n_components, str):
+        if isinstance(n_components, six.string_types):
             raise ValueError("n_components=%r cannot be a string "
                              "with svd_solver='%s'"
                              % (n_components, svd_solver))
