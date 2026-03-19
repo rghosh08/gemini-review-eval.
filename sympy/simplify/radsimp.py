@@ -157,9 +157,6 @@ def collect(expr, syms, func=None, evaluate=None, exact=False, distribute_order_
     ========
     collect_const, collect_sqrt, rcollect
     """
-    expr = sympify(expr)
-    syms = list(syms) if iterable(syms) else [syms]
-
     if evaluate is None:
         evaluate = global_evaluate[0]
 
@@ -334,8 +331,12 @@ def collect(expr, syms, func=None, evaluate=None, exact=False, distribute_order_
                 expr.base, syms, func, True, exact, distribute_order_term)
             return Pow(b, expr.exp)
 
-    syms = [expand_power_base(i, deep=False) for i in syms]
+    if iterable(syms):
+        syms = [expand_power_base(i, deep=False) for i in syms]
+    else:
+        syms = [expand_power_base(syms, deep=False)]
 
+    expr = sympify(expr)
     order_term = None
 
     if distribute_order_term:
@@ -351,10 +352,7 @@ def collect(expr, syms, func=None, evaluate=None, exact=False, distribute_order_
 
     collected, disliked = defaultdict(list), S.Zero
     for product in summa:
-        c, nc = product.args_cnc(split_1=False)
-        args = list(ordered(c)) + nc
-        terms = [parse_term(i) for i in args]
-        small_first = True
+        terms = [parse_term(i) for i in Mul.make_args(product)]
 
         for symbol in syms:
             if SYMPY_DEBUG:
@@ -362,9 +360,6 @@ def collect(expr, syms, func=None, evaluate=None, exact=False, distribute_order_
                     str(terms), str(symbol))
                 )
 
-            if isinstance(symbol, Derivative) and small_first:
-                terms = list(reversed(terms))
-                small_first = not small_first
             result = parse_expression(terms, symbol)
 
             if SYMPY_DEBUG:
@@ -376,14 +371,12 @@ def collect(expr, syms, func=None, evaluate=None, exact=False, distribute_order_
                 # when there was derivative in current pattern we
                 # will need to rebuild its expression from scratch
                 if not has_deriv:
-                    margs = []
+                    index = 1
                     for elem in elems:
-                        if elem[2] is None:
-                            e = elem[1]
-                        else:
-                            e = elem[1]*elem[2]
-                        margs.append(Pow(elem[0], e))
-                    index = Mul(*margs)
+                        e = elem[1]
+                        if elem[2] is not None:
+                            e *= elem[2]
+                        index *= Pow(elem[0], e)
                 else:
                     index = make_expression(elems)
                 terms = expand_power_base(make_expression(terms), deep=False)
@@ -635,7 +628,7 @@ def collect_const(expr, *vars, **kwargs):
 
 
 def radsimp(expr, symbolic=True, max_terms=4):
-    r"""
+    """
     Rationalize the denominator by removing square roots.
 
     Note: the expression returned from radsimp must be used with caution
@@ -658,6 +651,8 @@ def radsimp(expr, symbolic=True, max_terms=4):
     >>> from sympy.simplify.radsimp import collect_sqrt
     >>> from sympy.abc import a, b, c
 
+    >>> radsimp(1/(I + 1))
+    (1 - I)/2
     >>> radsimp(1/(2 + sqrt(2)))
     (-sqrt(2) + 2)/2
     >>> x,y = map(Symbol, 'xy')
@@ -740,14 +735,14 @@ def radsimp(expr, symbolic=True, max_terms=4):
         if not d.is_Pow:
             return False
         e = d.exp
-        if e.is_Rational and e.q == 2 or symbolic and denom(e) == 2:
+        if e.is_Rational and e.q == 2 or symbolic and fraction(e)[1] == 2:
             return True
         if log2:
             q = 1
             if e.is_Rational:
                 q = e.q
             elif symbolic:
-                d = denom(e)
+                d = fraction(e)[1]
                 if d.is_Integer:
                     q = d
             if q != 1 and log(q, 2).is_Integer:
@@ -777,7 +772,7 @@ def radsimp(expr, symbolic=True, max_terms=4):
             return expr
 
         if ispow2(d):
-            d2 = sqrtdenest(sqrt(d.base))**numer(d.exp)
+            d2 = sqrtdenest(sqrt(d.base))**fraction(d.exp)[0]
             if d2 != d:
                 return handle(1/d2)
         elif d.is_Pow and (d.exp.is_integer or d.base.is_positive):
@@ -941,7 +936,7 @@ def fraction(expr, exact=False):
        flag is unset, then structure this exponent's structure will
        be analyzed and pretty fraction will be returned:
 
-       >>> from sympy import exp, Mul
+       >>> from sympy import exp
        >>> fraction(2*x**(-y))
        (2, x**y)
 
@@ -951,14 +946,6 @@ def fraction(expr, exact=False):
        >>> fraction(exp(-x), exact=True)
        (exp(-x), 1)
 
-       The `exact` flag will also keep any unevaluated Muls from
-       being evaluated:
-
-       >>> u = Mul(2, x + 1, evaluate=False)
-       >>> fraction(u)
-       (2*x + 2, 1)
-       >>> fraction(u, exact=True)
-       (2*(x  + 1), 1)
     """
     expr = sympify(expr)
 

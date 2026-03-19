@@ -28,7 +28,6 @@ from sympy.polys.domains import QQ, ZZ, RR
 from sympy.polys.domains.pythonrational import PythonRational
 from sympy.polys.polyclasses import DMF
 from sympy.polys.polyroots import roots
-from sympy.polys.polytools import Poly
 
 
 def DifferentialOperators(base, generator):
@@ -391,7 +390,7 @@ class HolonomicFunction(object):
     format:
     :math:`{s0: [C_0, C_1, ...], s1: [C^1_0, C^1_1, ...], ...}`
     where s0, s1, ... are the roots of indicial equation and vectors
-    :math:`[C_0, C_1, ...], [C^0_0, C^0_1, ...], ...` are the corresponding initial
+    :math:`[C_0, C_1, ...], [C^0_0, C^0_1, ...], ...` are the corresponding intiial
     terms of the associated power series. See Examples below.
 
     Examples
@@ -933,7 +932,7 @@ class HolonomicFunction(object):
         if not isinstance(other, HolonomicFunction):
             other = sympify(other)
 
-            if other.has(self.x):
+            if not other.is_constant():
                 raise NotImplementedError(" Can't multiply a HolonomicFunction and expressions/functions.")
 
             if not self._have_init_cond():
@@ -943,7 +942,7 @@ class HolonomicFunction(object):
                 y1 = []
 
                 for j in y0:
-                    y1.append((Poly.new(j, self.x) * other).rep)
+                    y1.append(j * other)
 
                 return HolonomicFunction(ann_self, self.x, self.x0, y1)
 
@@ -1129,23 +1128,6 @@ class HolonomicFunction(object):
         return self.__div__(other)
 
     def __pow__(self, n):
-        if self.annihilator.order <= 1:
-            ann = self.annihilator
-            parent = ann.parent
-
-            if self.y0 is None:
-                y0 = None
-            else:
-                y0 = [list(self.y0)[0] ** n]
-
-            p0 = ann.listofpoly[0]
-            p1 = ann.listofpoly[1]
-
-            p0 = (Poly.new(p0, self.x) * n).rep
-
-            sol = [parent.base.to_sympy(i) for i in [p0, p1]]
-            dd = DifferentialOperator(sol, parent)
-            return HolonomicFunction(dd, self.x, self.x0, y0)
         if n < 0:
             raise NotHolonomicError("Negative Power on a Holonomic Function")
         if n == 0:
@@ -1647,7 +1629,7 @@ class HolonomicFunction(object):
         Finds the power series expansion of given holonomic function about :math:`x_0`.
 
         A list of series might be returned if :math:`x_0` is a regular point with
-        multiple roots of the indicial equation.
+        multiple roots of the indcial equation.
 
         Examples
         ========
@@ -1875,7 +1857,7 @@ class HolonomicFunction(object):
         return HolonomicFunction(sol, x, x0, self.y0)
 
     def to_hyper(self, as_list=False, _recur=None):
-        r"""
+        """
         Returns a hypergeometric function (or linear combination of them)
         representing the given holonomic function.
 
@@ -2424,7 +2406,7 @@ def expr_to_holonomic(func, x=None, x0=0, y0=None, lenics=None, domain=None, ini
             _y0 = _find_conditions(func, x, x0, lenics)
         return sol.composition(func.args[0], x0, _y0)
 
-    # iterate through the expression recursively
+    # iterate though the expression recursively
     args = func.args
     f = func.func
     from sympy.core import Add, Mul, Pow

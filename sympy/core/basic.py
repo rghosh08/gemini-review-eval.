@@ -1,7 +1,6 @@
 """Base class for all the objects in SymPy"""
 from __future__ import print_function, division
-from collections import Mapping, defaultdict
-from itertools import chain
+from collections import Mapping
 
 from .assumptions import BasicMeta, ManagedProperties
 from .cache import cacheit
@@ -304,6 +303,13 @@ class Basic(with_metaclass(ManagedProperties)):
         if self is other:
             return True
 
+        from .function import AppliedUndef, UndefinedFunction as UndefFunc
+
+        if isinstance(self, UndefFunc) and isinstance(other, UndefFunc):
+            if self.class_key() == other.class_key():
+                return True
+            else:
+                return False
         if type(self) is not type(other):
             # issue 6100 a**1.0 == a like a**2.0 == a**2
             if isinstance(self, Pow) and self.exp == 1:
@@ -313,9 +319,13 @@ class Basic(with_metaclass(ManagedProperties)):
             try:
                 other = _sympify(other)
             except SympifyError:
-                return NotImplemented
+                return False    # sympy != other
 
-            if type(self) != type(other):
+            if isinstance(self, AppliedUndef) and isinstance(other,
+                                                             AppliedUndef):
+                if self.class_key() != other.class_key():
+                    return False
+            elif type(self) is not type(other):
                 return False
 
         return self._hashable_content() == other._hashable_content()
@@ -329,7 +339,7 @@ class Basic(with_metaclass(ManagedProperties)):
 
            but faster
         """
-        return not self == other
+        return not self.__eq__(other)
 
     def dummy_eq(self, other, symbol=None):
         """
@@ -405,23 +415,26 @@ class Basic(with_metaclass(ManagedProperties)):
            >>> from sympy import I, pi, sin
            >>> from sympy.abc import x, y
            >>> (1 + x + 2*sin(y + I*pi)).atoms()
-           {1, 2, I, pi, x, y}
+           set([1, 2, I, pi, x, y])
 
            If one or more types are given, the results will contain only
            those types of atoms.
 
+           Examples
+           ========
+
            >>> from sympy import Number, NumberSymbol, Symbol
            >>> (1 + x + 2*sin(y + I*pi)).atoms(Symbol)
-           {x, y}
+           set([x, y])
 
            >>> (1 + x + 2*sin(y + I*pi)).atoms(Number)
-           {1, 2}
+           set([1, 2])
 
            >>> (1 + x + 2*sin(y + I*pi)).atoms(Number, NumberSymbol)
-           {1, 2, pi}
+           set([1, 2, pi])
 
            >>> (1 + x + 2*sin(y + I*pi)).atoms(Number, NumberSymbol, I)
-           {1, 2, I, pi}
+           set([1, 2, I, pi])
 
            Note that I (imaginary unit) and zoo (complex infinity) are special
            types of number symbols and are not part of the NumberSymbol class.
@@ -429,7 +442,7 @@ class Basic(with_metaclass(ManagedProperties)):
            The type can be given implicitly, too:
 
            >>> (1 + x + 2*sin(y + I*pi)).atoms(x) # x is a Symbol
-           {x, y}
+           set([x, y])
 
            Be careful to check your assumptions when using the implicit option
            since ``S(1).is_Integer = True`` but ``type(S(1))`` is ``One``, a special type
@@ -438,10 +451,10 @@ class Basic(with_metaclass(ManagedProperties)):
 
            >>> from sympy import S
            >>> (1 + x + 2*sin(y + I*pi)).atoms(S(1))
-           {1}
+           set([1])
 
            >>> (1 + x + 2*sin(y + I*pi)).atoms(S(2))
-           {1, 2}
+           set([1, 2])
 
            Finally, arguments to atoms() can select more than atomic atoms: any
            sympy type (loaded in core/__init__.py) can be listed as an argument
@@ -452,12 +465,12 @@ class Basic(with_metaclass(ManagedProperties)):
            >>> from sympy.core.function import AppliedUndef
            >>> f = Function('f')
            >>> (1 + f(x) + 2*sin(y + I*pi)).atoms(Function)
-           {f(x), sin(y + I*pi)}
+           set([f(x), sin(y + I*pi)])
            >>> (1 + f(x) + 2*sin(y + I*pi)).atoms(AppliedUndef)
-           {f(x)}
+           set([f(x)])
 
            >>> (1 + x + 2*sin(y + I*pi)).atoms(Mul)
-           {I*pi, 2*sin(y + I*pi)}
+           set([I*pi, 2*sin(y + I*pi)])
 
         """
         if types:
@@ -702,10 +715,7 @@ class Basic(with_metaclass(ManagedProperties)):
         """A stub to allow Basic args (like Tuple) to be skipped when computing
         the content and primitive components of an expression.
 
-        See Also
-        ========
-
-        sympy.core.expr.Expr.as_content_primitive
+        See docstring of Expr.as_content_primitive
         """
         return S.One, self
 
@@ -1133,7 +1143,7 @@ class Basic(with_metaclass(ManagedProperties)):
 
         >>> from sympy.sets import Interval
         >>> i = Interval.Lopen(0, 5); i
-        Interval.Lopen(0, 5)
+        (0, 5]
         >>> i.args
         (0, 5, True, False)
         >>> i.has(4)  # there is no "4" in the arguments
@@ -1180,7 +1190,7 @@ class Basic(with_metaclass(ManagedProperties)):
 
     def _has_matcher(self):
         """Helper for .has()"""
-        return lambda other: self == other
+        return self.__eq__
 
     def replace(self, query, value, map=False, simultaneous=True, exact=False):
         """
@@ -1613,10 +1623,7 @@ class Basic(with_metaclass(ManagedProperties)):
             if isinstance(args[-1], string_types):
                 rule = '_eval_rewrite_as_' + args[-1]
             else:
-                try:
-                    rule = '_eval_rewrite_as_' + args[-1].__name__
-                except:
-                    rule = '_eval_rewrite_as_' + args[-1].__class__.__name__
+                rule = '_eval_rewrite_as_' + args[-1].__name__
 
             if not pattern:
                 return self._eval_rewrite(None, rule, **hints)
@@ -1630,43 +1637,6 @@ class Basic(with_metaclass(ManagedProperties)):
                     return self._eval_rewrite(tuple(pattern), rule, **hints)
                 else:
                     return self
-
-    _constructor_postprocessor_mapping = {}
-
-    @classmethod
-    def _exec_constructor_postprocessors(cls, obj):
-        # WARNING: This API is experimental.
-
-        # This is an experimental API that introduces constructor
-        # postprosessors for SymPy Core elements. If an argument of a SymPy
-        # expression has a `_constructor_postprocessor_mapping` attribute, it will
-        # be interpreted as a dictionary containing lists of postprocessing
-        # functions for matching expression node names.
-
-        clsname = obj.__class__.__name__
-        postprocessors = defaultdict(list)
-        for i in obj.args:
-            try:
-                if i in Basic._constructor_postprocessor_mapping:
-                    for k, v in Basic._constructor_postprocessor_mapping[i].items():
-                        postprocessors[k].extend([j for j in v if j not in postprocessors[k]])
-                else:
-                    postprocessor_mappings = (
-                        Basic._constructor_postprocessor_mapping[cls].items()
-                        for cls in type(i).mro()
-                        if cls in Basic._constructor_postprocessor_mapping
-                    )
-                    for k, v in chain.from_iterable(postprocessor_mappings):
-                        postprocessors[k].extend([j for j in v if j not in postprocessors[k]])
-            except TypeError:
-                pass
-
-        for f in postprocessors.get(clsname, []):
-            obj = f(obj)
-        if len(postprocessors) > 0 and obj not in Basic._constructor_postprocessor_mapping:
-            Basic._constructor_postprocessor_mapping[obj] = postprocessors
-
-        return obj
 
 
 class Atom(Basic):
@@ -1762,11 +1732,11 @@ def _atomic(e):
     >>> from sympy.core.basic import _atomic
     >>> f = Function('f')
     >>> _atomic(x + y)
-    {x, y}
+    set([x, y])
     >>> _atomic(x + f(y))
-    {x, f(y)}
+    set([x, f(y)])
     >>> _atomic(Derivative(f(x), x) + cos(x) + y)
-    {y, cos(x), Derivative(f(x), x)}
+    set([y, cos(x), Derivative(f(x), x)])
 
     """
     from sympy import Derivative, Function, Symbol

@@ -40,11 +40,8 @@ mpmath_version = '0.19'
 # This directory
 dir_setup = os.path.dirname(os.path.realpath(__file__))
 
-extra_kwargs = {}
-
 try:
     from setuptools import setup, Command
-    extra_kwargs['zip_safe'] = False
 except ImportError:
     from distutils.core import setup, Command
 
@@ -70,7 +67,6 @@ if sys.version_info[:2] < (2, 7):
 # Check that this list is uptodate against the result of the command:
 # python bin/generate_module_list.py
 modules = [
-    'sympy.algebras',
     'sympy.assumptions',
     'sympy.assumptions.handlers',
     'sympy.benchmarks',
@@ -95,9 +91,6 @@ modules = [
     'sympy.holonomic',
     'sympy.integrals',
     'sympy.integrals.benchmarks',
-    'sympy.integrals.rubi',
-    'sympy.integrals.rubi.parsetools',
-    'sympy.integrals.rubi.rules',
     'sympy.interactive',
     'sympy.liealgebras',
     'sympy.logic',
@@ -114,8 +107,8 @@ modules = [
     'sympy.physics.mechanics',
     'sympy.physics.optics',
     'sympy.physics.quantum',
-    'sympy.physics.units',
-    'sympy.physics.units.systems',
+    'sympy.physics.unitsystems',
+    'sympy.physics.unitsystems.systems',
     'sympy.physics.vector',
     'sympy.plotting',
     'sympy.plotting.intervalmath',
@@ -268,7 +261,6 @@ class run_benchmarks(Command):
 # Check that this list is uptodate against the result of the command:
 # python bin/generate_test_list.py
 tests = [
-    'sympy.algebras.tests',
     'sympy.assumptions.tests',
     'sympy.calculus.tests',
     'sympy.categories.tests',
@@ -285,8 +277,6 @@ tests = [
     'sympy.functions.special.tests',
     'sympy.geometry.tests',
     'sympy.holonomic.tests',
-    'sympy.integrals.rubi.parsetools.tests',
-    'sympy.integrals.rubi.tests',
     'sympy.integrals.tests',
     'sympy.interactive.tests',
     'sympy.liealgebras.tests',
@@ -301,7 +291,7 @@ tests = [
     'sympy.physics.optics.tests',
     'sympy.physics.quantum.tests',
     'sympy.physics.tests',
-    'sympy.physics.units.tests',
+    'sympy.physics.unitsystems.tests',
     'sympy.physics.vector.tests',
     'sympy.plotting.intervalmath.tests',
     'sympy.plotting.pygletplot.tests',
@@ -368,14 +358,13 @@ if __name__ == '__main__':
             'Topic :: Scientific/Engineering :: Mathematics',
             'Topic :: Scientific/Engineering :: Physics',
             'Programming Language :: Python :: 2',
+            'Programming Language :: Python :: 2.6',
             'Programming Language :: Python :: 2.7',
             'Programming Language :: Python :: 3',
             'Programming Language :: Python :: 3.2',
             'Programming Language :: Python :: 3.3',
             'Programming Language :: Python :: 3.4',
             'Programming Language :: Python :: 3.5',
-            'Programming Language :: Python :: 3.6',
             ],
-          install_requires=['mpmath>=%s' % mpmath_version],
-          **extra_kwargs
+          install_requires=['mpmath>=%s' % mpmath_version]
           )

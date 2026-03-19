@@ -674,7 +674,6 @@ combsimp
 
 To simplify combinatorial expressions, use ``combsimp()``.
 
-    >>> n, k = symbols('n k', integer = True)
     >>> combsimp(factorial(n)/factorial(n - 3))
     n⋅(n - 2)⋅(n - 1)
     >>> combsimp(binomial(n+1, k+1)/binomial(n, k))
@@ -682,13 +681,9 @@ To simplify combinatorial expressions, use ``combsimp()``.
     ─────
     k + 1
 
-gammasimp
----------
+``combsimp()`` also simplifies expressions with ``gamma``.
 
-To simplify expressions with gamma functions or combinatorial functions with
-non-integer argument, use ``gammasimp()``.
-
-    >>> gammasimp(gamma(x)*gamma(1 - x))
+    >>> combsimp(gamma(x)*gamma(1 - x))
        π
     ────────
     sin(π⋅x)

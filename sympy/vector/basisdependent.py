@@ -198,9 +198,8 @@ class BasisDependentAdd(BasisDependent, Add):
             if arg == cls.zero:
                 continue
             # Else, update components accordingly
-            if hasattr(arg, "components"):
-                for x in arg.components:
-                    components[x] = components.get(x, 0) + arg.components[x]
+            for x in arg.components:
+                components[x] = components.get(x, 0) + arg.components[x]
 
         temp = list(components.keys())
         for x in temp:
@@ -233,11 +232,9 @@ class BasisDependentMul(BasisDependent, Mul):
     """
 
     def __new__(cls, *args, **options):
-        from sympy.vector import Cross, Dot, Curl, Gradient
         count = 0
         measure_number = S(1)
         zeroflag = False
-        extra_args = []
 
         # Determine the component and check arguments
         # Also keep a count to ensure two vectors aren't
@@ -255,8 +252,6 @@ class BasisDependentMul(BasisDependent, Mul):
             elif isinstance(arg, cls._add_func):
                 count += 1
                 expr = arg
-            elif isinstance(arg, (Cross, Dot, Curl, Gradient)):
-                extra_args.append(arg)
             else:
                 measure_number *= arg
         # Make sure incompatible types weren't multiplied
@@ -277,7 +272,6 @@ class BasisDependentMul(BasisDependent, Mul):
 
         obj = super(BasisDependentMul, cls).__new__(cls, measure_number,
                                                     expr._base_instance,
-                                                    *extra_args,
                                                     **options)
         if isinstance(obj, Add):
             return cls._add_func(*obj.args)

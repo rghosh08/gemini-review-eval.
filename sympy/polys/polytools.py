@@ -45,7 +45,7 @@ from sympy.polys.polyerrors import (
     GeneratorsError,
 )
 
-from sympy.utilities import group, sift, public, filldedent
+from sympy.utilities import group, sift, public
 
 import sympy.polys
 import mpmath
@@ -56,51 +56,12 @@ from sympy.polys.constructor import construct_domain
 
 from sympy.polys import polyoptions as options
 
-from sympy.core.compatibility import iterable, range, ordered
+from sympy.core.compatibility import iterable, range
+
 
 @public
 class Poly(Expr):
-    """
-    Generic class for representing and operating on polynomial expressions.
-    Subclasses Expr class.
-
-    Examples
-    ========
-
-    >>> from sympy import Poly
-    >>> from sympy.abc import x, y
-
-    Create a univariate polynomial:
-
-    >>> Poly(x*(x**2 + x - 1)**2)
-    Poly(x**5 + 2*x**4 - x**3 - 2*x**2 + x, x, domain='ZZ')
-
-    Create a univariate polynomial with specific domain:
-
-    >>> from sympy import sqrt
-    >>> Poly(x**2 + 2*x + sqrt(3), domain='R')
-    Poly(1.0*x**2 + 2.0*x + 1.73205080756888, x, domain='RR')
-
-    Create a multivariate polynomial:
-
-    >>> Poly(y*x**2 + x*y + 1)
-    Poly(x**2*y + x*y + 1, x, y, domain='ZZ')
-
-    Create a univariate polynomial, where y is a constant:
-
-    >>> Poly(y*x**2 + x*y + 1,x)
-    Poly(y*x**2 + y*x + 1, x, domain='ZZ[y]')
-
-    You can evaluate the above polynomial as a function of y:
-
-    >>> Poly(y*x**2 + x*y + 1,x).eval(2)
-    6*y + 1
-
-    See Also
-    ========
-    sympy.core.expr.Expr
-
-    """
+    """Generic class for representing polynomial expressions. """
 
     __slots__ = ['rep', 'gens']
 
@@ -254,25 +215,20 @@ class Poly(Expr):
         ========
 
         >>> from sympy import Poly
-        >>> from sympy.abc import x, y, z
+        >>> from sympy.abc import x, y
 
         >>> Poly(x**2 + 1).free_symbols
-        {x}
+        set([x])
         >>> Poly(x**2 + y).free_symbols
-        {x, y}
+        set([x, y])
         >>> Poly(x**2 + y, x).free_symbols
-        {x, y}
-        >>> Poly(x**2 + y, x, z).free_symbols
-        {x, y}
+        set([x, y])
 
         """
-        symbols = set()
-        gens = self.gens
-        for i in range(len(gens)):
-            for monom in self.monoms():
-                if monom[i]:
-                    symbols |= gens[i].free_symbols
-                    break
+        symbols = set([])
+
+        for gen in self.gens:
+            symbols |= gen.free_symbols
 
         return symbols | self.free_symbols_in_domain
 
@@ -292,7 +248,7 @@ class Poly(Expr):
         >>> Poly(x**2 + y).free_symbols_in_domain
         set()
         >>> Poly(x**2 + y, x).free_symbols_in_domain
-        {y}
+        set([y])
 
         """
         domain, symbols = self.rep.dom, set()
@@ -613,10 +569,7 @@ class Poly(Expr):
 
     def ltrim(f, gen):
         """
-        Remove dummy generators from ``f`` that are to the left of
-        specified ``gen`` in the generators as ordered. When ``gen``
-        is an integer, it refers to the generator located at that
-        position within the tuple of generators of ``f``.
+        Remove dummy generators from the "left" of ``f``.
 
         Examples
         ========
@@ -626,22 +579,19 @@ class Poly(Expr):
 
         >>> Poly(y**2 + y*z**2, x, y, z).ltrim(y)
         Poly(y**2 + y*z**2, y, z, domain='ZZ')
-        >>> Poly(z, x, y, z).ltrim(-1)
-        Poly(z, z, domain='ZZ')
 
         """
         rep = f.as_dict(native=True)
         j = f._gen_to_level(gen)
-
         terms = {}
 
         for monom, coeff in rep.items():
+            monom = monom[j:]
 
-            if any(i for i in monom[:j]):
-                # some generator is used in the portion to be trimmed
+            if monom not in terms:
+                terms[monom] = coeff
+            else:
                 raise PolynomialError("can't left trim %s" % f)
-
-            terms[monom[j:]] = coeff
 
         gens = f.gens[j:]
 
@@ -663,7 +613,7 @@ class Poly(Expr):
         False
 
         """
-        indices = set()
+        indices = set([])
 
         for gen in gens:
             try:
@@ -1598,7 +1548,7 @@ class Poly(Expr):
         dom, per, F, G = f._unify(g)
         retract = False
 
-        if auto and dom.is_Ring and not dom.is_Field:
+        if auto and dom.has_Ring and not dom.has_Field:
             F, G = F.to_field(), G.to_field()
             retract = True
 
@@ -1637,7 +1587,7 @@ class Poly(Expr):
         dom, per, F, G = f._unify(g)
         retract = False
 
-        if auto and dom.is_Ring and not dom.is_Field:
+        if auto and dom.has_Ring and not dom.has_Field:
             F, G = F.to_field(), G.to_field()
             retract = True
 
@@ -1674,7 +1624,7 @@ class Poly(Expr):
         dom, per, F, G = f._unify(g)
         retract = False
 
-        if auto and dom.is_Ring and not dom.is_Field:
+        if auto and dom.has_Ring and not dom.has_Field:
             F, G = F.to_field(), G.to_field()
             retract = True
 
@@ -1713,7 +1663,7 @@ class Poly(Expr):
         dom, per, F, G = f._unify(g)
         retract = False
 
-        if auto and dom.is_Ring and not dom.is_Field:
+        if auto and dom.has_Ring and not dom.has_Field:
             F, G = F.to_field(), G.to_field()
             retract = True
 
@@ -2162,7 +2112,7 @@ class Poly(Expr):
         """
         f = self
 
-        if not f.rep.dom.is_Field:
+        if not f.rep.dom.has_Field:
             return S.One, f
 
         dom = f.get_domain()
@@ -2209,7 +2159,7 @@ class Poly(Expr):
         f = per(f)
         g = per(g)
 
-        if not (dom.is_Field and dom.has_assoc_Ring):
+        if not (dom.has_Field and dom.has_assoc_Ring):
             return f, g
 
         a, f = f.clear_denoms(convert=True)
@@ -2239,7 +2189,7 @@ class Poly(Expr):
         """
         f = self
 
-        if args.get('auto', True) and f.rep.dom.is_Ring:
+        if args.get('auto', True) and f.rep.dom.has_Ring:
             f = f.to_field()
 
         if hasattr(f.rep, 'integrate'):
@@ -2419,7 +2369,7 @@ class Poly(Expr):
         """
         dom, per, F, G = f._unify(g)
 
-        if auto and dom.is_Ring:
+        if auto and dom.has_Ring:
             F, G = F.to_field(), G.to_field()
 
         if hasattr(f.rep, 'half_gcdex'):
@@ -2452,7 +2402,7 @@ class Poly(Expr):
         """
         dom, per, F, G = f._unify(g)
 
-        if auto and dom.is_Ring:
+        if auto and dom.has_Ring:
             F, G = F.to_field(), G.to_field()
 
         if hasattr(f.rep, 'gcdex'):
@@ -2483,7 +2433,7 @@ class Poly(Expr):
         """
         dom, per, F, G = f._unify(g)
 
-        if auto and dom.is_Ring:
+        if auto and dom.has_Ring:
             F, G = F.to_field(), G.to_field()
 
         if hasattr(f.rep, 'invert'):
@@ -2877,7 +2827,7 @@ class Poly(Expr):
         """
         f = self
 
-        if auto and f.rep.dom.is_Ring:
+        if auto and f.rep.dom.has_Ring:
             f = f.to_field()
 
         if hasattr(f.rep, 'monic'):
@@ -2994,32 +2944,6 @@ class Poly(Expr):
 
         return f.per(result)
 
-    def transform(f, p, q):
-        """
-        Efficiently evaluate the functional transformation ``q**n * f(p/q)``.
-
-
-        Examples
-        ========
-
-        >>> from sympy import Poly
-        >>> from sympy.abc import x
-
-        >>> Poly(x**2 - 2*x + 1, x).transform(Poly(x + 1, x), Poly(x - 1, x))
-        Poly(4, x, domain='ZZ')
-
-        """
-        P, Q = p.unify(q)
-        F, P = f.unify(P)
-        F, Q = F.unify(Q)
-
-        if hasattr(F.rep, 'transform'):
-            result = F.rep.transform(P.rep, Q.rep)
-        else:  # pragma: no cover
-            raise OperationNotSupported(F, 'transform')
-
-        return F.per(result)
-
     def sturm(self, auto=True):
         """
         Computes the Sturm sequence of ``f``.
@@ -3039,7 +2963,7 @@ class Poly(Expr):
         """
         f = self
 
-        if auto and f.rep.dom.is_Ring:
+        if auto and f.rep.dom.has_Ring:
             f = f.to_field()
 
         if hasattr(f.rep, 'sturm'):
@@ -4108,7 +4032,7 @@ class Poly(Expr):
 
     @_sympifyit('g', NotImplemented)
     def __ne__(f, g):
-        return not f == g
+        return not f.__eq__(g)
 
     def __nonzero__(f):
         return not f.is_zero
@@ -4117,7 +4041,7 @@ class Poly(Expr):
 
     def eq(f, g, strict=False):
         if not strict:
-            return f == g
+            return f.__eq__(g)
         else:
             return f._strict_eq(sympify(g))
 
@@ -4155,7 +4079,7 @@ class PurePoly(Poly):
         >>> PurePoly(x**2 + y).free_symbols
         set()
         >>> PurePoly(x**2 + y, x).free_symbols
-        {y}
+        set([y])
 
         """
         return self.free_symbols_in_domain
@@ -4382,7 +4306,7 @@ def _update_args(args, key, value):
 
 
 @public
-def degree(f, gen=0):
+def degree(f, *gens, **args):
     """
     Return the degree of ``f`` in the given variable.
 
@@ -4401,91 +4325,15 @@ def degree(f, gen=0):
     >>> degree(0, x)
     -oo
 
-    See also
-    ========
-    total_degree
-    degree_list
     """
+    options.allowed_flags(args, ['gen', 'polys'])
 
-    f = sympify(f, strict=True)
-    if f.is_Poly:
-        p = f
-        isNum = p.as_expr().is_Number
-    else:
-        isNum = f.is_Number
-        if not isNum:
-            p, _ = poly_from_expr(f)
+    try:
+        F, opt = poly_from_expr(f, *gens, **args)
+    except PolificationFailed as exc:
+        raise ComputationFailed('degree', 1, exc)
 
-    if isNum:
-        return S.Zero if f else S.NegativeInfinity
-
-    if not sympify(gen, strict=True).is_Number:
-        if f.is_Poly and gen not in p.gens:
-            # try recast without explicit gens
-            p, _ = poly_from_expr(f.as_expr())
-        if gen not in p.gens:
-            return S.Zero
-    elif not f.is_Poly and len(f.free_symbols) > 1:
-        raise TypeError(filldedent('''
-         A symbolic generator of interest is required for a multivariate
-         expression like func = %s, e.g. degree(func, gen = %s) instead of
-         degree(func, gen = %s).
-        ''' % (f, next(ordered(f.free_symbols)), gen)))
-
-    return Integer(p.degree(gen))
-
-
-@public
-def total_degree(f, *gens):
-    """
-    Return the total_degree of ``f`` in the given variables.
-
-    Examples
-    ========
-    >>> from sympy import total_degree, Poly
-    >>> from sympy.abc import x, y, z
-
-    >>> total_degree(1)
-    0
-    >>> total_degree(x + x*y)
-    2
-    >>> total_degree(x + x*y, x)
-    1
-
-    If the expression is a Poly and no variables are given
-    then the generators of the Poly will be used:
-
-    >>> p = Poly(x + x*y, y)
-    >>> total_degree(p)
-    1
-
-    To deal with the underlying expression of the Poly, convert
-    it to an Expr:
-
-    >>> total_degree(p.as_expr())
-    2
-
-    This is done automatically if any variables are given:
-
-    >>> total_degree(p, x)
-    1
-
-    See also
-    ========
-    degree
-    """
-
-    p = sympify(f)
-    if p.is_Poly:
-        p = p.as_expr()
-    if p.is_Number:
-        rv = 0
-    else:
-        if f.is_Poly:
-            gens = gens or f.gens
-        rv = Poly(p, gens).total_degree()
-
-    return Integer(rv)
+    return sympify(F.degree(opt.gen))
 
 
 @public
@@ -5439,13 +5287,13 @@ def terms_gcd(f, *gens, **args):
 
     J, f = F.terms_gcd()
 
-    if opt.domain.is_Ring:
-        if opt.domain.is_Field:
+    if opt.domain.has_Ring:
+        if opt.domain.has_Field:
             denom, f = f.clear_denoms(convert=True)
 
         coeff, f = f.primitive()
 
-        if opt.domain.is_Field:
+        if opt.domain.has_Field:
             coeff /= denom
     else:
         coeff = S.One
@@ -5690,30 +5538,27 @@ def gff_list(f, *gens, **args):
     """
     Compute a list of greatest factorial factors of ``f``.
 
-    Note that the input to ff() and rf() should be Poly instances to use the
-    definitions here.
-
     Examples
     ========
 
-    >>> from sympy import gff_list, ff, Poly
+    >>> from sympy import gff_list, ff
     >>> from sympy.abc import x
 
-    >>> f = Poly(x**5 + 2*x**4 - x**3 - 2*x**2, x)
+    >>> f = x**5 + 2*x**4 - x**3 - 2*x**2
 
     >>> gff_list(f)
-    [(Poly(x, x, domain='ZZ'), 1), (Poly(x + 2, x, domain='ZZ'), 4)]
+    [(x, 1), (x + 2, 4)]
 
-    >>> (ff(Poly(x), 1)*ff(Poly(x + 2), 4)).expand() == f
+    >>> (ff(x, 1)*ff(x + 2, 4)).expand() == f
     True
 
-    >>> f = Poly(x**12 + 6*x**11 - 11*x**10 - 56*x**9 + 220*x**8 + 208*x**7 - \
-        1401*x**6 + 1090*x**5 + 2715*x**4 - 6720*x**3 - 1092*x**2 + 5040*x, x)
+    >>> f = x**12 + 6*x**11 - 11*x**10 - 56*x**9 + 220*x**8 + 208*x**7 - \
+        1401*x**6 + 1090*x**5 + 2715*x**4 - 6720*x**3 - 1092*x**2 + 5040*x
 
     >>> gff_list(f)
-    [(Poly(x**3 + 7, x, domain='ZZ'), 2), (Poly(x**2 + 5*x, x, domain='ZZ'), 3)]
+    [(x**3 + 7, 2), (x**2 + 5*x, 3)]
 
-    >>> ff(Poly(x**3 + 7, x), 2)*ff(Poly(x**2 + 5*x, x), 3) == f
+    >>> ff(x**3 + 7, 2)*ff(x**2 + 5*x, 3) == f
     True
 
     """
@@ -6588,7 +6433,7 @@ def reduced(f, G, *gens, **args):
     domain = opt.domain
     retract = False
 
-    if opt.auto and domain.is_Ring and not domain.is_Field:
+    if opt.auto and domain.has_Ring and not domain.has_Field:
         opt = opt.clone(dict(domain=domain.get_field()))
         retract = True
 
@@ -6706,7 +6551,8 @@ class GroebnerBasis(Basic):
         from sympy.polys.rings import PolyRing
         ring = PolyRing(opt.gens, opt.domain, opt.order)
 
-        polys = [ring.from_dict(poly.rep.to_dict()) for poly in polys if poly]
+        for i, poly in enumerate(polys):
+            polys[i] = ring.from_dict(poly.rep.to_dict())
 
         G = _groebner(polys, ring, method=opt.method)
         G = [Poly._from_dict(g, opt) for g in G]
@@ -6775,7 +6621,7 @@ class GroebnerBasis(Basic):
             return False
 
     def __ne__(self, other):
-        return not self == other
+        return not self.__eq__(other)
 
     @property
     def is_zero_dimensional(self):
@@ -6869,7 +6715,7 @@ class GroebnerBasis(Basic):
         G = matrix_fglm(polys, _ring, dst_order)
         G = [Poly._from_dict(dict(g), opt) for g in G]
 
-        if not domain.is_Field:
+        if not domain.has_Field:
             G = [g.clear_denoms(convert=True)[1] for g in G]
             opt.domain = domain
 
@@ -6911,7 +6757,7 @@ class GroebnerBasis(Basic):
 
         retract = False
 
-        if auto and domain.is_Ring and not domain.is_Field:
+        if auto and domain.has_Ring and not domain.has_Field:
             opt = opt.clone(dict(domain=domain.get_field()))
             retract = True
 

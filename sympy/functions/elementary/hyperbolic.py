@@ -1,7 +1,6 @@
 from __future__ import print_function, division
 
 from sympy.core import S, sympify, cacheit
-from sympy.core.add import Add
 from sympy.core.function import Function, ArgumentIndexError, _coeff_isneg
 
 from sympy.functions.elementary.miscellaneous import sqrt
@@ -32,39 +31,6 @@ class HyperbolicFunction(Function):
     """
 
     unbranched = True
-
-
-def _peeloff_ipi(arg):
-    """
-    Split ARG into two parts, a "rest" and a multiple of I*pi/2.
-    This assumes ARG to be an Add.
-    The multiple of I*pi returned in the second position is always a Rational.
-
-    Examples
-    ========
-
-    >>> from sympy.functions.elementary.hyperbolic import _peeloff_ipi as peel
-    >>> from sympy import pi, I
-    >>> from sympy.abc import x, y
-    >>> peel(x + I*pi/2)
-    (x, I*pi/2)
-    >>> peel(x + I*2*pi/3 + I*pi*y)
-    (x + I*pi*y + I*pi/6, I*pi/2)
-    """
-    for a in Add.make_args(arg):
-        if a == S.Pi*S.ImaginaryUnit:
-            K = S.One
-            break
-        elif a.is_Mul:
-            K, p = a.as_two_terms()
-            if p == S.Pi*S.ImaginaryUnit and K.is_Rational:
-                break
-    else:
-        return arg, S.Zero
-
-    m1 = (K % S.Half)*S.Pi*S.ImaginaryUnit
-    m2 = K*S.Pi*S.ImaginaryUnit - m1
-    return arg - m2, m2
 
 
 class sinh(HyperbolicFunction):
@@ -122,11 +88,6 @@ class sinh(HyperbolicFunction):
             else:
                 if _coeff_isneg(arg):
                     return -cls(-arg)
-
-            if arg.is_Add:
-                x, m = _peeloff_ipi(arg)
-                if m:
-                    return sinh(m)*cosh(x) + cosh(m)*sinh(x)
 
             if arg.func == asinh:
                 return arg.args[0]
@@ -281,11 +242,6 @@ class cosh(HyperbolicFunction):
             else:
                 if _coeff_isneg(arg):
                     return cls(-arg)
-
-            if arg.is_Add:
-                x, m = _peeloff_ipi(arg)
-                if m:
-                    return cosh(m)*cosh(x) + sinh(m)*sinh(x)
 
             if arg.func == asinh:
                 return sqrt(1 + arg.args[0]**2)
@@ -442,15 +398,6 @@ class tanh(HyperbolicFunction):
                 if _coeff_isneg(arg):
                     return -cls(-arg)
 
-            if arg.is_Add:
-                x, m = _peeloff_ipi(arg)
-                if m:
-                    tanhm = tanh(m)
-                    if tanhm is S.ComplexInfinity:
-                        return coth(x)
-                    else: # tanhm == 0
-                        return tanh(x)
-
             if arg.func == asinh:
                 x = arg.args[0]
                 return x/sqrt(1 + x**2)
@@ -582,15 +529,6 @@ class coth(HyperbolicFunction):
             else:
                 if _coeff_isneg(arg):
                     return -cls(-arg)
-
-            if arg.is_Add:
-                x, m = _peeloff_ipi(arg)
-                if m:
-                    cothm = coth(m)
-                    if cotm is S.ComplexInfinity:
-                        return coth(x)
-                    else: # cothm == 0
-                        return tanh(x)
 
             if arg.func == asinh:
                 x = arg.args[0]
@@ -833,13 +771,7 @@ class sech(ReciprocalHyperbolicFunction):
 ############################# HYPERBOLIC INVERSES #############################
 ###############################################################################
 
-class InverseHyperbolicFunction(Function):
-    """Base class for inverse hyperbolic functions."""
-
-    pass
-
-
-class asinh(InverseHyperbolicFunction):
+class asinh(Function):
     """
     The inverse hyperbolic sine function.
 
@@ -915,6 +847,9 @@ class asinh(InverseHyperbolicFunction):
             return self.func(arg)
 
     def _eval_rewrite_as_log(self, x):
+        """
+        Rewrites asinh as log function.
+        """
         return log(x + sqrt(x**2 + 1))
 
     def inverse(self, argindex=1):
@@ -924,7 +859,7 @@ class asinh(InverseHyperbolicFunction):
         return sinh
 
 
-class acosh(InverseHyperbolicFunction):
+class acosh(Function):
     """
     The inverse hyperbolic cosine function.
 
@@ -1019,9 +954,6 @@ class acosh(InverseHyperbolicFunction):
         else:
             return self.func(arg)
 
-    def _eval_rewrite_as_log(self, x):
-        return log(x + sqrt(x + 1) * sqrt(x - 1))
-
     def inverse(self, argindex=1):
         """
         Returns the inverse of this function.
@@ -1029,7 +961,7 @@ class acosh(InverseHyperbolicFunction):
         return cosh
 
 
-class atanh(InverseHyperbolicFunction):
+class atanh(Function):
     """
     The inverse hyperbolic tangent function.
 
@@ -1097,9 +1029,6 @@ class atanh(InverseHyperbolicFunction):
         else:
             return self.func(arg)
 
-    def _eval_rewrite_as_log(self, x):
-        return (log(1 + x) - log(1 - x)) / 2
-
     def inverse(self, argindex=1):
         """
         Returns the inverse of this function.
@@ -1107,7 +1036,7 @@ class atanh(InverseHyperbolicFunction):
         return tanh
 
 
-class acoth(InverseHyperbolicFunction):
+class acoth(Function):
     """
     The inverse hyperbolic cotangent function.
 
@@ -1172,9 +1101,6 @@ class acoth(InverseHyperbolicFunction):
         else:
             return self.func(arg)
 
-    def _eval_rewrite_as_log(self, x):
-        return (log(1 + 1/x) - log(1 - 1/x)) / 2
-
     def inverse(self, argindex=1):
         """
         Returns the inverse of this function.
@@ -1182,7 +1108,7 @@ class acoth(InverseHyperbolicFunction):
         return coth
 
 
-class asech(InverseHyperbolicFunction):
+class asech(Function):
     """
     The inverse hyperbolic secant function.
 
@@ -1306,10 +1232,10 @@ class asech(InverseHyperbolicFunction):
         return sech
 
     def _eval_rewrite_as_log(self, arg):
-        return log(1/arg + sqrt(1/arg - 1) * sqrt(1/arg + 1))
+        return log(1/arg + sqrt(1/arg**2 - 1))
 
 
-class acsch(InverseHyperbolicFunction):
+class acsch(Function):
     """
     The inverse hyperbolic cosecant function.
 

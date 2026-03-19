@@ -3,9 +3,6 @@ import inspect
 import copy
 import pickle
 import warnings
-
-from sympy.physics.units import meter
-
 from sympy.utilities.pytest import XFAIL
 
 from sympy.core.basic import Atom, Basic
@@ -87,7 +84,7 @@ def test_core_basic():
               Basic, Basic(),
               # XXX: dynamically created types are not picklable
               # BasicMeta, BasicMeta("test", (), {}),
-              SingletonRegistry, S):
+              SingletonRegistry, SingletonRegistry()):
         check(c)
 
 
@@ -281,7 +278,7 @@ from sympy.physics.units import Unit
 
 
 def test_physics():
-    for c in (Unit, meter, Pauli, Pauli(1)):
+    for c in (Unit, Unit("meter", "m"), Pauli, Pauli(1)):
         check(c)
 
 #================== plotting ====================
@@ -427,10 +424,10 @@ def test_pickling_polys_domains():
     #     check(c)
 
     for c in (PythonIntegerRing, PythonIntegerRing()):
-        check(c, check_attr=False)
+        check(c)
 
     for c in (PythonRationalField, PythonRationalField()):
-        check(c, check_attr=False)
+        check(c)
 
     if HAS_GMPY:
         from sympy.polys.domains.gmpyfinitefield import GMPYFiniteField
@@ -442,10 +439,10 @@ def test_pickling_polys_domains():
         #     check(c)
 
         for c in (GMPYIntegerRing, GMPYIntegerRing()):
-            check(c, check_attr=False)
+            check(c)
 
         for c in (GMPYRationalField, GMPYRationalField()):
-            check(c, check_attr=False)
+            check(c)
 
     from sympy.polys.domains.realfield import RealField
     from sympy.polys.domains.complexfield import ComplexField
@@ -463,7 +460,7 @@ def test_pickling_polys_domains():
     #     check(c)
 
     for c in (AlgebraicField, AlgebraicField(QQ, sqrt(3))):
-        check(c, check_attr=False)
+        check(c)
 
     # TODO: AssertionError
     # for c in (PolynomialRing, PolynomialRing(ZZ, "x,y,z")):
@@ -474,13 +471,13 @@ def test_pickling_polys_domains():
     #     check(c)
 
     for c in (ExpressionDomain, ExpressionDomain()):
-        check(c, check_attr=False)
+        check(c)
 
 def test_pickling_polys_numberfields():
     from sympy.polys.numberfields import AlgebraicNumber
 
     for c in (AlgebraicNumber, AlgebraicNumber(sqrt(3))):
-        check(c, check_attr=False)
+        check(c)
 
 def test_pickling_polys_orderings():
     from sympy.polys.orderings import (LexOrder, GradedLexOrder,

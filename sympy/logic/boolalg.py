@@ -84,14 +84,7 @@ class BooleanAtom(Boolean):
     Base class of BooleanTrue and BooleanFalse.
     """
     is_Boolean = True
-    is_Atom = True
     _op_priority = 11  # higher than Expr
-
-    def simplify(self, *a, **kw):
-        return self
-
-    def expand(self, *a, **kw):
-        return self
 
     @property
     def canonical(self):
@@ -326,7 +319,7 @@ class And(LatticeOp, BooleanFunction):
     >>> from sympy.abc import x, y
     >>> from sympy.logic.boolalg import And
     >>> x & y
-    x & y
+    And(x, y)
 
     Notes
     =====
@@ -374,7 +367,7 @@ class And(LatticeOp, BooleanFunction):
         >>> from sympy import And, Symbol
         >>> x = Symbol('x', real=True)
         >>> And(x<2, x>-2).as_set()
-        Interval.open(-2, 2)
+        (-2, 2)
         """
         from sympy.sets.sets import Intersection
         if len(self.free_symbols) == 1:
@@ -399,7 +392,7 @@ class Or(LatticeOp, BooleanFunction):
     >>> from sympy.abc import x, y
     >>> from sympy.logic.boolalg import Or
     >>> x | y
-    x | y
+    Or(x, y)
 
     Notes
     =====
@@ -445,7 +438,7 @@ class Or(LatticeOp, BooleanFunction):
         >>> from sympy import Or, Symbol
         >>> x = Symbol('x', real=True)
         >>> Or(x>2, x<-2).as_set()
-        Union(Interval.open(-oo, -2), Interval.open(2, oo))
+        (-oo, -2) U (2, oo)
         """
         from sympy.sets.sets import Union
         if len(self.free_symbols) == 1:
@@ -478,11 +471,11 @@ class Not(BooleanFunction):
     >>> Not(Or(True, False))
     False
     >>> Not(And(And(True, x), Or(x, False)))
-    ~x
+    Not(x)
     >>> ~x
-    ~x
+    Not(x)
     >>> Not(And(Or(A, B), Or(~A, ~B)))
-    ~((A | B) & (~A | ~B))
+    Not(And(Or(A, B), Or(Not(A), Not(B))))
 
     Notes
     =====
@@ -538,7 +531,7 @@ class Not(BooleanFunction):
         >>> from sympy import Not, Symbol
         >>> x = Symbol('x', real=True)
         >>> Not(x>0).as_set()
-        Interval(-oo, 0)
+        (-oo, 0]
         """
         if len(self.free_symbols) == 1:
             return self.args[0].as_set().complement(S.Reals)
@@ -705,7 +698,7 @@ class Nand(BooleanFunction):
     >>> Nand(True, True)
     False
     >>> Nand(x, y)
-    ~(x & y)
+    Not(And(x, y))
 
     """
     @classmethod
@@ -739,43 +732,12 @@ class Nor(BooleanFunction):
     >>> Nor(False, False)
     True
     >>> Nor(x, y)
-    ~(x | y)
+    Not(Or(x, y))
 
     """
     @classmethod
     def eval(cls, *args):
         return Not(Or(*args))
-
-
-class Xnor(BooleanFunction):
-    """
-    Logical XNOR function.
-
-    Returns False if an odd number of the arguments are True and the rest are
-    False.
-
-    Returns True if an even number of the arguments are True and the rest are
-    False.
-
-    Examples
-    ========
-
-    >>> from sympy.logic.boolalg import Xnor
-    >>> from sympy import symbols
-    >>> x, y = symbols('x y')
-    >>> Xnor(True, False)
-    False
-    >>> Xnor(True, True)
-    True
-    >>> Xnor(True, False, True, True, False)
-    False
-    >>> Xnor(True, False, True, False)
-    True
-
-    """
-    @classmethod
-    def eval(cls, *args):
-        return Not(Xor(*args))
 
 
 class Implies(BooleanFunction):
@@ -980,10 +942,6 @@ class ITE(BooleanFunction):
     def _eval_derivative(self, x):
         return self.func(self.args[0], *[a.diff(x) for a in self.args[1:]])
 
-    def _eval_rewrite_as_Piecewise(self, *args):
-        from sympy.functions import Piecewise
-        return Piecewise((args[1], args[0]), (args[2], True))
-
     # the diff method below is copied from Expr class
     def diff(self, *symbols, **assumptions):
         new_symbols = list(map(sympify, symbols))  # e.g. x, 2, y, z
@@ -1003,9 +961,9 @@ def conjuncts(expr):
     >>> from sympy.logic.boolalg import conjuncts
     >>> from sympy.abc import A, B
     >>> conjuncts(A & B)
-    frozenset({A, B})
+    frozenset([A, B])
     >>> conjuncts(A | B)
-    frozenset({A | B})
+    frozenset([Or(A, B)])
 
     """
     return And.make_args(expr)
@@ -1020,9 +978,9 @@ def disjuncts(expr):
     >>> from sympy.logic.boolalg import disjuncts
     >>> from sympy.abc import A, B
     >>> disjuncts(A | B)
-    frozenset({A, B})
+    frozenset([A, B])
     >>> disjuncts(A & B)
-    frozenset({A & B})
+    frozenset([And(A, B)])
 
     """
     return Or.make_args(expr)
@@ -1039,7 +997,7 @@ def distribute_and_over_or(expr):
     >>> from sympy.logic.boolalg import distribute_and_over_or, And, Or, Not
     >>> from sympy.abc import A, B, C
     >>> distribute_and_over_or(Or(A, And(Not(B), Not(C))))
-    (A | ~B) & (A | ~C)
+    And(Or(A, Not(B)), Or(A, Not(C)))
     """
     return _distribute((expr, And, Or))
 
@@ -1057,7 +1015,7 @@ def distribute_or_over_and(expr):
     >>> from sympy.logic.boolalg import distribute_or_over_and, And, Or, Not
     >>> from sympy.abc import A, B, C
     >>> distribute_or_over_and(And(Or(Not(A), B), C))
-    (B & C) | (C & ~A)
+    Or(And(B, C), And(C, Not(A)))
     """
     return _distribute((expr, Or, And))
 
@@ -1088,7 +1046,7 @@ def to_nnf(expr, simplify=True):
     Converts expr to Negation Normal Form.
     A logical expression is in Negation Normal Form (NNF) if it
     contains only And, Or and Not, and Not is applied only to literals.
-    If simplify is True, the result contains no redundant clauses.
+    If simpify is True, the result contains no redundant clauses.
 
     Examples
     ========
@@ -1096,9 +1054,9 @@ def to_nnf(expr, simplify=True):
     >>> from sympy.abc import A, B, C, D
     >>> from sympy.logic.boolalg import Not, Equivalent, to_nnf
     >>> to_nnf(Not((~A & ~B) | (C & D)))
-    (A | B) & (~C | ~D)
+    And(Or(A, B), Or(Not(C), Not(D)))
     >>> to_nnf(Equivalent(A >> B, B >> A))
-    (A | ~B | (A & ~B)) & (B | ~A | (B & ~A))
+    And(Or(A, And(A, Not(B)), Not(B)), Or(And(B, Not(A)), B, Not(A)))
     """
     if is_nnf(expr, simplify):
         return expr
@@ -1117,9 +1075,9 @@ def to_cnf(expr, simplify=False):
     >>> from sympy.logic.boolalg import to_cnf
     >>> from sympy.abc import A, B, D
     >>> to_cnf(~(A | B) | D)
-    (D | ~A) & (D | ~B)
+    And(Or(D, Not(A)), Or(D, Not(B)))
     >>> to_cnf((A | B) & (A | ~A), True)
-    A | B
+    Or(A, B)
 
     """
     expr = sympify(expr)
@@ -1149,9 +1107,9 @@ def to_dnf(expr, simplify=False):
     >>> from sympy.logic.boolalg import to_dnf
     >>> from sympy.abc import A, B, C
     >>> to_dnf(B & (A | C))
-    (A & B) | (B & C)
+    Or(And(A, B), And(B, C))
     >>> to_dnf((A & B) | (A & ~B) | (B & C) | (~B & C), True)
-    A | C
+    Or(A, C)
 
     """
     expr = sympify(expr)
@@ -1319,13 +1277,13 @@ def eliminate_implications(expr):
          eliminate_implications
     >>> from sympy.abc import A, B, C
     >>> eliminate_implications(Implies(A, B))
-    B | ~A
+    Or(B, Not(A))
     >>> eliminate_implications(Equivalent(A, B))
-    (A | ~B) & (B | ~A)
+    And(Or(A, Not(B)), Or(B, Not(A)))
     >>> eliminate_implications(Equivalent(A, B, C))
-    (A | ~C) & (B | ~A) & (C | ~B)
+    And(Or(A, Not(C)), Or(B, Not(A)), Or(C, Not(B)))
     """
-    return to_nnf(expr, simplify=False)
+    return to_nnf(expr)
 
 
 def is_literal(expr):
@@ -1364,7 +1322,7 @@ def to_int_repr(clauses, symbols):
 
     >>> from sympy.logic.boolalg import to_int_repr
     >>> from sympy.abc import x, y
-    >>> to_int_repr([x | y, y], [x, y]) == [{1, 2}, {2}]
+    >>> to_int_repr([x | y, y], [x, y]) == [set([1, 2]), set([2])]
     True
 
     """
@@ -1516,7 +1474,7 @@ def _check_pair(minterm1, minterm2):
 
 def _convert_to_varsSOP(minterm, variables):
     """
-    Converts a term in the expansion of a function from binary to its
+    Converts a term in the expansion of a function from binary to it's
     variable form (for SOP).
     """
     temp = []
@@ -1532,7 +1490,7 @@ def _convert_to_varsSOP(minterm, variables):
 
 def _convert_to_varsPOS(maxterm, variables):
     """
-    Converts a term in the expansion of a function from binary to its
+    Converts a term in the expansion of a function from binary to it's
     variable form (for POS).
     """
     temp = []
@@ -1632,7 +1590,7 @@ def SOPform(variables, minterms, dontcares=None):
     ...             [0, 1, 1, 1], [1, 0, 1, 1], [1, 1, 1, 1]]
     >>> dontcares = [[0, 0, 0, 0], [0, 0, 1, 0], [0, 1, 0, 1]]
     >>> SOPform([w, x, y, z], minterms, dontcares)
-    (y & z) | (z & ~w)
+    Or(And(Not(w), z), And(y, z))
 
     References
     ==========
@@ -1684,7 +1642,7 @@ def POSform(variables, minterms, dontcares=None):
     ...             [1, 0, 1, 1], [1, 1, 1, 1]]
     >>> dontcares = [[0, 0, 0, 0], [0, 0, 1, 0], [0, 1, 0, 1]]
     >>> POSform([w, x, y, z], minterms, dontcares)
-    z & (y | ~w)
+    And(Or(Not(w), y), z)
 
     References
     ==========
@@ -1753,12 +1711,12 @@ def simplify_logic(expr, form=None, deep=True):
     >>> from sympy import S
     >>> b = (~x & ~y & ~z) | ( ~x & ~y & z)
     >>> simplify_logic(b)
-    ~x & ~y
+    And(Not(x), Not(y))
 
     >>> S(b)
-    (z & ~x & ~y) | (~x & ~y & ~z)
+    Or(And(Not(x), Not(y), Not(z)), And(Not(x), Not(y), z))
     >>> simplify_logic(_)
-    ~x & ~y
+    And(Not(x), Not(y))
 
     """
 
@@ -1847,7 +1805,7 @@ def bool_map(bool1, bool2):
     >>> function1 = SOPform([x, z, y],[[1, 0, 1], [0, 0, 1]])
     >>> function2 = SOPform([a, b, c],[[1, 0, 1], [1, 0, 0]])
     >>> bool_map(function1, function2)
-    (y & ~z, {y: a, z: b})
+    (And(Not(z), y), {y: a, z: b})
 
     The results are not necessarily unique, but they are canonical. Here,
     ``(w, z)`` could be ``(a, d)`` or ``(d, a)``:
@@ -1855,10 +1813,10 @@ def bool_map(bool1, bool2):
     >>> eq =  Or(And(Not(y), w), And(Not(y), z), And(x, y))
     >>> eq2 = Or(And(Not(c), a), And(Not(c), d), And(b, c))
     >>> bool_map(eq, eq2)
-    ((x & y) | (w & ~y) | (z & ~y), {w: a, x: b, y: c, z: d})
+    (Or(And(Not(y), w), And(Not(y), z), And(x, y)), {w: a, x: b, y: c, z: d})
     >>> eq = And(Xor(a, b), c, And(c,d))
     >>> bool_map(eq, eq.subs(c, x))
-    (c & d & (a | b) & (~a | ~b), {a: a, b: b, c: d, d: x})
+    (And(Or(Not(a), Not(b)), Or(a, b), c, d), {a: a, b: b, c: d, d: x})
 
     """
 
