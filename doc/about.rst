@@ -35,7 +35,6 @@ Emeritus Core Developers
 ------------------------
 The following people have been active contributors in the past, but are no longer active in the project
 
-- Angel Soler Gollonet
 - Alexander Fabisch
 - Alexandre Passos
 - Chris Gorgolewski
@@ -47,7 +46,6 @@ The following people have been active contributors in the past, but are no longe
 - Raghav Rajagopalan
 - Robert Layton
 - Ron Weiss
-- Shiqiao Du
 - Thouis (Ray) Jones
 - Vincent Dubourg
 - Vincent Michel
