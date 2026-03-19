@@ -9,7 +9,6 @@ import pytest
 from sklearn import metrics
 from sklearn import neighbors, datasets
 from sklearn.exceptions import DataConversionWarning
-from sklearn.exceptions import NotFittedError
 from sklearn.metrics.pairwise import pairwise_distances
 from sklearn.model_selection import cross_val_score
 from sklearn.model_selection import train_test_split
@@ -22,12 +21,11 @@ from sklearn.utils.testing import assert_greater
 from sklearn.utils.testing import assert_in
 from sklearn.utils.testing import assert_raises
 from sklearn.utils.testing import assert_raises_regex
+from sklearn.utils.testing import assert_true
 from sklearn.utils.testing import assert_warns
 from sklearn.utils.testing import assert_warns_message
 from sklearn.utils.testing import ignore_warnings
 from sklearn.utils.validation import check_random_state
-
-from sklearn.externals.joblib import parallel_backend
 
 rng = np.random.RandomState(0)
 # load and shuffle iris dataset
@@ -128,13 +126,6 @@ def test_n_neighbors_datatype():
                         neighbors_.kneighbors, X=X, n_neighbors=3.)
 
 
-def test_not_fitted_error_gets_raised():
-    X = [[1]]
-    neighbors_ = neighbors.NearestNeighbors()
-    assert_raises(NotFittedError, neighbors_.kneighbors_graph, X)
-    assert_raises(NotFittedError, neighbors_.radius_neighbors_graph, X)
-
-
 def test_precomputed(random_state=42):
     """Tests unsupervised NearestNeighbors with a distance matrix."""
     # Note: smaller samples may result in spurious test success
@@ -190,7 +181,6 @@ def test_precomputed(random_state=42):
         assert_array_almost_equal(pred_X, pred_D)
 
 
-@pytest.mark.filterwarnings('ignore: You should specify a value')  # 0.22
 def test_precomputed_cross_validation():
     # Ensure array is split correctly
     rng = np.random.RandomState(0)
@@ -373,6 +363,9 @@ def test_radius_neighbors_classifier_when_no_neighbors():
                                    clf.predict(z1))
                 if outlier_label is None:
                     assert_raises(ValueError, clf.predict, z2)
+                elif False:
+                    assert_array_equal(np.array([1, outlier_label]),
+                                       clf.predict(z2))
 
 
 def test_radius_neighbors_classifier_outlier_labeling():
@@ -602,7 +595,7 @@ def test_kneighbors_regressor(n_samples=40,
             knn.fit(X, y)
             epsilon = 1E-5 * (2 * rng.rand(1, n_features) - 1)
             y_pred = knn.predict(X[:n_test_pts] + epsilon)
-            assert np.all(abs(y_pred - y_target) < 0.3)
+            assert_true(np.all(abs(y_pred - y_target) < 0.3))
 
 
 def test_KNeighborsRegressor_multioutput_uniform_weight():
@@ -656,7 +649,7 @@ def test_kneighbors_regressor_multioutput(n_samples=40,
         y_pred = knn.predict(X[:n_test_pts] + epsilon)
         assert_equal(y_pred.shape, y_target.shape)
 
-        assert np.all(np.abs(y_pred - y_target) < 0.3)
+        assert_true(np.all(np.abs(y_pred - y_target) < 0.3))
 
 
 def test_radius_neighbors_regressor(n_samples=40,
@@ -682,7 +675,7 @@ def test_radius_neighbors_regressor(n_samples=40,
             neigh.fit(X, y)
             epsilon = 1E-5 * (2 * rng.rand(1, n_features) - 1)
             y_pred = neigh.predict(X[:n_test_pts] + epsilon)
-            assert np.all(abs(y_pred - y_target) < radius / 2)
+            assert_true(np.all(abs(y_pred - y_target) < radius / 2))
 
     # test that nan is returned when no nearby observations
     for weights in ['uniform', 'distance']:
@@ -690,14 +683,14 @@ def test_radius_neighbors_regressor(n_samples=40,
                                                    weights=weights,
                                                    algorithm='auto')
         neigh.fit(X, y)
-        X_test_nan = np.full((1, n_features), -1.)
+        X_test_nan = np.ones((1, n_features))*-1
         empty_warning_msg = ("One or more samples have no neighbors "
                              "within specified radius; predicting NaN.")
         pred = assert_warns_message(UserWarning,
                                     empty_warning_msg,
                                     neigh.predict,
                                     X_test_nan)
-        assert np.all(np.isnan(pred))
+        assert_true(np.all(np.isnan(pred)))
 
 
 def test_RadiusNeighborsRegressor_multioutput_with_uniform_weight():
@@ -754,7 +747,7 @@ def test_RadiusNeighborsRegressor_multioutput(n_samples=40,
         y_pred = rnn.predict(X[:n_test_pts] + epsilon)
 
         assert_equal(y_pred.shape, y_target.shape)
-        assert np.all(np.abs(y_pred - y_target) < 0.3)
+        assert_true(np.all(np.abs(y_pred - y_target) < 0.3))
 
 
 def test_kneighbors_regressor_sparse(n_samples=40,
@@ -779,13 +772,14 @@ def test_kneighbors_regressor_sparse(n_samples=40,
 
         for sparsev in SPARSE_OR_DENSE:
             X2 = sparsev(X)
-            assert np.mean(knn.predict(X2).round() == y) > 0.95
+            assert_true(np.mean(knn.predict(X2).round() == y) > 0.95)
 
             X2_pre = sparsev(pairwise_distances(X, metric='euclidean'))
             if issparse(sparsev(X2_pre)):
                 assert_raises(ValueError, knn_pre.predict, X2_pre)
             else:
-                assert np.mean(knn_pre.predict(X2_pre).round() == y) > 0.95
+                assert_true(
+                    np.mean(knn_pre.predict(X2_pre).round() == y) > 0.95)
 
 
 def test_neighbors_iris():
@@ -801,7 +795,7 @@ def test_neighbors_iris():
 
         clf.set_params(n_neighbors=9, algorithm=algorithm)
         clf.fit(iris.data, iris.target)
-        assert np.mean(clf.predict(iris.data) == iris.target) > 0.95
+        assert_true(np.mean(clf.predict(iris.data) == iris.target) > 0.95)
 
         rgs = neighbors.KNeighborsRegressor(n_neighbors=5, algorithm=algorithm)
         rgs.fit(iris.data, iris.target)
@@ -1321,25 +1315,6 @@ def test_same_radius_neighbors_parallel(algorithm):
     assert_array_almost_equal(graph, graph_parallel)
 
 
-@pytest.mark.parametrize('backend', ['loky', 'multiprocessing', 'threading'])
-@pytest.mark.parametrize('algorithm', ALGORITHMS)
-def test_knn_forcing_backend(backend, algorithm):
-    # Non-regression test which ensure the knn methods are properly working
-    # even when forcing the global joblib backend.
-    with parallel_backend(backend):
-        X, y = datasets.make_classification(n_samples=30, n_features=5,
-                                            n_redundant=0, random_state=0)
-        X_train, X_test, y_train, y_test = train_test_split(X, y)
-
-        clf = neighbors.KNeighborsClassifier(n_neighbors=3,
-                                             algorithm=algorithm,
-                                             n_jobs=3)
-        clf.fit(X_train, y_train)
-        clf.predict(X_test)
-        clf.kneighbors(X_test)
-        clf.kneighbors_graph(X_test, mode='distance').toarray()
-
-
 def test_dtype_convert():
     classifier = neighbors.KNeighborsClassifier(n_neighbors=1)
     CLASSES = 15
@@ -1352,7 +1327,7 @@ def test_dtype_convert():
 
 def test_sparse_metric_callable():
     def sparse_metric(x, y):  # Metric accepting sparse matrix input (only)
-        assert issparse(x) and issparse(y)
+        assert_true(issparse(x) and issparse(y))
         return x.dot(y.T).A.item()
 
     X = csr_matrix([  # Population matrix

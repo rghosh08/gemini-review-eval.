@@ -5,9 +5,9 @@
 import sys
 import copy
 import warnings
-import pytest
 
 import numpy as np
+
 from scipy import stats, linalg
 
 from sklearn.covariance import EmpiricalCovariance
@@ -32,6 +32,7 @@ from sklearn.utils.testing import assert_equal
 from sklearn.utils.testing import assert_greater
 from sklearn.utils.testing import assert_greater_equal
 from sklearn.utils.testing import assert_raise_message
+from sklearn.utils.testing import assert_true
 from sklearn.utils.testing import assert_warns_message
 from sklearn.utils.testing import ignore_warnings
 
@@ -95,8 +96,7 @@ class RandomData(object):
         self.X = dict(zip(COVARIANCE_TYPE, [generate_data(
             n_samples, n_features, self.weights, self.means, self.covariances,
             covar_type) for covar_type in COVARIANCE_TYPE]))
-        self.Y = np.hstack([np.full(int(np.round(w * n_samples)), k,
-                                    dtype=np.int)
+        self.Y = np.hstack([k * np.ones(int(np.round(w * n_samples)))
                             for k, w in enumerate(self.weights)])
 
 
@@ -287,8 +287,8 @@ def test_check_precisions():
     precisions_not_positive = {
         'full': precisions_not_pos,
         'tied': precisions_not_pos[0],
-        'diag': np.full((n_components, n_features), -1.),
-        'spherical': np.full(n_components, -1.)}
+        'diag': -1. * np.ones((n_components, n_features)),
+        'spherical': -1. * np.ones(n_components)}
 
     not_positive_errors = {
         'full': 'symmetric, positive-definite',
@@ -570,15 +570,8 @@ def test_gaussian_mixture_predict_predict_proba():
         assert_greater(adjusted_rand_score(Y, Y_pred), .95)
 
 
-@pytest.mark.filterwarnings("ignore:.*did not converge.*")
-@pytest.mark.parametrize('seed, max_iter, tol', [
-    (0, 2, 1e-7),    # strict non-convergence
-    (1, 2, 1e-1),    # loose non-convergence
-    (3, 300, 1e-7),  # strict convergence
-    (4, 300, 1e-1),  # loose convergence
-])
-def test_gaussian_mixture_fit_predict(seed, max_iter, tol):
-    rng = np.random.RandomState(seed)
+def test_gaussian_mixture_fit_predict():
+    rng = np.random.RandomState(0)
     rand_data = RandomData(rng)
     for covar_type in COVARIANCE_TYPE:
         X = rand_data.X[covar_type]
@@ -587,8 +580,7 @@ def test_gaussian_mixture_fit_predict(seed, max_iter, tol):
                             random_state=rng, weights_init=rand_data.weights,
                             means_init=rand_data.means,
                             precisions_init=rand_data.precisions[covar_type],
-                            covariance_type=covar_type,
-                            max_iter=max_iter, tol=tol)
+                            covariance_type=covar_type)
 
         # check if fit_predict(X) is equivalent to fit(X).predict(X)
         f = copy.deepcopy(g)
@@ -693,10 +685,10 @@ def test_multiple_init():
     for cv_type in COVARIANCE_TYPE:
         train1 = GaussianMixture(n_components=n_components,
                                  covariance_type=cv_type,
-                                 random_state=0).fit(X).score(X)
+                                 random_state=rng).fit(X).score(X)
         train2 = GaussianMixture(n_components=n_components,
                                  covariance_type=cv_type,
-                                 random_state=0, n_init=5).fit(X).score(X)
+                                 random_state=rng, n_init=5).fit(X).score(X)
         assert_greater_equal(train2, train1)
 
 
@@ -746,8 +738,8 @@ def test_gaussian_mixture_aic_bic():
         bic = (2 * n_samples * sgh +
                np.log(n_samples) * g._n_parameters())
         bound = n_features / np.sqrt(n_samples)
-        assert (g.aic(X) - aic) / n_samples < bound
-        assert (g.bic(X) - bic) / n_samples < bound
+        assert_true((g.aic(X) - aic) / n_samples < bound)
+        assert_true((g.bic(X) - bic) / n_samples < bound)
 
 
 def test_gaussian_mixture_verbose():
@@ -771,10 +763,8 @@ def test_gaussian_mixture_verbose():
             sys.stdout = old_stdout
 
 
-@pytest.mark.filterwarnings('ignore:.*did not converge.*')
-@pytest.mark.parametrize("seed", (0, 1, 2))
-def test_warm_start(seed):
-    random_state = seed
+def test_warm_start():
+    random_state = 0
     rng = np.random.RandomState(random_state)
     n_samples, n_features, n_components = 500, 2, 2
     X = rng.rand(n_samples, n_features)
@@ -787,14 +777,16 @@ def test_warm_start(seed):
                         reg_covar=0, random_state=random_state,
                         warm_start=True)
 
-    g.fit(X)
-    score1 = h.fit(X).score(X)
-    score2 = h.fit(X).score(X)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ConvergenceWarning)
+        g.fit(X)
+        score1 = h.fit(X).score(X)
+        score2 = h.fit(X).score(X)
 
     assert_almost_equal(g.weights_, h.weights_)
     assert_almost_equal(g.means_, h.means_)
     assert_almost_equal(g.precisions_, h.precisions_)
-    assert score2 > score1
+    assert_greater(score2, score1)
 
     # Assert that by using warm_start we can converge to a good solution
     g = GaussianMixture(n_components=n_components, n_init=1,
@@ -804,18 +796,13 @@ def test_warm_start(seed):
                         max_iter=5, reg_covar=0, random_state=random_state,
                         warm_start=True, tol=1e-6)
 
-    g.fit(X)
-    assert not g.converged_
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ConvergenceWarning)
+        g.fit(X)
+        h.fit(X).fit(X)
 
-    h.fit(X)
-    # depending on the data there is large variability in the number of
-    # refit necessary to converge due to the complete randomness of the
-    # data
-    for _ in range(1000):
-        h.fit(X)
-        if h.converged_:
-            break
-    assert h.converged_
+    assert_true(not g.converged_)
+    assert_true(h.converged_)
 
 
 @ignore_warnings(category=ConvergenceWarning)
@@ -917,7 +904,7 @@ def test_monotonic_likelihood():
                 if gmm.converged_:
                     break
 
-            assert gmm.converged_
+            assert_true(gmm.converged_)
 
 
 def test_regularisation():

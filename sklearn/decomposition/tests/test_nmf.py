@@ -9,6 +9,7 @@ from scipy.sparse import csc_matrix
 
 import pytest
 
+from sklearn.utils.testing import assert_true
 from sklearn.utils.testing import assert_false
 from sklearn.utils.testing import assert_raise_message, assert_no_warnings
 from sklearn.utils.testing import assert_array_equal
@@ -63,7 +64,7 @@ def test_initialize_close():
     W, H = nmf._initialize_nmf(A, 10, init='nndsvd')
     error = linalg.norm(np.dot(W, H) - A)
     sdev = linalg.norm(A - A.mean())
-    assert error <= sdev
+    assert_true(error <= sdev)
 
 
 def test_initialize_variants():
@@ -85,8 +86,8 @@ def test_initialize_variants():
 @ignore_warnings(category=UserWarning)
 def test_nmf_fit_nn_output():
     # Test that the decomposition does not contain negative values
-    A = np.c_[5. - np.arange(1, 6),
-              5. + np.arange(1, 6)]
+    A = np.c_[5 * np.ones(5) - np.arange(1, 6),
+              5 * np.ones(5) + np.arange(1, 6)]
     for solver in ('cd', 'mu'):
         for init in (None, 'nndsvd', 'nndsvda', 'nndsvdar', 'random'):
             model = NMF(n_components=2, solver=solver, init=init,

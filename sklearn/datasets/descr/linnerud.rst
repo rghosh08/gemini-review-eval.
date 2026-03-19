@@ -11,10 +11,10 @@ Linnerrud dataset
 
 The Linnerud dataset constains two small dataset:
 
-- *physiological* - CSV containing 20 observations on 3 exercise variables:
-   Weight, Waist and Pulse.
+- *exercise*: A list containing the following components: exercise data with
+  20 observations on 3 exercise variables: Weight, Waist and Pulse.
 
-- *exercise* - CSV containing 20 observations on 3 physiological variables:
+- *physiological*: Data frame with 20 observations on 3 physiological variables:
    Chins, Situps and Jumps.
 
 .. topic:: References

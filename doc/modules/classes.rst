@@ -48,7 +48,6 @@ Functions
    config_context
    get_config
    set_config
-   show_versions
 
 .. _calibration_ref:
 
@@ -257,8 +256,8 @@ Loaders
    datasets.fetch_kddcup99
    datasets.fetch_lfw_pairs
    datasets.fetch_lfw_people
+   datasets.fetch_mldata
    datasets.fetch_olivetti_faces
-   datasets.fetch_openml
    datasets.fetch_rcv1
    datasets.fetch_species_distributions
    datasets.get_data_home
@@ -846,7 +845,6 @@ details.
    metrics.jaccard_similarity_score
    metrics.log_loss
    metrics.matthews_corrcoef
-   metrics.multilabel_confusion_matrix
    metrics.precision_recall_curve
    metrics.precision_recall_fscore_support
    metrics.precision_score
@@ -866,7 +864,6 @@ details.
    :template: function.rst
 
    metrics.explained_variance_score
-   metrics.max_error
    metrics.mean_absolute_error
    metrics.mean_squared_error
    metrics.mean_squared_log_error
@@ -905,7 +902,7 @@ details.
 
    metrics.adjusted_mutual_info_score
    metrics.adjusted_rand_score
-   metrics.calinski_harabasz_score
+   metrics.calinski_harabaz_score
    metrics.davies_bouldin_score
    metrics.completeness_score
    metrics.cluster.contingency_matrix
@@ -1400,7 +1397,6 @@ Low-level methods
    :template: function.rst
 
    tree.export_graphviz
-   tree.plot_tree
 
 
 .. _utils_ref:
@@ -1498,15 +1494,6 @@ Utilities from joblib:
 Recently deprecated
 ===================
 
-To be removed in 0.23
----------------------
-
-.. autosummary::
-   :toctree: generated/
-   :template: deprecated_function.rst
-
-   metrics.calinski_harabaz_score
-
 
 To be removed in 0.22
 ---------------------
@@ -1524,4 +1511,22 @@ To be removed in 0.22
    :template: deprecated_function.rst
 
    covariance.graph_lasso
-   datasets.fetch_mldata
+
+
+To be removed in 0.21
+---------------------
+
+.. autosummary::
+   :toctree: generated/
+   :template: deprecated_class.rst
+
+   linear_model.RandomizedLasso
+   linear_model.RandomizedLogisticRegression
+   neighbors.LSHForest
+
+.. autosummary::
+   :toctree: generated/
+   :template: deprecated_function.rst
+
+   datasets.load_mlcomp
+   linear_model.lasso_stability_path

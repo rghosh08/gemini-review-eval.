@@ -4,10 +4,13 @@ import warnings
 import pytest
 import numpy as np
 import scipy.sparse as sp
+from scipy.linalg import pinv2
+from scipy.sparse.csgraph import laplacian
 
-from sklearn.utils.testing import (assert_equal, assert_raises,
-                                   assert_array_equal,
+from sklearn.utils.testing import (assert_equal, assert_raises, assert_true,
+                                   assert_almost_equal, assert_array_equal,
                                    SkipTest, assert_raises_regex,
+                                   assert_greater_equal, ignore_warnings,
                                    assert_warns_message, assert_no_warnings)
 from sklearn.utils import check_random_state
 from sklearn.utils import deprecated
@@ -19,30 +22,32 @@ from sklearn.utils import shuffle
 from sklearn.utils import gen_even_slices
 from sklearn.utils import get_chunk_n_rows
 from sklearn.utils import is_scalar_nan
+from sklearn.utils.extmath import pinvh
+from sklearn.utils.arpack import eigsh
 from sklearn.utils.mocking import MockDataFrame
 from sklearn import config_context
 
 
 def test_make_rng():
     # Check the check_random_state utility function behavior
-    assert check_random_state(None) is np.random.mtrand._rand
-    assert check_random_state(np.random) is np.random.mtrand._rand
+    assert_true(check_random_state(None) is np.random.mtrand._rand)
+    assert_true(check_random_state(np.random) is np.random.mtrand._rand)
 
     rng_42 = np.random.RandomState(42)
-    assert check_random_state(42).randint(100) == rng_42.randint(100)
+    assert_true(check_random_state(42).randint(100) == rng_42.randint(100))
 
     rng_42 = np.random.RandomState(42)
-    assert check_random_state(rng_42) is rng_42
+    assert_true(check_random_state(rng_42) is rng_42)
 
     rng_42 = np.random.RandomState(42)
-    assert check_random_state(43).randint(100) != rng_42.randint(100)
+    assert_true(check_random_state(43).randint(100) != rng_42.randint(100))
 
     assert_raises(ValueError, check_random_state, "some invalid seed")
 
 
 def test_deprecated():
     # Test whether the deprecated decorator issues appropriate warnings
-    # Copied almost verbatim from https://docs.python.org/library/warnings.html
+    # Copied almost verbatim from http://docs.python.org/library/warnings.html
 
     # First a function...
     with warnings.catch_warnings(record=True) as w:
@@ -57,8 +62,8 @@ def test_deprecated():
         assert_equal(spam, "spam")     # function must remain usable
 
         assert_equal(len(w), 1)
-        assert issubclass(w[0].category, DeprecationWarning)
-        assert "deprecated" in str(w[0].message).lower()
+        assert_true(issubclass(w[0].category, DeprecationWarning))
+        assert_true("deprecated" in str(w[0].message).lower())
 
     # ... then a class.
     with warnings.catch_warnings(record=True) as w:
@@ -70,16 +75,16 @@ def test_deprecated():
 
         ham = Ham()
 
-        assert hasattr(ham, "SPAM")
+        assert_true(hasattr(ham, "SPAM"))
 
         assert_equal(len(w), 1)
-        assert issubclass(w[0].category, DeprecationWarning)
-        assert "deprecated" in str(w[0].message).lower()
+        assert_true(issubclass(w[0].category, DeprecationWarning))
+        assert_true("deprecated" in str(w[0].message).lower())
 
 
 def test_resample():
     # Border case not worth mentioning in doctests
-    assert resample() is None
+    assert_true(resample() is None)
 
     # Check that invalid arguments yield ValueError
     assert_raises(ValueError, resample, [0], [0, 1])
@@ -101,6 +106,56 @@ def test_safe_mask():
 
     mask = safe_mask(X_csr, mask)
     assert_equal(X_csr[mask].shape[0], 3)
+
+
+@ignore_warnings  # Test deprecated backport to be removed in 0.21
+def test_pinvh_simple_real():
+    a = np.array([[1, 2, 3], [4, 5, 6], [7, 8, 10]], dtype=np.float64)
+    a = np.dot(a, a.T)
+    a_pinv = pinvh(a)
+    assert_almost_equal(np.dot(a, a_pinv), np.eye(3))
+
+
+@ignore_warnings  # Test deprecated backport to be removed in 0.21
+def test_pinvh_nonpositive():
+    a = np.array([[1, 2, 3], [4, 5, 6], [7, 8, 9]], dtype=np.float64)
+    a = np.dot(a, a.T)
+    u, s, vt = np.linalg.svd(a)
+    s[0] *= -1
+    a = np.dot(u * s, vt)  # a is now symmetric non-positive and singular
+    a_pinv = pinv2(a)
+    a_pinvh = pinvh(a)
+    assert_almost_equal(a_pinv, a_pinvh)
+
+
+@ignore_warnings  # Test deprecated backport to be removed in 0.21
+def test_pinvh_simple_complex():
+    a = (np.array([[1, 2, 3], [4, 5, 6], [7, 8, 10]])
+         + 1j * np.array([[10, 8, 7], [6, 5, 4], [3, 2, 1]]))
+    a = np.dot(a, a.conj().T)
+    a_pinv = pinvh(a)
+    assert_almost_equal(np.dot(a, a_pinv), np.eye(3))
+
+
+@ignore_warnings  # Test deprecated backport to be removed in 0.21
+def test_arpack_eigsh_initialization():
+    # Non-regression test that shows null-space computation is better with
+    # initialization of eigsh from [-1,1] instead of [0,1]
+    random_state = check_random_state(42)
+
+    A = random_state.rand(50, 50)
+    A = np.dot(A.T, A)  # create s.p.d. matrix
+    A = laplacian(A) + 1e-7 * np.identity(A.shape[0])
+    k = 5
+
+    # Test if eigsh is working correctly
+    # New initialization [-1,1] (as in original ARPACK)
+    # Was [0,1] before, with which this test could fail
+    v0 = random_state.uniform(-1, 1, A.shape[0])
+    w, _ = eigsh(A, k=k, sigma=0.0, v0=v0)
+
+    # Eigenvalues of s.p.d. matrix should be nonnegative, w[0] is smallest
+    assert_greater_equal(w[0], 0)
 
 
 def test_column_or_1d():

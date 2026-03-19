@@ -164,12 +164,11 @@ Each row of the coefficients corresponds to one of the ``n_class`` many
 order of the "one" class.
 
 In the case of "one-vs-one" :class:`SVC`, the layout of the attributes
-is a little more involved. In the case of having a linear kernel, the
-attributes ``coef_`` and ``intercept_`` have the shape
-``[n_class * (n_class - 1) / 2, n_features]`` and
-``[n_class * (n_class - 1) / 2]`` respectively. This is similar to the
-layout for :class:`LinearSVC` described above, with each row now corresponding
-to a binary classifier. The order for classes
+is a little more involved. In the case of having a linear kernel,
+The layout of ``coef_`` and ``intercept_`` is similar to the one
+described for :class:`LinearSVC` described above, except that the shape of
+``coef_`` is ``[n_class * (n_class - 1) / 2, n_features]``, corresponding to as
+many binary classifiers. The order for classes
 0 to n is "0 vs 1", "0 vs 2" , ... "0 vs n", "1 vs 2", "1 vs 3", "1 vs n", . .
 . "n-1 vs n".
 
@@ -239,13 +238,13 @@ and use ``decision_function`` instead of ``predict_proba``.
 
  * Wu, Lin and Weng,
    `"Probability estimates for multi-class classification by pairwise coupling"
-   <https://www.csie.ntu.edu.tw/~cjlin/papers/svmprob/svmprob.pdf>`_,
+   <http://www.csie.ntu.edu.tw/~cjlin/papers/svmprob/svmprob.pdf>`_,
    JMLR 5:975-1005, 2004.
  
  
  * Platt
    `"Probabilistic outputs for SVMs and comparisons to regularized likelihood methods"
-   <https://www.cs.colorado.edu/~mozer/Teaching/syllabi/6622/papers/Platt1999.pdf>`_.
+   <http://www.cs.colorado.edu/~mozer/Teaching/syllabi/6622/papers/Platt1999.pdf>`_.
 
 Unbalanced problems
 --------------------
@@ -392,11 +391,6 @@ Tips on Practical Use
   * **Setting C**: ``C`` is ``1`` by default and it's a reasonable default
     choice.  If you have a lot of noisy observations you should decrease it.
     It corresponds to regularize more the estimation.
-    
-    :class:`LinearSVC` and :class`LinearSVR` are less sensitive to ``C`` when
-    it becomes large, and prediction results stop improving after a certain 
-    threshold. Meanwhile, larger ``C`` values will take more time to train, 
-    sometimes up to 10 times longer, as shown by Fan et al. (2008)
 
   * Support Vector Machine algorithms are not scale invariant, so **it
     is highly recommended to scale your data**. For example, scale each
@@ -438,13 +432,6 @@ Tips on Practical Use
     The ``C`` value that yields a "null" model (all weights equal to zero) can
     be calculated using :func:`l1_min_c`.
 
-
-.. topic:: References:
-
- * Fan, Rong-En, et al.,
-   `"LIBLINEAR: A library for large linear classification."
-   <https://www.csie.ntu.edu.tw/~cjlin/papers/liblinear.pdf>`_,
-   Journal of machine learning research 9.Aug (2008): 1871-1874.
 
 .. _svm_kernels:
 
@@ -637,7 +624,7 @@ term :math:`\rho` :
 
 
  * `"Support-vector networks"
-   <https://link.springer.com/article/10.1007%2FBF00994018>`_,
+   <http://link.springer.com/article/10.1007%2FBF00994018>`_,
    C. Cortes, V. Vapnik - Machine Learning, 20, 273-297 (1995).
 
 
@@ -712,8 +699,8 @@ Implementation details
 Internally, we use `libsvm`_ and `liblinear`_ to handle all
 computations. These libraries are wrapped using C and Cython.
 
-.. _`libsvm`: https://www.csie.ntu.edu.tw/~cjlin/libsvm/
-.. _`liblinear`: https://www.csie.ntu.edu.tw/~cjlin/liblinear/
+.. _`libsvm`: http://www.csie.ntu.edu.tw/~cjlin/libsvm/
+.. _`liblinear`: http://www.csie.ntu.edu.tw/~cjlin/liblinear/
 
 .. topic:: References:
 
@@ -721,9 +708,9 @@ computations. These libraries are wrapped using C and Cython.
   used, please refer to
 
     - `LIBSVM: A Library for Support Vector Machines
-      <https://www.csie.ntu.edu.tw/~cjlin/papers/libsvm.pdf>`_.
+      <http://www.csie.ntu.edu.tw/~cjlin/papers/libsvm.pdf>`_.
 
     - `LIBLINEAR -- A Library for Large Linear Classification
-      <https://www.csie.ntu.edu.tw/~cjlin/liblinear/>`_.
+      <http://www.csie.ntu.edu.tw/~cjlin/liblinear/>`_.
 
 

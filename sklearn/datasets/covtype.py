@@ -5,7 +5,7 @@ real-valued features.
 
 The dataset page is available from UCI Machine Learning Repository
 
-    https://archive.ics.uci.edu/ml/datasets/Covertype
+    http://archive.ics.uci.edu/ml/datasets/Covertype
 
 Courtesy of Jock A. Blackard and Colorado State University.
 """
@@ -16,7 +16,7 @@ Courtesy of Jock A. Blackard and Colorado State University.
 
 from gzip import GzipFile
 import logging
-from os.path import dirname, exists, join
+from os.path import exists, join
 from os import remove
 
 import numpy as np
@@ -31,7 +31,7 @@ from ..externals import joblib
 from ..utils import check_random_state
 
 # The original data can be found in:
-# https://archive.ics.uci.edu/ml/machine-learning-databases/covtype/covtype.data.gz
+# http://archive.ics.uci.edu/ml/machine-learning-databases/covtype/covtype.data.gz
 ARCHIVE = RemoteFileMetadata(
     filename='covtype.data.gz',
     url='https://ndownloader.figshare.com/files/5976039',
@@ -43,18 +43,9 @@ logger = logging.getLogger(__name__)
 
 def fetch_covtype(data_home=None, download_if_missing=True,
                   random_state=None, shuffle=False, return_X_y=False):
-    """Load the covertype dataset (classification).
+    """Load the covertype dataset, downloading it if necessary.
 
-    Download it if necessary.
-
-    =================   ============
-    Classes                        7
-    Samples total             581012
-    Dimensionality                54
-    Features                     int
-    =================   ============
-
-    Read more in the :ref:`User Guide <covtype_dataset>`.
+    Read more in the :ref:`User Guide <datasets>`.
 
     Parameters
     ----------
@@ -136,11 +127,7 @@ def fetch_covtype(data_home=None, download_if_missing=True,
         X = X[ind]
         y = y[ind]
 
-    module_path = dirname(__file__)
-    with open(join(module_path, 'descr', 'covtype.rst')) as rst_file:
-        fdescr = rst_file.read()
-
     if return_X_y:
         return X, y
 
-    return Bunch(data=X, target=y, DESCR=fdescr)
+    return Bunch(data=X, target=y, DESCR=__doc__)

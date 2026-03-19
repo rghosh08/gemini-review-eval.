@@ -340,7 +340,7 @@ def plain_sgd(np.ndarray[double, ndim=1, mode='c'] weights,
               double l1_ratio,
               SequentialDataset dataset,
               np.ndarray[unsigned char, ndim=1, mode='c'] validation_mask,
-              bint early_stopping, validation_score_cb,
+              bint early_stopping, estimator,
               int n_iter_no_change,
               int max_iter, double tol, int fit_intercept,
               int verbose, bint shuffle, np.uint32_t seed,
@@ -374,9 +374,8 @@ def plain_sgd(np.ndarray[double, ndim=1, mode='c'] weights,
         Equal to True on the validation set.
     early_stopping : boolean
         Whether to use a stopping criterion based on the validation set.
-    validation_score_cb : callable
-        A callable to compute a validation score given the current
-        coefficients and intercept values.
+    estimator : BaseSGD
+        A concrete object inheriting from ``BaseSGD``.
         Used only if early_stopping is True.
     n_iter_no_change : int
         Number of iteration with no improvement to wait before stopping.
@@ -436,7 +435,7 @@ def plain_sgd(np.ndarray[double, ndim=1, mode='c'] weights,
                                    dataset,
                                    validation_mask,
                                    early_stopping,
-                                   validation_score_cb,
+                                   estimator,
                                    n_iter_no_change,
                                    max_iter, tol, fit_intercept,
                                    verbose, shuffle, seed,
@@ -459,7 +458,7 @@ def average_sgd(np.ndarray[double, ndim=1, mode='c'] weights,
                 double l1_ratio,
                 SequentialDataset dataset,
                 np.ndarray[unsigned char, ndim=1, mode='c'] validation_mask,
-                bint early_stopping, validation_score_cb,
+                bint early_stopping, estimator,
                 int n_iter_no_change,
                 int max_iter, double tol, int fit_intercept,
                 int verbose, bint shuffle, np.uint32_t seed,
@@ -498,9 +497,8 @@ def average_sgd(np.ndarray[double, ndim=1, mode='c'] weights,
         Equal to True on the validation set.
     early_stopping : boolean
         Whether to use a stopping criterion based on the validation set.
-    validation_score_cb : callable
-        A callable to compute a validation score given the current
-        coefficients and intercept values.
+    estimator : BaseSGD
+        A concrete object inheriting from ``BaseSGD``.
         Used only if early_stopping is True.
     n_iter_no_change : int
         Number of iteration with no improvement to wait before stopping.
@@ -564,7 +562,7 @@ def average_sgd(np.ndarray[double, ndim=1, mode='c'] weights,
                       dataset,
                       validation_mask,
                       early_stopping,
-                      validation_score_cb,
+                      estimator,
                       n_iter_no_change,
                       max_iter, tol, fit_intercept,
                       verbose, shuffle, seed,
@@ -586,7 +584,7 @@ def _plain_sgd(np.ndarray[double, ndim=1, mode='c'] weights,
                double l1_ratio,
                SequentialDataset dataset,
                np.ndarray[unsigned char, ndim=1, mode='c'] validation_mask,
-               bint early_stopping, validation_score_cb,
+               bint early_stopping, estimator,
                int n_iter_no_change,
                int max_iter, double tol, int fit_intercept,
                int verbose, bint shuffle, np.uint32_t seed,
@@ -761,7 +759,7 @@ def _plain_sgd(np.ndarray[double, ndim=1, mode='c'] weights,
             # evaluate the score on the validation set
             if early_stopping:
                 with gil:
-                    score = validation_score_cb(weights, intercept)
+                    score = estimator._validation_score(weights, intercept)
                 if tol > -INFINITY and score < best_score + tol:
                     no_improvement_count += 1
                 else:

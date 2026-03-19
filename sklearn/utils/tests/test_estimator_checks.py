@@ -9,8 +9,9 @@ from sklearn.externals import joblib
 
 from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.utils import deprecated
-from sklearn.utils.testing import (assert_raises_regex, assert_equal,
-                                   ignore_warnings, assert_warns)
+from sklearn.utils.testing import (assert_raises_regex, assert_true,
+                                   assert_equal, ignore_warnings,
+                                   assert_warns)
 from sklearn.utils.estimator_checks import check_estimator
 from sklearn.utils.estimator_checks import set_random_state
 from sklearn.utils.estimator_checks import set_checking_parameters
@@ -345,7 +346,7 @@ def test_check_estimator():
         pass
     finally:
         sys.stdout = old_stdout
-    assert msg in string_buffer.getvalue()
+    assert_true(msg in string_buffer.getvalue())
 
     # Large indices test on bad estimator
     msg = ('Estimator LargeSparseNotSupportedClassifier doesn\'t seem to '

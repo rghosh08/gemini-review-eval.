@@ -7,9 +7,7 @@
 #
 # License: BSD 3 clause (C) INRIA, University of Amsterdam
 from functools import partial
-from distutils.version import LooseVersion
 
-import sys
 import warnings
 from abc import ABCMeta, abstractmethod
 
@@ -21,12 +19,12 @@ from .kd_tree import KDTree
 from ..base import BaseEstimator
 from ..metrics import pairwise_distances_chunked
 from ..metrics.pairwise import PAIRWISE_DISTANCE_FUNCTIONS
-from ..utils import check_X_y, check_array, gen_even_slices
+from ..utils import check_X_y, check_array, _get_n_jobs, gen_even_slices
 from ..utils.multiclass import check_classification_targets
 from ..utils.validation import check_is_fitted
 from ..externals import six
-from ..utils import Parallel, delayed, effective_n_jobs
-from ..utils._joblib import __version__ as joblib_version
+from ..utils import Parallel, delayed
+from ..exceptions import NotFittedError
 from ..exceptions import DataConversionWarning
 
 VALID_METRICS = dict(ball_tree=BallTree.valid_metrics,
@@ -109,7 +107,7 @@ class NeighborsBase(six.with_metaclass(ABCMeta, BaseEstimator)):
     @abstractmethod
     def __init__(self, n_neighbors=None, radius=None,
                  algorithm='auto', leaf_size=30, metric='minkowski',
-                 p=2, metric_params=None, n_jobs=None):
+                 p=2, metric_params=None, n_jobs=1):
 
         self.n_neighbors = n_neighbors
         self.radius = radius
@@ -144,11 +142,8 @@ class NeighborsBase(six.with_metaclass(ABCMeta, BaseEstimator)):
                     "kd_tree algorithm does not support callable metric '%s'"
                     % self.metric)
         elif self.metric not in VALID_METRICS[alg_check]:
-            raise ValueError("Metric '%s' not valid. Use "
-                             "sorted(sklearn.neighbors.VALID_METRICS['%s']) "
-                             "to get valid options. "
-                             "Metric can also be a callable function."
-                             % (self.metric, alg_check))
+            raise ValueError("Metric '%s' not valid for algorithm '%s'"
+                             % (self.metric, self.algorithm))
 
         if self.metric_params is not None and 'p' in self.metric_params:
             warnings.warn("Parameter p is found in metric_params. "
@@ -218,12 +213,9 @@ class NeighborsBase(six.with_metaclass(ABCMeta, BaseEstimator)):
                               "using brute force")
             if self.effective_metric_ not in VALID_METRICS_SPARSE['brute'] \
                     and not callable(self.effective_metric_):
-                raise ValueError("Metric '%s' not valid for sparse input. "
-                                 "Use sorted(sklearn.neighbors."
-                                 "VALID_METRICS_SPARSE['brute']) "
-                                 "to get valid options. "
-                                 "Metric can also be a callable function."
-                                 % (self.effective_metric_))
+
+                raise ValueError("metric '%s' not valid for sparse input"
+                                 % self.effective_metric_)
             self._fit_X = X.copy()
             self._tree = None
             self._fit_method = 'brute'
@@ -281,15 +273,6 @@ class NeighborsBase(six.with_metaclass(ABCMeta, BaseEstimator)):
     def _pairwise(self):
         # For cross-validation routines to split data correctly
         return self.metric == 'precomputed'
-
-
-def _tree_query_parallel_helper(tree, data, n_neighbors, return_distance):
-    """Helper for the Parallel calls in KNeighborsMixin.kneighbors
-
-    The Cython method tree.query is not directly picklable by cloudpickle
-    under PyPy.
-    """
-    return tree.query(data, n_neighbors, return_distance)
 
 
 class KNeighborsMixin(object):
@@ -382,7 +365,7 @@ class KNeighborsMixin(object):
                [2]]...)
 
         """
-        check_is_fitted(self, ["_fit_method", "_fit_X"], all_or_any=any)
+        check_is_fitted(self, "_fit_method")
 
         if n_neighbors is None:
             n_neighbors = self.n_neighbors
@@ -418,7 +401,7 @@ class KNeighborsMixin(object):
         n_samples, _ = X.shape
         sample_range = np.arange(n_samples)[:, None]
 
-        n_jobs = effective_n_jobs(self.n_jobs)
+        n_jobs = _get_n_jobs(self.n_jobs)
         if self._fit_method == 'brute':
 
             reduce_func = partial(self._kneighbors_reduce_func,
@@ -429,28 +412,19 @@ class KNeighborsMixin(object):
             kwds = ({'squared': True} if self.effective_metric_ == 'euclidean'
                     else self.effective_metric_params_)
 
-            result = list(pairwise_distances_chunked(
+            result = pairwise_distances_chunked(
                 X, self._fit_X, reduce_func=reduce_func,
                 metric=self.effective_metric_, n_jobs=n_jobs,
-                **kwds))
+                **kwds)
 
         elif self._fit_method in ['ball_tree', 'kd_tree']:
             if issparse(X):
                 raise ValueError(
                     "%s does not work with sparse matrices. Densify the data, "
                     "or set algorithm='brute'" % self._fit_method)
-            if (sys.version_info < (3,) or
-                    LooseVersion(joblib_version) < LooseVersion('0.12')):
-                # Deal with change of API in joblib
-                delayed_query = delayed(_tree_query_parallel_helper,
-                                        check_pickle=False)
-                parallel_kwargs = {"backend": "threading"}
-            else:
-                delayed_query = delayed(_tree_query_parallel_helper)
-                parallel_kwargs = {"prefer": "threads"}
-            result = Parallel(n_jobs, **parallel_kwargs)(
-                delayed_query(
-                    self._tree, X[s], n_neighbors, return_distance)
+            result = Parallel(n_jobs, backend='threading')(
+                delayed(self._tree.query, check_pickle=False)(
+                    X[s], n_neighbors, return_distance)
                 for s in gen_even_slices(X.shape[0], n_jobs)
             )
         else:
@@ -535,7 +509,6 @@ class KNeighborsMixin(object):
         --------
         NearestNeighbors.radius_neighbors_graph
         """
-        check_is_fitted(self, ["_fit_method", "_fit_X"], all_or_any=any)
         if n_neighbors is None:
             n_neighbors = self.n_neighbors
 
@@ -569,15 +542,6 @@ class KNeighborsMixin(object):
                                       shape=(n_samples1, n_samples2))
 
         return kneighbors_graph
-
-
-def _tree_query_radius_parallel_helper(tree, data, radius, return_distance):
-    """Helper for the Parallel calls in RadiusNeighborsMixin.radius_neighbors
-
-    The Cython method tree.query_radius is not directly picklable by
-    cloudpickle under PyPy.
-    """
-    return tree.query_radius(data, radius, return_distance)
 
 
 class RadiusNeighborsMixin(object):
@@ -683,7 +647,7 @@ class RadiusNeighborsMixin(object):
         For efficiency, `radius_neighbors` returns arrays of objects, where
         each object is a 1D array of indices or distances.
         """
-        check_is_fitted(self, ["_fit_method", "_fit_X"], all_or_any=any)
+        check_is_fitted(self, "_fit_method")
 
         if X is not None:
             query_is_train = False
@@ -733,17 +697,10 @@ class RadiusNeighborsMixin(object):
                     "%s does not work with sparse matrices. Densify the data, "
                     "or set algorithm='brute'" % self._fit_method)
 
-            n_jobs = effective_n_jobs(self.n_jobs)
-            if LooseVersion(joblib_version) < LooseVersion('0.12'):
-                # Deal with change of API in joblib
-                delayed_query = delayed(_tree_query_radius_parallel_helper,
-                                        check_pickle=False)
-                parallel_kwargs = {"backend": "threading"}
-            else:
-                delayed_query = delayed(_tree_query_radius_parallel_helper)
-                parallel_kwargs = {"prefer": "threads"}
-            results = Parallel(n_jobs, **parallel_kwargs)(
-                delayed_query(self._tree, X[s], radius, return_distance)
+            n_jobs = _get_n_jobs(self.n_jobs)
+            results = Parallel(n_jobs, backend='threading')(
+                delayed(self._tree.query_radius, check_pickle=False)(
+                    X[s], radius, return_distance)
                 for s in gen_even_slices(X.shape[0], n_jobs)
             )
             if return_distance:
@@ -820,7 +777,6 @@ class RadiusNeighborsMixin(object):
         --------
         kneighbors_graph
         """
-        check_is_fitted(self, ["_fit_method", "_fit_X"], all_or_any=any)
         if X is not None:
             X = check_array(X, accept_sparse=['csr', 'csc', 'coo'])
 
