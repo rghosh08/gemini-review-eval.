@@ -302,8 +302,7 @@ variables to customize behavior:
 
 .. describe:: SPHINXOPTS
 
-   Additional options for :program:`sphinx-build`. These options can
-   also be set via the shortcut variable **O** (capital 'o').
+   Additional options for :program:`sphinx-build`.
 
 .. _when-deprecation-warnings-are-displayed:
 

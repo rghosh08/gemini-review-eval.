@@ -1,24 +1,24 @@
+# -*- coding: utf-8 -*-
 """
     sphinx.addnodes
     ~~~~~~~~~~~~~~~
 
     Additional docutils nodes.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
 import warnings
-from typing import Any, Dict, List, Sequence
 
 from docutils import nodes
-from docutils.nodes import Node
 
-from sphinx.deprecation import RemovedInSphinx30Warning, RemovedInSphinx40Warning
+from sphinx.deprecation import RemovedInSphinx30Warning
 
 if False:
     # For type annotation
-    from sphinx.application import Sphinx
+    from typing import List, Sequence  # NOQA
+    from sphinx.util.typing import unicode  # NOQA
 
 
 class translatable(nodes.Node):
@@ -35,15 +35,18 @@ class translatable(nodes.Node):
     Because they are used at final step; extraction.
     """
 
-    def preserve_original_messages(self) -> None:
+    def preserve_original_messages(self):
+        # type: () -> None
         """Preserve original translatable messages."""
         raise NotImplementedError
 
-    def apply_translated_message(self, original_message: str, translated_message: str) -> None:
+    def apply_translated_message(self, original_message, translated_message):
+        # type: (unicode, unicode) -> None
         """Apply translated message."""
         raise NotImplementedError
 
-    def extract_original_messages(self) -> Sequence[str]:
+    def extract_original_messages(self):
+        # type: () -> Sequence[unicode]
         """Extract translation messages.
 
         :returns: list of extracted messages or messages generator
@@ -59,37 +62,22 @@ class not_smartquotable:
 class toctree(nodes.General, nodes.Element, translatable):
     """Node for inserting a "TOC tree"."""
 
-    def preserve_original_messages(self) -> None:
-        # toctree entries
-        rawentries = self.setdefault('rawentries', [])
-        for title, docname in self['entries']:
-            if title:
-                rawentries.append(title)
-
-        # :caption: option
+    def preserve_original_messages(self):
+        # type: () -> None
         if self.get('caption'):
             self['rawcaption'] = self['caption']
 
-    def apply_translated_message(self, original_message: str, translated_message: str) -> None:
-        # toctree entries
-        for i, (title, docname) in enumerate(self['entries']):
-            if title == original_message:
-                self['entries'][i] = (translated_message, docname)
-
-        # :caption: option
+    def apply_translated_message(self, original_message, translated_message):
+        # type: (unicode, unicode) -> None
         if self.get('rawcaption') == original_message:
             self['caption'] = translated_message
 
-    def extract_original_messages(self) -> List[str]:
-        messages = []  # type: List[str]
-
-        # toctree entries
-        messages.extend(self.get('rawentries', []))
-
-        # :caption: option
+    def extract_original_messages(self):
+        # type: () -> List[unicode]
         if 'rawcaption' in self:
-            messages.append(self['rawcaption'])
-        return messages
+            return [self['rawcaption']]
+        else:
+            return []
 
 
 # domain-specific object descriptions (class, function etc.)
@@ -119,7 +107,6 @@ class desc_signature_line(nodes.Part, nodes.Inline, nodes.FixedTextElement):
     It should only be used in a ``desc_signature`` with ``is_multiline`` set.
     Set ``add_permalink = True`` for the line that should get the permalink.
     """
-    sphinx_cpp_tagname = ''
 
 
 # nodes to use within a desc_signature or desc_signature_line
@@ -138,8 +125,9 @@ class desc_type(nodes.Part, nodes.Inline, nodes.FixedTextElement):
 
 class desc_returns(desc_type):
     """Node for a "returns" annotation (a la -> in Python)."""
-    def astext(self) -> str:
-        return ' -> ' + super().astext()
+    def astext(self):
+        # type: () -> unicode
+        return ' -> ' + super(desc_returns, self).astext()
 
 
 class desc_name(nodes.Part, nodes.Inline, nodes.FixedTextElement):
@@ -159,8 +147,9 @@ class desc_optional(nodes.Part, nodes.Inline, nodes.FixedTextElement):
     """Node for marking optional parts of the parameter list."""
     child_text_separator = ', '
 
-    def astext(self) -> str:
-        return '[' + super().astext() + ']'
+    def astext(self):
+        # type: () -> unicode
+        return '[' + super(desc_optional, self).astext() + ']'
 
 
 class desc_annotation(nodes.Part, nodes.Inline, nodes.FixedTextElement):
@@ -220,7 +209,7 @@ class math(nodes.math):
                           RemovedInSphinx30Warning, stacklevel=2)
             return self.astext()
         else:
-            return super().__getitem__(key)
+            return super(math, self).__getitem__(key)
 
 
 class math_block(nodes.math_block):
@@ -239,7 +228,7 @@ class math_block(nodes.math_block):
                           RemovedInSphinx30Warning, stacklevel=2)
             return self.astext()
         else:
-            return super().__getitem__(key)
+            return super(math_block, self).__getitem__(key)
 
 
 class displaymath(math_block):
@@ -263,8 +252,8 @@ class index(nodes.Invisible, nodes.Inline, nodes.TextElement):
 
     *entrytype* is one of "single", "pair", "double", "triple".
 
-    *key* is categorization characters (usually a single character) for
-    general index page. For the details of this, please see also:
+    *key* is categolziation characters (usually it is single character) for
+    general index page. For the detail of this, please see also:
     :rst:dir:`glossary` and issue #2320.
     """
 
@@ -319,7 +308,6 @@ class meta(nodes.Special, nodes.PreBibliographic, nodes.Element):
     """Node for meta directive -- same as docutils' standard meta node,
     but pickleable.
     """
-    rawcontent = None
 
 
 # inline nodes
@@ -353,64 +341,15 @@ class literal_strong(nodes.strong, not_smartquotable):
     """
 
 
-class abbreviation(nodes.abbreviation):
-    """Node for abbreviations with explanations.
-
-    .. deprecated:: 2.0
-    """
-
-    def __init__(self, rawsource: str = '', text: str = '',
-                 *children: Node, **attributes: Any) -> None:
-        warnings.warn("abbrevition node for Sphinx was replaced by docutils'.",
-                      RemovedInSphinx40Warning, stacklevel=2)
-
-        super().__init__(rawsource, text, *children, **attributes)
+class abbreviation(nodes.Inline, nodes.TextElement):
+    """Node for abbreviations with explanations."""
 
 
 class manpage(nodes.Inline, nodes.FixedTextElement):
     """Node for references to manpages."""
 
 
-def setup(app: "Sphinx") -> Dict[str, Any]:
-    app.add_node(toctree)
-    app.add_node(desc)
-    app.add_node(desc_signature)
-    app.add_node(desc_signature_line)
-    app.add_node(desc_addname)
-    app.add_node(desc_type)
-    app.add_node(desc_returns)
-    app.add_node(desc_name)
-    app.add_node(desc_parameterlist)
-    app.add_node(desc_parameter)
-    app.add_node(desc_optional)
-    app.add_node(desc_annotation)
-    app.add_node(desc_content)
-    app.add_node(versionmodified)
-    app.add_node(seealso)
-    app.add_node(productionlist)
-    app.add_node(production)
-    app.add_node(displaymath)
-    app.add_node(index)
-    app.add_node(centered)
-    app.add_node(acks)
-    app.add_node(hlist)
-    app.add_node(hlistcol)
-    app.add_node(compact_paragraph)
-    app.add_node(glossary)
-    app.add_node(only)
-    app.add_node(start_of_file)
-    app.add_node(highlightlang)
-    app.add_node(tabular_col_spec)
-    app.add_node(meta)
-    app.add_node(pending_xref)
-    app.add_node(number_reference)
-    app.add_node(download_reference)
-    app.add_node(literal_emphasis)
-    app.add_node(literal_strong)
-    app.add_node(manpage)
-
-    return {
-        'version': 'builtin',
-        'parallel_read_safe': True,
-        'parallel_write_safe': True,
-    }
+# make the new nodes known to docutils; needed because the HTML writer will
+# choke at some point if these are not added
+nodes._add_node_class_names(k for k in globals().keys()
+                            if k != 'nodes' and k[0] != '_')

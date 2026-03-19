@@ -1,33 +1,40 @@
+# -*- coding: utf-8 -*-
 """
     sphinx.testing.fixtures
     ~~~~~~~~~~~~~~~~~~~~~~~
 
     Sphinx test fixtures for pytest
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
+from __future__ import print_function
 
 import os
 import subprocess
 import sys
 from collections import namedtuple
-from io import StringIO
-from subprocess import PIPE
-from typing import Any, Dict
+from tempfile import gettempdir
 
 import pytest
+from six import StringIO
 
 from . import util
 
+if False:
+    # For type annotation
+    from typing import Any, Dict, Union  # NOQA
+
 
 @pytest.fixture(scope='session')
-def rootdir() -> None:
+def rootdir():
+    # type: () -> None
     return None
 
 
 @pytest.fixture
 def app_params(request, test_params, shared_result, sphinx_test_tempdir, rootdir):
+    # type: (Any, Any, Any, Any, Any) -> None
     """
     parameters that is specified by 'pytest.mark.sphinx' for
     sphinx.application.Sphinx initialization
@@ -153,10 +160,10 @@ def make_app(test_params, monkeypatch):
         status, warning = StringIO(), StringIO()
         kwargs.setdefault('status', status)
         kwargs.setdefault('warning', warning)
-        app_ = util.SphinxTestApp(*args, **kwargs)  # type: Any
+        app_ = util.SphinxTestApp(*args, **kwargs)  # type: Union[util.SphinxTestApp, util.SphinxTestAppWrapperForSkipBuilding]  # NOQA
         apps.append(app_)
         if test_params['shared_result']:
-            app_ = util.SphinxTestAppWrapperForSkipBuilding(app_)
+            app_ = util.SphinxTestAppWrapperForSkipBuilding(app_)  # type: ignore
         return app_
     yield make
 
@@ -206,7 +213,10 @@ def if_graphviz_found(app):
     graphviz_dot = getattr(app.config, 'graphviz_dot', '')
     try:
         if graphviz_dot:
-            subprocess.run([graphviz_dot, '-V'], stdout=PIPE, stderr=PIPE)  # show version
+            dot = subprocess.Popen([graphviz_dot, '-V'],
+                                   stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE)  # show version
+            dot.communicate()
             return
     except OSError:  # No such file or directory
         pass
@@ -215,15 +225,11 @@ def if_graphviz_found(app):
 
 
 @pytest.fixture(scope='session')
-def sphinx_test_tempdir(tmpdir_factory):
+def sphinx_test_tempdir():
     """
     temporary directory that wrapped with `path` class.
     """
-    tmpdir = os.environ.get('SPHINX_TEST_TEMPDIR')  # RemovedInSphinx40Warning
-    if tmpdir is None:
-        tmpdir = tmpdir_factory.getbasetemp()
-
-    return util.path(tmpdir).abspath()
+    return util.path(os.environ.get('SPHINX_TEST_TEMPDIR', gettempdir())).abspath()
 
 
 @pytest.fixture

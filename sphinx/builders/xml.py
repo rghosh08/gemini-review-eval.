@@ -1,22 +1,20 @@
+# -*- coding: utf-8 -*-
 """
     sphinx.builders.xml
     ~~~~~~~~~~~~~~~~~~~
 
     Docutils-native XML and pseudo-XML builders.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
 from os import path
-from typing import Any, Dict, Iterator, Set, Union
 
 from docutils import nodes
 from docutils.io import StringOutput
-from docutils.nodes import Node
 from docutils.writers.docutils_xml import XMLTranslator
 
-from sphinx.application import Sphinx
 from sphinx.builders import Builder
 from sphinx.locale import __
 from sphinx.util import logging
@@ -25,8 +23,9 @@ from sphinx.writers.xml import XMLWriter, PseudoXMLWriter
 
 if False:
     # For type annotation
-    from typing import Type  # for python3.5.1
-
+    from typing import Any, Dict, Iterator, Set  # NOQA
+    from sphinx.application import Sphinx  # NOQA
+    from sphinx.util.typing import unicode  # NOQA
 
 logger = logging.getLogger(__name__)
 
@@ -42,13 +41,15 @@ class XMLBuilder(Builder):
     out_suffix = '.xml'
     allow_parallel = True
 
-    _writer_class = XMLWriter  # type: Union[Type[XMLWriter], Type[PseudoXMLWriter]]
+    _writer_class = XMLWriter
     default_translator_class = XMLTranslator
 
-    def init(self) -> None:
+    def init(self):
+        # type: () -> None
         pass
 
-    def get_outdated_docs(self) -> Iterator[str]:
+    def get_outdated_docs(self):
+        # type: () -> Iterator[unicode]
         for docname in self.env.found_docs:
             if docname not in self.env.all_docs:
                 yield docname
@@ -62,17 +63,20 @@ class XMLBuilder(Builder):
                 srcmtime = path.getmtime(self.env.doc2path(docname))
                 if srcmtime > targetmtime:
                     yield docname
-            except OSError:
+            except EnvironmentError:
                 # source doesn't exist anymore
                 pass
 
-    def get_target_uri(self, docname: str, typ: str = None) -> str:
+    def get_target_uri(self, docname, typ=None):
+        # type: (unicode, unicode) -> unicode
         return docname
 
-    def prepare_writing(self, docnames: Set[str]) -> None:
+    def prepare_writing(self, docnames):
+        # type: (Set[unicode]) -> None
         self.writer = self._writer_class(self)
 
-    def write_doc(self, docname: str, doctree: Node) -> None:
+    def write_doc(self, docname, doctree):
+        # type: (unicode, nodes.Node) -> None
         # work around multiple string % tuple issues in docutils;
         # replace tuples in attribute values with lists
         doctree = doctree.deepcopy()
@@ -90,12 +94,13 @@ class XMLBuilder(Builder):
         outfilename = path.join(self.outdir, os_path(docname) + self.out_suffix)
         ensuredir(path.dirname(outfilename))
         try:
-            with open(outfilename, 'w', encoding='utf-8') as f:
+            with open(outfilename, 'w', encoding='utf-8') as f:  # type: ignore
                 f.write(self.writer.output)
-        except OSError as err:
+        except (IOError, OSError) as err:
             logger.warning(__("error writing file %s: %s"), outfilename, err)
 
-    def finish(self) -> None:
+    def finish(self):
+        # type: () -> None
         pass
 
 
@@ -112,7 +117,8 @@ class PseudoXMLBuilder(XMLBuilder):
     _writer_class = PseudoXMLWriter
 
 
-def setup(app: Sphinx) -> Dict[str, Any]:
+def setup(app):
+    # type: (Sphinx) -> Dict[unicode, Any]
     app.add_builder(XMLBuilder)
     app.add_builder(PseudoXMLBuilder)
 

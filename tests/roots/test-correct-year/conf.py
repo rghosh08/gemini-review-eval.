@@ -1,2 +1,2 @@
 
-copyright = '2006-2009, Author'
+copyright = u'2006-2009, Author'

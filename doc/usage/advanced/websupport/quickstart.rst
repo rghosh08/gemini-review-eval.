@@ -63,7 +63,7 @@ This dict can then be used as context for templates.  The goal is to be easy to
 integrate with your existing templating system.  An example using `Jinja2
 <http://jinja.pocoo.org/>`_ is:
 
-.. code-block:: html+jinja
+.. sourcecode:: html+jinja
 
    {%- extends "layout.html" %}
 

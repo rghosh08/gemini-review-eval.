@@ -35,19 +35,11 @@
 <%= sphinxsetup %>
 <%= fvset %>
 <%= geometry %>
-<%= extrapackages %>
-
-<%- for name, option in packages %>
-<%- if option %>
-\usepackage[<%= option %>]{<%= name %>}
-<%- else %>
-\usepackage{<%= name %>}
-<%- endif %>
-<%- endfor %>
-
+<%= usepackages %>
 <%= hyperref %>
 <%= contentsname %>
-\usepackage{sphinxmessages}
+<%= numfig_format %>
+\input{sphinxmessages.sty}
 <%= tocdepth %>
 <%= secnumdepth %>
 <%= preamble %>
@@ -56,11 +48,7 @@
 \date{<%= date %>}
 \release{<%= release %>}
 \author{<%= author %>}
-<%- if logofilename %>
-\newcommand{\sphinxlogo}{\sphinxincludegraphics{<%= logofilename %>}\par}
-<%- else %>
-\newcommand{\sphinxlogo}{\vbox{}}
-<%- endif %>
+\newcommand{\sphinxlogo}{<%= logo %>}
 <%- if releasename or release %>
 \renewcommand{\releasename}{<%= releasename or _('Release') | e %>}
 <%- else %>

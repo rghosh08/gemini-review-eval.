@@ -36,8 +36,8 @@ tables of contents.  The ``toctree`` directive is the central element.
 
 .. note::
 
-   To create table of contents for current document (.rst file), use the
-   standard reST :dudir:`contents directive <table-of-contents>`.
+   For local tables of contents, use the standard reST :dudir:`contents
+   directive <table-of-contents>`.
 
 .. rst:directive:: toctree
 
@@ -453,31 +453,17 @@ __ http://pygments.org/docs/lexers/
    As discussed previously, *language* can be any lexer alias supported by
    Pygments.
 
-   .. rubric:: options
+   **Additional options**
 
-   .. rst:directive:option:: linenothreshold: threshold
-      :type: number (optional)
+   Pygments can generate line numbers for code blocks.  To enable this, use the
+   ``linenothreshold`` option. ::
 
-      Enable to generate line numbers for code blocks.
+      .. highlight:: python
+         :linenothreshold: 5
 
-      This option takes an optional number as threshold parameter.  If any
-      threshold given, the directive will produce line numbers only for the code
-      blocks longer than N lines.  If not given, line numbers will be produced
-      for all of code blocks.
+   This will produce line numbers for all code blocks longer than five lines.
 
-      Example::
-
-         .. highlight:: python
-            :linenothreshold: 5
-
-   .. rst:directive:option:: force
-      :type: no value
-
-      If given, minor errors on highlighting are ignored.
-
-      .. versionadded:: 2.1
-
-.. rst:directive:: .. code-block:: [language]
+.. rst:directive:: .. code-block:: language
 
    Example::
 
@@ -485,104 +471,67 @@ __ http://pygments.org/docs/lexers/
 
          Some Ruby code.
 
-   The directive's alias name :rst:dir:`sourcecode` works as well.  This
-   directive takes a language name as an argument.  It can be any lexer alias
-   supported by Pygments.  If it is not given, the setting of
-   :rst:dir:`highlight` directive will be used.  If not set,
-   :confval:`highlight_language` will be used.
+   The directive's alias name :rst:dir:`sourcecode` works as well.  As with
+   :rst:dir:`highlight`\ 's ``language`` option, ``language`` can be any lexer
+   alias supported by Pygments.
 
-   .. versionchanged:: 2.0
-      The ``language`` argument becomes optional.
+   **Additional options**
 
-   .. rubric:: options
+   Pygments can generate line numbers for code blocks. To enable this for, use
+   the ``linenos`` flag option. ::
 
-   .. rst:directive:option:: linenos
-      :type: no value
+      .. code-block:: ruby
+         :linenos:
 
-      Enable to generate line numbers for the code block::
+         Some more Ruby code.
 
-         .. code-block:: ruby
-            :linenos:
+   The first line number can be selected with the ``lineno-start`` option.  If
+   present, ``linenos`` flag is automatically activated::
 
-            Some more Ruby code.
+      .. code-block:: ruby
+         :lineno-start: 10
 
-   .. rst:directive:option:: lineno-start: number
-      :type: number
+         Some more Ruby code, with line numbering starting at 10.
 
-      Set the first line number of the code block.  If present, ``linenos``
-      option is also automatically activated::
+   Additionally, an ``emphasize-lines`` option can be given to have Pygments
+   emphasize particular lines::
 
-         .. code-block:: ruby
-            :lineno-start: 10
+    .. code-block:: python
+       :emphasize-lines: 3,5
 
-            Some more Ruby code, with line numbering starting at 10.
+       def some_function():
+           interesting = False
+           print 'This line is highlighted.'
+           print 'This one is not...'
+           print '...but this one is.'
 
-      .. versionadded:: 1.3
+   A ``caption`` option can be given to show that name before the code block.
+   A ``name`` option can be provided implicit target name that can be
+   referenced by using :rst:role:`ref`.  For example::
 
-   .. rst:directive:option:: emphasize-lines: line numbers
-      :type: comma separated numbers
+     .. code-block:: python
+        :caption: this.py
+        :name: this-py
 
-      Emphasize particular lines of the code block::
+        print 'Explicit is better than implicit.'
 
-       .. code-block:: python
-          :emphasize-lines: 3,5
+   A ``dedent`` option can be given to strip indentation characters from the
+   code block. For example::
 
-          def some_function():
-              interesting = False
-              print 'This line is highlighted.'
-              print 'This one is not...'
-              print '...but this one is.'
+      .. code-block:: ruby
+         :dedent: 4
 
-      .. versionadded:: 1.1
-      .. versionchanged:: 1.6.6
-         LaTeX supports the ``emphasize-lines`` option.
+             some ruby code
 
-   .. rst:directive:option: force
-      :type: no value
+  .. versionchanged:: 1.1
+     The ``emphasize-lines`` option has been added.
 
-      Ignore minor errors on highlighting
+  .. versionchanged:: 1.3
+     The ``lineno-start``, ``caption``, ``name`` and ``dedent`` options have
+     been added.
 
-      .. versionchanged:: 2.1
-
-   .. rst:directive:option:: caption: caption of code block
-      :type: text
-
-      Set a caption to the code block.
-
-      .. versionadded:: 1.3
-
-   .. rst:directive:option:: name: a label for hyperlink
-      :type: text
-
-      Define implicit target name that can be referenced by using
-      :rst:role:`ref`.  For example::
-
-        .. code-block:: python
-           :caption: this.py
-           :name: this-py
-
-           print 'Explicit is better than implicit.'
-
-      .. versionadded:: 1.3
-
-   .. rst:directive:option:: dedent: number
-      :type: number
-
-      Strip indentation characters from the code block. For example::
-
-         .. code-block:: ruby
-            :dedent: 4
-
-                some ruby code
-
-      .. versionadded:: 1.3
-
-   .. rst:directive:option:: force
-      :type: no value
-
-      If given, minor errors on highlighting are ignored.
-
-      .. versionadded:: 2.1
+  .. versionchanged:: 1.6.6
+     LaTeX supports the ``emphasize-lines`` option.
 
 .. rst:directive:: .. literalinclude:: filename
 
@@ -676,8 +625,6 @@ __ http://pygments.org/docs/lexers/
    This shows the diff between ``example.py`` and ``example.py.orig`` with
    unified diff format.
 
-   A ``force`` option can ignore minor errors on highlighting.
-
    .. versionchanged:: 0.4.3
       Added the ``encoding`` option.
 
@@ -699,9 +646,6 @@ __ http://pygments.org/docs/lexers/
       With both ``start-after`` and ``lines`` in use, the first line as per
       ``start-after`` is considered to be with line number ``1`` for ``lines``.
 
-   .. versionchanged:: 2.1
-      Added the ``force`` option.
-
 .. _glossary-directive:
 
 Glossary
@@ -710,7 +654,7 @@ Glossary
 .. rst:directive:: .. glossary::
 
    This directive must contain a reST definition-list-like markup with terms and
-   definitions.  The definitions will then be referenceable with the
+   definitions.  The definitions will then be referencable with the
    :rst:role:`term` role.  Example::
 
       .. glossary::
@@ -737,8 +681,8 @@ Glossary
 
    (When the glossary is sorted, the first term determines the sort order.)
 
-   If you want to specify "grouping key" for general index entries, you can put
-   a "key" as "term : key". For example::
+   If you want to specify "grouping key" for general index entries, you can put a "key"
+   as "term : key". For example::
 
       .. glossary::
 
@@ -748,12 +692,12 @@ Glossary
 
    Note that "key" is used for grouping key as is.
    The "key" isn't normalized; key "A" and "a" become different groups.
-   The whole characters in "key" is used instead of a first character; it is
-   used for "Combining Character Sequence" and "Surrogate Pairs" grouping key.
+   The whole characters in "key" is used instead of a first character; it is used for
+   "Combining Character Sequence" and "Surrogate Pairs" grouping key.
 
-   In i18n situation, you can specify "localized term : key" even if original
-   text only have "term" part. In this case, translated "localized term" will be
-   categorized in "key" group.
+   In i18n situation, you can specify "localized term : key" even if original text only
+   have "term" part. In this case, translated "localized term" will be categorized in
+   "key" group.
 
    .. versionadded:: 0.6
       You can now give the glossary directive a ``:sorted:`` flag that will
@@ -1009,16 +953,16 @@ this reason, the following directive exists:
    .. warning::
 
       Tables with more than 30 rows are rendered using ``longtable``, not
-      ``tabulary``, in order to allow pagebreaks. The ``L``, ``R``, ...
-      specifiers do not work for these tables.
+      ``tabulary``, in order to allow pagebreaks. The ``L``, ``R``, ... specifiers
+      do not work for these tables.
 
       Tables that contain list-like elements such as object descriptions,
       blockquotes or any kind of lists cannot be set out of the box with
-      ``tabulary``. They are therefore set with the standard LaTeX ``tabular``
-      (or ``longtable``) environment if you don't give a ``tabularcolumns``
-      directive.  If you do, the table will be set with ``tabulary`` but you
-      must use the ``p{width}`` construct (or Sphinx's ``\X`` and ``\Y``
-      specifiers described below) for the columns containing these elements.
+      ``tabulary``. They are therefore set with the standard LaTeX ``tabular`` (or
+      ``longtable``) environment if you don't give a ``tabularcolumns`` directive.
+      If you do, the table will be set with ``tabulary`` but you must use the
+      ``p{width}`` construct (or Sphinx's ``\X`` and ``\Y`` specifiers described
+      below) for the columns containing these elements.
 
       Literal blocks do not work with ``tabulary`` at all, so tables containing
       a literal block are always set with ``tabular``. The verbatim environment
@@ -1047,11 +991,10 @@ this reason, the following directive exists:
    .. versionchanged:: 1.6
 
       Merged cells from complex grid tables (either multi-row, multi-column, or
-      both) now allow blockquotes, lists, literal blocks, ... as do regular
-      cells.
+      both) now allow blockquotes, lists, literal blocks, ... as do regular cells.
 
-      Sphinx's merged cells interact well with ``p{width}``, ``\X{a}{b}``,
-      ``\Y{f}`` and tabulary's columns.
+      Sphinx's merged cells interact well with ``p{width}``, ``\X{a}{b}``, ``Y{f}``
+      and tabulary's columns.
 
    .. note::
 
@@ -1119,15 +1062,6 @@ or use Python raw strings (``r"raw"``).
          \end{eqnarray}
 
 .. _AmSMath LaTeX package: https://www.ams.org/publications/authors/tex/amslatex
-
-.. seealso::
-
-   :ref:`math-support`
-      Rendering options for math with HTML builders.
-
-   :confval:`latex_engine`
-      Explains how to configure LaTeX builder to support Unicode literals in
-      math mark-up.
 
 
 Grammar production displays

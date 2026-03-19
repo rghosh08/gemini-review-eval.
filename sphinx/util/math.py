@@ -1,23 +1,28 @@
+# -*- coding: utf-8 -*-
 """
     sphinx.util.math
     ~~~~~~~~~~~~~~~~
 
     Utility functions for math.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
-from docutils import nodes
 
-from sphinx.builders.html import HTMLTranslator
+if False:
+    # For type annotation
+    from docutils import nodes  # NOQA
+    from sphinx.builders.html import HTMLTranslator  # NOQA
+    from sphinx.util.typing import unicode  # NOQA
 
 
-def get_node_equation_number(writer: HTMLTranslator, node: nodes.math_block) -> str:
+def get_node_equation_number(writer, node):
+    # type: (HTMLTranslator, nodes.math_block) -> unicode
     if writer.builder.config.math_numfig and writer.builder.config.numfig:
         figtype = 'displaymath'
         if writer.builder.name == 'singlehtml':
-            key = "%s/%s" % (writer.docnames[-1], figtype)
+            key = u"%s/%s" % (writer.docnames[-1], figtype)
         else:
             key = figtype
 
@@ -28,8 +33,10 @@ def get_node_equation_number(writer: HTMLTranslator, node: nodes.math_block) -> 
         return node['number']
 
 
-def wrap_displaymath(text: str, label: str, numbering: bool) -> str:
-    def is_equation(part: str) -> str:
+def wrap_displaymath(text, label, numbering):
+    # type: (unicode, unicode, bool) -> unicode
+    def is_equation(part):
+        # type: (unicode) -> unicode
         return part.strip()
 
     if label is None:

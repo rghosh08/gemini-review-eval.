@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """
     test_autodoc
     ~~~~~~~~~~~~
@@ -5,24 +6,30 @@
     Test the autodoc extension.  This tests mainly the Documenters; the auto
     directives are tested in a test source file translated by test_build.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
+import re
+import platform
 import sys
-from unittest.mock import Mock
 from warnings import catch_warnings
 
 import pytest
 from docutils.statemachine import ViewList
 
-from sphinx.ext.autodoc import ModuleLevelDocumenter, ALL, Options
+from sphinx.ext.autodoc import (
+    ModuleLevelDocumenter, cut_lines, between, ALL,
+    merge_autodoc_default_flags, Options
+)
 from sphinx.ext.autodoc.directive import DocumenterBridge, process_documenter_options
 from sphinx.testing.util import SphinxTestApp, Struct  # NOQA
 from sphinx.util import logging
 from sphinx.util.docutils import LoggingReporter
 
 app = None
+
+IS_PYPY = platform.python_implementation() == 'PyPy'
 
 
 def do_autodoc(app, objtype, name, options=None):
@@ -31,9 +38,7 @@ def do_autodoc(app, objtype, name, options=None):
     app.env.temp_data.setdefault('docname', 'index')  # set dummy docname
     doccls = app.registry.documenters[objtype]
     docoptions = process_documenter_options(doccls, app.config, options)
-    state = Mock()
-    state.document.settings.tab_width = 8
-    bridge = DocumenterBridge(app.env, LoggingReporter(''), docoptions, 1, state)
+    bridge = DocumenterBridge(app.env, LoggingReporter(''), docoptions, 1)
     documenter = doccls(bridge, name)
     documenter.generate()
 
@@ -52,6 +57,7 @@ def setup_module(rootdir, sphinx_test_tempdir):
         app = SphinxTestApp(srcdir=srcdir)
         app.builder.env.app = app
         app.builder.env.temp_data['docname'] = 'dummy'
+        app.connect('autodoc-process-docstring', process_docstring)
         app.connect('autodoc-process-signature', process_signature)
         app.connect('autodoc-skip-member', skip_member)
         yield
@@ -66,7 +72,7 @@ directive = options = None
 @pytest.fixture
 def setup_test():
     global options, directive
-    global processed_signatures
+    global processed_docstrings, processed_signatures
 
     options = Options(
         inherited_members = False,
@@ -91,10 +97,9 @@ def setup_test():
         genopt = options,
         result = ViewList(),
         filename_set = set(),
-        state = Mock(),
     )
-    directive.state.document.settings.tab_width = 8
 
+    processed_docstrings = []
     processed_signatures = []
 
     app._status.truncate(0)
@@ -105,7 +110,14 @@ def setup_test():
     app.registry.autodoc_attrgettrs.clear()
 
 
+processed_docstrings = []
 processed_signatures = []
+
+
+def process_docstring(app, what, name, obj, options, lines):
+    processed_docstrings.append((what, name))
+    if name == 'bar':
+        lines.extend(['42', ''])
 
 
 def process_signature(app, what, name, obj, options, args, retann):
@@ -249,11 +261,6 @@ def test_format_signature():
     assert formatsig('method', 'H.foo', H.foo2, None, None) == '(*c)'
     assert formatsig('method', 'H.foo', H.foo3, None, None) == r"(d='\\n')"
 
-    # test bound methods interpreted as functions
-    assert formatsig('function', 'foo', H().foo1, None, None) == '(b, *c)'
-    assert formatsig('function', 'foo', H().foo2, None, None) == '(*c)'
-    assert formatsig('function', 'foo', H().foo3, None, None) == r"(d='\\n')"
-
     # test exception handling (exception is caught and args is '')
     directive.env.config.autodoc_docstring_signature = False
     assert formatsig('function', 'int', int, None, None) == ''
@@ -318,27 +325,206 @@ def test_get_doc():
     # charset guessing (this module is encoded in utf-8)
     def f():
         """Döcstring"""
-    assert getdocl('function', f) == ['Döcstring']
+    assert getdocl('function', f) == [u'Döcstring']
 
     # already-unicode docstrings must be taken literally
     def f():
-        """Döcstring"""
-    assert getdocl('function', f) == ['Döcstring']
+        u"""Döcstring"""
+    assert getdocl('function', f) == [u'Döcstring']
 
-    # verify that method docstrings get extracted in both normal case
-    # and in case of bound method posing as a function
-    class J:  # NOQA
-        def foo(self):
-            """Method docstring"""
-    assert getdocl('method', J.foo) == ['Method docstring']
-    assert getdocl('function', J().foo) == ['Method docstring']
+    # class docstring: depends on config value which one is taken
+    class C:
+        """Class docstring"""
+        def __init__(self):
+            """Init docstring"""
+
+        def __new__(cls):
+            """New docstring"""
+    directive.env.config.autoclass_content = 'class'
+    assert getdocl('class', C) == ['Class docstring']
+    directive.env.config.autoclass_content = 'init'
+    assert getdocl('class', C) == ['Init docstring']
+    directive.env.config.autoclass_content = 'both'
+    assert getdocl('class', C) == ['Class docstring', '', 'Init docstring']
+
+    class D:
+        """Class docstring"""
+        def __init__(self):
+            """Init docstring
+
+            Other
+             lines
+            """
+
+    # Indentation is normalized for 'both'
+    assert getdocl('class', D) == ['Class docstring', '', 'Init docstring',
+                                   '', 'Other', ' lines']
+
+    # __init__ have signature at first line of docstring
+    class E:
+        """Class docstring"""
+        def __init__(self, *args, **kw):
+            """
+            __init__(a1, a2, kw1=True, kw2=False)
+
+            Init docstring
+            """
+
+    # signature line in the docstring will be kept when
+    # autodoc_docstring_signature == False
+    directive.env.config.autodoc_docstring_signature = False
+    directive.env.config.autoclass_content = 'class'
+    assert getdocl('class', E) == ['Class docstring']
+    directive.env.config.autoclass_content = 'init'
+    assert getdocl('class', E) == ['__init__(a1, a2, kw1=True, kw2=False)',
+                                   '', 'Init docstring']
+    directive.env.config.autoclass_content = 'both'
+    assert getdocl('class', E) == ['Class docstring', '',
+                                   '__init__(a1, a2, kw1=True, kw2=False)',
+                                   '', 'Init docstring']
+
+    # signature line in the docstring will be removed when
+    # autodoc_docstring_signature == True
+    directive.env.config.autodoc_docstring_signature = True  # default
+    directive.env.config.autoclass_content = 'class'
+    assert getdocl('class', E) == ['Class docstring']
+    directive.env.config.autoclass_content = 'init'
+    assert getdocl('class', E) == ['Init docstring']
+    directive.env.config.autoclass_content = 'both'
+    assert getdocl('class', E) == ['Class docstring', '', 'Init docstring']
+
+    # class does not have __init__ method
+    class F:
+        """Class docstring"""
+
+    # docstring in the __init__ method of base class will be discard
+    for f in (False, True):
+        directive.env.config.autodoc_docstring_signature = f
+        directive.env.config.autoclass_content = 'class'
+        assert getdocl('class', F) == ['Class docstring']
+        directive.env.config.autoclass_content = 'init'
+        assert getdocl('class', F) == ['Class docstring']
+        directive.env.config.autoclass_content = 'both'
+        assert getdocl('class', F) == ['Class docstring']
+
+    # class has __init__ method with no docstring
+    class G:
+        """Class docstring"""
+        def __init__(self):
+            pass
+
+    # docstring in the __init__ method of base class will not be used
+    for f in (False, True):
+        directive.env.config.autodoc_docstring_signature = f
+        directive.env.config.autoclass_content = 'class'
+        assert getdocl('class', G) == ['Class docstring']
+        directive.env.config.autoclass_content = 'init'
+        assert getdocl('class', G) == ['Class docstring']
+        directive.env.config.autoclass_content = 'both'
+        assert getdocl('class', G) == ['Class docstring']
+
+    # class has __new__ method with docstring
+    # class docstring: depends on config value which one is taken
+    class H:
+        """Class docstring"""
+        def __init__(self):
+            pass
+
+        def __new__(cls):
+            """New docstring"""
+    directive.env.config.autoclass_content = 'class'
+    assert getdocl('class', H) == ['Class docstring']
+    directive.env.config.autoclass_content = 'init'
+    assert getdocl('class', H) == ['New docstring']
+    directive.env.config.autoclass_content = 'both'
+    assert getdocl('class', H) == ['Class docstring', '', 'New docstring']
+
+    # class has __init__ method without docstring and
+    # __new__ method with docstring
+    # class docstring: depends on config value which one is taken
+    class I:  # NOQA
+        """Class docstring"""
+        def __new__(cls):
+            """New docstring"""
+    directive.env.config.autoclass_content = 'class'
+    assert getdocl('class', I) == ['Class docstring']
+    directive.env.config.autoclass_content = 'init'
+    assert getdocl('class', I) == ['New docstring']
+    directive.env.config.autoclass_content = 'both'
+    assert getdocl('class', I) == ['Class docstring', '', 'New docstring']
+
+    from target import Base, Derived
+
+    # NOTE: inspect.getdoc seems not to work with locally defined classes
+    directive.env.config.autodoc_inherit_docstrings = False
+    assert getdocl('method', Base.inheritedmeth) == ['Inherited function.']
+    assert getdocl('method', Derived.inheritedmeth) == []
+    directive.env.config.autodoc_inherit_docstrings = True
+    assert getdocl('method', Derived.inheritedmeth) == ['Inherited function.']
 
 
-@pytest.mark.sphinx('html', testroot='ext-autodoc')
-def test_new_documenter(app):
+@pytest.mark.usefixtures('setup_test')
+def test_docstring_processing():
+    def process(objtype, name, obj):
+        inst = app.registry.documenters[objtype](directive, name)
+        inst.object = obj
+        inst.fullname = name
+        return list(inst.process_doc(inst.get_doc()))
+
+    class E:
+        def __init__(self):
+            """Init docstring"""
+
+    # docstring processing by event handler
+    assert process('class', 'bar', E) == ['Init docstring', '', '42', '']
+
+    lid = app.connect('autodoc-process-docstring',
+                      cut_lines(1, 1, ['function']))
+
+    def f():
+        """
+        first line
+        second line
+        third line
+        """
+    assert process('function', 'f', f) == ['second line', '']
+    app.disconnect(lid)
+
+    lid = app.connect('autodoc-process-docstring', between('---', ['function']))
+
+    def g():
+        """
+        first line
+        ---
+        second line
+        ---
+        third line
+        """
+    assert process('function', 'g', g) == ['second line', '']
+    app.disconnect(lid)
+
+    lid = app.connect('autodoc-process-docstring',
+                      between('---', ['function'], exclude=True))
+
+    def h():
+        """
+        first line
+        ---
+        second line
+        ---
+        third line
+        """
+    assert process('function', 'h', h) == ['first line', 'third line', '']
+    app.disconnect(lid)
+
+
+@pytest.mark.usefixtures('setup_test')
+def test_new_documenter():
+    logging.setup(app, app._status, app._warning)
+
     class MyDocumenter(ModuleLevelDocumenter):
         objtype = 'integer'
-        directivetype = 'integer'
+        directivetype = 'data'
         priority = 100
 
         @classmethod
@@ -350,25 +536,22 @@ def test_new_documenter(app):
 
     app.add_autodocumenter(MyDocumenter)
 
-    options = {"members": 'integer'}
-    actual = do_autodoc(app, 'module', 'target', options)
-    assert list(actual) == [
-        '',
-        '.. py:module:: target',
-        '',
-        '',
-        '.. py:integer:: integer',
-        '   :module: target',
-        '',
-        '   documentation for the integer',
-        '   '
-    ]
+    def assert_result_contains(item, objtype, name, **kw):
+        app._warning.truncate(0)
+        inst = app.registry.documenters[objtype](directive, name)
+        inst.generate(**kw)
+        # print '\n'.join(directive.result)
+        assert app._warning.getvalue() == ''
+        assert item in directive.result
+        del directive.result[:]
+
+    options.members = ['integer']
+    assert_result_contains('.. py:data:: integer', 'module', 'target')
 
 
 @pytest.mark.usefixtures('setup_test')
 def test_attrgetter_using():
     from target import Class
-    from target.inheritance import Derived
 
     def assert_getter_works(objtype, name, obj, attrs=[], **kw):
         getattr_spy = []
@@ -398,55 +581,26 @@ def test_attrgetter_using():
         assert_getter_works('class', 'target.Class', Class, ['meth'])
 
         options.inherited_members = True
-        assert_getter_works('class', 'target.inheritance.Derived', Derived, ['inheritedmeth'])
+        assert_getter_works('class', 'target.Class', Class, ['meth', 'inheritedmeth'])
 
 
-@pytest.mark.sphinx('html', testroot='ext-autodoc')
-def test_py_module(app, warning):
-    # without py:module
-    actual = do_autodoc(app, 'method', 'Class.meth')
-    assert list(actual) == []
-    assert ("don't know which module to import for autodocumenting 'Class.meth'"
-            in warning.getvalue())
+@pytest.mark.usefixtures('setup_test')
+def test_generate():
+    def assert_result_contains(item, objtype, name, **kw):
+        inst = app.registry.documenters[objtype](directive, name)
+        inst.generate(**kw)
+        assert item in directive.result
+        del directive.result[:]
 
-    # with py:module
-    app.env.ref_context['py:module'] = 'target'
-    warning.truncate(0)
-
-    actual = do_autodoc(app, 'method', 'Class.meth')
-    assert list(actual) == [
-        '',
-        '.. py:method:: Class.meth()',
-        '   :module: target',
-        '',
-        '   Function.',
-        '   '
-    ]
-    assert ("don't know which module to import for autodocumenting 'Class.meth'"
-            not in warning.getvalue())
-
-
-@pytest.mark.sphinx('html', testroot='ext-autodoc')
-def test_autodoc_decorator(app):
-    actual = do_autodoc(app, 'decorator', 'target.decorator.deco1')
-    assert list(actual) == [
-        '',
-        '.. py:decorator:: deco1',
-        '   :module: target.decorator',
-        '',
-        '   docstring for deco1',
-        '   '
-    ]
-
-    actual = do_autodoc(app, 'decorator', 'target.decorator.deco2')
-    assert list(actual) == [
-        '',
-        '.. py:decorator:: deco2(condition, message)',
-        '   :module: target.decorator',
-        '',
-        '   docstring for deco2',
-        '   '
-    ]
+    # test auto and given content mixing
+    directive.env.ref_context['py:module'] = 'target'
+    assert_result_contains('   Function.', 'method', 'Class.meth')
+    add_content = ViewList()
+    add_content.append('Content.', '', 0)
+    assert_result_contains('   Function.', 'method',
+                           'Class.meth', more_content=add_content)
+    assert_result_contains('   Content.', 'method',
+                           'Class.meth', more_content=add_content)
 
 
 @pytest.mark.sphinx('html', testroot='ext-autodoc')
@@ -501,28 +655,28 @@ def test_autodoc_attributes(app):
 @pytest.mark.sphinx('html', testroot='ext-autodoc')
 def test_autodoc_members(app):
     # default (no-members)
-    actual = do_autodoc(app, 'class', 'target.inheritance.Base')
+    actual = do_autodoc(app, 'class', 'target.Base')
     assert list(filter(lambda l: '::' in l, actual)) == [
         '.. py:class:: Base',
     ]
 
     # default ALL-members
     options = {"members": None}
-    actual = do_autodoc(app, 'class', 'target.inheritance.Base', options)
+    actual = do_autodoc(app, 'class', 'target.Base', options)
     assert list(filter(lambda l: '::' in l, actual)) == [
         '.. py:class:: Base',
-        '   .. py:method:: Base.inheritedclassmeth()',
+        '   .. py:classmethod:: Base.inheritedclassmeth()',
         '   .. py:method:: Base.inheritedmeth()',
-        '   .. py:method:: Base.inheritedstaticmeth(cls)'
+        '   .. py:staticmethod:: Base.inheritedstaticmeth(cls)'
     ]
 
     # default specific-members
     options = {"members": "inheritedmeth,inheritedstaticmeth"}
-    actual = do_autodoc(app, 'class', 'target.inheritance.Base', options)
+    actual = do_autodoc(app, 'class', 'target.Base', options)
     assert list(filter(lambda l: '::' in l, actual)) == [
         '.. py:class:: Base',
         '   .. py:method:: Base.inheritedmeth()',
-        '   .. py:method:: Base.inheritedstaticmeth(cls)'
+        '   .. py:staticmethod:: Base.inheritedstaticmeth(cls)'
     ]
 
 
@@ -530,16 +684,16 @@ def test_autodoc_members(app):
 def test_autodoc_exclude_members(app):
     options = {"members": None,
                "exclude-members": "inheritedmeth,inheritedstaticmeth"}
-    actual = do_autodoc(app, 'class', 'target.inheritance.Base', options)
+    actual = do_autodoc(app, 'class', 'target.Base', options)
     assert list(filter(lambda l: '::' in l, actual)) == [
         '.. py:class:: Base',
-        '   .. py:method:: Base.inheritedclassmeth()'
+        '   .. py:classmethod:: Base.inheritedclassmeth()'
     ]
 
     # members vs exclude-members
     options = {"members": "inheritedmeth",
                "exclude-members": "inheritedmeth"}
-    actual = do_autodoc(app, 'class', 'target.inheritance.Base', options)
+    actual = do_autodoc(app, 'class', 'target.Base', options)
     assert list(filter(lambda l: '::' in l, actual)) == [
         '.. py:class:: Base',
     ]
@@ -553,6 +707,7 @@ def test_autodoc_undoc_members(app):
     assert list(filter(lambda l: '::' in l, actual)) == [
         '.. py:class:: Class(arg)',
         '   .. py:attribute:: Class.attr',
+        '   .. py:attribute:: Class.descr',
         '   .. py:attribute:: Class.docattr',
         '   .. py:method:: Class.excludemeth()',
         '   .. py:attribute:: Class.inst_attr_comment',
@@ -560,8 +715,9 @@ def test_autodoc_undoc_members(app):
         '   .. py:attribute:: Class.inst_attr_string',
         '   .. py:attribute:: Class.mdocattr',
         '   .. py:method:: Class.meth()',
-        '   .. py:method:: Class.moore(a, e, f) -> happiness',
-        '   .. py:method:: Class.roger(a, *, b=2, c=3, d=4, e=5, f=6)',
+        '   .. py:classmethod:: Class.moore(a, e, f) -> happiness',
+        '   .. py:attribute:: Class.prop',
+        '   .. py:classmethod:: Class.roger(a, *, b=2, c=3, d=4, e=5, f=6)',
         '   .. py:attribute:: Class.skipattr',
         '   .. py:method:: Class.skipmeth()',
         '   .. py:attribute:: Class.udocattr',
@@ -573,11 +729,15 @@ def test_autodoc_undoc_members(app):
 def test_autodoc_inherited_members(app):
     options = {"members": None,
                "inherited-members": None}
-    actual = do_autodoc(app, 'class', 'target.inheritance.Derived', options)
+    actual = do_autodoc(app, 'class', 'target.Class', options)
     assert list(filter(lambda l: 'method::' in l, actual)) == [
-        '   .. py:method:: Derived.inheritedclassmeth()',
-        '   .. py:method:: Derived.inheritedmeth()',
-        '   .. py:method:: Derived.inheritedstaticmeth(cls)',
+        '   .. py:method:: Class.excludemeth()',
+        '   .. py:classmethod:: Class.inheritedclassmeth()',
+        '   .. py:method:: Class.inheritedmeth()',
+        '   .. py:staticmethod:: Class.inheritedstaticmeth(cls)',
+        '   .. py:method:: Class.meth()',
+        '   .. py:classmethod:: Class.moore(a, e, f) -> happiness',
+        '   .. py:method:: Class.skipmeth()'
     ]
 
 
@@ -587,7 +747,7 @@ def test_autodoc_imported_members(app):
                "imported-members": None,
                "ignore-module-all": None}
     actual = do_autodoc(app, 'module', 'target', options)
-    assert '.. py:function:: save_traceback(app: Sphinx) -> str' in actual
+    assert '.. py:function:: save_traceback(app)' in actual
 
 
 @pytest.mark.sphinx('html', testroot='ext-autodoc')
@@ -622,13 +782,12 @@ def test_autodoc_special_members(app):
     actual = do_autodoc(app, 'class', 'target.Class', options)
     assert list(filter(lambda l: '::' in l, actual)) == [
         '.. py:class:: Class(arg)',
-        '   .. py:attribute:: Class.__dict__',
         '   .. py:method:: Class.__init__(arg)',
         '   .. py:attribute:: Class.__module__',
         '   .. py:method:: Class.__special1__()',
         '   .. py:method:: Class.__special2__()',
-        '   .. py:attribute:: Class.__weakref__',
         '   .. py:attribute:: Class.attr',
+        '   .. py:attribute:: Class.descr',
         '   .. py:attribute:: Class.docattr',
         '   .. py:method:: Class.excludemeth()',
         '   .. py:attribute:: Class.inst_attr_comment',
@@ -636,8 +795,9 @@ def test_autodoc_special_members(app):
         '   .. py:attribute:: Class.inst_attr_string',
         '   .. py:attribute:: Class.mdocattr',
         '   .. py:method:: Class.meth()',
-        '   .. py:method:: Class.moore(a, e, f) -> happiness',
-        '   .. py:method:: Class.roger(a, *, b=2, c=3, d=4, e=5, f=6)',
+        '   .. py:classmethod:: Class.moore(a, e, f) -> happiness',
+        '   .. py:attribute:: Class.prop',
+        '   .. py:classmethod:: Class.roger(a, *, b=2, c=3, d=4, e=5, f=6)',
         '   .. py:attribute:: Class.skipattr',
         '   .. py:method:: Class.skipmeth()',
         '   .. py:attribute:: Class.udocattr',
@@ -660,6 +820,9 @@ def test_autodoc_ignore_module_all(app):
     actual = do_autodoc(app, 'module', 'target', options)
     assert list(filter(lambda l: 'class::' in l, actual)) == [
         '.. py:class:: Class(arg)',
+        '.. py:class:: CustomDataDescriptor(doc)',
+        '.. py:class:: CustomDataDescriptor2(doc)',
+        '.. py:class:: CustomDataDescriptorMeta',
         '.. py:class:: CustomDict',
         '.. py:class:: InstAttCls()',
         '.. py:class:: Outer',
@@ -681,12 +844,12 @@ def test_autodoc_noindex(app):
 
     # TODO: :noindex: should be propagated to children of target item.
 
-    actual = do_autodoc(app, 'class', 'target.inheritance.Base', options)
+    actual = do_autodoc(app, 'class', 'target.Base', options)
     assert list(actual) == [
         '',
         '.. py:class:: Base',
         '   :noindex:',
-        '   :module: target.inheritance',
+        '   :module: target',
         ''
     ]
 
@@ -753,56 +916,15 @@ def test_autodoc_inner_class(app):
 
 
 @pytest.mark.sphinx('html', testroot='ext-autodoc')
-def test_autodoc_classmethod(app):
-    actual = do_autodoc(app, 'method', 'target.inheritance.Base.inheritedclassmeth')
-    assert list(actual) == [
-        '',
-        '.. py:method:: Base.inheritedclassmeth()',
-        '   :module: target.inheritance',
-        '   :classmethod:',
-        '',
-        '   Inherited class method.',
-        '   '
-    ]
-
-
-@pytest.mark.sphinx('html', testroot='ext-autodoc')
-def test_autodoc_staticmethod(app):
-    actual = do_autodoc(app, 'method', 'target.inheritance.Base.inheritedstaticmeth')
-    assert list(actual) == [
-        '',
-        '.. py:method:: Base.inheritedstaticmeth(cls)',
-        '   :module: target.inheritance',
-        '   :staticmethod:',
-        '',
-        '   Inherited static method.',
-        '   '
-    ]
-
-
-@pytest.mark.sphinx('html', testroot='ext-autodoc')
 def test_autodoc_descriptor(app):
-    options = {"members": None,
-               "undoc-members": True}
-    actual = do_autodoc(app, 'class', 'target.descriptor.Class', options)
+    actual = do_autodoc(app, 'attribute', 'target.Class.descr')
     assert list(actual) == [
         '',
-        '.. py:class:: Class',
-        '   :module: target.descriptor',
+        '.. py:attribute:: Class.descr',
+        '   :module: target',
         '',
-        '   ',
-        '   .. py:attribute:: Class.descr',
-        '      :module: target.descriptor',
-        '   ',
-        '      Descriptor instance docstring.',
-        '      ',
-        '   ',
-        '   .. py:method:: Class.prop',
-        '      :module: target.descriptor',
-        '      :property:',
-        '   ',
-        '      Property.',
-        '      '
+        '   Descriptor instance docstring.',
+        '   '
     ]
 
 
@@ -831,17 +953,19 @@ def test_autodoc_member_order(app):
     actual = do_autodoc(app, 'class', 'target.Class', options)
     assert list(filter(lambda l: '::' in l, actual)) == [
         '.. py:class:: Class(arg)',
+        '   .. py:attribute:: Class.descr',
         '   .. py:method:: Class.meth()',
         '   .. py:method:: Class.undocmeth()',
         '   .. py:method:: Class.skipmeth()',
         '   .. py:method:: Class.excludemeth()',
         '   .. py:attribute:: Class.skipattr',
         '   .. py:attribute:: Class.attr',
+        '   .. py:attribute:: Class.prop',
         '   .. py:attribute:: Class.docattr',
         '   .. py:attribute:: Class.udocattr',
         '   .. py:attribute:: Class.mdocattr',
-        '   .. py:method:: Class.roger(a, *, b=2, c=3, d=4, e=5, f=6)',
-        '   .. py:method:: Class.moore(a, e, f) -> happiness',
+        '   .. py:classmethod:: Class.roger(a, *, b=2, c=3, d=4, e=5, f=6)',
+        '   .. py:classmethod:: Class.moore(a, e, f) -> happiness',
         '   .. py:attribute:: Class.inst_attr_inline',
         '   .. py:attribute:: Class.inst_attr_comment',
         '   .. py:attribute:: Class.inst_attr_string',
@@ -858,17 +982,19 @@ def test_autodoc_member_order(app):
         '.. py:class:: Class(arg)',
         '   .. py:method:: Class.excludemeth()',
         '   .. py:method:: Class.meth()',
-        '   .. py:method:: Class.moore(a, e, f) -> happiness',
-        '   .. py:method:: Class.roger(a, *, b=2, c=3, d=4, e=5, f=6)',
+        '   .. py:classmethod:: Class.moore(a, e, f) -> happiness',
+        '   .. py:classmethod:: Class.roger(a, *, b=2, c=3, d=4, e=5, f=6)',
         '   .. py:method:: Class.skipmeth()',
         '   .. py:method:: Class.undocmeth()',
         '   .. py:attribute:: Class._private_inst_attr',
         '   .. py:attribute:: Class.attr',
+        '   .. py:attribute:: Class.descr',
         '   .. py:attribute:: Class.docattr',
         '   .. py:attribute:: Class.inst_attr_comment',
         '   .. py:attribute:: Class.inst_attr_inline',
         '   .. py:attribute:: Class.inst_attr_string',
         '   .. py:attribute:: Class.mdocattr',
+        '   .. py:attribute:: Class.prop',
         '   .. py:attribute:: Class.skipattr',
         '   .. py:attribute:: Class.udocattr'
     ]
@@ -882,6 +1008,7 @@ def test_autodoc_member_order(app):
         '.. py:class:: Class(arg)',
         '   .. py:attribute:: Class._private_inst_attr',
         '   .. py:attribute:: Class.attr',
+        '   .. py:attribute:: Class.descr',
         '   .. py:attribute:: Class.docattr',
         '   .. py:method:: Class.excludemeth()',
         '   .. py:attribute:: Class.inst_attr_comment',
@@ -889,8 +1016,9 @@ def test_autodoc_member_order(app):
         '   .. py:attribute:: Class.inst_attr_string',
         '   .. py:attribute:: Class.mdocattr',
         '   .. py:method:: Class.meth()',
-        '   .. py:method:: Class.moore(a, e, f) -> happiness',
-        '   .. py:method:: Class.roger(a, *, b=2, c=3, d=4, e=5, f=6)',
+        '   .. py:classmethod:: Class.moore(a, e, f) -> happiness',
+        '   .. py:attribute:: Class.prop',
+        '   .. py:classmethod:: Class.roger(a, *, b=2, c=3, d=4, e=5, f=6)',
         '   .. py:attribute:: Class.skipattr',
         '   .. py:method:: Class.skipmeth()',
         '   .. py:attribute:: Class.udocattr',
@@ -900,32 +1028,123 @@ def test_autodoc_member_order(app):
 
 @pytest.mark.sphinx('html', testroot='ext-autodoc')
 def test_autodoc_module_scope(app):
+    def convert(s):
+        return re.sub('<.*>', '<FILTERED>', s)  # for py2/py3
+
     app.env.temp_data['autodoc:module'] = 'target'
     actual = do_autodoc(app, 'attribute', 'Class.mdocattr')
-    assert list(actual) == [
-        '',
-        '.. py:attribute:: Class.mdocattr',
-        '   :module: target',
-        '   :annotation: = <_io.StringIO object>',
-        '',
-        '   should be documented as well - süß',
-        '   '
+    assert list(map(convert, actual)) == [
+        u'',
+        u'.. py:attribute:: Class.mdocattr',
+        u'   :module: target',
+        u'   :annotation: = <FILTERED>',
+        u'',
+        u'   should be documented as well - süß',
+        u'   '
     ]
 
 
 @pytest.mark.sphinx('html', testroot='ext-autodoc')
 def test_autodoc_class_scope(app):
+    def convert(s):
+        return re.sub('<.*>', '<FILTERED>', s)  # for py2/py3
+
     app.env.temp_data['autodoc:module'] = 'target'
     app.env.temp_data['autodoc:class'] = 'Class'
     actual = do_autodoc(app, 'attribute', 'mdocattr')
+    assert list(map(convert, actual)) == [
+        u'',
+        u'.. py:attribute:: Class.mdocattr',
+        u'   :module: target',
+        u'   :annotation: = <FILTERED>',
+        u'',
+        u'   should be documented as well - süß',
+        u'   '
+    ]
+
+
+@pytest.mark.sphinx('html', testroot='ext-autodoc')
+def test_autodoc_docstring_signature(app):
+    options = {"members": None}
+    actual = do_autodoc(app, 'class', 'target.DocstringSig', options)
     assert list(actual) == [
         '',
-        '.. py:attribute:: Class.mdocattr',
+        '.. py:class:: DocstringSig',
         '   :module: target',
-        '   :annotation: = <_io.StringIO object>',
         '',
-        '   should be documented as well - süß',
-        '   '
+        '   ',
+        '   .. py:method:: DocstringSig.meth(FOO, BAR=1) -> BAZ',
+        '      :module: target',
+        '   ',
+        '      First line of docstring',
+        '      ',
+        '      rest of docstring',
+        '      ',
+        '   ',
+        '   .. py:method:: DocstringSig.meth2()',
+        '      :module: target',
+        '   ',
+        '      First line, no signature',
+        '      Second line followed by indentation::',
+        '      ',
+        '          indented line',
+        '      ',
+        '   ',
+        '   .. py:attribute:: DocstringSig.prop1',
+        '      :module: target',
+        '   ',
+        '      First line of docstring',
+        '      ',
+        '   ',
+        '   .. py:attribute:: DocstringSig.prop2',
+        '      :module: target',
+        '   ',
+        '      First line of docstring',
+        '      Second line of docstring',
+        '      '
+    ]
+
+    # disable autodoc_docstring_signature
+    app.config.autodoc_docstring_signature = False
+    actual = do_autodoc(app, 'class', 'target.DocstringSig', options)
+    assert list(actual) == [
+        u'',
+        u'.. py:class:: DocstringSig',
+        u'   :module: target',
+        u'',
+        u'   ',
+        u'   .. py:method:: DocstringSig.meth()',
+        u'      :module: target',
+        u'   ',
+        u'      meth(FOO, BAR=1) -> BAZ',
+        u'      First line of docstring',
+        u'      ',
+        u'              rest of docstring',
+        u'              ',
+        u'      ',
+        u'   ',
+        u'   .. py:method:: DocstringSig.meth2()',
+        u'      :module: target',
+        u'   ',
+        u'      First line, no signature',
+        u'      Second line followed by indentation::',
+        u'      ',
+        u'          indented line',
+        u'      ',
+        u'   ',
+        u'   .. py:attribute:: DocstringSig.prop1',
+        u'      :module: target',
+        u'   ',
+        u'      DocstringSig.prop1(self)',
+        u'      First line of docstring',
+        u'      ',
+        u'   ',
+        u'   .. py:attribute:: DocstringSig.prop2',
+        u'      :module: target',
+        u'   ',
+        u'      First line of docstring',
+        u'      Second line of docstring',
+        u'      '
     ]
 
 
@@ -1030,46 +1249,6 @@ def test_instance_attributes(app):
 
 
 @pytest.mark.sphinx('html', testroot='ext-autodoc')
-def test_slots(app):
-    options = {"members": None,
-               "undoc-members": True}
-    actual = do_autodoc(app, 'module', 'target.slots', options)
-    assert list(actual) == [
-        '',
-        '.. py:module:: target.slots',
-        '',
-        '',
-        '.. py:class:: Bar()',
-        '   :module: target.slots',
-        '',
-        '   ',
-        '   .. py:attribute:: Bar.attr1',
-        '      :module: target.slots',
-        '   ',
-        '      docstring of attr1',
-        '      ',
-        '   ',
-        '   .. py:attribute:: Bar.attr2',
-        '      :module: target.slots',
-        '   ',
-        '      docstring of instance attr2',
-        '      ',
-        '   ',
-        '   .. py:attribute:: Bar.attr3',
-        '      :module: target.slots',
-        '   ',
-        '',
-        '.. py:class:: Foo',
-        '   :module: target.slots',
-        '',
-        '   ',
-        '   .. py:attribute:: Foo.attr',
-        '      :module: target.slots',
-        '   ',
-    ]
-
-
-@pytest.mark.sphinx('html', testroot='ext-autodoc')
 def test_enum_class(app):
     options = {"members": None,
                "undoc-members": True}
@@ -1131,26 +1310,26 @@ def test_enum_class(app):
 @pytest.mark.sphinx('html', testroot='ext-autodoc')
 def test_descriptor_class(app):
     options = {"members": 'CustomDataDescriptor,CustomDataDescriptor2'}
-    actual = do_autodoc(app, 'module', 'target.descriptor', options)
+    actual = do_autodoc(app, 'module', 'target', options)
     assert list(actual) == [
         '',
-        '.. py:module:: target.descriptor',
+        '.. py:module:: target',
         '',
         '',
         '.. py:class:: CustomDataDescriptor(doc)',
-        '   :module: target.descriptor',
+        '   :module: target',
         '',
         '   Descriptor class docstring.',
         '   ',
         '   ',
         '   .. py:method:: CustomDataDescriptor.meth()',
-        '      :module: target.descriptor',
+        '      :module: target',
         '   ',
         '      Function.',
         '      ',
         '',
         '.. py:class:: CustomDataDescriptor2(doc)',
-        '   :module: target.descriptor',
+        '   :module: target',
         '',
         '   Descriptor class with custom metaclass docstring.',
         '   '
@@ -1171,65 +1350,48 @@ def test_autofunction_for_callable(app):
 
 
 @pytest.mark.sphinx('html', testroot='ext-autodoc')
-def test_autofunction_for_method(app):
-    actual = do_autodoc(app, 'function', 'target.callable.method')
-    assert list(actual) == [
-        '',
-        '.. py:function:: method(arg1, arg2)',
-        '   :module: target.callable',
-        '',
-        '   docstring of Callable.method().',
-        '   '
+def test_mocked_module_imports(app, warning):
+    # no autodoc_mock_imports
+    options = {"members": 'TestAutodoc,decoratedFunction'}
+    actual = do_autodoc(app, 'module', 'target.need_mocks', options)
+    assert list(actual) == []
+    assert "autodoc: failed to import module 'need_mocks'" in warning.getvalue()
+
+    # with autodoc_mock_imports
+    app.config.autodoc_mock_imports = [
+        'missing_module',
+        'missing_package1',
+        'missing_package2',
+        'missing_package3',
+        'sphinx.missing_module4',
     ]
 
-
-@pytest.mark.usefixtures('setup_test')
-def test_abstractmethods():
-    options = {"members": None,
-               "undoc-members": None}
-    actual = do_autodoc(app, 'module', 'target.abstractmethods', options)
+    warning.truncate(0)
+    actual = do_autodoc(app, 'module', 'target.need_mocks', options)
     assert list(actual) == [
         '',
-        '.. py:module:: target.abstractmethods',
+        '.. py:module:: target.need_mocks',
         '',
         '',
-        '.. py:class:: Base',
-        '   :module: target.abstractmethods',
+        '.. py:class:: TestAutodoc',
+        '   :module: target.need_mocks',
         '',
-        '   ',
-        '   .. py:method:: Base.abstractmeth()',
-        '      :module: target.abstractmethods',
-        '      :abstractmethod:',
+        '   TestAutodoc docstring.',
         '   ',
         '   ',
-        '   .. py:method:: Base.classmeth()',
-        '      :module: target.abstractmethods',
-        '      :abstractmethod:',
-        '      :classmethod:',
+        '   .. py:method:: TestAutodoc.decoratedMethod()',
+        '      :module: target.need_mocks',
         '   ',
-        '   ',
-        '   .. py:method:: Base.coroutinemeth()',
-        '      :module: target.abstractmethods',
-        '      :abstractmethod:',
-        '      :async:',
-        '   ',
-        '   ',
-        '   .. py:method:: Base.meth()',
-        '      :module: target.abstractmethods',
-        '   ',
-        '   ',
-        '   .. py:method:: Base.prop',
-        '      :module: target.abstractmethods',
-        '      :abstractmethod:',
-        '      :property:',
-        '   ',
-        '   ',
-        '   .. py:method:: Base.staticmeth()',
-        '      :module: target.abstractmethods',
-        '      :abstractmethod:',
-        '      :staticmethod:',
+        '      TestAutodoc::decoratedMethod docstring',
+        '      ',
+        '',
+        '.. py:function:: decoratedFunction()',
+        '   :module: target.need_mocks',
+        '',
+        '   decoratedFunction docstring',
         '   '
     ]
+    assert warning.getvalue() == ''
 
 
 @pytest.mark.usefixtures('setup_test')
@@ -1241,25 +1403,19 @@ def test_partialfunction():
         '.. py:module:: target.partialfunction',
         '',
         '',
-        '.. py:function:: func1(a, b, c)',
+        '.. py:function:: func1()',
         '   :module: target.partialfunction',
         '',
         '   docstring of func1',
         '   ',
         '',
-        '.. py:function:: func2(b, c)',
+        '.. py:function:: func2()',
         '   :module: target.partialfunction',
         '',
         '   docstring of func1',
         '   ',
         '',
-        '.. py:function:: func3(c)',
-        '   :module: target.partialfunction',
-        '',
-        '   docstring of func3',
-        '   ',
-        '',
-        '.. py:function:: func4()',
+        '.. py:function:: func3()',
         '   :module: target.partialfunction',
         '',
         '   docstring of func3',
@@ -1268,44 +1424,7 @@ def test_partialfunction():
 
 
 @pytest.mark.usefixtures('setup_test')
-def test_imported_partialfunction_should_not_shown_without_imported_members():
-    options = {"members": None}
-    actual = do_autodoc(app, 'module', 'target.imported_members', options)
-    assert list(actual) == [
-        '',
-        '.. py:module:: target.imported_members',
-        ''
-    ]
-
-
-@pytest.mark.usefixtures('setup_test')
-def test_bound_method():
-    options = {"members": None}
-    actual = do_autodoc(app, 'module', 'target.bound_method', options)
-    assert list(actual) == [
-        '',
-        '.. py:module:: target.bound_method',
-        '',
-        '',
-        '.. py:function:: bound_method()',
-        '   :module: target.bound_method',
-        '',
-        '   Method docstring',
-        '   ',
-    ]
-
-
-@pytest.mark.usefixtures('setup_test')
 def test_coroutine():
-    actual = do_autodoc(app, 'function', 'target.functions.coroutinefunc')
-    assert list(actual) == [
-        '',
-        '.. py:function:: coroutinefunc()',
-        '   :module: target.functions',
-        '   :async:',
-        '',
-    ]
-
     options = {"members": None}
     actual = do_autodoc(app, 'class', 'target.coroutine.AsyncClass', options)
     assert list(actual) == [
@@ -1316,7 +1435,6 @@ def test_coroutine():
         '   ',
         '   .. py:method:: AsyncClass.do_coroutine()',
         '      :module: target.coroutine',
-        '      :async:',
         '   ',
         '      A documented coroutine function',
         '      '
@@ -1335,10 +1453,16 @@ def test_partialmethod(app):
         '   refs: https://docs.python.jp/3/library/functools.html#functools.partialmethod',
         '   ',
         '   ',
-        '   .. py:method:: Cell.set_alive()',
+        '   .. py:method:: Cell.set_alive() -> None',
         '      :module: target.partialmethod',
         '   ',
         '      Make a cell alive.',
+        '      ',
+        '   ',
+        '   .. py:method:: Cell.set_dead() -> None',
+        '      :module: target.partialmethod',
+        '   ',
+        '      Make a cell dead.',
         '      ',
         '   ',
         '   .. py:method:: Cell.set_state(state)',
@@ -1347,6 +1471,11 @@ def test_partialmethod(app):
         '      Update state of cell to *state*.',
         '      ',
     ]
+    if (sys.version_info < (3, 5, 4) or
+            (3, 6, 5) <= sys.version_info < (3, 7) or
+            (3, 7, 0, 'beta', 3) <= sys.version_info):
+        # TODO: this condition should be updated after 3.7-final release.
+        expected = '\n'.join(expected).replace(' -> None', '').split('\n')
 
     options = {"members": None}
     actual = do_autodoc(app, 'class', 'target.partialmethod.Cell', options)
@@ -1354,38 +1483,163 @@ def test_partialmethod(app):
 
 
 @pytest.mark.sphinx('html', testroot='ext-autodoc')
-def test_partialmethod_undoc_members(app):
-    expected = [
-        '',
-        '.. py:class:: Cell',
-        '   :module: target.partialmethod',
-        '',
-        '   An example for partialmethod.',
-        '   ',
-        '   refs: https://docs.python.jp/3/library/functools.html#functools.partialmethod',
-        '   ',
-        '   ',
-        '   .. py:method:: Cell.set_alive()',
-        '      :module: target.partialmethod',
-        '   ',
-        '      Make a cell alive.',
-        '      ',
-        '   ',
-        '   .. py:method:: Cell.set_dead()',
-        '      :module: target.partialmethod',
-        '   ',
-        '   ',
-        '   .. py:method:: Cell.set_state(state)',
-        '      :module: target.partialmethod',
-        '   ',
-        '      Update state of cell to *state*.',
-        '      ',
+@pytest.mark.filterwarnings('ignore:autodoc_default_flags is now deprecated.')
+def test_merge_autodoc_default_flags1(app):
+    app.config.autodoc_default_flags = ['members', 'undoc-members']
+    merge_autodoc_default_flags(app, app.config)
+    assert app.config.autodoc_default_options == {'members': None,
+                                                  'undoc-members': None}
+
+
+@pytest.mark.sphinx('html', testroot='ext-autodoc')
+@pytest.mark.filterwarnings('ignore:autodoc_default_flags is now deprecated.')
+def test_merge_autodoc_default_flags2(app):
+    app.config.autodoc_default_flags = ['members', 'undoc-members']
+    app.config.autodoc_default_options = {'members': 'this,that,order',
+                                          'inherited-members': 'this'}
+    merge_autodoc_default_flags(app, app.config)
+    assert app.config.autodoc_default_options == {'members': None,
+                                                  'undoc-members': None,
+                                                  'inherited-members': 'this'}
+
+
+@pytest.mark.sphinx('html', testroot='ext-autodoc')
+def test_autodoc_default_options(app):
+    # no settings
+    actual = do_autodoc(app, 'class', 'target.enum.EnumCls')
+    assert '   .. py:attribute:: EnumCls.val1' not in actual
+    assert '   .. py:attribute:: EnumCls.val4' not in actual
+    actual = do_autodoc(app, 'class', 'target.CustomIter')
+    assert '   .. py:method:: target.CustomIter' not in actual
+
+    # with :members:
+    app.config.autodoc_default_options = {'members': None}
+    actual = do_autodoc(app, 'class', 'target.enum.EnumCls')
+    assert '   .. py:attribute:: EnumCls.val1' in actual
+    assert '   .. py:attribute:: EnumCls.val4' not in actual
+
+    # with :members: and :undoc-members:
+    app.config.autodoc_default_options = {
+        'members': None,
+        'undoc-members': None,
+    }
+    actual = do_autodoc(app, 'class', 'target.enum.EnumCls')
+    assert '   .. py:attribute:: EnumCls.val1' in actual
+    assert '   .. py:attribute:: EnumCls.val4' in actual
+
+    # with :special-members:
+    # Note that :members: must be *on* for :special-members: to work.
+    app.config.autodoc_default_options = {
+        'members': None,
+        'special-members': None
+    }
+    actual = do_autodoc(app, 'class', 'target.CustomIter')
+    assert '   .. py:method:: CustomIter.__init__()' in actual
+    assert '      Create a new `CustomIter`.' in actual
+    assert '   .. py:method:: CustomIter.__iter__()' in actual
+    assert '      Iterate squares of each value.' in actual
+    if not IS_PYPY:
+        assert '   .. py:attribute:: CustomIter.__weakref__' in actual
+        assert '      list of weak references to the object (if defined)' in actual
+
+    # :exclude-members: None - has no effect. Unlike :members:,
+    # :special-members:, etc. where None == "include all", here None means
+    # "no/false/off".
+    app.config.autodoc_default_options = {
+        'members': None,
+        'exclude-members': None,
+    }
+    actual = do_autodoc(app, 'class', 'target.enum.EnumCls')
+    assert '   .. py:attribute:: EnumCls.val1' in actual
+    assert '   .. py:attribute:: EnumCls.val4' not in actual
+    app.config.autodoc_default_options = {
+        'members': None,
+        'special-members': None,
+        'exclude-members': None,
+    }
+    actual = do_autodoc(app, 'class', 'target.CustomIter')
+    assert '   .. py:method:: CustomIter.__init__()' in actual
+    assert '      Create a new `CustomIter`.' in actual
+    assert '   .. py:method:: CustomIter.__iter__()' in actual
+    assert '      Iterate squares of each value.' in actual
+    if not IS_PYPY:
+        assert '   .. py:attribute:: CustomIter.__weakref__' in actual
+        assert '      list of weak references to the object (if defined)' in actual
+    assert '   .. py:method:: CustomIter.snafucate()' in actual
+    assert '      Makes this snafucated.' in actual
+
+
+@pytest.mark.sphinx('html', testroot='ext-autodoc')
+def test_autodoc_default_options_with_values(app):
+    # with :members:
+    app.config.autodoc_default_options = {'members': 'val1,val2'}
+    actual = do_autodoc(app, 'class', 'target.enum.EnumCls')
+    assert '   .. py:attribute:: EnumCls.val1' in actual
+    assert '   .. py:attribute:: EnumCls.val2' in actual
+    assert '   .. py:attribute:: EnumCls.val3' not in actual
+    assert '   .. py:attribute:: EnumCls.val4' not in actual
+
+    # with :member-order:
+    app.config.autodoc_default_options = {
+        'members': None,
+        'member-order': 'bysource',
+    }
+    actual = do_autodoc(app, 'class', 'target.Class')
+    assert list(filter(lambda l: '::' in l, actual)) == [
+        '.. py:class:: Class(arg)',
+        '   .. py:attribute:: Class.descr',
+        '   .. py:method:: Class.meth()',
+        '   .. py:method:: Class.skipmeth()',
+        '   .. py:method:: Class.excludemeth()',
+        '   .. py:attribute:: Class.attr',
+        '   .. py:attribute:: Class.prop',
+        '   .. py:attribute:: Class.docattr',
+        '   .. py:attribute:: Class.udocattr',
+        '   .. py:attribute:: Class.mdocattr',
+        '   .. py:classmethod:: Class.moore(a, e, f) -> happiness',
+        '   .. py:attribute:: Class.inst_attr_inline',
+        '   .. py:attribute:: Class.inst_attr_comment',
+        '   .. py:attribute:: Class.inst_attr_string',
     ]
 
-    options = {"members": None,
-               "undoc-members": None}
-    actual = do_autodoc(app, 'class', 'target.partialmethod.Cell', options)
-    assert list(actual) == expected
+    # with :special-members:
+    app.config.autodoc_default_options = {
+        'special-members': '__init__,__iter__',
+    }
+    actual = do_autodoc(app, 'class', 'target.CustomIter')
+    assert '   .. py:method:: CustomIter.__init__()' in actual
+    assert '      Create a new `CustomIter`.' in actual
+    assert '   .. py:method:: CustomIter.__iter__()' in actual
+    assert '      Iterate squares of each value.' in actual
+    if not IS_PYPY:
+        assert '   .. py:attribute:: CustomIter.__weakref__' not in actual
+        assert '      list of weak references to the object (if defined)' not in actual
+
+    # with :exclude-members:
+    app.config.autodoc_default_options = {
+        'members': None,
+        'exclude-members': 'val1'
+    }
+    actual = do_autodoc(app, 'class', 'target.enum.EnumCls')
+    assert '   .. py:attribute:: EnumCls.val1' not in actual
+    assert '   .. py:attribute:: EnumCls.val2' in actual
+    assert '   .. py:attribute:: EnumCls.val3' in actual
+    assert '   .. py:attribute:: EnumCls.val4' not in actual
+    app.config.autodoc_default_options = {
+        'members': None,
+        'special-members': None,
+        'exclude-members': '__weakref__,snafucate',
+    }
+    actual = do_autodoc(app, 'class', 'target.CustomIter')
+    assert '   .. py:method:: CustomIter.__init__()' in actual
+    assert '      Create a new `CustomIter`.' in actual
+    assert '   .. py:method:: CustomIter.__iter__()' in actual
+    assert '      Iterate squares of each value.' in actual
+    if not IS_PYPY:
+        assert '   .. py:attribute:: CustomIter.__weakref__' not in actual
+        assert '      list of weak references to the object (if defined)' not in actual
+    assert '   .. py:method:: CustomIter.snafucate()' not in actual
+    assert '      Makes this snafucated.' not in actual
 
 
 @pytest.mark.sphinx('html', testroot='pycode-egg')

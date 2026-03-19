@@ -1,17 +1,17 @@
+# -*- coding: utf-8 -*-
 """
     sphinx.util.console
     ~~~~~~~~~~~~~~~~~~~
 
     Format colored console output.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
 import os
 import re
 import sys
-from typing import Dict
 
 try:
     # check if colorama is installed to support color on Windows
@@ -19,17 +19,18 @@ try:
 except ImportError:
     colorama = None
 
+if False:
+    # For type annotation
+    from typing import Dict  # NOQA
+    from sphinx.util.typing import unicode  # NOQA
+
 
 _ansi_re = re.compile('\x1b\\[(\\d\\d;){0,2}\\d\\dm')
 codes = {}  # type: Dict[str, str]
 
 
-def terminal_safe(s: str) -> str:
-    """safely encode a string for printing to the terminal."""
-    return s.encode('ascii', 'backslashreplace').decode('ascii')
-
-
-def get_terminal_width() -> int:
+def get_terminal_width():
+    # type: () -> int
     """Borrowed from the py lib."""
     try:
         import termios
@@ -48,7 +49,8 @@ def get_terminal_width() -> int:
 _tw = get_terminal_width()
 
 
-def term_width_line(text: str) -> str:
+def term_width_line(text):
+    # type: (str) -> str
     if not codes:
         # if no coloring, don't output fancy backspaces
         return text + '\n'
@@ -57,7 +59,8 @@ def term_width_line(text: str) -> str:
         return text.ljust(_tw + len(text) - len(_ansi_re.sub('', text))) + '\r'
 
 
-def color_terminal() -> bool:
+def color_terminal():
+    # type: () -> bool
     if sys.platform == 'win32' and colorama is not None:
         colorama.init()
         return True
@@ -73,18 +76,21 @@ def color_terminal() -> bool:
     return False
 
 
-def nocolor() -> None:
+def nocolor():
+    # type: () -> None
     if sys.platform == 'win32' and colorama is not None:
         colorama.deinit()
     codes.clear()
 
 
-def coloron() -> None:
+def coloron():
+    # type: () -> None
     codes.update(_orig_codes)
 
 
-def colorize(name: str, text: str, input_mode: bool = False) -> str:
-    def escseq(name: str) -> str:
+def colorize(name, text, input_mode=False):
+    # type: (str, unicode, bool) -> unicode
+    def escseq(name):
         # Wrap escape sequence with ``\1`` and ``\2`` to let readline know
         # it is non-printable characters
         # ref: https://tiswww.case.edu/php/chet/readline/readline.html
@@ -99,12 +105,15 @@ def colorize(name: str, text: str, input_mode: bool = False) -> str:
     return escseq(name) + text + escseq('reset')
 
 
-def strip_colors(s: str) -> str:
+def strip_colors(s):
+    # type: (str) -> str
     return re.compile('\x1b.*?m').sub('', s)
 
 
-def create_color_func(name: str) -> None:
-    def inner(text: str) -> str:
+def create_color_func(name):
+    # type: (str) -> None
+    def inner(text):
+        # type: (unicode) -> unicode
         return colorize(name, text)
     globals()[name] = inner
 

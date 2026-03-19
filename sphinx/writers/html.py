@@ -1,10 +1,11 @@
+# -*- coding: utf-8 -*-
 """
     sphinx.writers.html
     ~~~~~~~~~~~~~~~~~~~
 
     docutils writers handling Sphinx' custom nodes.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
@@ -13,24 +14,21 @@ import os
 import posixpath
 import sys
 import warnings
-from typing import Any, Iterable, Tuple
-from typing import cast
 
 from docutils import nodes
-from docutils.nodes import Element, Node, Text
 from docutils.writers.html4css1 import Writer, HTMLTranslator as BaseTranslator
 
 from sphinx import addnodes
-from sphinx.builders import Builder
-from sphinx.deprecation import RemovedInSphinx30Warning, RemovedInSphinx40Warning
+from sphinx.deprecation import RemovedInSphinx30Warning
 from sphinx.locale import admonitionlabels, _, __
 from sphinx.util import logging
-from sphinx.util.docutils import SphinxTranslator
 from sphinx.util.images import get_image_size
 
 if False:
     # For type annotation
-    from sphinx.builders.html import StandaloneHTMLBuilder
+    from typing import Any  # NOQA
+    from sphinx.builders.html import StandaloneHTMLBuilder  # NOQA
+    from sphinx.util.typing import unicode  # NOQA
 
 
 logger = logging.getLogger(__name__)
@@ -47,73 +45,72 @@ class HTMLWriter(Writer):
         if '--embed-stylesheet' in _setting[1]:
             _setting[2]['default'] = 0
 
-    def __init__(self, builder: "StandaloneHTMLBuilder") -> None:
-        super().__init__()
+    def __init__(self, builder):
+        # type: (StandaloneHTMLBuilder) -> None
+        super(HTMLWriter, self).__init__()
         self.builder = builder
 
-    def translate(self) -> None:
+    def translate(self):
+        # type: () -> None
         # sadly, this is mostly copied from parent class
-        visitor = self.builder.create_translator(self.document, self.builder)
-        self.visitor = cast(HTMLTranslator, visitor)
+        self.visitor = visitor = self.builder.create_translator(self.builder,
+                                                                self.document)
         self.document.walkabout(visitor)
-        self.output = self.visitor.astext()
+        self.output = visitor.astext()
         for attr in ('head_prefix', 'stylesheet', 'head', 'body_prefix',
                      'body_pre_docinfo', 'docinfo', 'body', 'fragment',
                      'body_suffix', 'meta', 'title', 'subtitle', 'header',
                      'footer', 'html_prolog', 'html_head', 'html_title',
                      'html_subtitle', 'html_body', ):
             setattr(self, attr, getattr(visitor, attr, None))
-        self.clean_meta = ''.join(self.visitor.meta[2:])
+        self.clean_meta = ''.join(visitor.meta[2:])
 
 
-class HTMLTranslator(SphinxTranslator, BaseTranslator):
+class HTMLTranslator(BaseTranslator):
     """
     Our custom HTML translator.
     """
 
-    builder = None  # type: StandaloneHTMLBuilder
-
-    def __init__(self, *args: Any) -> None:
-        if isinstance(args[0], nodes.document) and isinstance(args[1], Builder):
-            document, builder = args
-        else:
-            warnings.warn('The order of arguments for HTMLTranslator has been changed. '
-                          'Please give "document" as 1st and "builder" as 2nd.',
-                          RemovedInSphinx40Warning, stacklevel=2)
-            builder, document = args
-        super().__init__(document, builder)
-
-        self.highlighter = self.builder.highlighter
-        self.docnames = [self.builder.current_docname]  # for singlehtml builder
-        self.manpages_url = self.config.manpages_url
+    def __init__(self, builder, *args, **kwds):
+        # type: (StandaloneHTMLBuilder, Any, Any) -> None
+        super(HTMLTranslator, self).__init__(*args, **kwds)
+        self.highlighter = builder.highlighter
+        self.builder = builder
+        self.docnames = [builder.current_docname]  # for singlehtml builder
+        self.manpages_url = builder.config.manpages_url
         self.protect_literal_text = 0
-        self.permalink_text = self.config.html_add_permalinks
+        self.permalink_text = builder.config.html_add_permalinks
         # support backwards-compatible setting to a bool
         if not isinstance(self.permalink_text, str):
-            self.permalink_text = '¶' if self.permalink_text else ''
+            self.permalink_text = self.permalink_text and u'\u00B6' or ''
         self.permalink_text = self.encode(self.permalink_text)
-        self.secnumber_suffix = self.config.html_secnumber_suffix
+        self.secnumber_suffix = builder.config.html_secnumber_suffix
         self.param_separator = ''
         self.optional_param_level = 0
         self._table_row_index = 0
         self._fieldlist_row_index = 0
         self.required_params_left = 0
 
-    def visit_start_of_file(self, node: Element) -> None:
+    def visit_start_of_file(self, node):
+        # type: (addnodes.start_of_file) -> None
         # only occurs in the single-file builder
         self.docnames.append(node['docname'])
         self.body.append('<span id="document-%s"></span>' % node['docname'])
 
-    def depart_start_of_file(self, node: Element) -> None:
+    def depart_start_of_file(self, node):
+        # type: (addnodes.start_of_file) -> None
         self.docnames.pop()
 
-    def visit_desc(self, node: Element) -> None:
+    def visit_desc(self, node):
+        # type: (addnodes.desc) -> None
         self.body.append(self.starttag(node, 'dl', CLASS=node['objtype']))
 
-    def depart_desc(self, node: Element) -> None:
+    def depart_desc(self, node):
+        # type: (addnodes.desc) -> None
         self.body.append('</dl>\n\n')
 
-    def visit_desc_signature(self, node: Element) -> None:
+    def visit_desc_signature(self, node):
+        # type: (addnodes.desc_signature) -> None
         # the id is set automatically
         self.body.append(self.starttag(node, 'dt'))
         # anchor for per-desc interactive data
@@ -121,45 +118,57 @@ class HTMLTranslator(SphinxTranslator, BaseTranslator):
            and node['ids'] and node['first']:
             self.body.append('<!--[%s]-->' % node['ids'][0])
 
-    def depart_desc_signature(self, node: Element) -> None:
+    def depart_desc_signature(self, node):
+        # type: (addnodes.desc_signature) -> None
         if not node.get('is_multiline'):
             self.add_permalink_ref(node, _('Permalink to this definition'))
         self.body.append('</dt>\n')
 
-    def visit_desc_signature_line(self, node: Element) -> None:
+    def visit_desc_signature_line(self, node):
+        # type: (addnodes.desc_signature_line) -> None
         pass
 
-    def depart_desc_signature_line(self, node: Element) -> None:
+    def depart_desc_signature_line(self, node):
+        # type: (addnodes.desc_signature_line) -> None
         if node.get('add_permalink'):
             # the permalink info is on the parent desc_signature node
             self.add_permalink_ref(node.parent, _('Permalink to this definition'))
         self.body.append('<br />')
 
-    def visit_desc_addname(self, node: Element) -> None:
+    def visit_desc_addname(self, node):
+        # type: (addnodes.desc_addname) -> None
         self.body.append(self.starttag(node, 'code', '', CLASS='descclassname'))
 
-    def depart_desc_addname(self, node: Element) -> None:
+    def depart_desc_addname(self, node):
+        # type: (addnodes.desc_addname) -> None
         self.body.append('</code>')
 
-    def visit_desc_type(self, node: Element) -> None:
+    def visit_desc_type(self, node):
+        # type: (addnodes.desc_type) -> None
         pass
 
-    def depart_desc_type(self, node: Element) -> None:
+    def depart_desc_type(self, node):
+        # type: (addnodes.desc_type) -> None
         pass
 
-    def visit_desc_returns(self, node: Element) -> None:
+    def visit_desc_returns(self, node):
+        # type: (addnodes.desc_returns) -> None
         self.body.append(' &#x2192; ')
 
-    def depart_desc_returns(self, node: Element) -> None:
+    def depart_desc_returns(self, node):
+        # type: (addnodes.desc_returns) -> None
         pass
 
-    def visit_desc_name(self, node: Element) -> None:
+    def visit_desc_name(self, node):
+        # type: (addnodes.desc_name) -> None
         self.body.append(self.starttag(node, 'code', '', CLASS='descname'))
 
-    def depart_desc_name(self, node: Element) -> None:
+    def depart_desc_name(self, node):
+        # type: (addnodes.desc_name) -> None
         self.body.append('</code>')
 
-    def visit_desc_parameterlist(self, node: Element) -> None:
+    def visit_desc_parameterlist(self, node):
+        # type: (addnodes.desc_parameterlist) -> None
         self.body.append('<span class="sig-paren">(</span>')
         self.first_param = 1
         self.optional_param_level = 0
@@ -168,7 +177,8 @@ class HTMLTranslator(SphinxTranslator, BaseTranslator):
                                          for c in node.children])
         self.param_separator = node.child_text_separator
 
-    def depart_desc_parameterlist(self, node: Element) -> None:
+    def depart_desc_parameterlist(self, node):
+        # type: (addnodes.desc_parameterlist) -> None
         self.body.append('<span class="sig-paren">)</span>')
 
     # If required parameters are still to come, then put the comma after
@@ -177,7 +187,8 @@ class HTMLTranslator(SphinxTranslator, BaseTranslator):
     #
     #     foo([a, ]b, c[, d])
     #
-    def visit_desc_parameter(self, node: Element) -> None:
+    def visit_desc_parameter(self, node):
+        # type: (addnodes.desc_parameter) -> None
         if self.first_param:
             self.first_param = 0
         elif not self.required_params_left:
@@ -187,40 +198,50 @@ class HTMLTranslator(SphinxTranslator, BaseTranslator):
         if not node.hasattr('noemph'):
             self.body.append('<em>')
 
-    def depart_desc_parameter(self, node: Element) -> None:
+    def depart_desc_parameter(self, node):
+        # type: (addnodes.desc_parameter) -> None
         if not node.hasattr('noemph'):
             self.body.append('</em>')
         if self.required_params_left:
             self.body.append(self.param_separator)
 
-    def visit_desc_optional(self, node: Element) -> None:
+    def visit_desc_optional(self, node):
+        # type: (addnodes.desc_optional) -> None
         self.optional_param_level += 1
         self.body.append('<span class="optional">[</span>')
 
-    def depart_desc_optional(self, node: Element) -> None:
+    def depart_desc_optional(self, node):
+        # type: (addnodes.desc_optional) -> None
         self.optional_param_level -= 1
         self.body.append('<span class="optional">]</span>')
 
-    def visit_desc_annotation(self, node: Element) -> None:
+    def visit_desc_annotation(self, node):
+        # type: (addnodes.desc_annotation) -> None
         self.body.append(self.starttag(node, 'em', '', CLASS='property'))
 
-    def depart_desc_annotation(self, node: Element) -> None:
+    def depart_desc_annotation(self, node):
+        # type: (addnodes.desc_annotation) -> None
         self.body.append('</em>')
 
-    def visit_desc_content(self, node: Element) -> None:
+    def visit_desc_content(self, node):
+        # type: (addnodes.desc_content) -> None
         self.body.append(self.starttag(node, 'dd', ''))
 
-    def depart_desc_content(self, node: Element) -> None:
+    def depart_desc_content(self, node):
+        # type: (addnodes.desc_content) -> None
         self.body.append('</dd>')
 
-    def visit_versionmodified(self, node: Element) -> None:
+    def visit_versionmodified(self, node):
+        # type: (addnodes.versionmodified) -> None
         self.body.append(self.starttag(node, 'div', CLASS=node['type']))
 
-    def depart_versionmodified(self, node: Element) -> None:
+    def depart_versionmodified(self, node):
+        # type: (addnodes.versionmodified) -> None
         self.body.append('</div>\n')
 
     # overwritten
-    def visit_reference(self, node: Element) -> None:
+    def visit_reference(self, node):
+        # type: (nodes.reference) -> None
         atts = {'class': 'reference'}
         if node.get('internal') or 'refuri' not in node:
             atts['class'] += ' internal'
@@ -228,9 +249,10 @@ class HTMLTranslator(SphinxTranslator, BaseTranslator):
             atts['class'] += ' external'
         if 'refuri' in node:
             atts['href'] = node['refuri'] or '#'
-            if self.settings.cloak_email_addresses and atts['href'].startswith('mailto:'):
+            if self.settings.cloak_email_addresses and \
+               atts['href'].startswith('mailto:'):
                 atts['href'] = self.cloak_mailto(atts['href'])
-                self.in_mailto = True
+                self.in_mailto = 1
         else:
             assert 'refid' in node, \
                    'References must have "refuri" or "refid" attribute.'
@@ -248,33 +270,41 @@ class HTMLTranslator(SphinxTranslator, BaseTranslator):
             self.body.append(('%s' + self.secnumber_suffix) %
                              '.'.join(map(str, node['secnumber'])))
 
-    def visit_number_reference(self, node: Element) -> None:
+    def visit_number_reference(self, node):
+        # type: (addnodes.number_reference) -> None
         self.visit_reference(node)
 
-    def depart_number_reference(self, node: Element) -> None:
+    def depart_number_reference(self, node):
+        # type: (addnodes.number_reference) -> None
         self.depart_reference(node)
 
     # overwritten -- we don't want source comments to show up in the HTML
-    def visit_comment(self, node: Element) -> None:  # type: ignore
+    def visit_comment(self, node):
+        # type: (nodes.comment) -> None
         raise nodes.SkipNode
 
     # overwritten
-    def visit_admonition(self, node: Element, name: str = '') -> None:
+    def visit_admonition(self, node, name=''):
+        # type: (nodes.Element, unicode) -> None
         self.body.append(self.starttag(
             node, 'div', CLASS=('admonition ' + name)))
         if name:
             node.insert(0, nodes.title(name, admonitionlabels[name]))
         self.set_first_last(node)
 
-    def visit_seealso(self, node: Element) -> None:
+    def visit_seealso(self, node):
+        # type: (addnodes.seealso) -> None
         self.visit_admonition(node, 'seealso')
 
-    def depart_seealso(self, node: Element) -> None:
+    def depart_seealso(self, node):
+        # type: (addnodes.seealso) -> None
         self.depart_admonition(node)
 
-    def get_secnumber(self, node: Element) -> Tuple[int, ...]:
+    def add_secnumber(self, node):
+        # type: (nodes.Element) -> None
         if node.get('secnumber'):
-            return node['secnumber']
+            self.body.append('.'.join(map(str, node['secnumber'])) +
+                             self.secnumber_suffix)
         elif isinstance(node.parent, nodes.section):
             if self.builder.name == 'singlehtml':
                 docname = self.docnames[-1]
@@ -285,22 +315,17 @@ class HTMLTranslator(SphinxTranslator, BaseTranslator):
                 anchorname = '#' + node.parent['ids'][0]
                 if anchorname not in self.builder.secnumbers:
                     anchorname = ''  # try first heading which has no anchor
-
             if self.builder.secnumbers.get(anchorname):
-                return self.builder.secnumbers[anchorname]
+                numbers = self.builder.secnumbers[anchorname]
+                self.body.append('.'.join(map(str, numbers)) +
+                                 self.secnumber_suffix)
 
-        return None
-
-    def add_secnumber(self, node: Element) -> None:
-        secnumber = self.get_secnumber(node)
-        if secnumber:
-            self.body.append('<span class="section-number">%s</span>' %
-                             ('.'.join(map(str, secnumber)) + self.secnumber_suffix))
-
-    def add_fignumber(self, node: Element) -> None:
-        def append_fignumber(figtype: str, figure_id: str) -> None:
+    def add_fignumber(self, node):
+        # type: (nodes.Element) -> None
+        def append_fignumber(figtype, figure_id):
+            # type: (unicode, unicode) -> None
             if self.builder.name == 'singlehtml':
-                key = "%s/%s" % (self.docnames[-1], figtype)
+                key = u"%s/%s" % (self.docnames[-1], figtype)
             else:
                 key = figtype
 
@@ -323,12 +348,14 @@ class HTMLTranslator(SphinxTranslator, BaseTranslator):
             else:
                 append_fignumber(figtype, node['ids'][0])
 
-    def add_permalink_ref(self, node: Element, title: str) -> None:
+    def add_permalink_ref(self, node, title):
+        # type: (nodes.Element, unicode) -> None
         if node['ids'] and self.permalink_text and self.builder.add_permalinks:
-            format = '<a class="headerlink" href="#%s" title="%s">%s</a>'
+            format = u'<a class="headerlink" href="#%s" title="%s">%s</a>'
             self.body.append(format % (node['ids'][0], title, self.permalink_text))
 
-    def generate_targets_for_listing(self, node: Element) -> None:
+    def generate_targets_for_listing(self, node):
+        # type: (nodes.Element) -> None
         """Generate hyperlink targets for listings.
 
         Original visit_bullet_list(), visit_definition_list() and visit_enumerated_list()
@@ -343,63 +370,31 @@ class HTMLTranslator(SphinxTranslator, BaseTranslator):
             node['ids'].remove(id)
 
     # overwritten
-    def visit_bullet_list(self, node: Element) -> None:
+    def visit_bullet_list(self, node):
+        # type: (nodes.bullet_list) -> None
         if len(node) == 1 and isinstance(node[0], addnodes.toctree):
             # avoid emitting empty <ul></ul>
             raise nodes.SkipNode
         self.generate_targets_for_listing(node)
-        super().visit_bullet_list(node)
+        super(HTMLTranslator, self).visit_bullet_list(node)
 
     # overwritten
-    def visit_enumerated_list(self, node: Element) -> None:
+    def visit_enumerated_list(self, node):
+        # type: (nodes.enumerated_list) -> None
         self.generate_targets_for_listing(node)
-        super().visit_enumerated_list(node)
+        super(HTMLTranslator, self).visit_enumerated_list(node)
 
     # overwritten
-    def visit_definition(self, node: Element) -> None:
-        # don't insert </dt> here.
-        self.body.append(self.starttag(node, 'dd', ''))
-
-    # overwritten
-    def depart_definition(self, node: Element) -> None:
-        self.body.append('</dd>\n')
-
-    # overwritten
-    def visit_classifier(self, node: Element) -> None:
-        self.body.append(self.starttag(node, 'span', '', CLASS='classifier'))
-
-    # overwritten
-    def depart_classifier(self, node: Element) -> None:
-        self.body.append('</span>')
-
-        next_node = node.next_node(descend=False, siblings=True)  # type: Node
-        if not isinstance(next_node, nodes.classifier):
-            # close `<dt>` tag at the tail of classifiers
-            self.body.append('</dt>')
-
-    # overwritten
-    def visit_term(self, node: Element) -> None:
-        self.body.append(self.starttag(node, 'dt', ''))
-
-    # overwritten
-    def depart_term(self, node: Element) -> None:
-        next_node = node.next_node(descend=False, siblings=True)  # type: Node
-        if isinstance(next_node, nodes.classifier):
-            # Leave the end tag to `self.depart_classifier()`, in case
-            # there's a classifier.
-            pass
-        else:
-            self.body.append('</dt>')
-
-    # overwritten
-    def visit_title(self, node: Element) -> None:
-        super().visit_title(node)
+    def visit_title(self, node):
+        # type: (nodes.title) -> None
+        super(HTMLTranslator, self).visit_title(node)
         self.add_secnumber(node)
         self.add_fignumber(node.parent)
         if isinstance(node.parent, nodes.table):
             self.body.append('<span class="caption-text">')
 
-    def depart_title(self, node: Element) -> None:
+    def depart_title(self, node):
+        # type: (nodes.title) -> None
         close_tag = self.context[-1]
         if (self.permalink_text and self.builder.add_permalinks and
            node.parent.hasattr('ids') and node.parent['ids']):
@@ -407,9 +402,9 @@ class HTMLTranslator(SphinxTranslator, BaseTranslator):
             if close_tag.startswith('</h'):
                 self.add_permalink_ref(node.parent, _('Permalink to this headline'))
             elif close_tag.startswith('</a></h'):
-                self.body.append('</a><a class="headerlink" href="#%s" ' %
+                self.body.append(u'</a><a class="headerlink" href="#%s" ' %
                                  node.parent['ids'][0] +
-                                 'title="%s">%s' % (
+                                 u'title="%s">%s' % (
                                      _('Permalink to this headline'),
                                      self.permalink_text))
             elif isinstance(node.parent, nodes.table):
@@ -418,18 +413,19 @@ class HTMLTranslator(SphinxTranslator, BaseTranslator):
         elif isinstance(node.parent, nodes.table):
             self.body.append('</span>')
 
-        super().depart_title(node)
+        super(HTMLTranslator, self).depart_title(node)
 
     # overwritten
-    def visit_literal_block(self, node: Element) -> None:
+    def visit_literal_block(self, node):
+        # type: (nodes.literal_block) -> None
         if node.rawsource != node.astext():
             # most probably a parsed-literal block -- don't highlight
-            return super().visit_literal_block(node)
+            return super(HTMLTranslator, self).visit_literal_block(node)
 
         lang = node.get('language', 'default')
         linenos = node.get('linenos', False)
         highlight_args = node.get('highlight_args', {})
-        highlight_args['force'] = node.get('force', False)
+        highlight_args['force'] = node.get('force_highlighting', False)
         if lang is self.builder.config.highlight_language:
             # only pass highlighter options for original language
             opts = self.builder.config.highlight_options
@@ -445,42 +441,50 @@ class HTMLTranslator(SphinxTranslator, BaseTranslator):
         self.body.append(starttag + highlighted + '</div>\n')
         raise nodes.SkipNode
 
-    def visit_caption(self, node: Element) -> None:
+    def visit_caption(self, node):
+        # type: (nodes.caption) -> None
         if isinstance(node.parent, nodes.container) and node.parent.get('literal_block'):
             self.body.append('<div class="code-block-caption">')
         else:
-            super().visit_caption(node)
+            super(HTMLTranslator, self).visit_caption(node)
         self.add_fignumber(node.parent)
         self.body.append(self.starttag(node, 'span', '', CLASS='caption-text'))
 
-    def depart_caption(self, node: Element) -> None:
+    def depart_caption(self, node):
+        # type: (nodes.caption) -> None
         self.body.append('</span>')
 
         # append permalink if available
         if isinstance(node.parent, nodes.container) and node.parent.get('literal_block'):
             self.add_permalink_ref(node.parent, _('Permalink to this code'))
         elif isinstance(node.parent, nodes.figure):
-            self.add_permalink_ref(node.parent, _('Permalink to this image'))
+            image_nodes = node.parent.traverse(nodes.image)
+            target_node = image_nodes and image_nodes[0] or node.parent
+            self.add_permalink_ref(target_node, _('Permalink to this image'))
         elif node.parent.get('toctree'):
             self.add_permalink_ref(node.parent.parent, _('Permalink to this toctree'))
 
         if isinstance(node.parent, nodes.container) and node.parent.get('literal_block'):
             self.body.append('</div>\n')
         else:
-            super().depart_caption(node)
+            super(HTMLTranslator, self).depart_caption(node)
 
-    def visit_doctest_block(self, node: Element) -> None:
+    def visit_doctest_block(self, node):
+        # type: (nodes.doctest_block) -> None
         self.visit_literal_block(node)
 
     # overwritten to add the <div> (for XHTML compliance)
-    def visit_block_quote(self, node: Element) -> None:
+    def visit_block_quote(self, node):
+        # type: (nodes.block_quote) -> None
         self.body.append(self.starttag(node, 'blockquote') + '<div>')
 
-    def depart_block_quote(self, node: Element) -> None:
+    def depart_block_quote(self, node):
+        # type: (nodes.block_quote) -> None
         self.body.append('</div></blockquote>\n')
 
     # overwritten
-    def visit_literal(self, node: Element) -> None:
+    def visit_literal(self, node):
+        # type: (nodes.literal) -> None
         if 'kbd' in node['classes']:
             self.body.append(self.starttag(node, 'kbd', '',
                                            CLASS='docutils literal notranslate'))
@@ -489,22 +493,23 @@ class HTMLTranslator(SphinxTranslator, BaseTranslator):
                                            CLASS='docutils literal notranslate'))
             self.protect_literal_text += 1
 
-    def depart_literal(self, node: Element) -> None:
+    def depart_literal(self, node):
+        # type: (nodes.literal) -> None
         if 'kbd' in node['classes']:
             self.body.append('</kbd>')
         else:
             self.protect_literal_text -= 1
             self.body.append('</code>')
 
-    def visit_productionlist(self, node: Element) -> None:
+    def visit_productionlist(self, node):
+        # type: (addnodes.productionlist) -> None
         self.body.append(self.starttag(node, 'pre'))
         names = []
-        productionlist = cast(Iterable[addnodes.production], node)
-        for production in productionlist:
+        for production in node:
             names.append(production['tokenname'])
         maxlen = max(len(name) for name in names)
         lastname = None
-        for production in productionlist:
+        for production in node:
             if production['tokenname']:
                 lastname = production['tokenname'].ljust(maxlen)
                 self.body.append(self.starttag(production, 'strong', ''))
@@ -516,24 +521,30 @@ class HTMLTranslator(SphinxTranslator, BaseTranslator):
         self.body.append('</pre>\n')
         raise nodes.SkipNode
 
-    def depart_productionlist(self, node: Element) -> None:
+    def depart_productionlist(self, node):
+        # type: (addnodes.productionlist) -> None
         pass
 
-    def visit_production(self, node: Element) -> None:
+    def visit_production(self, node):
+        # type: (addnodes.production) -> None
         pass
 
-    def depart_production(self, node: Element) -> None:
+    def depart_production(self, node):
+        # type: (addnodes.production) -> None
         pass
 
-    def visit_centered(self, node: Element) -> None:
+    def visit_centered(self, node):
+        # type: (addnodes.centered) -> None
         self.body.append(self.starttag(node, 'p', CLASS="centered") +
                          '<strong>')
 
-    def depart_centered(self, node: Element) -> None:
+    def depart_centered(self, node):
+        # type: (addnodes.centered) -> None
         self.body.append('</strong></p>')
 
     # overwritten
-    def should_be_compact_paragraph(self, node: Node) -> bool:
+    def should_be_compact_paragraph(self, node):
+        # type: (nodes.Node) -> bool
         """Determine if the <p> tags around paragraph can be omitted."""
         if isinstance(node.parent, addnodes.desc_content):
             # Never compact desc_content items.
@@ -541,15 +552,18 @@ class HTMLTranslator(SphinxTranslator, BaseTranslator):
         if isinstance(node.parent, addnodes.versionmodified):
             # Never compact versionmodified nodes.
             return False
-        return super().should_be_compact_paragraph(node)
+        return super(HTMLTranslator, self).should_be_compact_paragraph(node)
 
-    def visit_compact_paragraph(self, node: Element) -> None:
+    def visit_compact_paragraph(self, node):
+        # type: (addnodes.compact_paragraph) -> None
         pass
 
-    def depart_compact_paragraph(self, node: Element) -> None:
+    def depart_compact_paragraph(self, node):
+        # type: (addnodes.compact_paragraph) -> None
         pass
 
-    def visit_download_reference(self, node: Element) -> None:
+    def visit_download_reference(self, node):
+        # type: (addnodes.download_reference) -> None
         atts = {'class': 'reference download',
                 'download': ''}
 
@@ -568,16 +582,35 @@ class HTMLTranslator(SphinxTranslator, BaseTranslator):
         else:
             self.context.append('')
 
-    def depart_download_reference(self, node: Element) -> None:
+    def depart_download_reference(self, node):
+        # type: (addnodes.download_reference) -> None
         self.body.append(self.context.pop())
 
     # overwritten
-    def visit_image(self, node: Element) -> None:
+    def visit_image(self, node):
+        # type: (nodes.image) -> None
         olduri = node['uri']
         # rewrite the URI if the environment knows about it
         if olduri in self.builder.images:
             node['uri'] = posixpath.join(self.builder.imgpath,
                                          self.builder.images[olduri])
+
+        uri = node['uri']
+        if uri.lower().endswith(('svg', 'svgz')):
+            atts = {'src': uri}
+            if 'width' in node:
+                atts['width'] = node['width']
+            if 'height' in node:
+                atts['height'] = node['height']
+            atts['alt'] = node.get('alt', uri)
+            if 'align' in node:
+                self.body.append('<div align="%s" class="align-%s">' %
+                                 (node['align'], node['align']))
+                self.context.append('</div>\n')
+            else:
+                self.context.append('')
+            self.body.append(self.emptytag(node, 'img', '', **atts))
+            return
 
         if 'scale' in node:
             # Try to figure out image height and width.  Docutils does that too,
@@ -593,80 +626,70 @@ class HTMLTranslator(SphinxTranslator, BaseTranslator):
                         node['width'] = str(size[0])
                     if 'height' not in node:
                         node['height'] = str(size[1])
-
-        uri = node['uri']
-        if uri.lower().endswith(('svg', 'svgz')):
-            atts = {'src': uri}
-            if 'width' in node:
-                atts['width'] = node['width']
-            if 'height' in node:
-                atts['height'] = node['height']
-            if 'scale' in node:
-                scale = node['scale'] / 100.0
-                if 'width' in atts:
-                    atts['width'] = int(atts['width']) * scale
-                if 'height' in atts:
-                    atts['height'] = int(atts['height']) * scale
-            atts['alt'] = node.get('alt', uri)
-            if 'align' in node:
-                self.body.append('<div align="%s" class="align-%s">' %
-                                 (node['align'], node['align']))
-                self.context.append('</div>\n')
-            else:
-                self.context.append('')
-            self.body.append(self.emptytag(node, 'img', '', **atts))
-            return
-
-        super().visit_image(node)
+        super(HTMLTranslator, self).visit_image(node)
 
     # overwritten
-    def depart_image(self, node: Element) -> None:
+    def depart_image(self, node):
+        # type: (nodes.image) -> None
         if node['uri'].lower().endswith(('svg', 'svgz')):
             self.body.append(self.context.pop())
         else:
-            super().depart_image(node)
+            super(HTMLTranslator, self).depart_image(node)
 
-    def visit_toctree(self, node: Element) -> None:
+    def visit_toctree(self, node):
+        # type: (addnodes.toctree) -> None
         # this only happens when formatting a toc from env.tocs -- in this
         # case we don't want to include the subtree
         raise nodes.SkipNode
 
-    def visit_index(self, node: Element) -> None:
+    def visit_index(self, node):
+        # type: (addnodes.index) -> None
         raise nodes.SkipNode
 
-    def visit_tabular_col_spec(self, node: Element) -> None:
+    def visit_tabular_col_spec(self, node):
+        # type: (addnodes.tabular_col_spec) -> None
         raise nodes.SkipNode
 
-    def visit_glossary(self, node: Element) -> None:
+    def visit_glossary(self, node):
+        # type: (addnodes.glossary) -> None
         pass
 
-    def depart_glossary(self, node: Element) -> None:
+    def depart_glossary(self, node):
+        # type: (addnodes.glossary) -> None
         pass
 
-    def visit_acks(self, node: Element) -> None:
+    def visit_acks(self, node):
+        # type: (addnodes.acks) -> None
         pass
 
-    def depart_acks(self, node: Element) -> None:
+    def depart_acks(self, node):
+        # type: (addnodes.acks) -> None
         pass
 
-    def visit_hlist(self, node: Element) -> None:
+    def visit_hlist(self, node):
+        # type: (addnodes.hlist) -> None
         self.body.append('<table class="hlist"><tr>')
 
-    def depart_hlist(self, node: Element) -> None:
+    def depart_hlist(self, node):
+        # type: (addnodes.hlist) -> None
         self.body.append('</tr></table>\n')
 
-    def visit_hlistcol(self, node: Element) -> None:
+    def visit_hlistcol(self, node):
+        # type: (addnodes.hlistcol) -> None
         self.body.append('<td>')
 
-    def depart_hlistcol(self, node: Element) -> None:
+    def depart_hlistcol(self, node):
+        # type: (addnodes.hlistcol) -> None
         self.body.append('</td>')
 
-    def visit_option_group(self, node: Element) -> None:
-        super().visit_option_group(node)
+    def visit_option_group(self, node):
+        # type: (nodes.option_group) -> None
+        super(HTMLTranslator, self).visit_option_group(node)
         self.context[-2] = self.context[-2].replace('&nbsp;', '&#160;')
 
     # overwritten
-    def visit_Text(self, node: Text) -> None:
+    def visit_Text(self, node):
+        # type: (nodes.Text) -> None
         text = node.astext()
         encoded = self.encode(text)
         if self.protect_literal_text:
@@ -687,117 +710,148 @@ class HTMLTranslator(SphinxTranslator, BaseTranslator):
                 encoded = self.cloak_email(encoded)
             self.body.append(encoded)
 
-    def visit_note(self, node: Element) -> None:
+    def visit_note(self, node):
+        # type: (nodes.note) -> None
         self.visit_admonition(node, 'note')
 
-    def depart_note(self, node: Element) -> None:
+    def depart_note(self, node):
+        # type: (nodes.note) -> None
         self.depart_admonition(node)
 
-    def visit_warning(self, node: Element) -> None:
+    def visit_warning(self, node):
+        # type: (nodes.warning) -> None
         self.visit_admonition(node, 'warning')
 
-    def depart_warning(self, node: Element) -> None:
+    def depart_warning(self, node):
+        # type: (nodes.warning) -> None
         self.depart_admonition(node)
 
-    def visit_attention(self, node: Element) -> None:
+    def visit_attention(self, node):
+        # type: (nodes.attention) -> None
         self.visit_admonition(node, 'attention')
 
-    def depart_attention(self, node: Element) -> None:
+    def depart_attention(self, node):
+        # type: (nodes.attention) -> None
         self.depart_admonition(node)
 
-    def visit_caution(self, node: Element) -> None:
+    def visit_caution(self, node):
+        # type: (nodes.caution) -> None
         self.visit_admonition(node, 'caution')
 
-    def depart_caution(self, node: Element) -> None:
+    def depart_caution(self, node):
+        # type: (nodes.caution) -> None
         self.depart_admonition(node)
 
-    def visit_danger(self, node: Element) -> None:
+    def visit_danger(self, node):
+        # type: (nodes.danger) -> None
         self.visit_admonition(node, 'danger')
 
-    def depart_danger(self, node: Element) -> None:
+    def depart_danger(self, node):
+        # type: (nodes.danger) -> None
         self.depart_admonition(node)
 
-    def visit_error(self, node: Element) -> None:
+    def visit_error(self, node):
+        # type: (nodes.error) -> None
         self.visit_admonition(node, 'error')
 
-    def depart_error(self, node: Element) -> None:
+    def depart_error(self, node):
+        # type: (nodes.error) -> None
         self.depart_admonition(node)
 
-    def visit_hint(self, node: Element) -> None:
+    def visit_hint(self, node):
+        # type: (nodes.hint) -> None
         self.visit_admonition(node, 'hint')
 
-    def depart_hint(self, node: Element) -> None:
+    def depart_hint(self, node):
+        # type: (nodes.hint) -> None
         self.depart_admonition(node)
 
-    def visit_important(self, node: Element) -> None:
+    def visit_important(self, node):
+        # type: (nodes.important) -> None
         self.visit_admonition(node, 'important')
 
-    def depart_important(self, node: Element) -> None:
+    def depart_important(self, node):
+        # type: (nodes.important) -> None
         self.depart_admonition(node)
 
-    def visit_tip(self, node: Element) -> None:
+    def visit_tip(self, node):
+        # type: (nodes.tip) -> None
         self.visit_admonition(node, 'tip')
 
-    def depart_tip(self, node: Element) -> None:
+    def depart_tip(self, node):
+        # type: (nodes.tip) -> None
         self.depart_admonition(node)
 
-    def visit_literal_emphasis(self, node: Element) -> None:
+    def visit_literal_emphasis(self, node):
+        # type: (addnodes.literal_emphasis) -> None
         return self.visit_emphasis(node)
 
-    def depart_literal_emphasis(self, node: Element) -> None:
+    def depart_literal_emphasis(self, node):
+        # type: (addnodes.literal_emphasis) -> None
         return self.depart_emphasis(node)
 
-    def visit_literal_strong(self, node: Element) -> None:
+    def visit_literal_strong(self, node):
+        # type: (addnodes.literal_strong) -> None
         return self.visit_strong(node)
 
-    def depart_literal_strong(self, node: Element) -> None:
+    def depart_literal_strong(self, node):
+        # type: (addnodes.literal_strong) -> None
         return self.depart_strong(node)
 
-    def visit_abbreviation(self, node: Element) -> None:
+    def visit_abbreviation(self, node):
+        # type: (nodes.abbreviation) -> None
         attrs = {}
         if node.hasattr('explanation'):
             attrs['title'] = node['explanation']
         self.body.append(self.starttag(node, 'abbr', '', **attrs))
 
-    def depart_abbreviation(self, node: Element) -> None:
+    def depart_abbreviation(self, node):
+        # type: (nodes.abbreviation) -> None
         self.body.append('</abbr>')
 
-    def visit_manpage(self, node: Element) -> None:
+    def visit_manpage(self, node):
+        # type: (addnodes.manpage) -> None
         self.visit_literal_emphasis(node)
         if self.manpages_url:
             node['refuri'] = self.manpages_url.format(**node.attributes)
             self.visit_reference(node)
 
-    def depart_manpage(self, node: Element) -> None:
+    def depart_manpage(self, node):
+        # type: (addnodes.manpage) -> None
         if self.manpages_url:
             self.depart_reference(node)
         self.depart_literal_emphasis(node)
 
     # overwritten to add even/odd classes
 
-    def visit_table(self, node: Element) -> None:
+    def visit_table(self, node):
+        # type: (nodes.table) -> None
         self._table_row_index = 0
-        return super().visit_table(node)
+        return super(HTMLTranslator, self).visit_table(node)
 
-    def visit_row(self, node: Element) -> None:
+    def visit_row(self, node):
+        # type: (nodes.row) -> None
         self._table_row_index += 1
         if self._table_row_index % 2 == 0:
             node['classes'].append('row-even')
         else:
             node['classes'].append('row-odd')
         self.body.append(self.starttag(node, 'tr', ''))
-        node.column = 0  # type: ignore
+        node.column = 0
 
-    def visit_entry(self, node: Element) -> None:
-        super().visit_entry(node)
+    def visit_entry(self, node):
+        # type: (nodes.entry) -> None
+        super(HTMLTranslator, self).visit_entry(node)
         if self.body[-1] == '&nbsp;':
             self.body[-1] = '&#160;'
 
-    def visit_field_list(self, node: Element) -> None:
+    def visit_field_list(self, node):
+        # type: (nodes.field_list) -> None
         self._fieldlist_row_index = 0
-        return super().visit_field_list(node)
+        return super(HTMLTranslator, self).visit_field_list(node)
 
-    def visit_field(self, node: Element) -> None:
+    def visit_field(self, node):
+        # type: (nodes.field) -> None
         self._fieldlist_row_index += 1
         if self._fieldlist_row_index % 2 == 0:
             node['classes'].append('field-even')
@@ -805,59 +859,69 @@ class HTMLTranslator(SphinxTranslator, BaseTranslator):
             node['classes'].append('field-odd')
         self.body.append(self.starttag(node, 'tr', '', CLASS='field'))
 
-    def visit_field_name(self, node: Element) -> None:
+    def visit_field_name(self, node):
+        # type: (nodes.field_name) -> None
         context_count = len(self.context)
-        super().visit_field_name(node)
+        super(HTMLTranslator, self).visit_field_name(node)
         if context_count != len(self.context):
             self.context[-1] = self.context[-1].replace('&nbsp;', '&#160;')
 
-    def visit_math(self, node: Element, math_env: str = '') -> None:
+    def visit_math(self, node, math_env=''):
+        # type: (nodes.math, unicode) -> None
         name = self.builder.math_renderer_name
         visit, _ = self.builder.app.registry.html_inline_math_renderers[name]
         visit(self, node)
 
-    def depart_math(self, node: Element, math_env: str = '') -> None:
+    def depart_math(self, node, math_env=''):
+        # type: (nodes.math, unicode) -> None
         name = self.builder.math_renderer_name
         _, depart = self.builder.app.registry.html_inline_math_renderers[name]
         if depart:
             depart(self, node)
 
-    def visit_math_block(self, node: Element, math_env: str = '') -> None:
+    def visit_math_block(self, node, math_env=''):
+        # type: (nodes.math_block, unicode) -> None
         name = self.builder.math_renderer_name
         visit, _ = self.builder.app.registry.html_block_math_renderers[name]
         visit(self, node)
 
-    def depart_math_block(self, node: Element, math_env: str = '') -> None:
+    def depart_math_block(self, node, math_env=''):
+        # type: (nodes.math_block, unicode) -> None
         name = self.builder.math_renderer_name
         _, depart = self.builder.app.registry.html_block_math_renderers[name]
         if depart:
             depart(self, node)
 
-    def unknown_visit(self, node: Node) -> None:
+    def unknown_visit(self, node):
+        # type: (nodes.Node) -> None
         raise NotImplementedError('Unknown node: ' + node.__class__.__name__)
 
     # --------- METHODS FOR COMPATIBILITY --------------------------------------
 
     @property
-    def highlightlang(self) -> str:
+    def highlightlang(self):
+        # type: () -> unicode
         warnings.warn('HTMLTranslator.highlightlang is deprecated.',
                       RemovedInSphinx30Warning, stacklevel=2)
         return self.builder.config.highlight_language
 
     @property
-    def highlightlang_base(self) -> str:
+    def highlightlang_base(self):
+        # type: () -> unicode
         warnings.warn('HTMLTranslator.highlightlang_base is deprecated.',
                       RemovedInSphinx30Warning)
         return self.builder.config.highlight_language
 
     @property
-    def highlightopts(self) -> str:
+    def highlightopts(self):
+        # type: () -> unicode
         warnings.warn('HTMLTranslator.highlightopts is deprecated.',
                       RemovedInSphinx30Warning, stacklevel=2)
         return self.builder.config.highlight_options
 
     @property
-    def highlightlinenothreshold(self) -> int:
+    def highlightlinenothreshold(self):
+        # type: () -> int
         warnings.warn('HTMLTranslator.highlightlinenothreshold is deprecated.',
                       RemovedInSphinx30Warning, stacklevel=2)
         return sys.maxsize

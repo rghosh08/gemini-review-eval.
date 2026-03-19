@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """
     sphinx.domains
     ~~~~~~~~~~~~~~
@@ -5,28 +6,26 @@
     Support for domains, which are groupings of description directives
     and roles describing e.g. constructs of one programming language.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
 import copy
-from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Tuple, Union
+from typing import NamedTuple
 
-from docutils import nodes
-from docutils.nodes import Element, Node, system_message
-from docutils.parsers.rst.states import Inliner
-
-from sphinx.addnodes import pending_xref
 from sphinx.errors import SphinxError
 from sphinx.locale import _
-from sphinx.roles import XRefRole
-from sphinx.util.typing import RoleFunction
 
 if False:
     # For type annotation
-    from typing import Type  # for python3.5.1
-    from sphinx.builders import Builder
-    from sphinx.environment import BuildEnvironment
+    from typing import Any, Callable, Dict, Iterable, List, Tuple, Type, Union  # NOQA
+    from docutils import nodes  # NOQA
+    from docutils.parsers.rst.states import Inliner  # NOQA
+    from sphinx import addnodes  # NOQA
+    from sphinx.builders import Builder  # NOQA
+    from sphinx.environment import BuildEnvironment  # NOQA
+    from sphinx.roles import XRefRole  # NOQA
+    from sphinx.util.typing import N_co, RoleFunction, unicode  # NOQA
 
 
 class ObjType:
@@ -48,8 +47,9 @@ class ObjType:
         'searchprio': 1,
     }
 
-    def __init__(self, lname: str, *roles: Any, **attrs: Any) -> None:
-        self.lname = lname
+    def __init__(self, lname, *roles, **attrs):
+        # type: (unicode, Any, Any) -> None
+        self.lname = lname                      # type: unicode
         self.roles = roles                      # type: Tuple
         self.attrs = self.known_attrs.copy()    # type: Dict
         self.attrs.update(attrs)
@@ -79,66 +79,45 @@ class Index:
     domains using :meth:`~sphinx.application.Sphinx.add_index_to_domain()`.
     """
 
-    name = None  # type: str
-    localname = None  # type: str
-    shortname = None  # type: str
+    name = None  # type: unicode
+    localname = None  # type: unicode
+    shortname = None  # type: unicode
 
-    def __init__(self, domain: "Domain") -> None:
+    def __init__(self, domain):
+        # type: (Domain) -> None
         if self.name is None or self.localname is None:
             raise SphinxError('Index subclass %s has no valid name or localname'
                               % self.__class__.__name__)
         self.domain = domain
 
-    def generate(self, docnames: Iterable[str] = None
-                 ) -> Tuple[List[Tuple[str, List[IndexEntry]]], bool]:
-        """Get entries for the index.
+    def generate(self, docnames=None):
+        # type: (Iterable[unicode]) -> Tuple[List[Tuple[unicode, List[IndexEntry]]], bool]
+        """Return entries for the index given by *name*.  If *docnames* is
+        given, restrict to entries referring to these docnames.
 
-        If ``docnames`` is given, restrict to entries referring to these
-        docnames.
+        The return value is a tuple of ``(content, collapse)``, where *collapse*
+        is a boolean that determines if sub-entries should start collapsed (for
+        output formats that support collapsing sub-entries).
 
-        The return value is a tuple of ``(content, collapse)``:
+        *content* is a sequence of ``(letter, entries)`` tuples, where *letter*
+        is the "heading" for the given *entries*, usually the starting letter.
 
-        ``collapse``
-          A boolean that determines if sub-entries should start collapsed (for
-          output formats that support collapsing sub-entries).
+        *entries* is a sequence of single entries, where a single entry is a
+        sequence ``[name, subtype, docname, anchor, extra, qualifier, descr]``.
+        The items in this sequence have the following meaning:
 
-        ``content``:
-          A sequence of ``(letter, entries)`` tuples, where ``letter`` is the
-          "heading" for the given ``entries``, usually the starting letter, and
-          ``entries`` is a sequence of single entries. Each entry is a sequence
-          ``[name, subtype, docname, anchor, extra, qualifier, descr]``. The
-          items in this sequence have the following meaning:
+        - `name` -- the name of the index entry to be displayed
+        - `subtype` -- sub-entry related type:
+          0 -- normal entry
+          1 -- entry with sub-entries
+          2 -- sub-entry
+        - `docname` -- docname where the entry is located
+        - `anchor` -- anchor for the entry within `docname`
+        - `extra` -- extra info for the entry
+        - `qualifier` -- qualifier for the description
+        - `descr` -- description for the entry
 
-          ``name``
-            The name of the index entry to be displayed.
-
-          ``subtype``
-            The sub-entry related type. One of:
-
-            ``0``
-              A normal entry.
-            ``1``
-              An entry with sub-entries.
-            ``2``
-              A sub-entry.
-
-          ``docname``
-            *docname* where the entry is located.
-
-          ``anchor``
-            Anchor for the entry within ``docname``
-
-          ``extra``
-            Extra info for the entry.
-
-          ``qualifier``
-            Qualifier for the description.
-
-          ``descr``
-            Description for the entry.
-
-        Qualifier and description are not rendered for some output formats such
-        as LaTeX.
+        Qualifier and description are not rendered e.g. in LaTeX output.
         """
         raise NotImplementedError
 
@@ -162,7 +141,7 @@ class Domain:
     build process starts, every active domain is instantiated and given the
     environment object; the `domaindata` dict must then either be nonexistent or
     a dictionary whose 'version' key is equal to the domain class'
-    :attr:`data_version` attribute.  Otherwise, `OSError` is raised and the
+    :attr:`data_version` attribute.  Otherwise, `IOError` is raised and the
     pickled environment is discarded.
     """
 
@@ -171,17 +150,17 @@ class Domain:
     #: domain label: longer, more descriptive (used in messages)
     label = ''
     #: type (usually directive) name -> ObjType instance
-    object_types = {}       # type: Dict[str, ObjType]
+    object_types = {}       # type: Dict[unicode, ObjType]
     #: directive name -> directive class
-    directives = {}         # type: Dict[str, Any]
+    directives = {}         # type: Dict[unicode, Any]
     #: role name -> role callable
-    roles = {}              # type: Dict[str, Union[RoleFunction, XRefRole]]
+    roles = {}              # type: Dict[unicode, Union[RoleFunction, XRefRole]]
     #: a list of Index subclasses
     indices = []            # type: List[Type[Index]]
     #: role name -> a warning message if reference is missing
-    dangling_warnings = {}  # type: Dict[str, str]
+    dangling_warnings = {}  # type: Dict[unicode, unicode]
     #: node_class -> (enum_node_type, title_getter)
-    enumerable_nodes = {}   # type: Dict[Type[Node], Tuple[str, Callable]]
+    enumerable_nodes = {}   # type: Dict[Type[nodes.Element], Tuple[unicode, Callable]]
 
     #: data value for a fresh environment
     initial_data = {}       # type: Dict
@@ -190,12 +169,13 @@ class Domain:
     #: data version, bump this when the format of `self.data` changes
     data_version = 0
 
-    def __init__(self, env: "BuildEnvironment") -> None:
+    def __init__(self, env):
+        # type: (BuildEnvironment) -> None
         self.env = env              # type: BuildEnvironment
-        self._role_cache = {}       # type: Dict[str, Callable]
-        self._directive_cache = {}  # type: Dict[str, Callable]
-        self._role2type = {}        # type: Dict[str, List[str]]
-        self._type2role = {}        # type: Dict[str, str]
+        self._role_cache = {}       # type: Dict[unicode, Callable]
+        self._directive_cache = {}  # type: Dict[unicode, Callable]
+        self._role2type = {}        # type: Dict[unicode, List[unicode]]
+        self._type2role = {}        # type: Dict[unicode, unicode]
 
         # convert class variables to instance one (to enhance through API)
         self.object_types = dict(self.object_types)
@@ -211,15 +191,16 @@ class Domain:
         else:
             self.data = env.domaindata[self.name]
             if self.data['version'] != self.data_version:
-                raise OSError('data of %r domain out of date' % self.label)
+                raise IOError('data of %r domain out of date' % self.label)
         for name, obj in self.object_types.items():
             for rolename in obj.roles:
                 self._role2type.setdefault(rolename, []).append(name)
             self._type2role[name] = obj.roles[0] if obj.roles else ''
-        self.objtypes_for_role = self._role2type.get    # type: Callable[[str], List[str]]
-        self.role_for_objtype = self._type2role.get     # type: Callable[[str], str]
+        self.objtypes_for_role = self._role2type.get    # type: Callable[[unicode], List[unicode]]  # NOQA
+        self.role_for_objtype = self._type2role.get     # type: Callable[[unicode], unicode]
 
-    def add_object_type(self, name: str, objtype: ObjType) -> None:
+    def add_object_type(self, name, objtype):
+        # type: (unicode, ObjType) -> None
         """Add an object type."""
         self.object_types[name] = objtype
         if objtype.roles:
@@ -230,7 +211,8 @@ class Domain:
         for role in objtype.roles:
             self._role2type.setdefault(role, []).append(name)
 
-    def role(self, name: str) -> RoleFunction:
+    def role(self, name):
+        # type: (unicode) -> RoleFunction
         """Return a role adapter function that always gives the registered
         role its full name ('domain:name') as the first argument.
         """
@@ -240,15 +222,15 @@ class Domain:
             return None
         fullname = '%s:%s' % (self.name, name)
 
-        def role_adapter(typ: str, rawtext: str, text: str, lineno: int,
-                         inliner: Inliner, options: Dict = {}, content: List[str] = []
-                         ) -> Tuple[List[Node], List[system_message]]:
+        def role_adapter(typ, rawtext, text, lineno, inliner, options={}, content=[]):
+            # type: (unicode, unicode, unicode, int, Inliner, Dict, List[unicode]) -> Tuple[List[nodes.Node], List[nodes.system_message]]  # NOQA
             return self.roles[name](fullname, rawtext, text, lineno,
                                     inliner, options, content)
         self._role_cache[name] = role_adapter
         return role_adapter
 
-    def directive(self, name: str) -> Callable:
+    def directive(self, name):
+        # type: (unicode) -> Callable
         """Return a directive adapter class that always gives the registered
         directive its full name ('domain:name') as ``self.name``.
         """
@@ -260,19 +242,22 @@ class Domain:
         BaseDirective = self.directives[name]
 
         class DirectiveAdapter(BaseDirective):  # type: ignore
-            def run(self) -> List[Node]:
+            def run(self):
+                # type: () -> List[N_co]
                 self.name = fullname
-                return super().run()
+                return super(DirectiveAdapter, self).run()
         self._directive_cache[name] = DirectiveAdapter
         return DirectiveAdapter
 
     # methods that should be overwritten
 
-    def clear_doc(self, docname: str) -> None:
+    def clear_doc(self, docname):
+        # type: (unicode) -> None
         """Remove traces of a document in the domain-specific inventories."""
         pass
 
-    def merge_domaindata(self, docnames: List[str], otherdata: Dict) -> None:
+    def merge_domaindata(self, docnames, otherdata):
+        # type: (List[unicode], Dict) -> None
         """Merge in data regarding *docnames* from a different domaindata
         inventory (coming from a subprocess in parallel builds).
         """
@@ -280,24 +265,26 @@ class Domain:
                                   'to be able to do parallel builds!' %
                                   self.__class__)
 
-    def process_doc(self, env: "BuildEnvironment", docname: str,
-                    document: nodes.document) -> None:
+    def process_doc(self, env, docname, document):
+        # type: (BuildEnvironment, unicode, nodes.document) -> None
         """Process a document after it is read by the environment."""
         pass
 
-    def check_consistency(self) -> None:
+    def check_consistency(self):
+        # type: () -> None
         """Do consistency checks (**experimental**)."""
         pass
 
-    def process_field_xref(self, pnode: pending_xref) -> None:
+    def process_field_xref(self, pnode):
+        # type: (nodes.Node) -> None
         """Process a pending xref created in a doc field.
         For example, attach information about the current scope.
         """
         pass
 
-    def resolve_xref(self, env: "BuildEnvironment", fromdocname: str, builder: "Builder",
-                     typ: str, target: str, node: pending_xref, contnode: Element
-                     ) -> Element:
+    def resolve_xref(self, env, fromdocname, builder,
+                     typ, target, node, contnode):
+        # type: (BuildEnvironment, unicode, Builder, unicode, unicode, addnodes.pending_xref, nodes.Element) -> nodes.Element  # NOQA
         """Resolve the pending_xref *node* with the given *typ* and *target*.
 
         This method should return a new node, to replace the xref node,
@@ -313,9 +300,8 @@ class Domain:
         """
         pass
 
-    def resolve_any_xref(self, env: "BuildEnvironment", fromdocname: str, builder: "Builder",
-                         target: str, node: pending_xref, contnode: Element
-                         ) -> List[Tuple[str, Element]]:
+    def resolve_any_xref(self, env, fromdocname, builder, target, node, contnode):
+        # type: (BuildEnvironment, unicode, Builder, unicode, addnodes.pending_xref, nodes.Element) -> List[Tuple[unicode, nodes.Element]]  # NOQA
         """Resolve the pending_xref *node* with the given *target*.
 
         The reference comes from an "any" or similar role, which means that we
@@ -331,52 +317,40 @@ class Domain:
         """
         raise NotImplementedError
 
-    def get_objects(self) -> Iterable[Tuple[str, str, str, str, str, int]]:
-        """Return an iterable of "object descriptions".
+    def get_objects(self):
+        # type: () -> Iterable[Tuple[unicode, unicode, unicode, unicode, unicode, int]]
+        """Return an iterable of "object descriptions", which are tuples with
+        five items:
 
-        Object descriptions are tuples with six items:
+        * `name`     -- fully qualified name
+        * `dispname` -- name to display when searching/linking
+        * `type`     -- object type, a key in ``self.object_types``
+        * `docname`  -- the document where it is to be found
+        * `anchor`   -- the anchor name for the object
+        * `priority` -- how "important" the object is (determines placement
+          in search results)
 
-        ``name``
-          Fully qualified name.
-
-        ``dispname``
-          Name to display when searching/linking.
-
-        ``type``
-          Object type, a key in ``self.object_types``.
-
-        ``docname``
-          The document where it is to be found.
-
-        ``anchor``
-          The anchor name for the object.
-
-        ``priority``
-          How "important" the object is (determines placement in search
-          results). One of:
-
-          ``1``
-            Default priority (placed before full-text matches).
-          ``0``
-            Object is important (placed before default-priority objects).
-          ``2``
-            Object is unimportant (placed after full-text matches).
-          ``-1``
-            Object should not show up in search at all.
+          - 1: default priority (placed before full-text matches)
+          - 0: object is important (placed before default-priority objects)
+          - 2: object is unimportant (placed after full-text matches)
+          - -1: object should not show up in search at all
         """
         return []
 
-    def get_type_name(self, type: ObjType, primary: bool = False) -> str:
+    def get_type_name(self, type, primary=False):
+        # type: (ObjType, bool) -> unicode
         """Return full name for given ObjType."""
         if primary:
             return type.lname
         return _('%s %s') % (self.label, type.lname)
 
-    def get_enumerable_node_type(self, node: Node) -> str:
+    def get_enumerable_node_type(self, node):
+        # type: (nodes.Element) -> unicode
         """Get type of enumerable nodes (experimental)."""
         enum_node_type, _ = self.enumerable_nodes.get(node.__class__, (None, None))
         return enum_node_type
 
-    def get_full_qualified_name(self, node: Element) -> str:
+    def get_full_qualified_name(self, node):
+        # type: (nodes.Element) -> unicode
         """Return full qualified name for given node."""
         return None

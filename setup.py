@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 import os
 import sys
 from distutils import log
@@ -15,12 +16,7 @@ if sys.version_info < (3, 5):
     sys.exit(1)
 
 install_requires = [
-    'sphinxcontrib-applehelp',
-    'sphinxcontrib-devhelp',
-    'sphinxcontrib-jsmath',
-    'sphinxcontrib-htmlhelp',
-    'sphinxcontrib-serializinghtml',
-    'sphinxcontrib-qthelp',
+    'six>=1.5',
     'Jinja2>=2.3',
     'Pygments>=2.0',
     'docutils>=0.12',
@@ -28,7 +24,7 @@ install_requires = [
     'babel>=1.3,!=2.0',
     'alabaster>=0.7,<0.8',
     'imagesize',
-    'requests>=2.5.0',
+    'requests>=2.0.0',
     'setuptools',
     'packaging',
 ]
@@ -38,17 +34,18 @@ extras_require = {
     ':sys_platform=="win32"': [
         'colorama>=0.3.5',
     ],
-    'docs': [
-        'sphinxcontrib-websupport',
+    'websupport': [
+        'sqlalchemy>=0.9',
+        'whoosh>=2.0',
     ],
     'test': [
-        'pytest < 5.3.3',
+        'mock',
+        'pytest',
         'pytest-cov',
         'html5lib',
         'flake8>=3.5.0',
         'flake8-import-order',
-        'mypy>=0.761',
-        'docutils-stubs',
+        'mypy>=0.470',
     ],
 }
 
@@ -135,7 +132,7 @@ else:
                                                  domain + '.js'))
 
             for js_file, (locale, po_file) in zip(js_files, po_files):
-                with open(po_file) as infile:
+                with open(po_file, 'r') as infile:
                     catalog = read_po(infile, locale)
 
                 if catalog.fuzzy and not self.use_fuzzy:
@@ -175,11 +172,6 @@ setup(
     author_email='georg@python.org',
     description='Python documentation generator',
     long_description=long_desc,
-    long_description_content_type='text/x-rst',
-    project_urls={
-        "Code": "https://github.com/sphinx-doc/sphinx",
-        "Issue tracker": "https://github.com/sphinx-doc/sphinx/issues",
-    },
     zip_safe=False,
     classifiers=[
         'Development Status :: 5 - Production/Stable',
@@ -220,9 +212,6 @@ setup(
     ],
     platforms='any',
     packages=find_packages(exclude=['tests', 'utils']),
-    package_data = {
-        'sphinx': ['py.typed'],
-    },
     include_package_data=True,
     entry_points={
         'console_scripts': [

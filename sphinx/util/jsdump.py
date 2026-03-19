@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """
     sphinx.util.jsdump
     ~~~~~~~~~~~~~~~~~~
@@ -5,12 +6,18 @@
     This module implements a simple JavaScript serializer.
     Uses the basestring encode function from simplejson by Bob Ippolito.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
 import re
-from typing import Any, Dict, IO, List, Match, Union
+
+from six import integer_types
+
+if False:
+    # For type annotation
+    from typing import Any, Dict, IO, List, Match, Union  # NOQA
+    from sphinx.util.typing import unicode  # NOQA
 
 _str_re = re.compile(r'"(\\\\|\\"|[^"])*"')
 _int_re = re.compile(r'\d+')
@@ -32,8 +39,10 @@ ESCAPE_DICT = {
 ESCAPED = re.compile(r'\\u.{4}|\\.')
 
 
-def encode_string(s: str) -> str:
-    def replace(match: Match) -> str:
+def encode_string(s):
+    # type: (str) -> str
+    def replace(match):
+        # type: (Match) -> unicode
         s = match.group(0)
         try:
             return ESCAPE_DICT[s]
@@ -47,10 +56,11 @@ def encode_string(s: str) -> str:
                 s1 = 0xd800 | ((n >> 10) & 0x3ff)
                 s2 = 0xdc00 | (n & 0x3ff)
                 return '\\u%04x\\u%04x' % (s1, s2)
-    return '"' + str(ESCAPE_ASCII.sub(replace, s)) + '"'
+    return '"' + str(ESCAPE_ASCII.sub(replace, s)) + '"'  # type: ignore
 
 
-def decode_string(s: str) -> str:
+def decode_string(s):
+    # type: (str) -> str
     return ESCAPED.sub(lambda m: eval('"' + m.group() + '"'), s)
 
 
@@ -72,7 +82,8 @@ do   import   static   with
 double   in   super""".split())
 
 
-def dumps(obj: Any, key: bool = False) -> str:
+def dumps(obj, key=False):
+    # type: (Any, bool) -> str
     if key:
         if not isinstance(obj, str):
             obj = str(obj)
@@ -83,8 +94,8 @@ def dumps(obj: Any, key: bool = False) -> str:
     if obj is None:
         return 'null'
     elif obj is True or obj is False:
-        return 'true' if obj else 'false'
-    elif isinstance(obj, (int, float)):
+        return obj and 'true' or 'false'
+    elif isinstance(obj, integer_types + (float,)):  # type: ignore
         return str(obj)
     elif isinstance(obj, dict):
         return '{%s}' % ','.join(sorted('%s:%s' % (
@@ -100,11 +111,13 @@ def dumps(obj: Any, key: bool = False) -> str:
     raise TypeError(type(obj))
 
 
-def dump(obj: Any, f: IO) -> None:
+def dump(obj, f):
+    # type: (Any, IO) -> None
     f.write(dumps(obj))
 
 
-def loads(x: str) -> Any:
+def loads(x):
+    # type: (str) -> Any
     """Loader that can read the JS subset the indexer produces."""
     nothing = object()
     i = 0
@@ -196,5 +209,6 @@ def loads(x: str) -> Any:
     return obj
 
 
-def load(f: IO) -> Any:
+def load(f):
+    # type: (IO) -> Any
     return loads(f.read())

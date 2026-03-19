@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """
     sphinx.versioning
     ~~~~~~~~~~~~~~~~~
@@ -5,26 +6,26 @@
     Implements the low-level algorithms Sphinx uses for the versioning of
     doctrees.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 import pickle
 import warnings
-from itertools import product, zip_longest
+from itertools import product
 from operator import itemgetter
 from os import path
-from typing import Any, Dict, Iterator
 from uuid import uuid4
 
-from docutils import nodes
-from docutils.nodes import Node
+from six.moves import zip_longest
 
 from sphinx.deprecation import RemovedInSphinx30Warning
 from sphinx.transforms import SphinxTransform
 
 if False:
     # For type annotation
-    from sphinx.application import Sphinx
+    from typing import Any, Iterator  # NOQA
+    from docutils import nodes  # NOQA
+    from sphinx.util.typing import unicode  # NOQA
 
 try:
     import Levenshtein
@@ -36,7 +37,8 @@ except ImportError:
 VERSIONING_RATIO = 65
 
 
-def add_uids(doctree: Node, condition: Any) -> Iterator[Node]:
+def add_uids(doctree, condition):
+    # type: (nodes.Node, Any) -> Iterator[nodes.Node]
     """Add a unique id to every node in the `doctree` which matches the
     condition and yield the nodes.
 
@@ -51,7 +53,8 @@ def add_uids(doctree: Node, condition: Any) -> Iterator[Node]:
         yield node
 
 
-def merge_doctrees(old: Node, new: Node, condition: Any) -> Iterator[Node]:
+def merge_doctrees(old, new, condition):
+    # type: (nodes.Node, nodes.Node, Any) -> Iterator[nodes.Node]
     """Merge the `old` doctree with the `new` one while looking at nodes
     matching the `condition`.
 
@@ -118,7 +121,8 @@ def merge_doctrees(old: Node, new: Node, condition: Any) -> Iterator[Node]:
         yield new_node
 
 
-def get_ratio(old: str, new: str) -> float:
+def get_ratio(old, new):
+    # type: (unicode, unicode) -> float
     """Return a "similiarity ratio" (in percent) representing the similarity
     between the two strings where 0 is equal and anything above less than equal.
     """
@@ -131,7 +135,8 @@ def get_ratio(old: str, new: str) -> float:
         return levenshtein_distance(old, new) / (len(old) / 100.0)
 
 
-def levenshtein_distance(a: str, b: str) -> int:
+def levenshtein_distance(a, b):
+    # type: (unicode, unicode) -> int
     """Return the Levenshtein edit distance between two strings *a* and *b*."""
     if a == b:
         return 0
@@ -155,7 +160,8 @@ class UIDTransform(SphinxTransform):
     """Add UIDs to doctree for versioning."""
     default_priority = 880
 
-    def apply(self, **kwargs: Any) -> None:
+    def apply(self, **kwargs):
+        # type: (Any) -> None
         env = self.env
         old_doctree = None
         if not env.versioning_condition:
@@ -167,7 +173,7 @@ class UIDTransform(SphinxTransform):
                 filename = path.join(env.doctreedir, env.docname + '.doctree')
                 with open(filename, 'rb') as f:
                     old_doctree = pickle.load(f)
-            except OSError:
+            except EnvironmentError:
                 pass
 
         # add uids for versioning
@@ -177,19 +183,10 @@ class UIDTransform(SphinxTransform):
             list(merge_doctrees(old_doctree, self.document, env.versioning_condition))
 
 
-def prepare(document: nodes.document) -> None:
+def prepare(document):
+    # type: (nodes.document) -> None
     """Simple wrapper for UIDTransform."""
     warnings.warn('versioning.prepare() is deprecated. Use UIDTransform instead.',
                   RemovedInSphinx30Warning, stacklevel=2)
     transform = UIDTransform(document)
     transform.apply()
-
-
-def setup(app: "Sphinx") -> Dict[str, Any]:
-    app.add_transform(UIDTransform)
-
-    return {
-        'version': 'builtin',
-        'parallel_read_safe': True,
-        'parallel_write_safe': True,
-    }

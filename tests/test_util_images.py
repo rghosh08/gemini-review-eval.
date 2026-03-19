@@ -1,12 +1,14 @@
+# -*- coding: utf-8 -*-
 """
     test_util_images
     ~~~~~~~~~~~~~~~~
 
     Test images util.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
+from __future__ import print_function
 
 import pytest
 

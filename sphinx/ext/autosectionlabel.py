@@ -1,66 +1,64 @@
+# -*- coding: utf-8 -*-
 """
     sphinx.ext.autosectionlabel
     ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
     Allow reference sections by :ref: role using its title.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
-from typing import Any, Dict
 from typing import cast
 
 from docutils import nodes
-from docutils.nodes import Node
 
-from sphinx.application import Sphinx
 from sphinx.locale import __
 from sphinx.util import logging
 from sphinx.util.nodes import clean_astext
 
+if False:
+    # For type annotation
+    from typing import Any, Dict  # NOQA
+    from sphinx.application import Sphinx  # NOQA
+
 
 logger = logging.getLogger(__name__)
 
-
-def get_node_depth(node: Node) -> int:
-    i = 0
-    cur_node = node
-    while cur_node.parent != node.document:
-        cur_node = cur_node.parent
-        i += 1
-    return i
+if False:
+    # For type annotation
+    from typing import Any, Dict  # NOQA
+    from sphinx.application import Sphinx  # NOQA
+    from sphinx.util.typing import unicode  # NOQA
 
 
-def register_sections_as_label(app: Sphinx, document: Node) -> None:
+def register_sections_as_label(app, document):
+    # type: (Sphinx, nodes.Node) -> None
     labels = app.env.domaindata['std']['labels']
     anonlabels = app.env.domaindata['std']['anonlabels']
     for node in document.traverse(nodes.section):
-        if (app.config.autosectionlabel_maxdepth and
-                get_node_depth(node) >= app.config.autosectionlabel_maxdepth):
-            continue
         labelid = node['ids'][0]
         docname = app.env.docname
         title = cast(nodes.title, node[0])
-        ref_name = getattr(title, 'rawsource', title.astext())
+        ref_name = getattr(node[0], 'rawsource', title.astext())
         if app.config.autosectionlabel_prefix_document:
             name = nodes.fully_normalize_name(docname + ':' + ref_name)
         else:
             name = nodes.fully_normalize_name(ref_name)
-        sectname = clean_astext(title)
+        sectname = clean_astext(node[0])
 
         if name in labels:
             logger.warning(__('duplicate label %s, other instance in %s'),
                            name, app.env.doc2path(labels[name][0]),
-                           location=node, type='autosectionlabel', subtype=docname)
+                           location=node)
 
         anonlabels[name] = docname, labelid
         labels[name] = docname, labelid, sectname
 
 
-def setup(app: Sphinx) -> Dict[str, Any]:
+def setup(app):
+    # type: (Sphinx) -> Dict[unicode, Any]
     app.add_config_value('autosectionlabel_prefix_document', False, 'env')
-    app.add_config_value('autosectionlabel_maxdepth', None, 'env')
     app.connect('doctree-read', register_sections_as_label)
 
     return {

@@ -40,7 +40,9 @@ Important points to note:
   contain the file name extension.
 
 * Since :file:`conf.py` is read as a Python file, the usual rules apply for
-  encodings and Unicode support.
+  encodings and Unicode support: declare the encoding using an encoding cookie
+  (a comment like ``# -*- coding: utf-8 -*-``) and use Unicode string literals
+  when you include non-ASCII characters in configuration values.
 
 * The contents of the config namespace are pickled (so that Sphinx can find out
   when configuration changes), so it may not contain unpickleable values --
@@ -56,36 +58,6 @@ Important points to note:
   ``tags.add('tag')`` can be queried using ``tags.has('tag')``.
   Note that the current builder tag is not available in ``conf.py``, as it is
   created *after* the builder is initialized.
-
-
-Project information
--------------------
-
-.. confval:: project
-
-   The documented project's name.
-
-.. confval:: author
-
-   The author name(s) of the document.  The default value is ``'unknown'``.
-
-.. confval:: copyright
-
-   A copyright statement in the style ``'2008, Author Name'``.
-
-.. confval:: version
-
-   The major project version, used as the replacement for ``|version|``.  For
-   example, for the Python documentation, this may be something like ``2.6``.
-
-.. confval:: release
-
-   The full project version, used as the replacement for ``|release|`` and
-   e.g. in the HTML templates.  For example, for the Python documentation, this
-   may be something like ``2.6.0rc1``.
-
-   If you don't need the separation provided between :confval:`version` and
-   :confval:`release`, just set them both to the same value.
 
 
 General configuration
@@ -117,7 +89,7 @@ General configuration
 .. confval:: source_suffix
 
    The file extensions of source files.  Sphinx considers the files with this
-   suffix as sources.  The value can be a dictionary mapping file extensions
+   suffix as sources.  This value can be a dictionary mapping file extensions
    to file types.  For example::
 
       source_suffix = {
@@ -128,14 +100,13 @@ General configuration
 
    By default, Sphinx only supports ``'restructuredtext'`` file type.  You can
    add a new file type using source parser extensions.  Please read a document
-   of the extension to know which file type the extension supports.
+   of the extension to know what file type the extension supports.
 
-   The value may also be a list of file extensions: then Sphinx will consider
-   that they all map to the ``'restructuredtext'`` file type.
+   This also allows a list of file extensions.  In that case, Sphinx conciders
+   that all they are ``'restructuredtext'``.  Default is
+   ``{'.rst': 'restructuredtext'}``.
 
-   Default is ``{'.rst': 'restructuredtext'}``.
-
-   .. note:: file extensions have to start with a dot (e.g. ``.rst``).
+   .. note:: file extensions have to start with dot (like ``.rst``).
 
    .. versionchanged:: 1.3
       Can now be a list of extensions.
@@ -296,26 +267,25 @@ General configuration
 
    Sphinx supports following warning types:
 
-   * ``app.add_node``
-   * ``app.add_directive``
-   * ``app.add_role``
-   * ``app.add_generic_role``
-   * ``app.add_source_parser``
-   * ``download.not_readable``
-   * ``image.not_readable``
-   * ``ref.term``
-   * ``ref.ref``
-   * ``ref.numref``
-   * ``ref.keyword``
-   * ``ref.option``
-   * ``ref.citation``
-   * ``ref.footnote``
-   * ``ref.doc``
-   * ``ref.python``
-   * ``misc.highlighting_failure``
-   * ``toc.secnum``
-   * ``epub.unknown_project_files``
-   * ``autosectionlabel.*``
+   * app.add_node
+   * app.add_directive
+   * app.add_role
+   * app.add_generic_role
+   * app.add_source_parser
+   * download.not_readable
+   * image.not_readable
+   * ref.term
+   * ref.ref
+   * ref.numref
+   * ref.keyword
+   * ref.option
+   * ref.citation
+   * ref.footnote
+   * ref.doc
+   * ref.python
+   * misc.highlighting_failure
+   * toc.secnum
+   * epub.unknown_project_files
 
    You can choose from these types.
 
@@ -334,10 +304,6 @@ General configuration
    .. versionchanged:: 1.6
 
       Added ``ref.footnote``
-
-   .. versionchanged:: 2.1
-
-      Added ``autosectionlabel.*``
 
 .. confval:: needs_sphinx
 
@@ -497,26 +463,7 @@ General configuration
       direct usage of :program:`sphinx-build` as it caches
       (in its default usage) the parsed source files in per builder locations.
 
-   .. hint:: An alternative way to effectively deactivate (or customize) the
-      smart quotes for a given builder, for example ``latex``, is to use
-      ``make`` this way:
-
-      .. code-block:: console
-
-         make latex O="-D smartquotes_action="
-
-      This can follow some ``make html`` with no problem, in contrast to the
-      situation from the prior note.  It requires Docutils 0.14 or later.
-
    .. versionadded:: 1.6.6
-
-.. confval:: user_agent
-
-   A User-Agent of Sphinx.  It is used for a header on HTTP access (ex.
-   linkcheck, intersphinx and so on).  Default is ``"Sphinx/X.Y.Z
-   requests/X.Y.Z python/X.Y.Z"``.
-
-   .. versionadded:: 2.3
 
 .. confval:: tls_verify
 
@@ -533,12 +480,35 @@ General configuration
 
    .. versionadded:: 1.5
 
-   .. tip:: Sphinx uses requests_ as a HTTP library internally.
-            Therefore, Sphinx refers a certification file on the
-            directory pointed ``REQUESTS_CA_BUNDLE`` environment
-            variable if ``tls_cacerts`` not set.
 
-            .. _requests: https://requests.readthedocs.io/en/master/
+Project information
+-------------------
+
+.. confval:: project
+
+   The documented project's name.
+
+.. confval:: author
+
+   The author name(s) of the document.  The default value is ``'unknown'``.
+
+.. confval:: copyright
+
+   A copyright statement in the style ``'2008, Author Name'``.
+
+.. confval:: version
+
+   The major project version, used as the replacement for ``|version|``.  For
+   example, for the Python documentation, this may be something like ``2.6``.
+
+.. confval:: release
+
+   The full project version, used as the replacement for ``|release|`` and
+   e.g. in the HTML templates.  For example, for the Python documentation, this
+   may be something like ``2.6.0rc1``.
+
+   If you don't need the separation provided between :confval:`version` and
+   :confval:`release`, just set them both to the same value.
 
 .. confval:: today
              today_fmt
@@ -662,17 +632,12 @@ documentation on :ref:`intl` for details.
 
    Currently supported languages by Sphinx are:
 
-   * ``ar`` -- Arabic
    * ``bn`` -- Bengali
    * ``ca`` -- Catalan
-   * ``cak`` -- Kaqchikel
    * ``cs`` -- Czech
-   * ``cy`` -- Welsh
    * ``da`` -- Danish
    * ``de`` -- German
-   * ``el`` -- Greek
    * ``en`` -- English
-   * ``eo`` -- Esperanto
    * ``es`` -- Spanish
    * ``et`` -- Estonian
    * ``eu`` -- Basque
@@ -680,7 +645,6 @@ documentation on :ref:`intl` for details.
    * ``fi`` -- Finnish
    * ``fr`` -- French
    * ``he`` -- Hebrew
-   * ``hi`` -- Hindi
    * ``hr`` -- Croatian
    * ``hu`` -- Hungarian
    * ``id`` -- Indonesian
@@ -694,20 +658,15 @@ documentation on :ref:`intl` for details.
    * ``ne`` -- Nepali
    * ``nl`` -- Dutch
    * ``pl`` -- Polish
-   * ``pt`` -- Portuguese
    * ``pt_BR`` -- Brazilian Portuguese
    * ``pt_PT`` -- European Portuguese
-   * ``ro`` -- Romanian
    * ``ru`` -- Russian
    * ``si`` -- Sinhala
    * ``sk`` -- Slovak
    * ``sl`` -- Slovenian
-   * ``sr`` -- Serbian
    * ``sv`` -- Swedish
-   * ``ta`` -- Tamil
    * ``tr`` -- Turkish
    * ``uk_UA`` -- Ukrainian
-   * ``ur`` -- Urdu
    * ``vi`` -- Vietnamese
    * ``zh_CN`` -- Simplified Chinese
    * ``zh_TW`` -- Traditional Chinese
@@ -831,10 +790,10 @@ These options influence Math notations.
 
 .. confval:: math_eqref_format
 
-   A string used for formatting the labels of references to equations.
-   The ``{number}`` place-holder stands for the equation number.
+   A string that are used for format of label of references to equations.
+   As a special character, ``{number}`` will be replaced to equaition number.
 
-   Example: ``'Eq.{number}'`` gets rendered as, for example, ``Eq.10``.
+   Example: ``'Eq.{number}'`` is rendered as ``Eq.10``
 
 .. confval:: math_numfig
 
@@ -905,8 +864,6 @@ that use Sphinx's HTMLWriter class.
 
    The URL which points to the root of the HTML documentation.  It is used to
    indicate the location of document like ``canonical_url``.
-
-   .. versionadded:: 1.8
 
 .. confval:: html_context
 
@@ -1373,12 +1330,6 @@ that use Sphinx's HTMLWriter class.
 
    .. versionadded:: 1.6
 
-   .. deprecated:: 2.0
-
-.. confval:: html4_writer
-
-   Output is processed with HTML4 writer.  Default is ``False``.
-
 Options for Single HTML output
 -------------------------------
 
@@ -1609,11 +1560,7 @@ the `Dublin Core metadata <http://dublincore.org/>`_.
 .. confval:: epub_title
 
    The title of the document.  It defaults to the :confval:`html_title` option
-   but can be set independently for epub creation.  It defaults to the
-   :confval:`project` option.
-
-   .. versionchanged:: 2.0
-      It defaults to the ``project`` option.
+   but can be set independently for epub creation.
 
 .. confval:: epub_description
 
@@ -1767,9 +1714,9 @@ the `Dublin Core metadata <http://dublincore.org/>`_.
 
    This flag determines if sphinx should try to fix image formats that are not
    supported by some epub readers.  At the moment palette images with a small
-   color table are upgraded.  You need Pillow, the Python Image Library,
-   installed to use this option.  The default value is ``False`` because the
-   automatic conversion may lose information.
+   color table are upgraded.  You need the Python Image Library (Pillow the
+   successor of the PIL) installed to use this option.  The default value is
+   ``False`` because the automatic conversion may lose information.
 
    .. versionadded:: 1.2
 
@@ -1836,7 +1783,8 @@ the `Dublin Core metadata <http://dublincore.org/>`_.
 Options for LaTeX output
 ------------------------
 
-These options influence LaTeX output.
+These options influence LaTeX output. Refer to :doc:`/latex` for more
+information.
 
 .. confval:: latex_engine
 
@@ -1847,45 +1795,19 @@ These options influence LaTeX output.
    * ``'xelatex'`` -- XeLaTeX
    * ``'lualatex'`` -- LuaLaTeX
    * ``'platex'`` -- pLaTeX (default if :confval:`language` is ``'ja'``)
-   * ``'uplatex'`` -- upLaTeX (experimental)
 
    ``'pdflatex'``\ 's support for Unicode characters is limited.
 
-   .. note::
-
-      2.0 adds to ``'pdflatex'`` support in Latin language document of
-      occasional Cyrillic or Greek letters or words.  This is not automatic,
-      see the discussion of the :confval:`latex_elements` ``'fontenc'`` key.
-
    If your project uses Unicode characters, setting the engine to
    ``'xelatex'`` or ``'lualatex'`` and making sure to use an OpenType font
-   with wide-enough glyph coverage is often easier than trying to make
-   ``'pdflatex'`` work with the extra Unicode characters.  Since Sphinx 2.0
-   the default is the GNU FreeFont which covers well Latin, Cyrillic and
-   Greek.
+   with wide-enough glyph coverage (since Sphinx 2.0, the default font is the
+   FreeFont family) is often easier than trying to make
+   ``'pdflatex'`` work with the extra Unicode characters.
 
-   .. versionchanged:: 2.1.0
+   .. note::
 
-      Use ``xelatex`` (and LaTeX package ``xeCJK``) by default for Chinese
-      documents.
-
-   .. versionchanged:: 2.2.1
-
-      Use ``xelatex`` by default for Greek documents.
-
-   .. versionchanged:: 2.3
-
-      Add ``uplatex`` support.
-
-   Contrarily to :ref:`MathJaX math rendering in HTML output <math-support>`,
-   LaTeX requires some extra configuration to support Unicode literals in
-   :rst:dir:`math`: the only comprehensive solution (as far as we know) is to
-   use ``'xelatex'`` or ``'lualatex'`` *and* to add
-   ``r'\usepackage{unicode-math}'`` (e.g. via the :confval:`latex_elements`
-   ``'preamble'`` key).  You may prefer
-   ``r'\usepackage[math-style=literal]{unicode-math}'`` to keep a Unicode
-   literal such as ``α`` (U+03B1) for example as is in output, rather than
-   being rendered as :math:`\alpha`.
+      2.0 adds to ``'pdflatex'`` automatic support in Latin language document
+      of occasional Cyrillic or Greek letters or words.
 
 .. confval:: latex_documents
 
@@ -2042,7 +1964,369 @@ These options influence LaTeX output.
 
    .. versionadded:: 0.5
 
-   Its :ref:`documentation <latex_elements_confval>` has moved to :doc:`/latex`.
+   A dictionary that contains LaTeX snippets that override those Sphinx usually
+   puts into the generated ``.tex`` files.
+
+   Keep in mind that backslashes must be doubled in Python string literals to
+   avoid interpretation as escape sequences.
+
+   * Keys that you may want to override include:
+
+     ``'papersize'``
+        Paper size option of the document class (``'a4paper'`` or
+        ``'letterpaper'``), default ``'letterpaper'``.
+
+     ``'pointsize'``
+        Point size option of the document class (``'10pt'``, ``'11pt'`` or
+        ``'12pt'``), default ``'10pt'``.
+
+     ``'pxunit'``
+        the value of the ``px`` when used in image attributes ``width`` and
+        ``height``. The default value is ``'0.75bp'`` which achieves
+        ``96px=1in`` (in TeX ``1in = 72bp = 72.27pt``.) To obtain for
+        example ``100px=1in`` use ``'0.01in'`` or ``'0.7227pt'`` (the latter
+        leads to TeX computing a more precise value, due to the smaller unit
+        used in the specification); for ``72px=1in``, simply use ``'1bp'``; for
+        ``90px=1in``, use ``'0.8bp'`` or ``'0.803pt'``.
+
+        .. versionadded:: 1.5
+
+     ``'sphinxsetup'``
+        A comma separated list of ``key=value`` package options for the Sphinx
+        LaTeX style, default empty. See :doc:`/latex`.
+
+        .. versionadded:: 1.5
+
+     ``'passoptionstopackages'``
+        A string which will be positioned early in the preamble, designed to
+        contain ``\\PassOptionsToPackage{options}{foo}`` commands. Default empty.
+
+        .. versionadded:: 1.4
+
+     ``'babel'``
+        "babel" package inclusion, default ``'\\usepackage{babel}'`` (the
+        suitable document language string is passed as class option, and
+        ``english`` is used if no language.) For Japanese documents, the
+        default is the empty string.
+
+        With XeLaTeX and LuaLaTeX, Sphinx configures the LaTeX document to use
+        `polyglossia`_, but one should be aware that current `babel`_ has
+        improved its support for Unicode engines in recent years and for some
+        languages it may make sense to prefer ``babel`` over ``polyglossia``.
+
+        .. hint::
+
+           After modifiying a core LaTeX key like this one, clean up the LaTeX
+           build repertory before next PDF build, else left-over auxiliary
+           files are likely to break the build.
+
+        .. _`polyglossia`: https://ctan.org/pkg/polyglossia
+        .. _`babel`: https://ctan.org/pkg/babel
+
+        .. versionchanged:: 1.5
+           For :confval:`latex_engine` set to ``'xelatex'``, the default
+           is ``'\\usepackage{polyglossia}\n\\setmainlanguage{<language>}'``.
+        .. versionchanged:: 1.6
+           ``'lualatex'`` uses same default setting as ``'xelatex'``
+        .. versionchanged:: 1.7.6
+           For French, ``xelatex`` and ``lualatex`` default to using
+           ``babel``, not ``polyglossia``.
+
+     ``'fontpkg'``
+        Font package inclusion, the default is ``'\\usepackage{times}'`` which
+        uses Times for text, Helvetica for sans serif and Courier for monospace.
+
+        .. versionchanged:: 1.2
+           Defaults to ``''`` when the :confval:`language` uses the Cyrillic
+           script.
+        .. versionchanged:: 2.0
+           Support for individual Greek and Cyrillic letters:
+
+           - In order to support occasional Cyrillic (физика частиц)
+             or Greek letters (Σωματιδιακή φυσική) in
+             a document whose language is English or a  Latin European
+             one, the default set-up is enhanced (only for ``'pdflatex'``
+             engine) to do:
+
+             .. code-block:: latex
+
+                \substitutefont{LGR}{\rmdefault}{cmr}
+                \substitutefont{LGR}{\sfdefault}{cmss}
+                \substitutefont{LGR}{\ttdefault}{cmtt}
+                \substitutefont{X2}{\rmdefault}{cmr}
+                \substitutefont{X2}{\sfdefault}{cmss}
+                \substitutefont{X2}{\ttdefault}{cmtt}
+
+             but this is activated only under the condition that the
+             ``'fontenc'`` key is configured to load the ``LGR`` (Greek)
+             and/or ``X2`` (Cyrillic) pdflatex-font encodings (if the
+             :confval:`language` is set to a Cyrillic language, this
+             ``'fontpkg'`` key must be used as "times" package has no direct
+             support for it; then keep only ``LGR`` lines from the above,
+             if support is needed for Greek in the text).
+
+             The ``\substitutefont`` command is from the eponymous LaTeX
+             package, which is loaded by Sphinx if needed (on Ubuntu xenial it
+             is part of ``texlive-latex-extra`` which is a Sphinx
+             requirement).
+
+             Only if the document actually does contain Unicode Greek letters
+             (in text) or Cyrillic letters, will the above default set-up
+             cause additional requirements for the PDF build.  On Ubuntu
+             xenial, ``texlive-lang-greek``, ``texlive-lang-cyrillic``, and
+             (with the above choice of fonts) the ``cm-super`` (or
+             ``cm-super-minimal``) package.
+
+           - For ``'xelatex'`` and ``'lualatex'``, the default is to
+             use the FreeFont family:  this OpenType font family
+             supports both Cyrillic and Greek scripts and is available as
+             separate Ubuntu xenial package ``fonts-freefont-otf``, it is not
+             needed to install the big package ``texlive-fonts-extra``.
+
+           - ``'platex'`` (Japanese documents) engine supports individual
+             Cyrillic and Greek letters with no need of extra user set-up.
+     ``'fncychap'``
+        Inclusion of the "fncychap" package (which makes fancy chapter titles),
+        default ``'\\usepackage[Bjarne]{fncychap}'`` for English documentation
+        (this option is slightly customized by Sphinx),
+        ``'\\usepackage[Sonny]{fncychap}'`` for internationalized docs (because
+        the "Bjarne" style uses numbers spelled out in English).  Other
+        "fncychap" styles you can try are "Lenny", "Glenn", "Conny", "Rejne" and
+        "Bjornstrup".  You can also set this to ``''`` to disable fncychap.
+
+     ``'preamble'``
+        Additional preamble content, default empty. See :doc:`/latex`.
+
+     ``'atendofbody'``
+        Additional document content (right before the indices), default empty.
+
+        .. versionadded:: 1.5
+
+     ``'figure_align'``
+        Latex figure float alignment, default 'htbp' (here, top, bottom, page).
+        Whenever an image doesn't fit into the current page, it will be
+        'floated' into the next page but may be preceded by any other text.
+        If you don't like this behavior, use 'H' which will disable floating
+        and position figures strictly in the order they appear in the source.
+
+        .. versionadded:: 1.3
+
+     ``'footer'``
+        Additional footer content (before the indices), default empty.
+
+        .. deprecated:: 1.5
+           Use ``'atendofbody'`` key instead.
+
+   * Keys that don't need to be overridden unless in special cases are:
+
+     ``'extraclassoptions'``
+        The default is the empty string. Example: ``'extraclassoptions':
+        'openany'`` will allow chapters (for documents of the ``'manual'``
+        type) to start on any page.
+
+        .. versionadded:: 1.2
+        .. versionchanged:: 1.6
+           Added this documentation.
+
+     ``'maxlistdepth'``
+        LaTeX allows by default at most 6 levels for nesting list and
+        quote-like environments, with at most 4 enumerated lists, and 4 bullet
+        lists. Setting this key for example to ``'10'`` (as a string) will
+        allow up to 10 nested levels (of all sorts). Leaving it to the empty
+        string means to obey the LaTeX default.
+
+        .. warning::
+
+           - Using this key may prove incompatible with some LaTeX packages
+             or special document classes which do their own list customization.
+
+           - The key setting is silently *ignored* if ``\usepackage{enumitem}``
+             is executed inside the document preamble. Use then rather the
+             dedicated commands of this LaTeX package.
+
+        .. versionadded:: 1.5
+
+     ``'inputenc'``
+        "inputenc" package inclusion, defaults to
+        ``'\\usepackage[utf8]{inputenc}'`` when using pdflatex.
+        Otherwise empty.
+
+        .. versionchanged:: 1.4.3
+           Previously ``'\\usepackage[utf8]{inputenc}'`` was used for all
+           compilers.
+
+     ``'cmappkg'``
+        "cmap" package inclusion, default ``'\\usepackage{cmap}'``.
+
+        .. versionadded:: 1.2
+
+     ``'fontenc'``
+        "fontenc" package inclusion, defaults to
+        ``'\\usepackage[T1]{fontenc}'``.
+
+        One can (``'pdflatex'`` only) add ``LGR`` for support of Greek letters
+        or words in the document, and ``X2`` (or ``T2A``) for Cyrillic ones:
+
+        .. code-block:: latex
+
+           r'\usepackage[LGR,X2,T1]{fontenc}'
+
+        (A Cyrillic document will naturally use ``T2A`` or ``X2`` in last
+        position, as it has then to be the main encoding for the document
+        fonts).
+
+        .. attention::
+
+           Prior to 2.0, Unicode Greek letters were escaped to use LaTeX math
+           mark-up. This is not the case anymore, thus if such Greek letters
+           are used in the text (we are not discussing here Greek letters
+           using the math font, from math markup ``\alpha`` etc...) it is then
+           mandatory to declare the ``LGR`` font encoding, i.e.
+           ``r'\usepackage[LGR,T1]{fontenc}'`` if no support for Cyrillic is
+           needed. On Ubuntu xenial, package ``texlive-lang-greek`` is then
+           required (and also ``cm-super`` if the ``'fontpkg'`` setting is not
+           modified).
+
+        .. hint::
+
+           Ubuntu package ``cm-super-minimal`` requires that the LaTeX
+           document executes ``\usepackage[10pt]{type1ec}`` before loading
+           ``fontenc``.  Thus, use this key with this extra at its start.
+
+        .. versionchanged:: 1.5
+           Defaults to ``'\\usepackage{fontspec}'`` when
+           :confval:`latex_engine` is ``'xelatex'``.
+        .. versionchanged:: 1.6
+           ``'lualatex'`` also uses ``fontspec`` per default.
+        .. versionchanged:: 2.0
+           Detection of ``LGR``, ``T2A``, ``X2`` to trigger support of
+           occasional Greek or Cyrillic (``'pdflatex'`` only, as this support
+           is provided natively by ``'platex'`` and only requires suitable
+           font with ``'xelatex'/'lualatex'``).
+
+     ``'textgreek'``
+        The default (``'pdflatex'`` only) is
+        ``'\\usepackage{textalpha}'``, but only if ``'fontenc'`` was
+        modified by user to include ``LGR`` option.  If not, the key
+        value will be forced to be empty string.
+
+        This is needed for ``pdfLaTeX`` to support Unicode input of Greek
+        letters such as φύσις.  Expert users may want to load the ``textalpha``
+        package with its option ``normalize-symbols``.
+
+        With ``'platex'`` (Japanese),  ``'xelatex'`` or ``'lualatex'``, this
+        key is ignored.
+
+        .. versionadded:: 2.0
+     ``'geometry'``
+        "geometry" package inclusion, the default definition is:
+
+          ``'\\usepackage{geometry}'``
+
+        with an additional ``[dvipdfm]`` for Japanese documents.
+        The Sphinx LaTeX style file executes:
+
+          ``\PassOptionsToPackage{hmargin=1in,vmargin=1in,marginpar=0.5in}{geometry}``
+
+        which can be customized via corresponding :ref:`'sphinxsetup' options
+        <latexsphinxsetup>`.
+
+        .. versionadded:: 1.5
+
+        .. versionchanged:: 1.5.2
+           ``dvipdfm`` option if :confval:`latex_engine` is ``'platex'``.
+
+        .. versionadded:: 1.5.3
+           The :ref:`'sphinxsetup' keys for the margins
+           <latexsphinxsetuphmargin>`.
+
+        .. versionchanged:: 1.5.3
+           The location in the LaTeX file has been moved to after
+           ``\usepackage{sphinx}`` and ``\sphinxsetup{..}``, hence also after
+           insertion of ``'fontpkg'`` key. This is in order to handle the paper
+           layout options in a special way for Japanese documents: the text
+           width will be set to an integer multiple of the *zenkaku* width, and
+           the text height to an integer multiple of the baseline. See the
+           :ref:`hmargin <latexsphinxsetuphmargin>` documentation for more.
+
+     ``'hyperref'``
+        "hyperref" package inclusion; also loads package "hypcap" and issues
+        ``\urlstyle{same}``. This is done after :file:`sphinx.sty` file is
+        loaded and before executing the contents of ``'preamble'`` key.
+
+        .. attention::
+
+           Loading of packages "hyperref" and "hypcap" is mandatory.
+
+        .. versionadded:: 1.5
+           Previously this was done from inside :file:`sphinx.sty`.
+
+     ``'maketitle'``
+        "maketitle" call, default ``'\\maketitle'`` (but it has been
+        redefined by the Sphinx ``manual`` and ``howto`` classes.) Override
+        if you want to generate a differently-styled title page.
+
+     ``'releasename'``
+        value that prefixes ``'release'`` element on title page, default
+        ``'Release'``. As for *title* and *author* used in the tuples of
+        :confval:`latex_documents`, it is inserted as LaTeX markup.
+
+     ``'tableofcontents'``
+        "tableofcontents" call, default ``'\\sphinxtableofcontents'`` (it is a
+        wrapper of unmodified ``\tableofcontents``, which may itself be
+        customized by user loaded packages.)
+        Override if
+        you want to generate a different table of contents or put content
+        between the title page and the TOC.
+
+        .. versionchanged:: 1.5
+           Previously the meaning of ``\tableofcontents`` itself was modified
+           by Sphinx. This created an incompatibility with dedicated packages
+           modifying it also such as "tocloft" or "etoc".
+
+     ``'transition'``
+        Commands used to display transitions, default
+        ``'\n\n\\bigskip\\hrule\\bigskip\n\n'``.  Override if you want to
+        display transitions differently.
+
+        .. versionadded:: 1.2
+        .. versionchanged:: 1.6
+           Remove unneeded ``{}`` after ``\\hrule``.
+
+     ``'printindex'``
+        "printindex" call, the last thing in the file, default
+        ``'\\printindex'``.  Override if you want to generate the index
+        differently or append some content after the index. For example
+        ``'\\footnotesize\\raggedright\\printindex'`` is advisable when the
+        index is full of long entries.
+
+     ``'fvset'``
+        Customization of ``fancyvrb`` LaTeX package.  Currently, Sphinx uses
+        this key to set the fontsize in code-blocks according to the
+        :confval:`latex_engine`.
+
+        - ``'pdflatex'`` uses ``'fvset': '\\fvset{fontsize=\\small}'``,
+          to mitigate the size difference between the default monospaced font
+          (Courier) and the default text font (Times).  You may need to modify
+          this if you use custom fonts.
+
+        - ``'xelatex'`` and ``'lualatex'`` use ``'\\fvset{fontsize=auto}'``,
+          as there is no size difference between the regular and the
+          monospaced fonts used by default by Sphinx with these engines.
+
+        .. versionadded:: 1.8
+
+   * Keys that are set by other options and therefore should not be overridden
+     are:
+
+     ``'docclass'``
+     ``'classoptions'``
+     ``'title'``
+     ``'date'``
+     ``'release'``
+     ``'author'``
+     ``'logo'``
+     ``'makeindex'``
 
 .. confval:: latex_docclass
 
@@ -2380,34 +2664,6 @@ Options for the linkcheck builder
 
    .. versionadded:: 1.5
 
-.. confval:: linkcheck_auth
-
-   Pass authentication information when doing a ``linkcheck`` build.
-
-   A list of ``(regex_pattern, auth_info)`` tuples where the items are:
-
-   *regex_pattern*
-     A regular expression that matches a URI.
-   *auth_info*
-     Authentication information to use for that URI. The value can be anything
-     that is understood by the ``requests`` library (see `requests
-     Authentication <requests-auth>`_ for details).
-
-     .. _requests-auth: https://requests.readthedocs.io/en/master/user/authentication/
-
-   The ``linkcheck`` builder will use the first matching ``auth_info`` value
-   it can find in the :confval:`linkcheck_auth` list, so values earlier in the
-   list have higher priority.
-
-   Example::
-
-      linkcheck_auth = [
-        ('https://foo\.yourcompany\.com/.+', ('johndoe', 'secret')),
-        ('https://.+\.yourcompany\.com/.+', HTTPDigestAuth(...)),
-      ]
-
-   .. versionadded:: 2.3
-
 
 Options for the XML builder
 ---------------------------
@@ -2452,7 +2708,7 @@ Options for the C++ domain
    A list of strings that the parser additionally should accept as attributes
    with one argument.  That is, if ``my_align_as`` is in the list, then
    ``my_align_as(X)`` is parsed as an attribute for all strings ``X`` that have
-   balanced braces (``()``, ``[]``, and ``{}``).  This can for example be used
+   balanced brances (``()``, ``[]``, and ``{}``).  This can for example be used
    when attributes have been ``#define`` d for portability.
 
    .. versionadded:: 1.5

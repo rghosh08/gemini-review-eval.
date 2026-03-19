@@ -1,14 +1,15 @@
+# -*- coding: utf-8 -*-
 """
     test_util_fileutil
     ~~~~~~~~~~~~~~~~~~
 
     Tests sphinx.util.fileutil functions.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
-from unittest import mock
+import mock
 
 from sphinx.jinja2glue import BuiltinTemplateLoader
 from sphinx.util.fileutil import copy_asset, copy_asset_file
@@ -16,7 +17,7 @@ from sphinx.util.fileutil import copy_asset, copy_asset_file
 
 class DummyTemplateLoader(BuiltinTemplateLoader):
     def __init__(self):
-        super().__init__()
+        super(DummyTemplateLoader, self).__init__()
         builder = mock.Mock()
         builder.config.templates_path = []
         builder.app.translater = None

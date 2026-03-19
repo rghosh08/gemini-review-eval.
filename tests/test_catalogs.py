@@ -1,10 +1,11 @@
+# -*- coding: utf-8 -*-
 """
     test_build_base
     ~~~~~~~~~~~~~~~
 
     Test the base build process.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 import shutil
@@ -17,19 +18,18 @@ from sphinx.testing.util import find_files
 @pytest.fixture
 def setup_test(app_params):
     srcdir = app_params.kwargs['srcdir']
-    src_locale_dir = srcdir / 'xx' / 'LC_MESSAGES'
-    dest_locale_dir = srcdir / 'locale'
+    locale_dir = srcdir / 'locale'
     # copy all catalogs into locale layout directory
-    for po in find_files(src_locale_dir, '.po'):
-        copy_po = (dest_locale_dir / 'en' / 'LC_MESSAGES' / po)
+    for po in find_files(srcdir, '.po'):
+        copy_po = (locale_dir / 'en' / 'LC_MESSAGES' / po)
         if not copy_po.parent.exists():
             copy_po.parent.makedirs()
-        shutil.copy(src_locale_dir / po, copy_po)
+        shutil.copy(srcdir / po, copy_po)
 
     yield
 
     # delete remnants left over after failed build
-    dest_locale_dir.rmtree(True)
+    locale_dir.rmtree(True)
     (srcdir / '_build').rmtree(True)
 
 
@@ -43,10 +43,10 @@ def test_compile_all_catalogs(app, status, warning):
 
     locale_dir = app.srcdir / 'locale'
     catalog_dir = locale_dir / app.config.language / 'LC_MESSAGES'
-    expect = {
+    expect = set([
         x.replace('.po', '.mo')
         for x in find_files(catalog_dir, '.po')
-    }
+    ])
     actual = set(find_files(catalog_dir, '.mo'))
     assert actual  # not empty
     assert actual == expect
@@ -67,7 +67,7 @@ def test_compile_specific_catalogs(app, status, warning):
     actual_on_boot = get_actual()  # sphinx.mo might be included
     app.builder.compile_specific_catalogs([app.srcdir / 'admonitions.txt'])
     actual = get_actual() - actual_on_boot
-    assert actual == {'admonitions.mo'}
+    assert actual == set(['admonitions.mo'])
 
 
 @pytest.mark.usefixtures('setup_test')
@@ -80,10 +80,10 @@ def test_compile_update_catalogs(app, status, warning):
 
     locale_dir = app.srcdir / 'locale'
     catalog_dir = locale_dir / app.config.language / 'LC_MESSAGES'
-    expect = {
+    expect = set([
         x.replace('.po', '.mo')
         for x in find_files(catalog_dir, '.po')
-    }
+    ])
     actual = set(find_files(catalog_dir, '.mo'))
     assert actual  # not empty
     assert actual == expect

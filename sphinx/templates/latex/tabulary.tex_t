@@ -1,6 +1,6 @@
 \begin{savenotes}\sphinxattablestart
 <% if table.align -%>
-  <%- if table.align in ('center', 'default') -%>
+  <%- if table.align == 'center' -%>
   \centering
   <%- elif table.align == 'left' -%>
   \raggedright

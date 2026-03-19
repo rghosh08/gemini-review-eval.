@@ -1,29 +1,31 @@
+# -*- coding: utf-8 -*-
 """
     sphinx.extension
     ~~~~~~~~~~~~~~~~
 
     Utilities for Sphinx extensions.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
-from typing import Any, Dict
-
-from sphinx.config import Config
 from sphinx.errors import VersionRequirementError
 from sphinx.locale import __
 from sphinx.util import logging
 
 if False:
     # For type annotation
-    from sphinx.application import Sphinx
+    from typing import Any, Dict  # NOQA
+    from sphinx.application import Sphinx  # NOQA
+    from sphinx.config import Config  # NOQA
+    from sphinx.util.typing import unicode  # NOQA
 
 logger = logging.getLogger(__name__)
 
 
 class Extension:
-    def __init__(self, name: str, module: Any, **kwargs: Any) -> None:
+    def __init__(self, name, module, **kwargs):
+        # type: (unicode, Any, Any) -> None
         self.name = name
         self.module = module
         self.metadata = kwargs
@@ -40,7 +42,8 @@ class Extension:
         self.parallel_write_safe = kwargs.pop('parallel_write_safe', True)
 
 
-def verify_needs_extensions(app: "Sphinx", config: Config) -> None:
+def verify_needs_extensions(app, config):
+    # type: (Sphinx, Config) -> None
     """Verify the required Sphinx extensions are loaded."""
     if config.needs_extensions is None:
         return
@@ -59,7 +62,8 @@ def verify_needs_extensions(app: "Sphinx", config: Config) -> None:
                                           (extname, reqversion, extension.version))
 
 
-def setup(app: "Sphinx") -> Dict[str, Any]:
+def setup(app):
+    # type: (Sphinx) -> Dict[unicode, Any]
     app.connect('config-inited', verify_needs_extensions)
 
     return {

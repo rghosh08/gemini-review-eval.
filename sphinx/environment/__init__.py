@@ -1,49 +1,46 @@
+# -*- coding: utf-8 -*-
 """
     sphinx.environment
     ~~~~~~~~~~~~~~~~~~
 
     Global creation environment.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
 import os
 import pickle
+import sys
 import warnings
 from collections import defaultdict
 from copy import copy
 from io import BytesIO
 from os import path
-from typing import Any, Callable, Dict, Generator, IO, Iterator, List, Set, Tuple, Union
-from typing import cast
-
-from docutils import nodes
-from docutils.nodes import Node
 
 from sphinx import addnodes
-from sphinx.config import Config
-from sphinx.deprecation import (
-    RemovedInSphinx30Warning, RemovedInSphinx40Warning, deprecated_alias
-)
-from sphinx.domains import Domain
+from sphinx.deprecation import RemovedInSphinx30Warning, RemovedInSphinx40Warning
 from sphinx.environment.adapters.toctree import TocTree
 from sphinx.errors import SphinxError, BuildEnvironmentError, DocumentError, ExtensionError
-from sphinx.events import EventManager
 from sphinx.locale import __
-from sphinx.project import Project
 from sphinx.transforms import SphinxTransformer
 from sphinx.util import DownloadFiles, FilenameUniqDict
 from sphinx.util import logging
 from sphinx.util.docutils import LoggingReporter
-from sphinx.util.i18n import CatalogRepository, docname_to_domain
+from sphinx.util.i18n import find_catalog_files
 from sphinx.util.nodes import is_translatable
+from sphinx.util.websupport import is_commentable
 
 if False:
     # For type annotation
-    from sphinx.application import Sphinx
-    from sphinx.builders import Builder
-
+    from typing import Any, Callable, Dict, IO, Iterator, List, Optional, Pattern, Set, Tuple, Type, Union, Generator  # NOQA
+    from docutils import nodes  # NOQA
+    from sphinx.application import Sphinx  # NOQA
+    from sphinx.builders import Builder  # NOQA
+    from sphinx.config import Config  # NOQA
+    from sphinx.domains import Domain  # NOQA
+    from sphinx.project import Project  # NOQA
+    from sphinx.util.typing import unicode  # NOQA
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +57,7 @@ default_settings = {
     'halt_level': 5,
     'file_insertion_enabled': True,
     'smartquotes_locales': [],
-}  # type: Dict[str, Any]
+}
 
 # This is increased every time an environment attribute is added
 # or changed to properly invalidate pickle files.
@@ -82,7 +79,13 @@ CONFIG_CHANGED_REASON = {
 versioning_conditions = {
     'none': False,
     'text': is_translatable,
-}  # type: Dict[str, Union[bool, Callable]]
+    'commentable': is_commentable,
+}  # type: Dict[unicode, Union[bool, Callable]]
+
+
+class NoUri(Exception):
+    """Raised by get_relative_uri if there is no URI available."""
+    pass
 
 
 class BuildEnvironment:
@@ -92,20 +95,19 @@ class BuildEnvironment:
     transformations to resolve links to them.
     """
 
-    domains = None  # type: Dict[str, Domain]
+    domains = None  # type: Dict[unicode, Domain]
 
     # --------- ENVIRONMENT INITIALIZATION -------------------------------------
 
-    def __init__(self, app: "Sphinx" = None):
-        self.app = None                  # type: Sphinx
-        self.doctreedir = None           # type: str
-        self.srcdir = None               # type: str
-        self.config = None               # type: Config
-        self.config_status = None        # type: int
-        self.config_status_extra = None  # type: str
-        self.events = None               # type: EventManager
-        self.project = None              # type: Project
-        self.version = None              # type: Dict[str, str]
+    def __init__(self, app=None):
+        # type: (Sphinx) -> None
+        self.app = None             # type: Sphinx
+        self.doctreedir = None      # type: unicode
+        self.srcdir = None          # type: unicode
+        self.config = None          # type: Config
+        self.config_status = None   # type: int
+        self.project = None         # type: Project
+        self.version = None         # type: Dict[unicode, unicode]
 
         # the method of doctree versioning; see set_versioning_method
         self.versioning_condition = None  # type: Union[bool, Callable]
@@ -121,55 +123,60 @@ class BuildEnvironment:
         # All "docnames" here are /-separated and relative and exclude
         # the source suffix.
 
-        self.all_docs = {}          # type: Dict[str, float]
+        self.all_docs = {}          # type: Dict[unicode, float]
                                     # docname -> mtime at the time of reading
                                     # contains all read docnames
-        self.dependencies = defaultdict(set)    # type: Dict[str, Set[str]]
+        self.dependencies = defaultdict(set)    # type: Dict[unicode, Set[unicode]]
                                     # docname -> set of dependent file
                                     # names, relative to documentation root
-        self.included = defaultdict(set)        # type: Dict[str, Set[str]]
+        self.included = defaultdict(set)        # type: Dict[unicode, Set[unicode]]
                                     # docname -> set of included file
                                     # docnames included from other documents
-        self.reread_always = set()  # type: Set[str]
+        self.reread_always = set()  # type: Set[unicode]
                                     # docnames to re-read unconditionally on
                                     # next build
 
         # File metadata
-        self.metadata = defaultdict(dict)       # type: Dict[str, Dict[str, Any]]
+        self.metadata = defaultdict(dict)       # type: Dict[unicode, Dict[unicode, Any]]
                                                 # docname -> dict of metadata items
 
         # TOC inventory
-        self.titles = {}            # type: Dict[str, nodes.title]
+        self.titles = {}            # type: Dict[unicode, nodes.title]
                                     # docname -> title node
-        self.longtitles = {}        # type: Dict[str, nodes.title]
+        self.longtitles = {}        # type: Dict[unicode, nodes.title]
                                     # docname -> title node; only different if
                                     # set differently with title directive
-        self.tocs = {}              # type: Dict[str, nodes.bullet_list]
+        self.tocs = {}              # type: Dict[unicode, nodes.Node]
                                     # docname -> table of contents nodetree
-        self.toc_num_entries = {}   # type: Dict[str, int]
+        self.toc_num_entries = {}   # type: Dict[unicode, int]
                                     # docname -> number of real entries
 
         # used to determine when to show the TOC
         # in a sidebar (don't show if it's only one item)
-        self.toc_secnumbers = {}    # type: Dict[str, Dict[str, Tuple[int, ...]]]
+        self.toc_secnumbers = {}    # type: Dict[unicode, Dict[unicode, Tuple[int, ...]]]
                                     # docname -> dict of sectionid -> number
-        self.toc_fignumbers = {}    # type: Dict[str, Dict[str, Dict[str, Tuple[int, ...]]]]
+        self.toc_fignumbers = {}    # type: Dict[unicode, Dict[unicode, Dict[unicode, Tuple[int, ...]]]]  # NOQA
                                     # docname -> dict of figtype ->
                                     # dict of figureid -> number
 
-        self.toctree_includes = {}  # type: Dict[str, List[str]]
+        self.toctree_includes = {}  # type: Dict[unicode, List[unicode]]
                                     # docname -> list of toctree includefiles
-        self.files_to_rebuild = {}  # type: Dict[str, Set[str]]
+        self.files_to_rebuild = {}  # type: Dict[unicode, Set[unicode]]
                                     # docname -> set of files
                                     # (containing its TOCs) to rebuild too
-        self.glob_toctrees = set()  # type: Set[str]
+        self.glob_toctrees = set()  # type: Set[unicode]
                                     # docnames that have :glob: toctrees
-        self.numbered_toctrees = set()  # type: Set[str]
+        self.numbered_toctrees = set()  # type: Set[unicode]
                                         # docnames that have :numbered: toctrees
 
         # domain-specific inventories, here to be pickled
-        self.domaindata = {}        # type: Dict[str, Dict]
+        self.domaindata = {}        # type: Dict[unicode, Dict]
                                     # domainname -> domain-specific dict
+
+        # Other inventories
+        self.indexentries = {}      # type: Dict[unicode, List[Tuple[unicode, unicode, unicode, unicode, unicode]]]  # NOQA
+                                    # docname -> list of
+                                    # (type, unicode, target, aliasname)
 
         # these map absolute path -> (docnames, unique filename)
         self.images = FilenameUniqDict()    # type: FilenameUniqDict
@@ -177,29 +184,32 @@ class BuildEnvironment:
                                             # filename -> (set of docnames, destination)
 
         # the original URI for images
-        self.original_image_uri = {}  # type: Dict[str, str]
+        self.original_image_uri = {}  # type: Dict[unicode, unicode]
 
         # temporary data storage while reading a document
-        self.temp_data = {}         # type: Dict[str, Any]
+        self.temp_data = {}         # type: Dict[unicode, Any]
         # context for cross-references (e.g. current module or class)
         # this is similar to temp_data, but will for example be copied to
         # attributes of "any" cross references
-        self.ref_context = {}       # type: Dict[str, Any]
+        self.ref_context = {}       # type: Dict[unicode, Any]
 
         # set up environment
         if app:
             self.setup(app)
 
-    def __getstate__(self) -> Dict:
+    def __getstate__(self):
+        # type: () -> Dict
         """Obtains serializable data for pickling."""
         __dict__ = self.__dict__.copy()
-        __dict__.update(app=None, domains={}, events=None)  # clear unpickable attributes
+        __dict__.update(app=None, domains={})  # clear unpickable attributes
         return __dict__
 
-    def __setstate__(self, state: Dict) -> None:
+    def __setstate__(self, state):
+        # type: (Dict) -> None
         self.__dict__.update(state)
 
-    def setup(self, app: "Sphinx") -> None:
+    def setup(self, app):
+        # type: (Sphinx) -> None
         """Set up BuildEnvironment object."""
         if self.version and self.version != app.registry.get_envversion(app):
             raise BuildEnvironmentError(__('build environment version not current'))
@@ -211,7 +221,6 @@ class BuildEnvironment:
 
         self.app = app
         self.doctreedir = app.doctreedir
-        self.events = app.events
         self.srcdir = app.srcdir
         self.project = app.project
         self.version = app.registry.get_envversion(app)
@@ -227,33 +236,29 @@ class BuildEnvironment:
         # initialie settings
         self._update_settings(app.config)
 
-    def _update_config(self, config: Config) -> None:
+    def _update_config(self, config):
+        # type: (Config) -> None
         """Update configurations by new one."""
         self.config_status = CONFIG_OK
-        self.config_status_extra = ''
         if self.config is None:
             self.config_status = CONFIG_NEW
-        elif self.config.extensions != config.extensions:
-            self.config_status = CONFIG_EXTENSIONS_CHANGED
-            extensions = sorted(
-                set(self.config.extensions) ^ set(config.extensions))
-            if len(extensions) == 1:
-                extension = extensions[0]
-            else:
-                extension = '%d' % (len(extensions),)
-            self.config_status_extra = ' (%r)' % (extension,)
         else:
             # check if a config value was changed that affects how
             # doctrees are read
             for item in config.filter('env'):
                 if self.config[item.name] != item.value:
                     self.config_status = CONFIG_CHANGED
-                    self.config_status_extra = ' (%r)' % (item.name,)
                     break
+
+            # this value is not covered by the above loop because it is handled
+            # specially by the config class
+            if self.config.extensions != config.extensions:
+                self.config_status = CONFIG_EXTENSIONS_CHANGED
 
         self.config = config
 
-    def _update_settings(self, config: Config) -> None:
+    def _update_settings(self, config):
+        # type: (Config) -> None
         """Update settings by new config."""
         self.settings['input_encoding'] = config.source_encoding
         self.settings['trim_footnote_reference_space'] = config.trim_footnote_reference_space
@@ -262,7 +267,8 @@ class BuildEnvironment:
         # Allow to disable by 3rd party extension (workaround)
         self.settings.setdefault('smart_quotes', True)
 
-    def set_versioning_method(self, method: Union[str, Callable], compare: bool) -> None:
+    def set_versioning_method(self, method, compare):
+        # type: (unicode, bool) -> None
         """This sets the doctree versioning method for this environment.
 
         Versioning methods are a builder property; only builders with the same
@@ -270,14 +276,9 @@ class BuildEnvironment:
         raise an exception if the user tries to use an environment with an
         incompatible versioning method.
         """
-        condition = None  # type: Union[bool, Callable]
-        if callable(method):
-            condition = method
-        else:
-            if method not in versioning_conditions:
-                raise ValueError('invalid versioning method: %r' % method)
-            condition = versioning_conditions[method]
-
+        if method not in versioning_conditions:
+            raise ValueError('invalid versioning method: %r' % method)
+        condition = versioning_conditions[method]
         if self.versioning_condition not in (None, condition):
             raise SphinxError(__('This environment is incompatible with the '
                                  'selected builder, please choose another '
@@ -285,7 +286,8 @@ class BuildEnvironment:
         self.versioning_condition = condition
         self.versioning_compare = compare
 
-    def clear_doc(self, docname: str) -> None:
+    def clear_doc(self, docname):
+        # type: (unicode) -> None
         """Remove all traces of a source file in the inventory."""
         if docname in self.all_docs:
             self.all_docs.pop(docname, None)
@@ -295,8 +297,8 @@ class BuildEnvironment:
         for domain in self.domains.values():
             domain.clear_doc(docname)
 
-    def merge_info_from(self, docnames: List[str], other: "BuildEnvironment",
-                        app: "Sphinx") -> None:
+    def merge_info_from(self, docnames, other, app):
+        # type: (List[unicode], BuildEnvironment, Sphinx) -> None
         """Merge global information gathered about *docnames* while reading them
         from the *other* environment.
 
@@ -309,18 +311,24 @@ class BuildEnvironment:
             if docname in other.reread_always:
                 self.reread_always.add(docname)
 
+        for version, changes in other.versionchanges.items():
+            self.versionchanges.setdefault(version, []).extend(
+                change for change in changes if change[1] in docnames)
+
         for domainname, domain in self.domains.items():
             domain.merge_domaindata(docnames, other.domaindata[domainname])
-        self.events.emit('env-merge-info', self, docnames, other)
+        app.emit('env-merge-info', self, docnames, other)
 
-    def path2doc(self, filename: str) -> str:
+    def path2doc(self, filename):
+        # type: (unicode) -> Optional[unicode]
         """Return the docname for the filename if the file is document.
 
         *filename* should be absolute or relative to the source directory.
         """
         return self.project.path2doc(filename)
 
-    def doc2path(self, docname: str, base: Union[bool, str] = True, suffix: str = None) -> str:
+    def doc2path(self, docname, base=True, suffix=None):
+        # type: (unicode, Union[bool, unicode], unicode) -> unicode
         """Return the filename for the document name.
 
         If *base* is True, return absolute path under self.srcdir.
@@ -343,7 +351,8 @@ class BuildEnvironment:
             pathname = path.join(base, pathname)  # type: ignore
         return pathname
 
-    def relfn2path(self, filename: str, docname: str = None) -> Tuple[str, str]:
+    def relfn2path(self, filename, docname=None):
+        # type: (unicode, unicode) -> Tuple[unicode, unicode]
         """Return paths to a file referenced from a document, relative to
         documentation root and absolute.
 
@@ -357,16 +366,24 @@ class BuildEnvironment:
             docdir = path.dirname(self.doc2path(docname or self.docname,
                                                 base=None))
             rel_fn = path.join(docdir, filename)
-        # the path.abspath() might seem redundant, but otherwise artifacts
-        # such as ".." will remain in the path
-        return rel_fn, path.abspath(path.join(self.srcdir, rel_fn))
+        try:
+            # the path.abspath() might seem redundant, but otherwise artifacts
+            # such as ".." will remain in the path
+            return rel_fn, path.abspath(path.join(self.srcdir, rel_fn))
+        except UnicodeDecodeError:
+            # the source directory is a bytestring with non-ASCII characters;
+            # let's try to encode the rel_fn in the file system encoding
+            enc_rel_fn = rel_fn.encode(sys.getfilesystemencoding())
+            return rel_fn, path.abspath(path.join(self.srcdir, enc_rel_fn))
 
     @property
-    def found_docs(self) -> Set[str]:
+    def found_docs(self):
+        # type: () -> Set[unicode]
         """contains all existing docnames."""
         return self.project.docnames
 
-    def find_files(self, config: Config, builder: "Builder") -> None:
+    def find_files(self, config, builder):
+        # type: (Config, Builder) -> None
         """Find all source files in the source dir and put them in
         self.found_docs.
         """
@@ -384,23 +401,26 @@ class BuildEnvironment:
             # move i18n process into the writing phase, and remove these lines.
             if builder.use_message_catalog:
                 # add catalog mo file dependency
-                repo = CatalogRepository(self.srcdir, self.config.locale_dirs,
-                                         self.config.language, self.config.source_encoding)
                 for docname in self.found_docs:
-                    domain = docname_to_domain(docname, self.config.gettext_compact)
-                    for catalog in repo.catalogs:
-                        if catalog.domain == domain:
-                            self.dependencies[docname].add(catalog.mo_path)
-        except OSError as exc:
+                    catalog_files = find_catalog_files(
+                        docname,
+                        self.srcdir,
+                        self.config.locale_dirs,
+                        self.config.language,
+                        self.config.gettext_compact)
+                    for filename in catalog_files:
+                        self.dependencies[docname].add(filename)
+        except EnvironmentError as exc:
             raise DocumentError(__('Failed to scan documents in %s: %r') % (self.srcdir, exc))
 
-    def get_outdated_files(self, config_changed: bool) -> Tuple[Set[str], Set[str], Set[str]]:
+    def get_outdated_files(self, config_changed):
+        # type: (bool) -> Tuple[Set[unicode], Set[unicode], Set[unicode]]
         """Return (added, changed, removed) sets."""
         # clear all files no longer present
         removed = set(self.all_docs) - self.found_docs
 
-        added = set()  # type: Set[str]
-        changed = set()  # type: Set[str]
+        added = set()  # type: Set[unicode]
+        changed = set()  # type: Set[unicode]
 
         if config_changed:
             # config values affect e.g. substitutions
@@ -437,16 +457,17 @@ class BuildEnvironment:
                         if depmtime > mtime:
                             changed.add(docname)
                             break
-                    except OSError:
+                    except EnvironmentError:
                         # give it another chance
                         changed.add(docname)
                         break
 
         return added, changed, removed
 
-    def check_dependents(self, app: "Sphinx", already: Set[str]) -> Generator[str, None, None]:
-        to_rewrite = []  # type: List[str]
-        for docnames in self.events.emit('env-get-updated', self):
+    def check_dependents(self, app, already):
+        # type: (Sphinx, Set[unicode]) -> Iterator[unicode]
+        to_rewrite = []  # type: List[unicode]
+        for docnames in app.emit('env-get-updated', self):
             to_rewrite.extend(docnames)
         for docname in set(to_rewrite):
             if docname not in already:
@@ -454,7 +475,8 @@ class BuildEnvironment:
 
     # --------- SINGLE FILE READING --------------------------------------------
 
-    def prepare_settings(self, docname: str) -> None:
+    def prepare_settings(self, docname):
+        # type: (unicode) -> None
         """Prepare to set up environment for reading."""
         self.temp_data['docname'] = docname
         # defaults to the global default, but can be re-set in a document
@@ -465,11 +487,13 @@ class BuildEnvironment:
     # utilities to use while reading a document
 
     @property
-    def docname(self) -> str:
+    def docname(self):
+        # type: () -> unicode
         """Returns the docname of the document currently being parsed."""
         return self.temp_data['docname']
 
-    def new_serialno(self, category: str = '') -> int:
+    def new_serialno(self, category=''):
+        # type: (unicode) -> int
         """Return a serial number, e.g. for index entry targets.
 
         The number is guaranteed to be unique in the current document.
@@ -479,7 +503,8 @@ class BuildEnvironment:
         self.temp_data[key] = cur + 1
         return cur
 
-    def note_dependency(self, filename: str) -> None:
+    def note_dependency(self, filename):
+        # type: (unicode) -> None
         """Add *filename* as a dependency of the current document.
 
         This means that the document will be rebuilt if this file changes.
@@ -488,7 +513,8 @@ class BuildEnvironment:
         """
         self.dependencies[self.docname].add(filename)
 
-    def note_included(self, filename: str) -> None:
+    def note_included(self, filename):
+        # type: (unicode) -> None
         """Add *filename* as a included from other document.
 
         This means the document is not orphaned.
@@ -497,13 +523,15 @@ class BuildEnvironment:
         """
         self.included[self.docname].add(self.path2doc(filename))
 
-    def note_reread(self) -> None:
+    def note_reread(self):
+        # type: () -> None
         """Add the current document to the list of documents that will
         automatically be re-read at the next build.
         """
         self.reread_always.add(self.docname)
 
-    def get_domain(self, domainname: str) -> Domain:
+    def get_domain(self, domainname):
+        # type: (unicode) -> Domain
         """Return the domain instance with the specified name.
 
         Raises an ExtensionError if the domain is not registered.
@@ -515,7 +543,8 @@ class BuildEnvironment:
 
     # --------- RESOLVING REFERENCES AND TOCTREES ------------------------------
 
-    def get_doctree(self, docname: str) -> nodes.document:
+    def get_doctree(self, docname):
+        # type: (unicode) -> nodes.document
         """Read the doctree for a file from the pickle and return it."""
         filename = path.join(self.doctreedir, docname + '.doctree')
         with open(filename, 'rb') as f:
@@ -524,9 +553,9 @@ class BuildEnvironment:
         doctree.reporter = LoggingReporter(self.doc2path(docname))
         return doctree
 
-    def get_and_resolve_doctree(self, docname: str, builder: "Builder",
-                                doctree: nodes.document = None, prune_toctrees: bool = True,
-                                includehidden: bool = False) -> nodes.document:
+    def get_and_resolve_doctree(self, docname, builder, doctree=None,
+                                prune_toctrees=True, includehidden=False):
+        # type: (unicode, Builder, nodes.Node, bool, bool) -> nodes.document
         """Read the doctree from the pickle, resolve cross-references and
         toctrees and return it.
         """
@@ -548,9 +577,9 @@ class BuildEnvironment:
 
         return doctree
 
-    def resolve_toctree(self, docname: str, builder: "Builder", toctree: addnodes.toctree,
-                        prune: bool = True, maxdepth: int = 0, titles_only: bool = False,
-                        collapse: bool = False, includehidden: bool = False) -> Node:
+    def resolve_toctree(self, docname, builder, toctree, prune=True, maxdepth=0,
+                        titles_only=False, collapse=False, includehidden=False):
+        # type: (unicode, Builder, addnodes.toctree, bool, int, bool, bool, bool) -> nodes.Node
         """Resolve a *toctree* node into individual bullet lists with titles
         as items, returning None (if no containing titles are found) or
         a new node.
@@ -566,11 +595,12 @@ class BuildEnvironment:
                                      maxdepth, titles_only, collapse,
                                      includehidden)
 
-    def resolve_references(self, doctree: nodes.document, fromdocname: str,
-                           builder: "Builder") -> None:
+    def resolve_references(self, doctree, fromdocname, builder):
+        # type: (nodes.Node, unicode, Builder) -> None
         self.apply_post_transforms(doctree, fromdocname)
 
-    def apply_post_transforms(self, doctree: nodes.document, docname: str) -> None:
+    def apply_post_transforms(self, doctree, docname):
+        # type: (nodes.Node, unicode) -> None
         """Apply all post-transforms."""
         try:
             # set env.docname during applying post-transforms
@@ -585,12 +615,14 @@ class BuildEnvironment:
             self.temp_data = backup
 
         # allow custom references to be resolved
-        self.events.emit('doctree-resolved', doctree, docname)
+        self.app.emit('doctree-resolved', doctree, docname)
 
-    def collect_relations(self) -> Dict[str, List[str]]:
+    def collect_relations(self):
+        # type: () -> Dict[unicode, List[unicode]]
         traversed = set()
 
-        def traverse_toctree(parent: str, docname: str) -> Iterator[Tuple[str, str]]:
+        def traverse_toctree(parent, docname):
+            # type: (unicode, unicode) -> Iterator[Tuple[unicode, unicode]]
             if parent == docname:
                 logger.warning(__('self referenced toctree found. Ignored.'), location=docname)
                 return
@@ -619,7 +651,8 @@ class BuildEnvironment:
 
         return relations
 
-    def check_consistency(self) -> None:
+    def check_consistency(self):
+        # type: () -> None
         """Do consistency checks."""
         included = set().union(*self.included.values())  # type: ignore
         for docname in sorted(self.all_docs):
@@ -638,45 +671,52 @@ class BuildEnvironment:
         # call check-consistency for all extensions
         for domain in self.domains.values():
             domain.check_consistency()
-        self.events.emit('env-check-consistency', self)
+        self.app.emit('env-check-consistency', self)
 
     # --------- METHODS FOR COMPATIBILITY --------------------------------------
 
-    def update(self, config: Config, srcdir: str, doctreedir: str) -> List[str]:
+    def update(self, config, srcdir, doctreedir):
+        # type: (Config, unicode, unicode) -> List[unicode]
         warnings.warn('env.update() is deprecated. Please use builder.read() instead.',
                       RemovedInSphinx30Warning, stacklevel=2)
         return self.app.builder.read()
 
-    def _read_serial(self, docnames: List[str], app: "Sphinx") -> None:
+    def _read_serial(self, docnames, app):
+        # type: (List[unicode], Sphinx) -> None
         warnings.warn('env._read_serial() is deprecated. Please use builder.read() instead.',
                       RemovedInSphinx30Warning, stacklevel=2)
         return self.app.builder._read_serial(docnames)
 
-    def _read_parallel(self, docnames: List[str], app: "Sphinx", nproc: int) -> None:
+    def _read_parallel(self, docnames, app, nproc):
+        # type: (List[unicode], Sphinx, int) -> None
         warnings.warn('env._read_parallel() is deprecated. Please use builder.read() instead.',
                       RemovedInSphinx30Warning, stacklevel=2)
         return self.app.builder._read_parallel(docnames, nproc)
 
-    def read_doc(self, docname: str, app: "Sphinx" = None) -> None:
+    def read_doc(self, docname, app=None):
+        # type: (unicode, Sphinx) -> None
         warnings.warn('env.read_doc() is deprecated. Please use builder.read_doc() instead.',
                       RemovedInSphinx30Warning, stacklevel=2)
         self.app.builder.read_doc(docname)
 
-    def write_doctree(self, docname: str, doctree: nodes.document) -> None:
+    def write_doctree(self, docname, doctree):
+        # type: (unicode, nodes.Node) -> None
         warnings.warn('env.write_doctree() is deprecated. '
                       'Please use builder.write_doctree() instead.',
                       RemovedInSphinx30Warning, stacklevel=2)
         self.app.builder.write_doctree(docname, doctree)
 
     @property
-    def _nitpick_ignore(self) -> List[str]:
+    def _nitpick_ignore(self):
+        # type: () -> List[unicode]
         warnings.warn('env._nitpick_ignore is deprecated. '
                       'Please use config.nitpick_ignore instead.',
                       RemovedInSphinx30Warning, stacklevel=2)
         return self.config.nitpick_ignore
 
     @staticmethod
-    def load(f: IO, app: "Sphinx" = None) -> "BuildEnvironment":
+    def load(f, app=None):
+        # type: (IO, Sphinx) -> BuildEnvironment
         warnings.warn('BuildEnvironment.load() is deprecated. '
                       'Please use pickle.load() instead.',
                       RemovedInSphinx30Warning, stacklevel=2)
@@ -685,14 +725,15 @@ class BuildEnvironment:
         except Exception as exc:
             # This can happen for example when the pickle is from a
             # different version of Sphinx.
-            raise OSError(exc)
+            raise IOError(exc)
         if app:
             env.app = app
             env.config.values = app.config.values
         return env
 
     @classmethod
-    def loads(cls, string: bytes, app: "Sphinx" = None) -> "BuildEnvironment":
+    def loads(cls, string, app=None):
+        # type: (bytes, Sphinx) -> BuildEnvironment
         warnings.warn('BuildEnvironment.loads() is deprecated. '
                       'Please use pickle.loads() instead.',
                       RemovedInSphinx30Warning, stacklevel=2)
@@ -700,7 +741,8 @@ class BuildEnvironment:
         return cls.load(io, app)
 
     @classmethod
-    def frompickle(cls, filename: str, app: "Sphinx") -> "BuildEnvironment":
+    def frompickle(cls, filename, app):
+        # type: (unicode, Sphinx) -> BuildEnvironment
         warnings.warn('BuildEnvironment.frompickle() is deprecated. '
                       'Please use pickle.load() instead.',
                       RemovedInSphinx30Warning, stacklevel=2)
@@ -708,14 +750,16 @@ class BuildEnvironment:
             return cls.load(f, app)
 
     @staticmethod
-    def dump(env: "BuildEnvironment", f: IO) -> None:
+    def dump(env, f):
+        # type: (BuildEnvironment, IO) -> None
         warnings.warn('BuildEnvironment.dump() is deprecated. '
                       'Please use pickle.dump() instead.',
                       RemovedInSphinx30Warning, stacklevel=2)
         pickle.dump(env, f, pickle.HIGHEST_PROTOCOL)
 
     @classmethod
-    def dumps(cls, env: "BuildEnvironment") -> bytes:
+    def dumps(cls, env):
+        # type: (BuildEnvironment) -> unicode
         warnings.warn('BuildEnvironment.dumps() is deprecated. '
                       'Please use pickle.dumps() instead.',
                       RemovedInSphinx30Warning, stacklevel=2)
@@ -723,7 +767,8 @@ class BuildEnvironment:
         cls.dump(env, io)
         return io.getvalue()
 
-    def topickle(self, filename: str) -> None:
+    def topickle(self, filename):
+        # type: (unicode) -> None
         warnings.warn('env.topickle() is deprecated. '
                       'Please use pickle.dump() instead.',
                       RemovedInSphinx30Warning, stacklevel=2)
@@ -731,14 +776,15 @@ class BuildEnvironment:
             self.dump(self, f)
 
     @property
-    def versionchanges(self) -> Dict[str, List[Tuple[str, str, int, str, str, str]]]:
+    def versionchanges(self):
+        # type: () -> Dict[unicode, List[Tuple[unicode, unicode, int, unicode, unicode, unicode]]]  # NOQA
         warnings.warn('env.versionchanges() is deprecated. '
                       'Please use ChangeSetDomain instead.',
                       RemovedInSphinx30Warning, stacklevel=2)
         return self.domaindata['changeset']['changes']
 
-    def note_versionchange(self, type: str, version: str,
-                           node: addnodes.versionmodified, lineno: int) -> None:
+    def note_versionchange(self, type, version, node, lineno):
+        # type: (unicode, unicode, nodes.Node, int) -> None
         warnings.warn('env.note_versionchange() is deprecated. '
                       'Please use ChangeSetDomain.note_changeset() instead.',
                       RemovedInSphinx30Warning, stacklevel=2)
@@ -746,21 +792,3 @@ class BuildEnvironment:
         node['version'] = version
         node.line = lineno
         self.get_domain('changeset').note_changeset(node)  # type: ignore
-
-    @property
-    def indexentries(self) -> Dict[str, List[Tuple[str, str, str, str, str]]]:
-        warnings.warn('env.indexentries() is deprecated. Please use IndexDomain instead.',
-                      RemovedInSphinx40Warning, stacklevel=2)
-        from sphinx.domains.index import IndexDomain
-        domain = cast(IndexDomain, self.get_domain('index'))
-        return domain.entries
-
-
-from sphinx.errors import NoUri  # NOQA
-
-
-deprecated_alias('sphinx.environment',
-                 {
-                     'NoUri': NoUri,
-                 },
-                 RemovedInSphinx30Warning)

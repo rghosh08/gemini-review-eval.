@@ -1,53 +1,63 @@
+# -*- coding: utf-8 -*-
 """
     sphinx.writers.xml
     ~~~~~~~~~~~~~~~~~~
 
     Docutils-native XML and pseudo-XML writers.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
-from typing import Any
-
+from docutils import writers
 from docutils.writers.docutils_xml import Writer as BaseXMLWriter
 
-from sphinx.builders import Builder
+if False:
+    # For type annotation
+    from typing import Any, Tuple  # NOQA
+    from sphinx.builders import Builder  # NOQA
+    from sphinx.util.typing import unicode  # NOQA
 
 
 class XMLWriter(BaseXMLWriter):
-    def __init__(self, builder: Builder) -> None:
-        super().__init__()
+
+    def __init__(self, builder):
+        # type: (Builder) -> None
+        super(XMLWriter, self).__init__()
         self.builder = builder
         self.translator_class = self.builder.get_translator_class()
 
-    def translate(self, *args: Any, **kwargs: Any) -> None:
+    def translate(self, *args, **kwargs):
+        # type: (Any, Any) -> None
         self.document.settings.newlines = \
             self.document.settings.indents = \
             self.builder.env.config.xml_pretty
         self.document.settings.xml_declaration = True
         self.document.settings.doctype_declaration = True
-        return super().translate()
+        return super(XMLWriter, self).translate()
 
 
-class PseudoXMLWriter(BaseXMLWriter):
+class PseudoXMLWriter(writers.Writer):
 
     supported = ('pprint', 'pformat', 'pseudoxml')
     """Formats this writer supports."""
 
     config_section = 'pseudoxml writer'
-    config_section_dependencies = ('writers',)
+    config_section_dependencies = ('writers',)  # type: Tuple[unicode]
 
     output = None
     """Final translated form of `document`."""
 
-    def __init__(self, builder: Builder) -> None:
-        super().__init__()
+    def __init__(self, builder):
+        # type: (Builder) -> None
+        super(PseudoXMLWriter, self).__init__()
         self.builder = builder
 
-    def translate(self) -> None:
+    def translate(self):
+        # type: () -> None
         self.output = self.document.pformat()
 
-    def supports(self, format: str) -> bool:
+    def supports(self, format):
+        # type: (unicode) -> bool
         """This writer supports all format-specific elements."""
         return True

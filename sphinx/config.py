@@ -1,10 +1,11 @@
+# -*- coding: utf-8 -*-
 """
     sphinx.config
     ~~~~~~~~~~~~~
 
     Build configuration file handling.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
@@ -14,9 +15,9 @@ import types
 import warnings
 from collections import OrderedDict
 from os import path, getenv
-from typing import (
-    Any, Callable, Dict, Generator, Iterator, List, NamedTuple, Set, Tuple, Union
-)
+from typing import Any, NamedTuple, Union
+
+from six import text_type, integer_types
 
 from sphinx.deprecation import RemovedInSphinx30Warning, RemovedInSphinx40Warning
 from sphinx.errors import ConfigError, ExtensionError
@@ -24,14 +25,15 @@ from sphinx.locale import _, __
 from sphinx.util import logging
 from sphinx.util.i18n import format_date
 from sphinx.util.osutil import cd
-from sphinx.util.pycompat import execfile_
-from sphinx.util.tags import Tags
-from sphinx.util.typing import NoneType
+from sphinx.util.pycompat import execfile_, NoneType
 
 if False:
     # For type annotation
-    from sphinx.application import Sphinx
-    from sphinx.environment import BuildEnvironment
+    from typing import Any, Callable, Dict, Generator, Iterator, List, Set, Tuple, Union  # NOQA
+    from sphinx.application import Sphinx  # NOQA
+    from sphinx.environment import BuildEnvironment  # NOQA
+    from sphinx.util.tags import Tags  # NOQA
+    from sphinx.util.typing import unicode  # NOQA
 
 logger = logging.getLogger(__name__)
 
@@ -41,10 +43,11 @@ copyright_year_re = re.compile(r'^((\d{4}-)?)(\d{4})(?=[ ,])')
 
 ConfigValue = NamedTuple('ConfigValue', [('name', str),
                                          ('value', Any),
-                                         ('rebuild', Union[bool, str])])
+                                         ('rebuild', Union[bool, text_type])])
 
 
-def is_serializable(obj: Any) -> bool:
+def is_serializable(obj):
+    # type: (Any) -> bool
     """Check if object is serializable or not."""
     if isinstance(obj, UNSERIALIZABLE_TYPES):
         return False
@@ -64,18 +67,19 @@ class ENUM:
     Example:
         app.add_config_value('latex_show_urls', 'no', None, ENUM('no', 'footnote', 'inline'))
     """
-    def __init__(self, *candidates: str) -> None:
+    def __init__(self, *candidates):
+        # type: (unicode) -> None
         self.candidates = candidates
 
-    def match(self, value: Union[str, List, Tuple]) -> bool:
+    def match(self, value):
+        # type: (Union[unicode,List,Tuple]) -> bool
         if isinstance(value, (list, tuple)):
             return all(item in self.candidates for item in value)
         else:
             return value in self.candidates
 
 
-# RemovedInSphinx40Warning
-string_classes = [str]  # type: List
+string_classes = [text_type]  # type: List
 
 
 class Config:
@@ -104,35 +108,35 @@ class Config:
         'release': ('', 'env', []),
         'today': ('', 'env', []),
         # the real default is locale-dependent
-        'today_fmt': (None, 'env', [str]),
+        'today_fmt': (None, 'env', string_classes),
 
-        'language': (None, 'env', [str]),
+        'language': (None, 'env', string_classes),
         'locale_dirs': (['locales'], 'env', []),
-        'figure_language_filename': ('{root}.{language}{ext}', 'env', [str]),
+        'figure_language_filename': (u'{root}.{language}{ext}', 'env', [str]),
 
         'master_doc': ('index', 'env', []),
         'source_suffix': ({'.rst': 'restructuredtext'}, 'env', Any),
         'source_encoding': ('utf-8-sig', 'env', []),
         'source_parsers': ({}, 'env', []),
         'exclude_patterns': ([], 'env', []),
-        'default_role': (None, 'env', [str]),
+        'default_role': (None, 'env', string_classes),
         'add_function_parentheses': (True, 'env', []),
         'add_module_names': (True, 'env', []),
         'trim_footnote_reference_space': (False, 'env', []),
         'show_authors': (False, 'env', []),
-        'pygments_style': (None, 'html', [str]),
+        'pygments_style': (None, 'html', string_classes),
         'highlight_language': ('default', 'env', []),
         'highlight_options': ({}, 'env', []),
         'templates_path': ([], 'html', []),
-        'template_bridge': (None, 'html', [str]),
+        'template_bridge': (None, 'html', string_classes),
         'keep_warnings': (False, 'env', []),
         'suppress_warnings': ([], 'env', []),
         'modindex_common_prefix': ([], 'html', []),
-        'rst_epilog': (None, 'env', [str]),
-        'rst_prolog': (None, 'env', [str]),
+        'rst_epilog': (None, 'env', string_classes),
+        'rst_prolog': (None, 'env', string_classes),
         'trim_doctest_flags': (True, 'env', []),
         'primary_domain': ('py', 'env', [NoneType]),   # type: ignore
-        'needs_sphinx': (None, None, [str]),
+        'needs_sphinx': (None, None, string_classes),
         'needs_extensions': ({}, None, []),
         'manpages_url': (None, 'env', []),
         'nitpicky': (False, None, []),
@@ -142,19 +146,19 @@ class Config:
         'numfig_format': ({}, 'env', []),  # will be initialized in init_numfig_format()
 
         'math_number_all': (False, 'env', []),
-        'math_eqref_format': (None, 'env', [str]),
+        'math_eqref_format': (None, 'env', string_classes),
         'math_numfig': (True, 'env', []),
         'tls_verify': (True, 'env', []),
         'tls_cacerts': (None, 'env', []),
-        'user_agent': (None, 'env', [str]),
         'smartquotes': (True, 'env', []),
         'smartquotes_action': ('qDe', 'env', []),
         'smartquotes_excludes': ({'languages': ['ja'],
                                   'builders': ['man', 'text']},
                                  'env', []),
-    }  # type: Dict[str, Tuple]
+    }  # type: Dict[unicode, Tuple]
 
-    def __init__(self, *args: Any) -> None:
+    def __init__(self, *args):
+        # type: (Any) -> None
         if len(args) == 4:
             # old style arguments: (dirname, filename, overrides, tags)
             warnings.warn('The argument of Config() class has been changed. '
@@ -162,7 +166,7 @@ class Config:
                           RemovedInSphinx30Warning, stacklevel=2)
             dirname, filename, overrides, tags = args
             if dirname is None:
-                config = {}  # type: Dict[str, Any]
+                config = {}  # type: Dict[unicode, Any]
             else:
                 config = eval_config_file(path.join(dirname, filename), tags)
         else:
@@ -174,55 +178,53 @@ class Config:
             else:
                 config, overrides = args[:2]
 
-        self.overrides = dict(overrides)
+        self.overrides = overrides
         self.values = Config.config_values.copy()
         self._raw_config = config
         self.setup = config.get('setup', None)  # type: Callable
 
-        if 'extensions' in self.overrides:
-            if isinstance(self.overrides['extensions'], str):
-                config['extensions'] = self.overrides.pop('extensions').split(',')
+        if 'extensions' in overrides:
+            if isinstance(overrides['extensions'], str):
+                config['extensions'] = overrides.pop('extensions').split(',')
             else:
-                config['extensions'] = self.overrides.pop('extensions')
-        self.extensions = config.get('extensions', [])  # type: List[str]
+                config['extensions'] = overrides.pop('extensions')
+        self.extensions = config.get('extensions', [])  # type: List[unicode]
 
     @classmethod
-    def read(cls, confdir: str, overrides: Dict = None, tags: Tags = None) -> "Config":
+    def read(cls, confdir, overrides=None, tags=None):
+        # type: (unicode, Dict, Tags) -> Config
         """Create a Config object from configuration file."""
         filename = path.join(confdir, CONFIG_FILENAME)
         namespace = eval_config_file(filename, tags)
         return cls(namespace, overrides or {})
 
-    def check_types(self) -> None:
+    def check_types(self):
+        # type: () -> None
         warnings.warn('Config.check_types() is deprecated. Use check_confval_types() instead.',
                       RemovedInSphinx30Warning, stacklevel=2)
         check_confval_types(None, self)
 
-    def check_unicode(self) -> None:
+    def check_unicode(self):
+        # type: () -> None
         warnings.warn('Config.check_unicode() is deprecated. Use check_unicode() instead.',
                       RemovedInSphinx30Warning, stacklevel=2)
         check_unicode(self)
 
-    def convert_overrides(self, name: str, value: Any) -> Any:
+    def convert_overrides(self, name, value):
+        # type: (unicode, Any) -> Any
         if not isinstance(value, str):
             return value
         else:
             defvalue = self.values[name][0]
             if self.values[name][2] == Any:
                 return value
-            elif type(defvalue) is bool or self.values[name][2] == [bool]:
-                if value == '0':
-                    # given falsy string from command line option
-                    return False
-                else:
-                    return bool(value)
             elif isinstance(defvalue, dict):
                 raise ValueError(__('cannot override dictionary config setting %r, '
                                     'ignoring (use %r to set individual elements)') %
                                  (name, name + '.key=value'))
             elif isinstance(defvalue, list):
                 return value.split(',')
-            elif isinstance(defvalue, int):
+            elif isinstance(defvalue, integer_types):
                 try:
                     return int(value)
                 except ValueError:
@@ -236,7 +238,8 @@ class Config:
             else:
                 return value
 
-    def pre_init_values(self) -> None:
+    def pre_init_values(self):
+        # type: () -> None
         """
         Initialize some limited config variables before initialize i18n and loading extensions
         """
@@ -250,7 +253,8 @@ class Config:
             except ValueError as exc:
                 logger.warning("%s", exc)
 
-    def init_values(self) -> None:
+    def init_values(self):
+        # type: () -> None
         config = self._raw_config
         for valname, value in self.overrides.items():
             try:
@@ -270,9 +274,10 @@ class Config:
                 logger.warning("%s", exc)
         for name in config:
             if name in self.values:
-                self.__dict__[name] = config[name]
+                self.__dict__[name] = config[name]  # type: ignore
 
-    def __getattr__(self, name: str) -> Any:
+    def __getattr__(self, name):
+        # type: (unicode) -> Any
         if name.startswith('_'):
             raise AttributeError(name)
         if name not in self.values:
@@ -282,34 +287,42 @@ class Config:
             return default(self)
         return default
 
-    def __getitem__(self, name: str) -> str:
+    def __getitem__(self, name):
+        # type: (unicode) -> unicode
         return getattr(self, name)
 
-    def __setitem__(self, name: str, value: Any) -> None:
+    def __setitem__(self, name, value):
+        # type: (unicode, Any) -> None
         setattr(self, name, value)
 
-    def __delitem__(self, name: str) -> None:
+    def __delitem__(self, name):
+        # type: (unicode) -> None
         delattr(self, name)
 
-    def __contains__(self, name: str) -> bool:
+    def __contains__(self, name):
+        # type: (unicode) -> bool
         return name in self.values
 
-    def __iter__(self) -> Generator[ConfigValue, None, None]:
+    def __iter__(self):
+        # type: () -> Generator[ConfigValue, None, None]
         for name, value in self.values.items():
-            yield ConfigValue(name, getattr(self, name), value[1])
+            yield ConfigValue(name, getattr(self, name), value[1])  # type: ignore
 
-    def add(self, name: str, default: Any, rebuild: Union[bool, str], types: Any) -> None:
+    def add(self, name, default, rebuild, types):
+        # type: (unicode, Any, Union[bool, unicode], Any) -> None
         if name in self.values:
             raise ExtensionError(__('Config value %r already present') % name)
         else:
             self.values[name] = (default, rebuild, types)
 
-    def filter(self, rebuild: Union[str, List[str]]) -> Iterator[ConfigValue]:
+    def filter(self, rebuild):
+        # type: (Union[unicode, List[unicode]]) -> Iterator[ConfigValue]
         if isinstance(rebuild, str):
             rebuild = [rebuild]
         return (value for value in self if value.rebuild in rebuild)
 
-    def __getstate__(self) -> Dict:
+    def __getstate__(self):
+        # type: () -> Dict
         """Obtains serializable data for pickling."""
         # remove potentially pickling-problematic values from config
         __dict__ = {}
@@ -321,7 +334,7 @@ class Config:
 
         # create a picklable copy of values list
         __dict__['values'] = {}
-        for key, value in self.values.items():
+        for key, value in self.values.items():  # type: ignore
             real_value = getattr(self, key)
             if not is_serializable(real_value):
                 # omit unserializable value
@@ -332,13 +345,15 @@ class Config:
 
         return __dict__
 
-    def __setstate__(self, state: Dict) -> None:
+    def __setstate__(self, state):
+        # type: (Dict) -> None
         self.__dict__.update(state)
 
 
-def eval_config_file(filename: str, tags: Tags) -> Dict[str, Any]:
+def eval_config_file(filename, tags):
+    # type: (unicode, Tags) -> Dict[unicode, Any]
     """Evaluate a config file."""
-    namespace = {}  # type: Dict[str, Any]
+    namespace = {}  # type: Dict[unicode, Any]
     namespace['__file__'] = filename
     namespace['tags'] = tags
 
@@ -360,7 +375,8 @@ def eval_config_file(filename: str, tags: Tags) -> Dict[str, Any]:
     return namespace
 
 
-def convert_source_suffix(app: "Sphinx", config: Config) -> None:
+def convert_source_suffix(app, config):
+    # type: (Sphinx, Config) -> None
     """This converts old styled source_suffix to new styled one.
 
     * old style: str or list
@@ -385,7 +401,8 @@ def convert_source_suffix(app: "Sphinx", config: Config) -> None:
                           "But `%r' is given." % source_suffix))
 
 
-def init_numfig_format(app: "Sphinx", config: Config) -> None:
+def init_numfig_format(app, config):
+    # type: (Sphinx, Config) -> None
     """Initialize :confval:`numfig_format`."""
     numfig_format = {'section': _('Section %s'),
                      'figure': _('Fig. %s'),
@@ -397,7 +414,8 @@ def init_numfig_format(app: "Sphinx", config: Config) -> None:
     config.numfig_format = numfig_format  # type: ignore
 
 
-def correct_copyright_year(app: "Sphinx", config: Config) -> None:
+def correct_copyright_year(app, config):
+    # type: (Sphinx, Config) -> None
     """correct values of copyright year that are not coherent with
     the SOURCE_DATE_EPOCH environment variable (if set)
 
@@ -410,7 +428,8 @@ def correct_copyright_year(app: "Sphinx", config: Config) -> None:
                 config[k] = copyright_year_re.sub(replace, config[k])
 
 
-def check_confval_types(app: "Sphinx", config: Config) -> None:
+def check_confval_types(app, config):
+    # type: (Sphinx, Config) -> None
     """check all values for deviation from the default value's type, since
     that can result in TypeErrors all over the place NB.
     """
@@ -465,7 +484,8 @@ def check_confval_types(app: "Sphinx", config: Config) -> None:
                                           default=type(default)))
 
 
-def check_unicode(config: Config) -> None:
+def check_unicode(config):
+    # type: (Config) -> None
     """check all string values for non-ASCII characters in bytestrings,
     since that can result in UnicodeErrors all over the place
     """
@@ -478,18 +498,19 @@ def check_unicode(config: Config) -> None:
         if isinstance(value, bytes) and nonascii_re.search(value):
             logger.warning(__('the config value %r is set to a string with non-ASCII '
                               'characters; this can lead to Unicode errors occurring. '
-                              'Please use Unicode strings, e.g. %r.'), name, 'Content')
+                              'Please use Unicode strings, e.g. %r.'), name, u'Content')
 
 
-def check_primary_domain(app: "Sphinx", config: Config) -> None:
+def check_primary_domain(app, config):
+    # type: (Sphinx, Config) -> None
     primary_domain = config.primary_domain
     if primary_domain and not app.registry.has_domain(primary_domain):
         logger.warning(__('primary_domain %r not found, ignored.'), primary_domain)
         config.primary_domain = None  # type: ignore
 
 
-def check_master_doc(app: "Sphinx", env: "BuildEnvironment", added: Set[str],
-                     changed: Set[str], removed: Set[str]) -> Set[str]:
+def check_master_doc(app, env, added, changed, removed):
+    # type: (Sphinx, BuildEnvironment, Set[unicode], Set[unicode], Set[unicode]) -> Set[unicode]  # NOQA
     """Adjust master_doc to 'contents' to support an old project which does not have
     no master_doc setting.
     """
@@ -503,7 +524,8 @@ def check_master_doc(app: "Sphinx", env: "BuildEnvironment", added: Set[str],
     return changed
 
 
-def setup(app: "Sphinx") -> Dict[str, Any]:
+def setup(app):
+    # type: (Sphinx) -> Dict[unicode, Any]
     app.connect('config-inited', convert_source_suffix)
     app.connect('config-inited', init_numfig_format)
     app.connect('config-inited', correct_copyright_year)

@@ -3,6 +3,8 @@ Autodoc tests
 
 Just testing a few autodoc possibilities...
 
+.. automodule:: util
+
 .. automodule:: autodoc_target
    :members:
 
@@ -24,6 +26,12 @@ Just testing a few autodoc possibilities...
 .. autoclass:: CustomDict
    :show-inheritance:
    :members:
+
+
+.. automodule:: autodoc_fodder
+   :noindex:
+
+   .. autoclass:: MarkupError
 
 
 .. currentmodule:: autodoc_target

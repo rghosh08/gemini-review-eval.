@@ -1,5 +1,8 @@
+# -*- coding: utf-8 -*-
+
 import enum
-from io import StringIO
+
+from six import StringIO, add_metaclass
 
 from sphinx.util import save_traceback  # NOQA
 
@@ -22,6 +25,31 @@ class CustomEx(Exception):
         """Exception method."""
 
 
+class CustomDataDescriptor(object):
+    """Descriptor class docstring."""
+
+    def __init__(self, doc):
+        self.__doc__ = doc
+
+    def __get__(self, obj, type=None):
+        if obj is None:
+            return self
+        return 42
+
+    def meth(self):
+        """Function."""
+        return "The Answer"
+
+
+class CustomDataDescriptorMeta(type):
+    """Descriptor metaclass docstring."""
+
+
+@add_metaclass(CustomDataDescriptorMeta)
+class CustomDataDescriptor2(CustomDataDescriptor):
+    """Descriptor class with custom metaclass docstring."""
+
+
 def _funky_classmethod(name, b, c, d, docstring=None):
     """Generates a classmethod for a class from a template by filling out
     some arguments."""
@@ -34,8 +62,29 @@ def _funky_classmethod(name, b, c, d, docstring=None):
     return classmethod(function)
 
 
-class Class(object):
+class Base(object):
+    def inheritedmeth(self):
+        """Inherited function."""
+
+    @classmethod
+    def inheritedclassmeth(cls):
+        """Inherited class method."""
+
+    @staticmethod
+    def inheritedstaticmeth(cls):
+        """Inherited static method."""
+
+
+class Derived(Base):
+    def inheritedmeth(self):
+        # no docstring here
+        pass
+
+
+class Class(Base):
     """Class to document."""
+
+    descr = CustomDataDescriptor("Descriptor instance docstring.")
 
     def meth(self):
         """Function."""
@@ -55,11 +104,15 @@ class Class(object):
     #: should be documented -- süß
     attr = 'bar'
 
+    @property
+    def prop(self):
+        """Property."""
+
     docattr = 'baz'
     """should likewise be documented -- süß"""
 
     udocattr = 'quux'
-    """should be documented as well - süß"""
+    u"""should be documented as well - süß"""
 
     # initialized to any class imported from another module
     mdocattr = StringIO()

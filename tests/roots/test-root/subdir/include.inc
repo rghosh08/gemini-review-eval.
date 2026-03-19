@@ -2,4 +2,4 @@
 
 .. Paths in included files are relative to the file that
    includes them
-.. image:: subdir/img.png
+.. image:: ../root/img.png

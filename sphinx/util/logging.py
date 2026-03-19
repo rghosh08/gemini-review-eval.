@@ -1,21 +1,21 @@
+# -*- coding: utf-8 -*-
 """
     sphinx.util.logging
     ~~~~~~~~~~~~~~~~~~~
 
     Logging utility functions for Sphinx.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
+from __future__ import absolute_import
 
 import logging
 import logging.handlers
 from collections import defaultdict
 from contextlib import contextmanager
-from typing import Any, Dict, Generator, IO, List, Tuple, Union
 
 from docutils import nodes
-from docutils.nodes import Node
 from docutils.utils import get_source_line
 
 from sphinx.errors import SphinxWarning
@@ -23,8 +23,10 @@ from sphinx.util.console import colorize
 
 if False:
     # For type annotation
-    from typing import Type  # for python3.5.1
-    from sphinx.application import Sphinx
+    from typing import Any, Dict, Generator, IO, List, Tuple, Type, Union  # NOQA
+    from docutils import nodes  # NOQA
+    from sphinx.application import Sphinx  # NOQA
+    from sphinx.util.typing import unicode  # NOQA
 
 
 NAMESPACE = 'sphinx'
@@ -48,15 +50,16 @@ VERBOSITY_MAP.update({
     2: logging.DEBUG,
 })
 
-COLOR_MAP = defaultdict(lambda: 'blue',
-                        {
-                            logging.ERROR: 'darkred',
-                            logging.WARNING: 'red',
-                            logging.DEBUG: 'darkgray'
-                        })
+COLOR_MAP = defaultdict(lambda: 'blue')  # type: Dict[int, unicode]
+COLOR_MAP.update({
+    logging.ERROR: 'darkred',
+    logging.WARNING: 'red',
+    logging.DEBUG: 'darkgray',
+})
 
 
-def getLogger(name: str) -> "SphinxLoggerAdapter":
+def getLogger(name):
+    # type: (str) -> SphinxLoggerAdapter
     """Get logger wrapped by :class:`sphinx.util.logging.SphinxLoggerAdapter`.
 
     Sphinx logger always uses ``sphinx.*`` namespace to be independent from
@@ -78,7 +81,8 @@ def getLogger(name: str) -> "SphinxLoggerAdapter":
     return SphinxLoggerAdapter(logger, {})
 
 
-def convert_serializable(records: List[logging.LogRecord]) -> None:
+def convert_serializable(records):
+    # type: (List[logging.LogRecord]) -> None
     """Convert LogRecord serializable."""
     for r in records:
         # extract arguments to a message and clear them
@@ -95,8 +99,9 @@ class SphinxLogRecord(logging.LogRecord):
     prefix = ''
     location = None  # type: Any
 
-    def getMessage(self) -> str:
-        message = super().getMessage()
+    def getMessage(self):
+        # type: () -> str
+        message = super(SphinxLogRecord, self).getMessage()
         location = getattr(self, 'location', None)
         if location:
             message = '%s: %s%s' % (location, self.prefix, message)
@@ -119,17 +124,20 @@ class SphinxWarningLogRecord(SphinxLogRecord):
 class SphinxLoggerAdapter(logging.LoggerAdapter):
     """LoggerAdapter allowing ``type`` and ``subtype`` keywords."""
 
-    def log(self, level: Union[int, str], msg: str, *args: Any, **kwargs: Any) -> None:
+    def log(self, level, msg, *args, **kwargs):  # type: ignore
+        # type: (Union[int, str], unicode, Any, Any) -> None
         if isinstance(level, int):
-            super().log(level, msg, *args, **kwargs)
+            super(SphinxLoggerAdapter, self).log(level, msg, *args, **kwargs)
         else:
             levelno = LEVEL_NAMES[level]
-            super().log(levelno, msg, *args, **kwargs)
+            super(SphinxLoggerAdapter, self).log(levelno, msg, *args, **kwargs)
 
-    def verbose(self, msg: str, *args: Any, **kwargs: Any) -> None:
+    def verbose(self, msg, *args, **kwargs):
+        # type: (unicode, Any, Any) -> None
         self.log(VERBOSE, msg, *args, **kwargs)
 
-    def process(self, msg: str, kwargs: Dict) -> Tuple[str, Dict]:  # type: ignore
+    def process(self, msg, kwargs):  # type: ignore
+        # type: (unicode, Dict) -> Tuple[unicode, Dict]
         extra = kwargs.setdefault('extra', {})
         if 'type' in kwargs:
             extra['type'] = kwargs.pop('type')
@@ -144,7 +152,8 @@ class SphinxLoggerAdapter(logging.LoggerAdapter):
 
         return msg, kwargs
 
-    def handle(self, record: logging.LogRecord) -> None:
+    def handle(self, record):
+        # type: (logging.LogRecord) -> None
         self.logger.handle(record)
 
 
@@ -156,13 +165,14 @@ class WarningStreamHandler(logging.StreamHandler):
 class NewLineStreamHandler(logging.StreamHandler):
     """StreamHandler which switches line terminator by record.nonl flag."""
 
-    def emit(self, record: logging.LogRecord) -> None:
+    def emit(self, record):
+        # type: (logging.LogRecord) -> None
         try:
             self.acquire()
             if getattr(record, 'nonl', False):
                 # skip appending terminator when nonl=True
                 self.terminator = ''
-            super().emit(record)
+            super(NewLineStreamHandler, self).emit(record)
         finally:
             self.terminator = '\n'
             self.release()
@@ -171,13 +181,16 @@ class NewLineStreamHandler(logging.StreamHandler):
 class MemoryHandler(logging.handlers.BufferingHandler):
     """Handler buffering all logs."""
 
-    def __init__(self) -> None:
-        super().__init__(-1)
+    def __init__(self):
+        # type: () -> None
+        super(MemoryHandler, self).__init__(-1)
 
-    def shouldFlush(self, record: logging.LogRecord) -> bool:
+    def shouldFlush(self, record):
+        # type: (logging.LogRecord) -> bool
         return False  # never flush
 
-    def flushTo(self, logger: logging.Logger) -> None:
+    def flushTo(self, logger):
+        # type: (logging.Logger) -> None
         self.acquire()
         try:
             for record in self.buffer:
@@ -186,13 +199,15 @@ class MemoryHandler(logging.handlers.BufferingHandler):
         finally:
             self.release()
 
-    def clear(self) -> List[logging.LogRecord]:
+    def clear(self):
+        # type: () -> List[logging.LogRecord]
         buffer, self.buffer = self.buffer, []
         return buffer
 
 
 @contextmanager
-def pending_warnings() -> Generator[logging.Handler, None, None]:
+def pending_warnings():
+    # type: () -> Generator
     """Contextmanager to pend logging warnings temporary.
 
     Similar to :func:`pending_logging`.
@@ -220,7 +235,8 @@ def pending_warnings() -> Generator[logging.Handler, None, None]:
 
 
 @contextmanager
-def pending_logging() -> Generator[MemoryHandler, None, None]:
+def pending_logging():
+    # type: () -> Generator
     """Contextmanager to pend logging all logs temporary.
 
     For example::
@@ -252,7 +268,8 @@ def pending_logging() -> Generator[MemoryHandler, None, None]:
 
 
 @contextmanager
-def skip_warningiserror(skip: bool = True) -> Generator[None, None, None]:
+def skip_warningiserror(skip=True):
+    # type: (bool) -> Generator
     """contextmanager to skip WarningIsErrorFilter for a while."""
     logger = logging.getLogger(NAMESPACE)
 
@@ -272,7 +289,8 @@ def skip_warningiserror(skip: bool = True) -> Generator[None, None, None]:
 
 
 @contextmanager
-def prefixed_warnings(prefix: str) -> Generator[None, None, None]:
+def prefixed_warnings(prefix):
+    # type: (unicode) -> Generator
     """Prepend prefix to all records for a while.
 
     For example::
@@ -318,11 +336,13 @@ def prefixed_warnings(prefix: str) -> Generator[None, None, None]:
 
 
 class LogCollector:
-    def __init__(self) -> None:
+    def __init__(self):
+        # type: () -> None
         self.logs = []  # type: List[logging.LogRecord]
 
     @contextmanager
-    def collect(self) -> Generator[None, None, None]:
+    def collect(self):
+        # type: () -> Generator
         with pending_logging() as memhandler:
             yield
 
@@ -332,14 +352,16 @@ class LogCollector:
 class InfoFilter(logging.Filter):
     """Filter error and warning messages."""
 
-    def filter(self, record: logging.LogRecord) -> bool:
+    def filter(self, record):
+        # type: (logging.LogRecord) -> bool
         if record.levelno < logging.WARNING:
             return True
         else:
             return False
 
 
-def is_suppressed_warning(type: str, subtype: str, suppress_warnings: List[str]) -> bool:
+def is_suppressed_warning(type, subtype, suppress_warnings):
+    # type: (unicode, unicode, List[unicode]) -> bool
     """Check the warning is suppressed or not."""
     if type is None:
         return False
@@ -361,11 +383,13 @@ def is_suppressed_warning(type: str, subtype: str, suppress_warnings: List[str])
 class WarningSuppressor(logging.Filter):
     """Filter logs by `suppress_warnings`."""
 
-    def __init__(self, app: "Sphinx") -> None:
+    def __init__(self, app):
+        # type: (Sphinx) -> None
         self.app = app
-        super().__init__()
+        super(WarningSuppressor, self).__init__()
 
-    def filter(self, record: logging.LogRecord) -> bool:
+    def filter(self, record):
+        # type: (logging.LogRecord) -> bool
         type = getattr(record, 'type', None)
         subtype = getattr(record, 'subtype', None)
 
@@ -385,11 +409,13 @@ class WarningSuppressor(logging.Filter):
 class WarningIsErrorFilter(logging.Filter):
     """Raise exception if warning emitted."""
 
-    def __init__(self, app: "Sphinx") -> None:
+    def __init__(self, app):
+        # type: (Sphinx) -> None
         self.app = app
-        super().__init__()
+        super(WarningIsErrorFilter, self).__init__()
 
-    def filter(self, record: logging.LogRecord) -> bool:
+    def filter(self, record):
+        # type: (logging.LogRecord) -> bool
         if getattr(record, 'skip_warningsiserror', False):
             # disabled by DisableWarningIsErrorFilter
             return True
@@ -411,7 +437,8 @@ class WarningIsErrorFilter(logging.Filter):
 class DisableWarningIsErrorFilter(logging.Filter):
     """Disable WarningIsErrorFilter if this filter installed."""
 
-    def filter(self, record: logging.LogRecord) -> bool:
+    def filter(self, record):
+        # type: (logging.LogRecord) -> bool
         record.skip_warningsiserror = True  # type: ignore
         return True
 
@@ -419,13 +446,15 @@ class DisableWarningIsErrorFilter(logging.Filter):
 class MessagePrefixFilter(logging.Filter):
     """Prepend prefix to all records."""
 
-    def __init__(self, prefix: str) -> None:
+    def __init__(self, prefix):
+        # type: (unicode) -> None
         self.prefix = prefix
-        super().__init__()
+        super(MessagePrefixFilter, self).__init__()
 
-    def filter(self, record: logging.LogRecord) -> bool:
+    def filter(self, record):
+        # type: (logging.LogRecord) -> bool
         if self.prefix:
-            record.msg = self.prefix + ' ' + record.msg
+            record.msg = self.prefix + ' ' + record.msg  # type: ignore
         return True
 
 
@@ -437,11 +466,13 @@ class SphinxLogRecordTranslator(logging.Filter):
     """
     LogRecordClass = None  # type: Type[logging.LogRecord]
 
-    def __init__(self, app: "Sphinx") -> None:
+    def __init__(self, app):
+        # type: (Sphinx) -> None
         self.app = app
-        super().__init__()
+        super(SphinxLogRecordTranslator, self).__init__()
 
-    def filter(self, record: SphinxWarningLogRecord) -> bool:  # type: ignore
+    def filter(self, record):  # type: ignore
+        # type: (SphinxWarningLogRecord) -> bool
         if isinstance(record, logging.LogRecord):
             # force subclassing to handle location
             record.__class__ = self.LogRecordClass  # type: ignore
@@ -473,7 +504,8 @@ class WarningLogRecordTranslator(SphinxLogRecordTranslator):
     LogRecordClass = SphinxWarningLogRecord
 
 
-def get_node_location(node: Node) -> str:
+def get_node_location(node):
+    # type: (nodes.Node) -> str
     (source, line) = get_source_line(node)
     if source and line:
         return "%s:%s" % (source, line)
@@ -486,25 +518,28 @@ def get_node_location(node: Node) -> str:
 
 
 class ColorizeFormatter(logging.Formatter):
-    def format(self, record: logging.LogRecord) -> str:
-        message = super().format(record)
+    def format(self, record):
+        # type: (logging.LogRecord) -> str
+        message = super(ColorizeFormatter, self).format(record)
         color = getattr(record, 'color', None)
         if color is None:
             color = COLOR_MAP.get(record.levelno)
 
         if color:
-            return colorize(color, message)
+            return colorize(color, message)  # type: ignore
         else:
             return message
 
 
 class SafeEncodingWriter:
     """Stream writer which ignores UnicodeEncodeError silently"""
-    def __init__(self, stream: IO) -> None:
+    def __init__(self, stream):
+        # type: (IO) -> None
         self.stream = stream
         self.encoding = getattr(stream, 'encoding', 'ascii') or 'ascii'
 
-    def write(self, data: str) -> None:
+    def write(self, data):
+        # type: (unicode) -> None
         try:
             self.stream.write(data)
         except UnicodeEncodeError:
@@ -512,21 +547,25 @@ class SafeEncodingWriter:
             # non-encodable characters, then decode them.
             self.stream.write(data.encode(self.encoding, 'replace').decode(self.encoding))
 
-    def flush(self) -> None:
+    def flush(self):
+        # type: () -> None
         if hasattr(self.stream, 'flush'):
             self.stream.flush()
 
 
 class LastMessagesWriter:
     """Stream writer which memories last 10 messages to save trackback"""
-    def __init__(self, app: "Sphinx", stream: IO) -> None:
+    def __init__(self, app, stream):
+        # type: (Sphinx, IO) -> None
         self.app = app
 
-    def write(self, data: str) -> None:
+    def write(self, data):
+        # type: (unicode) -> None
         self.app.messagelog.append(data)
 
 
-def setup(app: "Sphinx", status: IO, warning: IO) -> None:
+def setup(app, status, warning):
+    # type: (Sphinx, IO, IO) -> None
     """Setup root logger for Sphinx"""
     logger = logging.getLogger(NAMESPACE)
     logger.setLevel(logging.DEBUG)

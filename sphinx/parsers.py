@@ -1,34 +1,32 @@
+# -*- coding: utf-8 -*-
 """
     sphinx.parsers
     ~~~~~~~~~~~~~~
 
     A Base class for additional parsers.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
-from typing import Any, Dict, List, Union
-
 import docutils.parsers
 import docutils.parsers.rst
-from docutils import nodes
 from docutils.parsers.rst import states
 from docutils.statemachine import StringList
 from docutils.transforms.universal import SmartQuotes
 
-from sphinx.util.rst import append_epilog, prepend_prolog
-
 if False:
     # For type annotation
+    from typing import Any, Dict, List, Type  # NOQA
+    from docutils import nodes  # NOQA
     from docutils.transforms import Transform  # NOQA
-    from typing import Type  # NOQA # for python3.5.1
-    from sphinx.application import Sphinx
+    from sphinx.application import Sphinx  # NOQA
+    from sphinx.util.typing import unicode  # NOQA
 
 
 class Parser(docutils.parsers.Parser):
     """
-    A base class of source parsers.  The additional parsers should inherit this class instead
+    A base class of source parsers.  The additonal parsers should inherits this class instead
     of ``docutils.parsers.Parser``.  Compared with ``docutils.parsers.Parser``, this class
     improves accessibility to Sphinx APIs.
 
@@ -49,7 +47,8 @@ class Parser(docutils.parsers.Parser):
        ``warn()`` and ``info()`` is deprecated.  Use :mod:`sphinx.util.logging` instead.
     """
 
-    def set_application(self, app: "Sphinx") -> None:
+    def set_application(self, app):
+        # type: (Sphinx) -> None
         """set_application will be called from Sphinx to set app and other instance variables
 
         :param sphinx.application.Sphinx app: Sphinx application object
@@ -59,47 +58,41 @@ class Parser(docutils.parsers.Parser):
         self.env = app.env
 
 
-class RSTParser(docutils.parsers.rst.Parser, Parser):
+class RSTParser(docutils.parsers.rst.Parser):
     """A reST parser for Sphinx."""
 
-    def get_transforms(self) -> List["Type[Transform]"]:
+    def get_transforms(self):
+        # type: () -> List[Type[Transform]]
         """Sphinx's reST parser replaces a transform class for smart-quotes by own's
 
-        refs: sphinx.io.SphinxStandaloneReader
-        """
-        transforms = super().get_transforms()
+        refs: sphinx.io.SphinxStandaloneReader"""
+        transforms = super(RSTParser, self).get_transforms()
         transforms.remove(SmartQuotes)
         return transforms
 
-    def parse(self, inputstring: Union[str, StringList], document: nodes.document) -> None:
-        """Parse text and generate a document tree."""
-        self.setup_parse(inputstring, document)  # type: ignore
-        self.statemachine = states.RSTStateMachine(
-            state_classes=self.state_classes,
-            initial_state=self.initial_state,
-            debug=document.reporter.debug_flag)
+    def parse(self, inputstring, document):
+        # type: (Any, nodes.document) -> None
+        """Parse text and generate a document tree.
 
-        # preprocess inputstring
-        if isinstance(inputstring, str):
-            lines = docutils.statemachine.string2lines(
-                inputstring, tab_width=document.settings.tab_width,
-                convert_whitespace=True)
-
-            inputlines = StringList(lines, document.current_source)
+        This accepts StringList as an inputstring parameter.
+        It enables to handle mixed contents (cf. :confval:`rst_prolog`) correctly.
+        """
+        if isinstance(inputstring, StringList):
+            self.setup_parse(inputstring, document)
+            self.statemachine = states.RSTStateMachine(
+                state_classes=self.state_classes,
+                initial_state=self.initial_state,
+                debug=document.reporter.debug_flag)
+            # Give inputstring directly to statemachine.
+            self.statemachine.run(inputstring, document, inliner=self.inliner)
+            self.finish_parse()
         else:
-            inputlines = inputstring
-
-        self.decorate(inputlines)
-        self.statemachine.run(inputlines, document, inliner=self.inliner)
-        self.finish_parse()
-
-    def decorate(self, content: StringList) -> None:
-        """Preprocess reST content before parsing."""
-        prepend_prolog(content, self.config.rst_prolog)
-        append_epilog(content, self.config.rst_epilog)
+            # otherwise, inputstring might be a string. It will be handled by superclass.
+            super(RSTParser, self).parse(inputstring, document)
 
 
-def setup(app: "Sphinx") -> Dict[str, Any]:
+def setup(app):
+    # type: (Sphinx) -> Dict[unicode, Any]
     app.add_source_parser(RSTParser)
 
     return {

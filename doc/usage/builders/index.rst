@@ -28,7 +28,6 @@ The builder's "name" must be given to the **-b** command-line option of
 
    .. autoattribute:: supported_image_types
 
-.. module:: sphinx.builders.dirhtml
 .. class:: DirectoryHTMLBuilder
 
    This is a subclass of the standard HTML builder.  Its output is a directory
@@ -46,7 +45,6 @@ The builder's "name" must be given to the **-b** command-line option of
 
    .. versionadded:: 0.6
 
-.. module:: sphinx.builders.singlehtml
 .. class:: SingleFileHTMLBuilder
 
    This is an HTML builder that combines the whole project in one output file.
@@ -61,7 +59,7 @@ The builder's "name" must be given to the **-b** command-line option of
 
    .. versionadded:: 1.0
 
-.. module:: sphinxcontrib.htmlhelp
+.. module:: sphinx.builders.htmlhelp
 .. class:: HTMLHelpBuilder
 
    This builder produces the same output as the standalone HTML builder, but
@@ -74,16 +72,12 @@ The builder's "name" must be given to the **-b** command-line option of
 
    .. autoattribute:: supported_image_types
 
-.. module:: sphinxcontrib.qthelp
+.. module:: sphinx.builders.qthelp
 .. class:: QtHelpBuilder
 
    This builder produces the same output as the standalone HTML builder, but
    also generates `Qt help`_ collection support files that allow the Qt
    collection generator to compile them.
-
-   .. versionchanged:: 2.0
-
-      Moved to sphinxcontrib.qthelp from sphinx.builders package.
 
    .. autoattribute:: name
 
@@ -93,7 +87,7 @@ The builder's "name" must be given to the **-b** command-line option of
 
    .. _Qt help: https://doc.qt.io/qt-4.8/qthelp-framework.html
 
-.. module:: sphinxcontrib.applehelp
+.. module:: sphinx.builders.applehelp
 .. class:: AppleHelpBuilder
 
    This builder produces an Apple Help Book based on the same output as the
@@ -119,11 +113,7 @@ The builder's "name" must be given to the **-b** command-line option of
 
    .. versionadded:: 1.3
 
-   .. versionchanged:: 2.0
-
-      Moved to sphinxcontrib.applehelp from sphinx.builders package.
-
-.. module:: sphinxcontrib.devhelp
+.. module:: sphinx.builders.devhelp
 .. class:: DevhelpBuilder
 
    This builder produces the same output as the standalone HTML builder, but
@@ -135,10 +125,6 @@ The builder's "name" must be given to the **-b** command-line option of
    .. autoattribute:: format
 
    .. autoattribute:: supported_image_types
-
-   .. versionchanged:: 2.0
-
-      Moved to sphinxcontrib.devhelp from sphinx.builders package.
 
 .. module:: sphinx.builders.epub3
 .. class:: Epub3Builder
@@ -299,7 +285,7 @@ name is ``rinoh``. Refer to the `rinohtype manual`_ for details.
    .. versionadded:: 1.1
 
 
-.. currentmodule:: sphinxcontrib.serializinghtml
+.. currentmodule:: sphinx.builders.html
 .. class:: SerializingHTMLBuilder
 
    This builder uses a module that implements the Python serialization API

@@ -1,40 +1,41 @@
+# -*- coding: utf-8 -*-
 """
     sphinx.directives.other
     ~~~~~~~~~~~~~~~~~~~~~~~
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
 import re
-from typing import Any, Dict, List
-from typing import cast
 
 from docutils import nodes
-from docutils.nodes import Element, Node
 from docutils.parsers.rst import directives
 from docutils.parsers.rst.directives.admonitions import BaseAdmonition
 from docutils.parsers.rst.directives.misc import Class
 from docutils.parsers.rst.directives.misc import Include as BaseInclude
 
 from sphinx import addnodes
-from sphinx.deprecation import RemovedInSphinx40Warning, deprecated_alias
 from sphinx.domains.changeset import VersionChange  # NOQA  # for compatibility
 from sphinx.locale import _
 from sphinx.util import url_re, docname_join
 from sphinx.util.docutils import SphinxDirective
 from sphinx.util.matching import Matcher, patfilter
-from sphinx.util.nodes import explicit_title_re
+from sphinx.util.nodes import explicit_title_re, set_source_info, \
+    process_index_entry
 
 if False:
     # For type annotation
-    from sphinx.application import Sphinx
+    from typing import Any, Dict, Generator, List, Tuple  # NOQA
+    from sphinx.application import Sphinx  # NOQA
+    from sphinx.util.typing import N_co, unicode  # NOQA
 
 
 glob_re = re.compile(r'.*[*?\[].*')
 
 
-def int_or_nothing(argument: str) -> int:
+def int_or_nothing(argument):
+    # type: (unicode) -> int
     if not argument:
         return 999
     return int(argument)
@@ -61,7 +62,8 @@ class TocTree(SphinxDirective):
         'reversed': directives.flag,
     }
 
-    def run(self) -> List[Node]:
+    def run(self):
+        # type: () -> List[N_co]
         subnode = addnodes.toctree()
         subnode['parent'] = self.env.docname
 
@@ -76,7 +78,7 @@ class TocTree(SphinxDirective):
         subnode['includehidden'] = 'includehidden' in self.options
         subnode['numbered'] = self.options.get('numbered', 0)
         subnode['titlesonly'] = 'titlesonly' in self.options
-        self.set_source_info(subnode)
+        set_source_info(self, subnode)
         wrappernode = nodes.compound(classes=['toctree-wrapper'])
         wrappernode.append(subnode)
         self.add_name(wrappernode)
@@ -160,10 +162,11 @@ class Author(SphinxDirective):
     final_argument_whitespace = True
     option_spec = {}  # type: Dict
 
-    def run(self) -> List[Node]:
+    def run(self):
+        # type: () -> List[N_co]
         if not self.config.show_authors:
             return []
-        para = nodes.paragraph(translatable=False)  # type: Element
+        para = nodes.paragraph(translatable=False)  # type: nodes.Element
         emph = nodes.emphasis()
         para += emph
         if self.name == 'sectionauthor':
@@ -175,12 +178,35 @@ class Author(SphinxDirective):
         else:
             text = _('Author: ')
         emph += nodes.Text(text, text)
-        inodes, messages = self.state.inline_text(self.arguments[0], self.lineno)
+        inodes, messages = self.state.inline_text(self.arguments[0],
+                                                  self.lineno)
         emph.extend(inodes)
+        return [para] + messages
 
-        ret = [para]  # type: List[Node]
-        ret += messages
-        return ret
+
+class Index(SphinxDirective):
+    """
+    Directive to add entries to the index.
+    """
+    has_content = False
+    required_arguments = 1
+    optional_arguments = 0
+    final_argument_whitespace = True
+    option_spec = {}  # type: Dict
+
+    def run(self):
+        # type: () -> List[N_co]
+        arguments = self.arguments[0].split('\n')
+        targetid = 'index-%s' % self.env.new_serialno('index')
+        targetnode = nodes.target('', '', ids=[targetid])
+        self.state.document.note_explicit_target(targetnode)
+        indexnode = addnodes.index()
+        indexnode['entries'] = []
+        indexnode['inline'] = False
+        set_source_info(self, indexnode)
+        for entry in arguments:
+            indexnode['entries'].extend(process_index_entry(entry, targetid))
+        return [indexnode, targetnode]
 
 
 class SeeAlso(BaseAdmonition):
@@ -200,10 +226,11 @@ class TabularColumns(SphinxDirective):
     final_argument_whitespace = True
     option_spec = {}  # type: Dict
 
-    def run(self) -> List[Node]:
+    def run(self):
+        # type: () -> List[N_co]
         node = addnodes.tabular_col_spec()
         node['spec'] = self.arguments[0]
-        self.set_source_info(node)
+        set_source_info(self, node)
         return [node]
 
 
@@ -217,16 +244,15 @@ class Centered(SphinxDirective):
     final_argument_whitespace = True
     option_spec = {}  # type: Dict
 
-    def run(self) -> List[Node]:
+    def run(self):
+        # type: () -> List[N_co]
         if not self.arguments:
             return []
-        subnode = addnodes.centered()  # type: Element
-        inodes, messages = self.state.inline_text(self.arguments[0], self.lineno)
+        subnode = addnodes.centered()  # type: nodes.Element
+        inodes, messages = self.state.inline_text(self.arguments[0],
+                                                  self.lineno)
         subnode.extend(inodes)
-
-        ret = [subnode]  # type: List[Node]
-        ret += messages
-        return ret
+        return [subnode] + messages
 
 
 class Acks(SphinxDirective):
@@ -239,14 +265,15 @@ class Acks(SphinxDirective):
     final_argument_whitespace = False
     option_spec = {}  # type: Dict
 
-    def run(self) -> List[Node]:
+    def run(self):
+        # type: () -> List[N_co]
         node = addnodes.acks()
         node.document = self.state.document
         self.state.nested_parse(self.content, self.content_offset, node)
         if len(node.children) != 1 or not isinstance(node.children[0],
                                                      nodes.bullet_list):
-            reporter = self.state.document.reporter
-            return [reporter.warning('.. acks content is not a list', line=self.lineno)]
+            return [self.state.document.reporter.warning(
+                '.. acks content is not a list', line=self.lineno)]
         return [node]
 
 
@@ -262,26 +289,28 @@ class HList(SphinxDirective):
         'columns': int,
     }
 
-    def run(self) -> List[Node]:
+    def run(self):
+        # type: () -> List[N_co]
         ncolumns = self.options.get('columns', 2)
         node = nodes.paragraph()
         node.document = self.state.document
         self.state.nested_parse(self.content, self.content_offset, node)
         if len(node.children) != 1 or not isinstance(node.children[0],
                                                      nodes.bullet_list):
-            reporter = self.state.document.reporter
-            return [reporter.warning('.. hlist content is not a list', line=self.lineno)]
+            return [self.state.document.reporter.warning(
+                '.. hlist content is not a list', line=self.lineno)]
         fulllist = node.children[0]
         # create a hlist node where the items are distributed
         npercol, nmore = divmod(len(fulllist), ncolumns)
         index = 0
         newnode = addnodes.hlist()
         for column in range(ncolumns):
-            endindex = index + ((npercol + 1) if column < nmore else npercol)
-            bullet_list = nodes.bullet_list()
-            bullet_list += fulllist.children[index:endindex]
-            newnode += addnodes.hlistcol('', bullet_list)
+            endindex = index + (column < nmore and (npercol + 1) or npercol)
+            col = addnodes.hlistcol()
+            col += nodes.bullet_list()
+            col[0] += fulllist.children[index:endindex]
             index = endindex
+            newnode += col
         return [newnode]
 
 
@@ -295,23 +324,23 @@ class Only(SphinxDirective):
     final_argument_whitespace = True
     option_spec = {}  # type: Dict
 
-    def run(self) -> List[Node]:
+    def run(self):
+        # type: () -> List[N_co]
         node = addnodes.only()
         node.document = self.state.document
-        self.set_source_info(node)
+        set_source_info(self, node)
         node['expr'] = self.arguments[0]
 
         # Same as util.nested_parse_with_titles but try to handle nested
         # sections which should be raised higher up the doctree.
-        memo = self.state.memo  # type: Any
-        surrounding_title_styles = memo.title_styles
-        surrounding_section_level = memo.section_level
-        memo.title_styles = []
-        memo.section_level = 0
+        surrounding_title_styles = self.state.memo.title_styles
+        surrounding_section_level = self.state.memo.section_level
+        self.state.memo.title_styles = []
+        self.state.memo.section_level = 0
         try:
             self.state.nested_parse(self.content, self.content_offset,
-                                    node, match_titles=True)
-            title_styles = memo.title_styles
+                                    node, match_titles=1)
+            title_styles = self.state.memo.title_styles
             if (not surrounding_title_styles or
                     not title_styles or
                     title_styles[0] not in surrounding_title_styles or
@@ -332,15 +361,15 @@ class Only(SphinxDirective):
             # Use these depths to determine where the nested sections should
             # be placed in the doctree.
             n_sects_to_raise = current_depth - nested_depth + 1
-            parent = cast(nodes.Element, self.state.parent)
+            parent = self.state.parent
             for i in range(n_sects_to_raise):
                 if parent.parent:
                     parent = parent.parent
             parent.append(node)
             return []
         finally:
-            memo.title_styles = surrounding_title_styles
-            memo.section_level = surrounding_section_level
+            self.state.memo.title_styles = surrounding_title_styles
+            self.state.memo.section_level = surrounding_section_level
 
 
 class Include(BaseInclude, SphinxDirective):
@@ -349,32 +378,25 @@ class Include(BaseInclude, SphinxDirective):
     "correctly", i.e. relative to source directory.
     """
 
-    def run(self) -> List[Node]:
+    def run(self):
+        # type: () -> List[N_co]
         if self.arguments[0].startswith('<') and \
            self.arguments[0].endswith('>'):
             # docutils "standard" includes, do not do path processing
-            return super().run()
+            return super(Include, self).run()
         rel_filename, filename = self.env.relfn2path(self.arguments[0])
         self.arguments[0] = filename
         self.env.note_included(filename)
-        return super().run()
+        return super(Include, self).run()
 
 
-# Import old modules here for compatibility
-from sphinx.domains.index import IndexDirective  # NOQA
-
-deprecated_alias('sphinx.directives.other',
-                 {
-                     'Index': IndexDirective,
-                 },
-                 RemovedInSphinx40Warning)
-
-
-def setup(app: "Sphinx") -> Dict[str, Any]:
+def setup(app):
+    # type: (Sphinx) -> Dict[unicode, Any]
     directives.register_directive('toctree', TocTree)
     directives.register_directive('sectionauthor', Author)
     directives.register_directive('moduleauthor', Author)
     directives.register_directive('codeauthor', Author)
+    directives.register_directive('index', Index)
     directives.register_directive('seealso', SeeAlso)
     directives.register_directive('tabularcolumns', TabularColumns)
     directives.register_directive('centered', Centered)

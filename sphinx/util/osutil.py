@@ -1,12 +1,14 @@
+# -*- coding: utf-8 -*-
 """
     sphinx.util.osutil
     ~~~~~~~~~~~~~~~~~~
 
     Operating system-related utility functions for Sphinx.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
+from __future__ import print_function
 
 import contextlib
 import errno
@@ -17,27 +19,23 @@ import shutil
 import sys
 import time
 import warnings
-from io import StringIO
+from io import BytesIO, StringIO
 from os import path
-from typing import Any, Generator, Iterator, List, Tuple
+
+from six import text_type
 
 from sphinx.deprecation import RemovedInSphinx30Warning, RemovedInSphinx40Warning
 
-try:
-    # for ALT Linux (#6712)
-    from sphinx.testing.path import path as Path
-except ImportError:
-    Path = None  # type: ignore
-
 if False:
     # For type annotation
-    from typing import Type  # for python3.5.1
+    from typing import Any, Iterator, List, Tuple, Union  # NOQA
+    from sphinx.util.typing import unicode  # NOQA
 
 # Errnos that we need.
-EEXIST = getattr(errno, 'EEXIST', 0)  # RemovedInSphinx40Warning
-ENOENT = getattr(errno, 'ENOENT', 0)  # RemovedInSphinx40Warning
-EPIPE = getattr(errno, 'EPIPE', 0)    # RemovedInSphinx40Warning
-EINVAL = getattr(errno, 'EINVAL', 0)  # RemovedInSphinx40Warning
+EEXIST = getattr(errno, 'EEXIST', 0)
+ENOENT = getattr(errno, 'ENOENT', 0)
+EPIPE = getattr(errno, 'EPIPE', 0)
+EINVAL = getattr(errno, 'EINVAL', 0)
 
 # SEP separates path elements in the canonical file names
 #
@@ -47,16 +45,19 @@ EINVAL = getattr(errno, 'EINVAL', 0)  # RemovedInSphinx40Warning
 SEP = "/"
 
 
-def os_path(canonicalpath: str) -> str:
+def os_path(canonicalpath):
+    # type: (unicode) -> unicode
     return canonicalpath.replace(SEP, path.sep)
 
 
-def canon_path(nativepath: str) -> str:
+def canon_path(nativepath):
+    # type: (unicode) -> unicode
     """Return path in OS-independent form"""
     return nativepath.replace(path.sep, SEP)
 
 
-def relative_uri(base: str, to: str) -> str:
+def relative_uri(base, to):
+    # type: (unicode, unicode) -> unicode
     """Return a relative URL from ``base`` to ``to``."""
     if to.startswith(SEP):
         return to
@@ -79,30 +80,34 @@ def relative_uri(base: str, to: str) -> str:
     return ('..' + SEP) * (len(b2) - 1) + SEP.join(t2)
 
 
-def ensuredir(path: str) -> None:
+def ensuredir(path):
+    # type: (unicode) -> None
     """Ensure that a path exists."""
-    os.makedirs(path, exist_ok=True)
+    os.makedirs(path, exist_ok=True)  # type: ignore
 
 
-def walk(top: str, topdown: bool = True, followlinks: bool = False) -> Iterator[Tuple[str, List[str], List[str]]]:  # NOQA
+def walk(top, topdown=True, followlinks=False):
+    # type: (unicode, bool, bool) -> Iterator[Tuple[unicode, List[unicode], List[unicode]]]
     warnings.warn('sphinx.util.osutil.walk() is deprecated for removal. '
                   'Please use os.walk() instead.',
                   RemovedInSphinx40Warning)
     return os.walk(top, topdown=topdown, followlinks=followlinks)
 
 
-def mtimes_of_files(dirnames: List[str], suffix: str) -> Iterator[float]:
+def mtimes_of_files(dirnames, suffix):
+    # type: (List[unicode], unicode) -> Iterator[float]
     for dirname in dirnames:
         for root, dirs, files in os.walk(dirname):
             for sfile in files:
                 if sfile.endswith(suffix):
                     try:
                         yield path.getmtime(path.join(root, sfile))
-                    except OSError:
+                    except EnvironmentError:
                         pass
 
 
-def movefile(source: str, dest: str) -> None:
+def movefile(source, dest):
+    # type: (unicode, unicode) -> None
     """Move a file, removing the destination if it exists."""
     if os.path.exists(dest):
         try:
@@ -112,14 +117,16 @@ def movefile(source: str, dest: str) -> None:
     os.rename(source, dest)
 
 
-def copytimes(source: str, dest: str) -> None:
+def copytimes(source, dest):
+    # type: (unicode, unicode) -> None
     """Copy a file's modification times."""
     st = os.stat(source)
     if hasattr(os, 'utime'):
         os.utime(dest, (st.st_atime, st.st_mtime))
 
 
-def copyfile(source: str, dest: str) -> None:
+def copyfile(source, dest):
+    # type: (unicode, unicode) -> None
     """Copy a file and its modification times, if possible.
 
     Note: ``copyfile`` skips copying if the file has not been changed"""
@@ -133,18 +140,15 @@ def copyfile(source: str, dest: str) -> None:
 
 
 no_fn_re = re.compile(r'[^a-zA-Z0-9_-]')
-project_suffix_re = re.compile(' Documentation$')
 
 
-def make_filename(string: str) -> str:
+def make_filename(string):
+    # type: (str) -> unicode
     return no_fn_re.sub('', string) or 'sphinx'
 
 
-def make_filename_from_project(project: str) -> str:
-    return make_filename(project_suffix_re.sub('', project)).lower()
-
-
-def ustrftime(format: str, *args: Any) -> str:
+def ustrftime(format, *args):
+    # type: (unicode, Any) -> unicode
     """[DEPRECATED] strftime for unicode strings."""
     warnings.warn('sphinx.util.osutil.ustrtime is deprecated for removal',
                   RemovedInSphinx30Warning, stacklevel=2)
@@ -159,13 +163,14 @@ def ustrftime(format: str, *args: Any) -> str:
     # On Windows, time.strftime() and Unicode characters will raise UnicodeEncodeError.
     # https://bugs.python.org/issue8304
     try:
-        return time.strftime(format, *args)
+        return time.strftime(format, *args)  # type: ignore
     except UnicodeEncodeError:
-        r = time.strftime(format.encode('unicode-escape').decode(), *args)
+        r = time.strftime(format.encode('unicode-escape').decode(), *args)  # type: ignore
         return r.encode().decode('unicode-escape')
 
 
-def relpath(path: str, start: str = os.curdir) -> str:
+def relpath(path, start=os.curdir):
+    # type: (unicode, unicode) -> unicode
     """Return a relative filepath to *path* either from the current directory or
     from an optional *start* directory.
 
@@ -179,25 +184,24 @@ def relpath(path: str, start: str = os.curdir) -> str:
 
 
 safe_relpath = relpath  # for compatibility
-fs_encoding = sys.getfilesystemencoding() or sys.getdefaultencoding()
+fs_encoding = sys.getfilesystemencoding() or sys.getdefaultencoding()  # type: unicode
 
 
-def abspath(pathdir: str) -> str:
-    if Path is not None and isinstance(pathdir, Path):
-        return pathdir.abspath()
-    else:
-        pathdir = path.abspath(pathdir)
-        if isinstance(pathdir, bytes):
-            try:
-                pathdir = pathdir.decode(fs_encoding)
-            except UnicodeDecodeError:
-                raise UnicodeDecodeError('multibyte filename not supported on '
-                                         'this filesystem encoding '
-                                         '(%r)' % fs_encoding)
-        return pathdir
+def abspath(pathdir):
+    # type: (unicode) -> unicode
+    pathdir = path.abspath(pathdir)
+    if isinstance(pathdir, bytes):
+        try:
+            pathdir = pathdir.decode(fs_encoding)
+        except UnicodeDecodeError:
+            raise UnicodeDecodeError('multibyte filename not supported on '  # type: ignore
+                                     'this filesystem encoding '
+                                     '(%r)' % fs_encoding)
+    return pathdir
 
 
-def getcwd() -> str:
+def getcwd():
+    # type: () -> unicode
     warnings.warn('sphinx.util.osutil.getcwd() is deprecated. '
                   'Please use os.getcwd() instead.',
                   RemovedInSphinx40Warning)
@@ -205,7 +209,8 @@ def getcwd() -> str:
 
 
 @contextlib.contextmanager
-def cd(target_dir: str) -> Generator[None, None, None]:
+def cd(target_dir):
+    # type: (unicode) -> Iterator[None]
     cwd = os.getcwd()
     try:
         os.chdir(target_dir)
@@ -226,16 +231,23 @@ class FileAvoidWrite:
 
     Objects can be used as context managers.
     """
-    def __init__(self, path: str) -> None:
+    def __init__(self, path):
+        # type: (unicode) -> None
         self._path = path
-        self._io = None  # type: StringIO
+        self._io = None  # type: Union[StringIO, BytesIO]
 
-    def write(self, data: str) -> None:
+    def write(self, data):
+        # type: (Union[str, unicode]) -> None
         if not self._io:
-            self._io = StringIO()
-        self._io.write(data)
+            if isinstance(data, text_type):
+                self._io = StringIO()
+            else:
+                self._io = BytesIO()
 
-    def close(self) -> None:
+        self._io.write(data)  # type: ignore
+
+    def close(self):
+        # type: () -> None
         """Stop accepting writes and write file, if needed."""
         if not self._io:
             raise Exception('FileAvoidWrite does not support empty files.')
@@ -243,25 +255,35 @@ class FileAvoidWrite:
         buf = self.getvalue()
         self._io.close()
 
+        r_mode = 'r'
+        w_mode = 'w'
+        if isinstance(self._io, BytesIO):
+            r_mode = 'rb'
+            w_mode = 'wb'
+
+        old_content = None
+
         try:
-            with open(self._path) as old_f:
+            with open(self._path, r_mode) as old_f:
                 old_content = old_f.read()
                 if old_content == buf:
                     return
-        except OSError:
+        except IOError:
             pass
 
-        with open(self._path, 'w') as f:
+        with open(self._path, w_mode) as f:
             f.write(buf)
 
-    def __enter__(self) -> "FileAvoidWrite":
+    def __enter__(self):
+        # type: () -> FileAvoidWrite
         return self
 
-    def __exit__(self, exc_type: "Type[Exception]", exc_value: Exception, traceback: Any) -> bool:  # NOQA
+    def __exit__(self, type, value, traceback):
+        # type: (unicode, unicode, unicode) -> None
         self.close()
-        return True
 
-    def __getattr__(self, name: str) -> Any:
+    def __getattr__(self, name):
+        # type: (str) -> Any
         # Proxy to _io instance.
         if not self._io:
             raise Exception('Must write to FileAvoidWrite before other '
@@ -270,7 +292,8 @@ class FileAvoidWrite:
         return getattr(self._io, name)
 
 
-def rmtree(path: str) -> None:
+def rmtree(path):
+    # type: (unicode) -> None
     if os.path.isdir(path):
         shutil.rmtree(path)
     else:

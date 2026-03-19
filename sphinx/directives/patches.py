@@ -1,28 +1,28 @@
+# -*- coding: utf-8 -*-
 """
     sphinx.directives.patches
     ~~~~~~~~~~~~~~~~~~~~~~~~~
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
-from typing import Any, Dict, List, Tuple
 from typing import cast
 
 from docutils import nodes
-from docutils.nodes import Node, make_id, system_message
+from docutils.nodes import make_id
 from docutils.parsers.rst import directives
 from docutils.parsers.rst.directives import images, html, tables
 
 from sphinx import addnodes
-from sphinx.directives import optional_int
-from sphinx.domains.math import MathDomain
 from sphinx.util.docutils import SphinxDirective
 from sphinx.util.nodes import set_source_info
 
 if False:
     # For type annotation
-    from sphinx.application import Sphinx
+    from typing import Dict, List, Tuple  # NOQA
+    from sphinx.application import Sphinx  # NOQA
+    from sphinx.util.typing import N_co, unicode  # NOQA
 
 
 class Figure(images.Figure):
@@ -30,9 +30,10 @@ class Figure(images.Figure):
     instead of the image node.
     """
 
-    def run(self) -> List[Node]:
+    def run(self):
+        # type: () -> List[N_co]
         name = self.options.pop('name', None)
-        result = super().run()
+        result = super(Figure, self).run()  # type: List[nodes.Node]
         if len(result) == 2 or isinstance(result[0], nodes.system_message):
             return result
 
@@ -52,18 +53,19 @@ class Figure(images.Figure):
 
 
 class Meta(html.Meta, SphinxDirective):
-    def run(self) -> List[Node]:
-        result = super().run()
+    def run(self):
+        # type: () -> List[N_co]
+        result = super(Meta, self).run()  # type: List[nodes.Node]
         for node in result:
             if (isinstance(node, nodes.pending) and
                isinstance(node.details['nodes'][0], html.MetaBody.meta)):
                 meta = node.details['nodes'][0]
                 meta.source = self.env.doc2path(self.env.docname)
                 meta.line = self.lineno
-                meta.rawcontent = meta['content']  # type: ignore
+                meta.rawcontent = meta['content']
 
                 # docutils' meta nodes aren't picklable because the class is nested
-                meta.__class__ = addnodes.meta  # type: ignore
+                meta.__class__ = addnodes.meta
 
         return result
 
@@ -73,8 +75,9 @@ class RSTTable(tables.RSTTable):
 
     Only for docutils-0.13 or older version."""
 
-    def make_title(self) -> Tuple[nodes.title, List[system_message]]:
-        title, message = super().make_title()
+    def make_title(self):
+        # type: () -> Tuple[nodes.title, List[nodes.system_message]]
+        title, message = super(RSTTable, self).make_title()
         if title:
             set_source_info(self, title)
 
@@ -86,8 +89,9 @@ class CSVTable(tables.CSVTable):
 
     Only for docutils-0.13 or older version."""
 
-    def make_title(self) -> Tuple[nodes.title, List[system_message]]:
-        title, message = super().make_title()
+    def make_title(self):
+        # type: () -> Tuple[nodes.title, List[nodes.system_message]]
+        title, message = super(CSVTable, self).make_title()
         if title:
             set_source_info(self, title)
 
@@ -99,57 +103,13 @@ class ListTable(tables.ListTable):
 
     Only for docutils-0.13 or older version."""
 
-    def make_title(self) -> Tuple[nodes.title, List[system_message]]:
-        title, message = super().make_title()
+    def make_title(self):
+        # type: () -> Tuple[nodes.title, List[nodes.system_message]]
+        title, message = super(ListTable, self).make_title()
         if title:
             set_source_info(self, title)
 
         return title, message
-
-
-class Code(SphinxDirective):
-    """Parse and mark up content of a code block.
-
-    This is compatible with docutils' :rst:dir:`code` directive.
-    """
-    optional_arguments = 1
-    option_spec = {
-        'class': directives.class_option,
-        'force': directives.flag,
-        'name': directives.unchanged,
-        'number-lines': optional_int,
-    }
-    has_content = True
-
-    def run(self) -> List[Node]:
-        self.assert_has_content()
-
-        code = '\n'.join(self.content)
-        node = nodes.literal_block(code, code,
-                                   classes=self.options.get('classes', []),
-                                   force='force' in self.options,
-                                   highlight_args={})
-        self.add_name(node)
-        set_source_info(self, node)
-
-        if self.arguments:
-            # highlight language specified
-            node['language'] = self.arguments[0]
-        else:
-            # no highlight language specified.  Then this directive refers the current
-            # highlight setting via ``highlight`` directive or ``highlight_language``
-            # configuration.
-            node['language'] = self.env.temp_data.get('highlight_language',
-                                                      self.config.highlight_language)
-
-        if 'number-lines' in self.options:
-            node['linenos'] = True
-
-            # if number given, treat as lineno-start.
-            if self.options['number-lines']:
-                node['highlight_args']['linenostart'] = self.options['number-lines']
-
-        return [node]
 
 
 class MathDirective(SphinxDirective):
@@ -160,30 +120,27 @@ class MathDirective(SphinxDirective):
     option_spec = {
         'label': directives.unchanged,
         'name': directives.unchanged,
-        'class': directives.class_option,
         'nowrap': directives.flag,
     }
 
-    def run(self) -> List[Node]:
+    def run(self):
+        # type: () -> List[N_co]
         latex = '\n'.join(self.content)
         if self.arguments and self.arguments[0]:
             latex = self.arguments[0] + '\n\n' + latex
-        label = self.options.get('label', self.options.get('name'))
         node = nodes.math_block(latex, latex,
-                                classes=self.options.get('class', []),
-                                docname=self.env.docname,
-                                number=None,
-                                label=label,
+                                docname=self.state.document.settings.env.docname,
+                                number=self.options.get('name'),
+                                label=self.options.get('label'),
                                 nowrap='nowrap' in self.options)
-        self.add_name(node)
-        self.set_source_info(node)
-
-        ret = [node]  # type: List[Node]
+        ret = [node]  # type: List[nodes.Element]
+        set_source_info(self, node)
         self.add_target(ret)
         return ret
 
-    def add_target(self, ret: List[Node]) -> None:
-        node = cast(nodes.math_block, ret[0])
+    def add_target(self, ret):
+        # type: (List[nodes.Element]) -> None
+        node = ret[0]
 
         # assign label automatically if math_number_all enabled
         if node['label'] == '' or (self.config.math_number_all and not node['label']):
@@ -195,24 +152,27 @@ class MathDirective(SphinxDirective):
             return
 
         # register label to domain
-        domain = cast(MathDomain, self.env.get_domain('math'))
-        domain.note_equation(self.env.docname, node['label'], location=node)
-        node['number'] = domain.get_equation_number_for(node['label'])
+        domain = self.env.get_domain('math')
+        try:
+            eqno = domain.add_equation(self.env, self.env.docname, node['label'])  # type: ignore  # NOQA
+            node['number'] = eqno
 
-        # add target node
-        node_id = make_id('equation-%s' % node['label'])
-        target = nodes.target('', '', ids=[node_id])
-        self.state.document.note_explicit_target(target)
-        ret.insert(0, target)
+            # add target node
+            node_id = make_id('equation-%s' % node['label'])
+            target = nodes.target('', '', ids=[node_id])
+            self.state.document.note_explicit_target(target)
+            ret.insert(0, target)
+        except UserWarning as exc:
+            self.state_machine.reporter.warning(exc.args[0], line=self.lineno)
 
 
-def setup(app: "Sphinx") -> Dict[str, Any]:
+def setup(app):
+    # type: (Sphinx) -> Dict
     directives.register_directive('figure', Figure)
     directives.register_directive('meta', Meta)
     directives.register_directive('table', RSTTable)
     directives.register_directive('csv-table', CSVTable)
     directives.register_directive('list-table', ListTable)
-    directives.register_directive('code', Code)
     directives.register_directive('math', MathDirective)
 
     return {

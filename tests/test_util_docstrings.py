@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """
     test_util_docstrings
     ~~~~~~~~~~~~~~~~~~~~

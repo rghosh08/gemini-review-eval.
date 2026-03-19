@@ -1,4 +1,8 @@
+# -*- coding: utf-8 -*-
+
+master_doc = 'index'
+
 # set empty string to the third column to use the first section title to document title
 latex_documents = [
-    ('index', 'test.tex', '', 'Sphinx', 'report')
+    (master_doc, 'test.tex', '', 'Sphinx', 'report')
 ]

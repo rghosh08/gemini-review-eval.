@@ -1,34 +1,39 @@
+# -*- coding: utf-8 -*-
 """
     sphinx.util.compat
     ~~~~~~~~~~~~~~~~~~
 
     modules for backward compatibility
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
+from __future__ import absolute_import
+
 import sys
 import warnings
-from typing import Any, Dict
 
 from docutils.utils import get_source_line
 
 from sphinx import addnodes
-from sphinx.config import Config
 from sphinx.deprecation import RemovedInSphinx30Warning, RemovedInSphinx40Warning
 from sphinx.transforms import SphinxTransform
 from sphinx.util import import_object
 
 if False:
     # For type annotation
-    from sphinx.application import Sphinx
+    from typing import Any, Dict  # NOQA
+    from sphinx.application import Sphinx  # NOQA
+    from sphinx.config import Config  # NOQA
+    from sphinx.util.typing import unicode  # NOQA
 
 
-def deprecate_source_parsers(app: "Sphinx", config: Config) -> None:
+def deprecate_source_parsers(app, config):
+    # type: (Sphinx, Config) -> None
     if config.source_parsers:
         warnings.warn('The config variable "source_parsers" is deprecated. '
-                      'Please update your extension for the parser and remove the setting.',
+                      'Please use app.add_source_parser() API instead.',
                       RemovedInSphinx30Warning)
         for suffix, parser in config.source_parsers.items():
             if isinstance(parser, str):
@@ -36,7 +41,8 @@ def deprecate_source_parsers(app: "Sphinx", config: Config) -> None:
             app.add_source_parser(suffix, parser)
 
 
-def register_application_for_autosummary(app: "Sphinx") -> None:
+def register_application_for_autosummary(app):
+    # type: (Sphinx) -> None
     """Register application object to autosummary module.
 
     Since Sphinx-1.7, documenters and attrgetters are registered into
@@ -53,17 +59,19 @@ class IndexEntriesMigrator(SphinxTransform):
     """Migrating indexentries from old style (4columns) to new style (5columns)."""
     default_priority = 700
 
-    def apply(self, **kwargs: Any) -> None:
+    def apply(self, **kwargs):
+        # type: (Any) -> None
         for node in self.document.traverse(addnodes.index):
-            for i, entries in enumerate(node['entries']):
+            for entries in node['entries']:
                 if len(entries) == 4:
                     source, line = get_source_line(node)
                     warnings.warn('An old styled index node found: %r at (%s:%s)' %
                                   (node, source, line), RemovedInSphinx40Warning)
-                    node['entries'][i] = entries + (None,)
+                    entries.extend([None])
 
 
-def setup(app: "Sphinx") -> Dict[str, Any]:
+def setup(app):
+    # type: (Sphinx) -> Dict[unicode, Any]
     app.add_transform(IndexEntriesMigrator)
     app.connect('config-inited', deprecate_source_parsers)
     app.connect('builder-inited', register_application_for_autosummary)

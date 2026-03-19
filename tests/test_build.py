@@ -1,17 +1,19 @@
+# -*- coding: utf-8 -*-
 """
     test_build
     ~~~~~~~~~~
 
     Test all builders.
 
-    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :copyright: Copyright 2007-2018 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
+import pickle
 import sys
 from textwrap import dedent
-from unittest import mock
 
+import mock
 import pytest
 from docutils import nodes
 
@@ -29,7 +31,7 @@ def request_session_head(url, **kwargs):
 @pytest.fixture
 def nonascii_srcdir(request, rootdir, sphinx_test_tempdir):
     # If supported, build in a non-ASCII source dir
-    test_name = '\u65e5\u672c\u8a9e'
+    test_name = u'\u65e5\u672c\u8a9e'
     basedir = sphinx_test_tempdir / request.node.originalname
     try:
         srcdir = basedir / test_name
@@ -45,7 +47,7 @@ def nonascii_srcdir(request, rootdir, sphinx_test_tempdir):
             """))
 
         master_doc = srcdir / 'index.txt'
-        master_doc.write_text(master_doc.text() + dedent("""
+        master_doc.write_text(master_doc.text() + dedent(u"""
                               .. toctree::
 
                                  %(test_name)s/%(test_name)s
@@ -54,10 +56,14 @@ def nonascii_srcdir(request, rootdir, sphinx_test_tempdir):
 
 
 # note: this test skips building docs for some builders because they have independent testcase.
-#       (html, changes, epub, latex, texinfo and manpage)
+#       (html, epub, latex, texinfo and manpage)
 @pytest.mark.parametrize(
     "buildername",
-    ['dirhtml', 'singlehtml', 'text', 'xml', 'pseudoxml', 'linkcheck'],
+    [
+        # note: no 'html' - if it's ok with dirhtml it's ok with html
+        'dirhtml', 'singlehtml', 'pickle', 'json', 'text', 'htmlhelp', 'qthelp',
+        'applehelp', 'changes', 'xml', 'pseudoxml', 'linkcheck',
+    ],
 )
 @mock.patch('sphinx.builders.linkcheck.requests.head',
             side_effect=request_session_head)
@@ -68,12 +74,12 @@ def test_build_all(requests_head, make_app, nonascii_srcdir, buildername):
 
 
 def test_master_doc_not_found(tempdir, make_app):
-    (tempdir / 'conf.py').write_text('')
+    (tempdir / 'conf.py').write_text('master_doc = "index"')
     assert tempdir.listdir() == ['conf.py']
 
     app = make_app('dummy', srcdir=tempdir)
     with pytest.raises(SphinxError):
-        app.builder.build_all()  # no index.rst
+        app.builder.build_all()
 
 
 @pytest.mark.sphinx(buildername='text', testroot='circular')
@@ -105,7 +111,7 @@ def test_image_glob(app, status, warning):
     app.builder.build_all()
 
     # index.rst
-    doctree = app.env.get_doctree('index')
+    doctree = pickle.loads((app.doctreedir / 'index.doctree').bytes())
 
     assert isinstance(doctree[0][1], nodes.image)
     assert doctree[0][1]['candidates'] == {'*': 'rimg.png'}
@@ -130,7 +136,7 @@ def test_image_glob(app, status, warning):
     assert doctree[0][4][0]['uri'] == 'img.*'
 
     # subdir/index.rst
-    doctree = app.env.get_doctree('subdir/index')
+    doctree = pickle.loads((app.doctreedir / 'subdir/index.doctree').bytes())
 
     assert isinstance(doctree[0][1], nodes.image)
     sub = path('subdir')

@@ -40,8 +40,10 @@ you can also enable the :mod:`napoleon <sphinx.ext.napoleon>` extension.
 :mod:`napoleon <sphinx.ext.napoleon>` is a preprocessor that converts your
 docstrings to correct reStructuredText before :mod:`autodoc` processes them.
 
-.. _Google: https://github.com/google/styleguide/blob/gh-pages/pyguide.md#38-comments-and-docstrings
-.. _NumPy: https://github.com/numpy/numpy/blob/master/doc/HOWTO_DOCUMENT.rst.txt
+.. _Google:
+   https://github.com/google/styleguide/blob/gh-pages/pyguide.md#38-comments-and-docstrings
+.. _NumPy:
+   https://github.com/numpy/numpy/blob/master/doc/HOWTO_DOCUMENT.rst.txt
 
 
 Directives
@@ -235,7 +237,6 @@ inserting them into the page source under a suitable :rst:dir:`py:module`,
 
 
 .. rst:directive:: autofunction
-                   autodecorator
                    autodata
                    automethod
                    autoattribute
@@ -243,22 +244,20 @@ inserting them into the page source under a suitable :rst:dir:`py:module`,
    These work exactly like :rst:dir:`autoclass` etc.,
    but do not offer the options used for automatic member documentation.
 
-   :rst:dir:`autodata` and :rst:dir:`autoattribute` support the ``annotation``
-   option.  The option controls how the value of variable is shown.  If specified
-   without arguments, only the name of the variable will be printed, and its value
-   is not shown::
+   :rst:dir:`autodata` and :rst:dir:`autoattribute` support
+   the ``annotation`` option.
+   Without this option, the representation of the object
+   will be shown in the documentation.
+   When the option is given without arguments,
+   only the name of the object will be printed::
 
       .. autodata:: CD_DRIVE
          :annotation:
 
-   If the option specified with arguments, it is printed after the name as a value
-   of the variable::
+   You can tell sphinx what should be printed after the name::
 
       .. autodata:: CD_DRIVE
          :annotation: = your CD device name
-
-   By default, without ``annotation`` option, Sphinx tries to obtain the value of
-   the variable and print it after the name.
 
    For module data members and class attributes, documentation can either be put
    into a comment with special formatting (using a ``#:`` to start the comment
@@ -294,11 +293,10 @@ inserting them into the page source under a suitable :rst:dir:`py:module`,
       docstrings.
    .. versionchanged:: 1.1
       Comment docs are now allowed on the same line after an assignment.
+
    .. versionchanged:: 1.2
       :rst:dir:`autodata` and :rst:dir:`autoattribute` have an ``annotation``
       option.
-   .. versionchanged:: 2.0
-      :rst:dir:`autodecorator` added.
 
    .. note::
 
@@ -315,7 +313,7 @@ inserting them into the page source under a suitable :rst:dir:`py:module`,
 Configuration
 -------------
 
-There are also config values that you can set:
+There are also new config values that you can set:
 
 .. confval:: autoclass_content
 
@@ -378,25 +376,19 @@ There are also config values that you can set:
            'members': 'var1, var2',
            'member-order': 'bysource',
            'special-members': '__init__',
-           'undoc-members': True,
+           'undoc-members': None,
            'exclude-members': '__weakref__'
        }
 
-   Setting ``None`` or ``True`` to the value is equivalent to giving only the
-   option name to the directives.
+   Setting ``None`` is equivalent to giving the option name in the list format
+   (i.e. it means "yes/true/on").
 
    The supported options are ``'members'``, ``'member-order'``,
    ``'undoc-members'``, ``'private-members'``, ``'special-members'``,
-   ``'inherited-members'``, ``'show-inheritance'``, ``'ignore-module-all'``,
-   ``'imported-members'`` and ``'exclude-members'``.
+   ``'inherited-members'``, ``'show-inheritance'``, ``'ignore-module-all'`` and
+   ``'exclude-members'``.
 
    .. versionadded:: 1.8
-
-   .. versionchanged:: 2.0
-      Accepts ``True`` as a value.
-
-   .. versionchanged:: 2.1
-      Added ``'imported-members'``.
 
 .. confval:: autodoc_docstring_signature
 
@@ -431,21 +423,11 @@ There are also config values that you can set:
       This config value only requires to declare the top-level modules that
       should be mocked.
 
-.. confval:: autodoc_typehints
-
-   This value controls how to represents typehints.  The setting takes the
-   following values:
-
-   * ``'signature'`` -- Show typehints as its signature (default)
-   * ``'none'`` -- Do not show typehints
-
-   .. versionadded:: 2.1
-
 .. confval:: autodoc_warningiserror
 
    This value controls the behavior of :option:`sphinx-build -W` during
    importing modules.
-   If ``False`` is given, autodoc forcedly suppresses the error if the imported
+   If ``False`` is given, autodoc forcely suppresses the error if the imported
    module emits warnings.  By default, ``True``.
 
 .. confval:: autodoc_inherit_docstrings
@@ -493,17 +475,6 @@ autodoc provides the following additional events:
       ``noindex`` that are true if the flag option of same name was given to the
       auto directive
    :param lines: the lines of the docstring, see above
-
-.. event:: autodoc-before-process-signature (app, obj, bound_method)
-
-   .. versionadded:: 2.4
-
-   Emitted before autodoc formats a signature for an object. The event handler
-   can modify an object to change its signature.
-
-   :param app: the Sphinx application object
-   :param obj: the object itself
-   :param bound_method: a boolean indicates an object is bound method or not
 
 .. event:: autodoc-process-signature (app, what, name, obj, options, signature, return_annotation)
 
@@ -567,24 +538,3 @@ member should be included in the documentation by using the following event:
       ``inherited_members``, ``undoc_members``, ``show_inheritance`` and
       ``noindex`` that are true if the flag option of same name was given to the
       auto directive
-
-Generating documents from type annotations
-------------------------------------------
-
-As an experimental feature, autodoc provides ``sphinx.ext.autodoc.typehints`` as
-an additional extension.  It extends autodoc itself to generate function document
-from its type annotations.
-
-To enable the feature, please add ``sphinx.ext.autodoc.typehints`` to list of
-extensions and set `'description'` to :confval:`autodoc_typehints`:
-
-.. code-block:: python
-
-   extensions = ['sphinx.ext.autodoc', 'sphinx.ext.autodoc.typehints']
-
-   autodoc_typehints = 'description'
-
-.. versionadded:: 2.4
-
-   Added as an experimental feature.  This will be integrated into autodoc core
-   in Sphinx-3.0.
