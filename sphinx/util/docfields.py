@@ -224,12 +224,12 @@ class DocFieldTransformer:
         except Exception:
             # for 3rd party extensions directly calls this transformer.
             warnings.warn('DocFieldTransformer expects given directive object is a subclass '
-                          'of ObjectDescription.', RemovedInSphinx40Warning, stacklevel=2)
+                          'of ObjectDescription.', RemovedInSphinx40Warning)
             self.typemap = self.preprocess_fieldtypes(directive.__class__.doc_field_types)
 
     def preprocess_fieldtypes(self, types: List[Field]) -> Dict[str, Tuple[Field, bool]]:
         warnings.warn('DocFieldTransformer.preprocess_fieldtypes() is deprecated.',
-                      RemovedInSphinx40Warning, stacklevel=2)
+                      RemovedInSphinx40Warning)
         typemap = {}
         for fieldtype in types:
             for name in fieldtype.names:
