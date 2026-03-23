@@ -10,9 +10,6 @@ class MutablePolyDenseMatrix(MutableDenseMatrix):
     """
     A mutable matrix of objects from poly module or to operate with them.
 
-    Examples
-    ========
-
     >>> from sympy.polys.polymatrix import PolyMatrix
     >>> from sympy import Symbol, Poly, ZZ
     >>> x = Symbol('x')
@@ -56,7 +53,7 @@ class MutablePolyDenseMatrix(MutableDenseMatrix):
         self.ring = ring
 
     def _eval_matrix_mul(self, other):
-        self_cols = self.cols
+        self_rows, self_cols = self.rows, self.cols
         other_rows, other_cols = other.rows, other.cols
         other_len = other_rows * other_cols
         new_mat_rows = self.rows

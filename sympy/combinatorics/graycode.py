@@ -27,6 +27,12 @@ class GrayCode(Basic):
     we want to compute various statistics related to subsets
     in an efficient manner.
 
+    References:
+    [1] Nijenhuis,A. and Wilf,H.S.(1978).
+    Combinatorial Algorithms. Academic Press.
+    [2] Knuth, D. (2011). The Art of Computer Programming, Vol 4
+    Addison Wesley
+
     Examples
     ========
 
@@ -38,16 +44,6 @@ class GrayCode(Basic):
     >>> list(a.generate_gray())
     ['0000', '0001', '0011', '0010', '0110', '0111', '0101', '0100', \
     '1100', '1101', '1111', '1110', '1010', '1011', '1001', '1000']
-
-    References
-    ==========
-
-    .. [1] Nijenhuis,A. and Wilf,H.S.(1978).
-           Combinatorial Algorithms. Academic Press.
-    .. [2] Knuth, D. (2011). The Art of Computer Programming, Vol 4
-           Addison Wesley
-
-
     """
 
     _skip = False
@@ -154,6 +150,9 @@ class GrayCode(Basic):
         """
         Generates the sequence of bit vectors of a Gray Code.
 
+        [1] Knuth, D. (2011). The Art of Computer Programming,
+        Vol 4, Addison Wesley
+
         Examples
         ========
 
@@ -168,15 +167,7 @@ class GrayCode(Basic):
 
         See Also
         ========
-
         skip
-
-        References
-        ==========
-
-        .. [1] Knuth, D. (2011). The Art of Computer Programming,
-               Vol 4, Addison Wesley
-
         """
         bits = self.n
         start = None
@@ -227,7 +218,6 @@ class GrayCode(Basic):
 
         See Also
         ========
-
         generate_gray
         """
         self._skip = True
@@ -244,6 +234,9 @@ class GrayCode(Basic):
         the 6th position in the canonical ordering of the family
         of 4 bit Gray codes.
 
+        References:
+        [1] http://statweb.stanford.edu/~susan/courses/s208/node12.html
+
         Examples
         ========
 
@@ -258,14 +251,7 @@ class GrayCode(Basic):
 
         See Also
         ========
-
         unrank
-
-        References
-        ==========
-
-        .. [1] http://statweb.stanford.edu/~susan/courses/s208/node12.html
-
         """
         if self._rank is None:
             self._rank = int(gray_to_bin(self.current), 2)
@@ -309,7 +295,6 @@ class GrayCode(Basic):
 
         See Also
         ========
-
         rank
         """
         def _unrank(k, n):
@@ -351,7 +336,6 @@ def gray_to_bin(bin_list):
 
     See Also
     ========
-
     bin_to_gray
     """
     b = [bin_list[0]]
@@ -375,12 +359,11 @@ def bin_to_gray(bin_list):
 
     See Also
     ========
-
     gray_to_bin
     """
     b = [bin_list[0]]
-    for i in range(1, len(bin_list)):
-        b += str(int(bin_list[i]) ^ int(bin_list[i - 1]))
+    for i in range(0, len(bin_list) - 1):
+        b += str(int(bin_list[i]) ^ int(b[i - 1]))
     return ''.join(b)
 
 
@@ -399,7 +382,6 @@ def get_subset_from_bitstring(super_set, bitstring):
 
     See Also
     ========
-
     graycode_subsets
     """
     if len(super_set) != len(bitstring):
@@ -426,7 +408,6 @@ def graycode_subsets(gray_code_set):
 
     See Also
     ========
-
     get_subset_from_bitstring
     """
     for bitstring in list(GrayCode(len(gray_code_set)).generate_gray()):

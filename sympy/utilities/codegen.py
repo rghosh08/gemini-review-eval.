@@ -85,10 +85,10 @@ import os
 import textwrap
 
 from sympy import __version__ as sympy_version
-from sympy.core import Symbol, S, Tuple, Equality, Function, Basic
+from sympy.core import Symbol, S, Expr, Tuple, Equality, Function, Basic
 from sympy.core.compatibility import is_sequence, StringIO, string_types
-from sympy.printing.ccode import c_code_printers
 from sympy.printing.codeprinter import AssignmentError
+from sympy.printing.ccode import c_code_printers
 from sympy.printing.fcode import FCodePrinter
 from sympy.printing.julia import JuliaCodePrinter
 from sympy.printing.octave import OctaveCodePrinter
@@ -101,7 +101,7 @@ from sympy.matrices import (MatrixSymbol, ImmutableMatrix, MatrixBase,
 __all__ = [
     # description of routines
     "Routine", "DataType", "default_datatypes", "get_default_datatype",
-    "Argument", "InputArgument", "OutputArgument", "Result",
+    "Argument", "InputArgument", "Result",
     # routines -> code
     "CodeGen", "CCodeGen", "FCodeGen", "JuliaCodeGen", "OctaveCodeGen",
     "RustCodeGen",
@@ -150,9 +150,8 @@ class Routine(object):
             Results and OutputArguments and when you should use each is
             language-specific.
 
-        local_vars : list of Results
-            These are variables that will be defined at the beginning of the
-            function.
+        local_vars : list of Symbols
+            These are used internally by the routine.
 
         global_vars : list of Symbols
             Variables which will not be passed into the function.
@@ -164,27 +163,19 @@ class Routine(object):
         symbols = set([])
         for arg in arguments:
             if isinstance(arg, OutputArgument):
-                symbols.update(arg.expr.free_symbols - arg.expr.atoms(Indexed))
+                symbols.update(arg.expr.free_symbols)
             elif isinstance(arg, InputArgument):
                 input_symbols.add(arg.name)
             elif isinstance(arg, InOutArgument):
                 input_symbols.add(arg.name)
-                symbols.update(arg.expr.free_symbols - arg.expr.atoms(Indexed))
+                symbols.update(arg.expr.free_symbols)
             else:
                 raise ValueError("Unknown Routine argument: %s" % arg)
 
         for r in results:
             if not isinstance(r, Result):
                 raise ValueError("Unknown Routine result: %s" % r)
-            symbols.update(r.expr.free_symbols - r.expr.atoms(Indexed))
-
-        local_symbols = set()
-        for r in local_vars:
-            if isinstance(r, Result):
-                symbols.update(r.expr.free_symbols - r.expr.atoms(Indexed))
-                local_symbols.add(r.name)
-            else:
-                local_symbols.add(r)
+            symbols.update(r.expr.free_symbols)
 
         symbols = set([s.label if isinstance(s, Idx) else s for s in symbols])
 
@@ -192,7 +183,7 @@ class Routine(object):
         # InputArguments/InOutArguments---subset because user could
         # specify additional (unused) InputArguments or local_vars.
         notcovered = symbols.difference(
-            input_symbols.union(local_symbols).union(global_vars))
+            input_symbols.union(local_vars).union(global_vars))
         if notcovered != set([]):
             raise ValueError("Symbols needed for output are not in input " +
                              ", ".join([str(x) for x in notcovered]))
@@ -249,38 +240,20 @@ class DataType(object):
 default_datatypes = {
     "int": DataType("int", "INTEGER*4", "int", "", "", "i32"),
     "float": DataType("double", "REAL*8", "float", "", "", "f64"),
-    "complex": DataType("double", "COMPLEX*16", "complex", "", "", "float") #FIXME:
-       # complex is only supported in fortran, python, julia, and octave.
-       # So to not break c or rust code generation, we stick with double or
-       # float, respecitvely (but actually should raise an exception for
-       # explicitly complex variables (x.is_complex==True))
 }
 
 
-COMPLEX_ALLOWED = False
-def get_default_datatype(expr, complex_allowed=None):
+def get_default_datatype(expr):
     """Derives an appropriate datatype based on the expression."""
-    if complex_allowed is None:
-        complex_allowed = COMPLEX_ALLOWED
-    if complex_allowed:
-        final_dtype = "complex"
-    else:
-        final_dtype = "float"
     if expr.is_integer:
         return default_datatypes["int"]
-    elif expr.is_real:
-        return default_datatypes["float"]
     elif isinstance(expr, MatrixBase):
-        #check all entries
-        dt = "int"
         for element in expr:
-            if dt == "int" and not element.is_integer:
-                dt = "float"
-            if dt == "float" and not element.is_real:
-                return default_datatypes[final_dtype]
-        return default_datatypes[dt]
+            if not element.is_integer:
+                return default_datatypes["float"]
+        return default_datatypes["int"]
     else:
-        return default_datatypes[final_dtype]
+        return default_datatypes["float"]
 
 
 class Variable(object):
@@ -434,7 +407,8 @@ class OutputArgument(Argument, ResultBase):
         ResultBase.__init__(self, expr, result_var)
 
     def __str__(self):
-        return "%s(%r, %r, %r)" % (self.__class__.__name__, self.name, self.result_var, self.expr)
+        return "%s(%r, %r, %r)" % (self.__class__.__name__, self.name, self.expr,
+            self.result_var)
 
     __repr__ = __str__
 
@@ -490,7 +464,7 @@ class Result(Variable, ResultBase):
 
         datatype : optional
             When not given, the data type will be guessed based on the
-            assumptions on the expr argument.
+            assumptions on the symbol argument.
 
         dimension : sequence containing tupes, optional
             If present, this variable is interpreted as an array,
@@ -508,10 +482,6 @@ class Result(Variable, ResultBase):
         if name is None:
             name = 'result_%d' % abs(hash(expr))
 
-        if datatype is None:
-            #try to infer data type from the expression
-            datatype = get_default_datatype(expr)
-
         if isinstance(name, string_types):
             if isinstance(expr, (MatrixBase, MatrixExpr)):
                 name = MatrixSymbol(name, *expr.shape)
@@ -524,12 +494,6 @@ class Result(Variable, ResultBase):
         Variable.__init__(self, name, datatype=datatype,
                           dimensions=dimensions, precision=precision)
         ResultBase.__init__(self, expr, result_var)
-
-    def __str__(self):
-        return "%s(%r, %r, %r)" % (self.__class__.__name__, self.expr, self.name,
-            self.result_var)
-
-    __repr__ = __str__
 
 
 #
@@ -564,7 +528,7 @@ class CodeGen(object):
                 raise ValueError("Failed to print %s" % str(s))
         return expr_str.strip()
 
-    def __init__(self, project="project", cse=False):
+    def __init__(self, project="project"):
         """Initialize a code generator.
 
         Derived classes will offer more options that affect the generated
@@ -572,9 +536,8 @@ class CodeGen(object):
 
         """
         self.project = project
-        self.cse = cse
 
-    def routine(self, name, expr, argument_sequence=None, global_vars=None):
+    def routine(self, name, expr, argument_sequence, global_vars):
         """Creates an Routine object that is appropriate for this language.
 
         This implementation is appropriate for at least C/Fortran.  Subclasses
@@ -589,38 +552,6 @@ class CodeGen(object):
 
         """
 
-        if self.cse:
-            from sympy.simplify.cse_main import cse
-
-            if is_sequence(expr) and not isinstance(expr, (MatrixBase, MatrixExpr)):
-                if not expr:
-                    raise ValueError("No expression given")
-                for e in expr:
-                    if not e.is_Equality:
-                        raise CodeGenError("Lists of expressions must all be Equalities. {} is not.".format(e))
-
-                # create a list of right hand sides and simplify them
-                rhs = [e.rhs for e in expr]
-                common, simplified = cse(rhs)
-
-                # pack the simplified expressions back up with their left hand sides
-                expr = [Equality(e.lhs, rhs) for e, rhs in zip(expr, simplified)]
-            else:
-                rhs = [expr]
-
-                if isinstance(expr, Equality):
-                    common, simplified = cse(expr.rhs) #, ignore=in_out_args)
-                    expr = Equality(expr.lhs, simplified[0])
-                else:
-                    common, simplified = cse(expr)
-                    expr = simplified
-
-            local_vars = [Result(b,a) for a,b in common]
-            local_symbols = set([a for a,_ in common])
-            local_expressions = Tuple(*[b for _,b in common])
-        else:
-            local_expressions = Tuple()
-
         if is_sequence(expr) and not isinstance(expr, (MatrixBase, MatrixExpr)):
             if not expr:
                 raise ValueError("No expression given")
@@ -628,19 +559,14 @@ class CodeGen(object):
         else:
             expressions = Tuple(expr)
 
-        if self.cse:
-            if {i.label for i in expressions.atoms(Idx)} != set():
-                raise CodeGenError("CSE and Indexed expressions do not play well together yet")
-        else:
-            # local variables for indexed expressions
-            local_vars = {i.label for i in expressions.atoms(Idx)}
-            local_symbols = local_vars
+        # local variables
+        local_vars = {i.label for i in expressions.atoms(Idx)}
 
         # global variables
         global_vars = set() if global_vars is None else set(global_vars)
 
         # symbols that should be arguments
-        symbols = (expressions.free_symbols | local_expressions.free_symbols) - local_symbols - global_vars
+        symbols = expressions.free_symbols - local_vars - global_vars
         new_symbols = set([])
         new_symbols.update(symbols)
 
@@ -648,8 +574,6 @@ class CodeGen(object):
             if isinstance(symbol, Idx):
                 new_symbols.remove(symbol)
                 new_symbols.update(symbol.args[1].free_symbols)
-            if isinstance(symbol, Indexed):
-                new_symbols.remove(symbol)
         symbols = new_symbols
 
         # Decide whether to use output argument or return value
@@ -679,10 +603,8 @@ class CodeGen(object):
                     output_args.append(
                         OutputArgument(symbol, out_arg, expr, dimensions=dims))
 
-                # remove duplicate arguments when they are not local variables
-                if symbol not in local_vars:
-                    # avoid duplicate arguments
-                    symbols.remove(symbol)
+                # avoid duplicate arguments
+                symbols.remove(symbol)
             elif isinstance(expr, (ImmutableMatrix, MatrixSlice)):
                 # Create a "dummy" MatrixSymbol to use as the Output arg
                 out_arg = MatrixSymbol('out_%s' % abs(hash(expr)), *expr.shape)
@@ -695,21 +617,19 @@ class CodeGen(object):
         arg_list = []
 
         # setup input argument list
-
-        # helper to get dimensions for data for array-like args
-        def dimensions(s):
-            return [(S.Zero, dim - 1) for dim in s.shape]
-
         array_symbols = {}
-        for array in expressions.atoms(Indexed) | local_expressions.atoms(Indexed):
+        for array in expressions.atoms(Indexed):
             array_symbols[array.base.label] = array
-        for array in expressions.atoms(MatrixSymbol) | local_expressions.atoms(MatrixSymbol):
+        for array in expressions.atoms(MatrixSymbol):
             array_symbols[array] = array
 
         for symbol in sorted(symbols, key=str):
             if symbol in array_symbols:
+                dims = []
                 array = array_symbols[symbol]
-                metadata = {'dimensions': dimensions(array)}
+                for dim in array.shape:
+                    dims.append((S.Zero, dim - 1))
+                metadata = {'dimensions': dims}
             else:
                 metadata = {}
 
@@ -741,11 +661,7 @@ class CodeGen(object):
                 try:
                     new_args.append(name_arg_dict[symbol])
                 except KeyError:
-                    if isinstance(symbol, (IndexedBase, MatrixSymbol)):
-                        metadata = {'dimensions': dimensions(symbol)}
-                    else:
-                        metadata = {}
-                    new_args.append(InputArgument(symbol, **metadata))
+                    new_args.append(InputArgument(symbol))
             arg_list = new_args
 
         return Routine(name, arg_list, return_val, local_vars, global_vars)
@@ -878,11 +794,10 @@ class CCodeGen(CodeGen):
     standard = 'c99'
 
     def __init__(self, project="project", printer=None,
-                 preprocessor_statements=None, cse=False):
-        super(CCodeGen, self).__init__(project=project, cse=cse)
+                 preprocessor_statements=None):
+        super(CCodeGen, self).__init__(project=project)
         self.printer = printer or c_code_printers[self.standard.lower()]()
 
-        self.preprocessor_statements = preprocessor_statements
         if preprocessor_statements is None:
             self.preprocessor_statements = ['#include <math.h>']
 
@@ -903,7 +818,7 @@ class CCodeGen(CodeGen):
         If the routine has multiple result objects, an CodeGenError is
         raised.
 
-        See: https://en.wikipedia.org/wiki/Function_prototype
+        See: http://en.wikipedia.org/wiki/Function_prototype
 
         """
         if len(routine.results) > 1:
@@ -943,46 +858,8 @@ class CCodeGen(CodeGen):
         return []
 
     def _declare_locals(self, routine):
-
-        # Compose a list of symbols to be dereferenced in the function
-        # body. These are the arguments that were passed by a reference
-        # pointer, excluding arrays.
-        dereference = []
-        for arg in routine.arguments:
-            if isinstance(arg, ResultBase) and not arg.dimensions:
-                dereference.append(arg.name)
-
-        code_lines = []
-        for result in routine.local_vars:
-
-            # local variables that are simple symbols such as those used as indices into
-            # for loops are defined declared elsewhere.
-            if not isinstance(result, Result):
-                continue
-
-            if result.name != result.result_var:
-                raise CodeGen("Result variable and name should match: {}".format(result))
-            assign_to = result.name
-            t = result.get_datatype('c')
-            if isinstance(result.expr, (MatrixBase, MatrixExpr)):
-                dims = result.expr.shape
-                if dims[1] != 1:
-                    raise CodeGenError("Only column vectors are supported in local variabels. Local result {} has dimensions {}".format(result, dims))
-                code_lines.append("{0} {1}[{2}];\n".format(t, str(assign_to), dims[0]))
-                prefix = ""
-            else:
-                prefix = "const {0} ".format(t)
-
-            constants, not_c, c_expr = self._printer_method_with_settings(
-                'doprint', dict(human=False, dereference=dereference),
-                result.expr, assign_to=assign_to)
-
-            for name, value in sorted(constants, key=str):
-                code_lines.append("double const %s = %s;\n" % (name, value))
-
-            code_lines.append("{}{}\n".format(prefix, c_expr))
-
-        return code_lines
+        # loop variables are declared in loop statement
+        return []
 
     def _call_printer(self, routine):
         code_lines = []
@@ -1163,7 +1040,7 @@ class FCodeGen(CodeGen):
             elif isinstance(arg, OutputArgument):
                 typeinfo = "%s, intent(out)" % arg.get_datatype('fortran')
             else:
-                raise CodeGenError("Unknown Argument type: %s" % type(arg))
+                raise CodeGenError("Unkown Argument type: %s" % type(arg))
 
             fprint = self._get_symbol
 
@@ -1210,7 +1087,7 @@ class FCodeGen(CodeGen):
         If the routine has multiple result objects, a CodeGenError is
         raised.
 
-        See: https://en.wikipedia.org/wiki/Function_prototype
+        See: http://en.wikipedia.org/wiki/Function_prototype
 
         """
         prototype = [ "interface\n" ]
@@ -1231,7 +1108,7 @@ class FCodeGen(CodeGen):
                 assign_to = result.result_var
 
             constants, not_fortran, f_expr = self._printer_method_with_settings(
-                'doprint', dict(human=False, source_format='free', standard=95),
+                'doprint', dict(human=False, source_format='free'),
                 result.expr, assign_to=assign_to)
 
             for obj, v in sorted(constants, key=str):
@@ -1344,7 +1221,7 @@ class JuliaCodeGen(CodeGen):
         for s in old_symbols:
             if isinstance(s, Idx):
                 symbols.update(s.args[1].free_symbols)
-            elif not isinstance(s, Indexed):
+            else:
                 symbols.add(s)
 
         # Julia supports multiple return values
@@ -1556,7 +1433,7 @@ class OctaveCodeGen(CodeGen):
         for s in old_symbols:
             if isinstance(s, Idx):
                 symbols.update(s.args[1].free_symbols)
-            elif not isinstance(s, Indexed):
+            else:
                 symbols.add(s)
 
         # Octave supports multiple return values
@@ -1784,7 +1661,7 @@ class RustCodeGen(CodeGen):
         global_vars = set() if global_vars is None else set(global_vars)
 
         # symbols that should be arguments
-        symbols = expressions.free_symbols - local_vars - global_vars - expressions.atoms(Indexed)
+        symbols = expressions.free_symbols - local_vars - global_vars
 
         # Rust supports multiple return values
         return_vals = []
@@ -1841,7 +1718,7 @@ class RustCodeGen(CodeGen):
                 raise CodeGenArgumentListError(msg, missing)
 
             # create redundant arguments to produce the requested sequence
-            name_arg_dict = {x.name: x for x in arg_list}
+            name_arg_dict = dict([(x.name, x) for x in arg_list])
             new_args = []
             for symbol in argument_sequence:
                 try:
@@ -1870,7 +1747,7 @@ class RustCodeGen(CodeGen):
         If the routine has multiple result objects, an CodeGenError is
         raised.
 
-        See: https://en.wikipedia.org/wiki/Function_prototype
+        See: http://en.wikipedia.org/wiki/Function_prototype
 
         """
         results = [i.get_datatype('Rust') for i in routine.results]
@@ -1972,7 +1849,7 @@ class RustCodeGen(CodeGen):
 
 
 
-def get_code_generator(language, project=None, standard=None, printer = None):
+def get_code_generator(language, project=None, standard=None):
     if language == 'C':
         if standard is None:
             pass
@@ -1986,7 +1863,7 @@ def get_code_generator(language, project=None, standard=None, printer = None):
                     "RUST": RustCodeGen}.get(language.upper())
     if CodeGenClass is None:
         raise ValueError("Language '%s' is not supported." % language)
-    return CodeGenClass(project, printer)
+    return CodeGenClass(project)
 
 
 #
@@ -1996,7 +1873,7 @@ def get_code_generator(language, project=None, standard=None, printer = None):
 
 def codegen(name_expr, language=None, prefix=None, project="project",
             to_files=False, header=True, empty=True, argument_sequence=None,
-            global_vars=None, standard=None, code_gen=None, printer = None):
+            global_vars=None, standard=None, code_gen=None):
     """Generate source code for expressions in a given language.
 
     Parameters
@@ -2041,7 +1918,7 @@ def codegen(name_expr, language=None, prefix=None, project="project",
         CodeGenError is raised if required arguments are missing.
         Redundant arguments are used without warning.  If omitted,
         arguments will be ordered alphabetically, but with all input
-        arguments first, and then output or in-out arguments.
+        aguments first, and then output or in-out arguments.
 
     global_vars : iterable, optional
         Sequence of global variables used by the routine.  Variables
@@ -2130,7 +2007,7 @@ def codegen(name_expr, language=None, prefix=None, project="project",
     else:
         if code_gen is not None:
             raise ValueError("You cannot specify both language and code_gen.")
-        code_gen = get_code_generator(language, project, standard, printer)
+        code_gen = get_code_generator(language, project, standard)
 
     if isinstance(name_expr[0], string_types):
         # single tuple is given, turn it into a singleton list with a tuple.

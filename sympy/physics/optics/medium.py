@@ -22,7 +22,7 @@ class Medium(Symbol):
 
     """
     This class represents an optical medium. The prime reason to implement this is
-    to facilitate refraction, Fermat's principle, etc.
+    to facilitate refraction, Fermat's priciple, etc.
 
     An optical medium is a material through which electromagnetic waves propagate.
     The permittivity and permeability of the medium define how electromagnetic
@@ -61,7 +61,7 @@ class Medium(Symbol):
     References
     ==========
 
-    .. [1] https://en.wikipedia.org/wiki/Optical_medium
+    .. [1] http://en.wikipedia.org/wiki/Optical_medium
 
     """
 
@@ -71,11 +71,11 @@ class Medium(Symbol):
         obj._permeability = sympify(permeability)
         obj._n = sympify(n)
         if n is not None:
-            if permittivity is not None and permeability is None:
+            if permittivity != None and permeability == None:
                 obj._permeability = n**2/(c**2*obj._permittivity)
-            if permeability is not None and permittivity is None:
+            if permeability != None and permittivity == None:
                 obj._permittivity = n**2/(c**2*obj._permeability)
-            if permittivity is not None and permittivity is not None:
+            if permittivity != None and permittivity != None:
                 if abs(n - c*sqrt(obj._permittivity*obj._permeability)) > 1e-6:
                    raise ValueError("Values are not consistent.")
         elif permittivity is not None and permeability is not None:
@@ -120,15 +120,9 @@ class Medium(Symbol):
         >>> m = Medium('m')
         >>> m.speed
         299792458*meter/second
-        >>> m2 = Medium('m2', n=1)
-        >>> m.speed == m2.speed
-        True
 
         """
-        if self._permittivity is not None and self._permeability is not None:
-            return 1/sqrt(self._permittivity*self._permeability)
-        else:
-            return c/self._n
+        return 1/sqrt(self._permittivity*self._permeability)
 
     @property
     def refractive_index(self):
@@ -180,8 +174,7 @@ class Medium(Symbol):
 
     def __str__(self):
         from sympy.printing import sstr
-        return type(self).__name__ + ': ' + sstr([self._permittivity,
-                self._permeability, self._n])
+        return type(self).__name__ + sstr(self.args)
 
     def __lt__(self, other):
         """
@@ -190,10 +183,10 @@ class Medium(Symbol):
         return self.refractive_index < other.refractive_index
 
     def __gt__(self, other):
-        return not self < other
+        return not self.__lt__(other)
 
     def __eq__(self, other):
         return self.refractive_index == other.refractive_index
 
     def __ne__(self, other):
-        return not self == other
+        return not self.__eq__(other)

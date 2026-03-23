@@ -212,19 +212,18 @@ else:
         def two_qubit_box(self, t, gate_idx, wire_idx):
             """Draw a box for a two qubit gate. Doesn't work yet.
             """
-            # x = self._gate_grid[gate_idx]
-            # y = self._wire_grid[wire_idx]+0.5
+            x = self._gate_grid[gate_idx]
+            y = self._wire_grid[wire_idx]+0.5
             print(self._gate_grid)
             print(self._wire_grid)
-            # unused:
-            # obj = self._axes.text(
-            #     x, y, t,
-            #     color='k',
-            #     ha='center',
-            #     va='center',
-            #     bbox=dict(ec='k', fc='w', fill=True, lw=self.linewidth),
-            #     size=self.fontsize
-            # )
+            obj = self._axes.text(
+                x, y, t,
+                color='k',
+                ha='center',
+                va='center',
+                bbox=dict(ec='k', fc='w', fill=True, lw=self.linewidth),
+                size=self.fontsize
+            )
 
         def control_line(self, gate_idx, min_wire, max_wire):
             """Draw a vertical control line."""
@@ -312,14 +311,14 @@ def render_label(label, inits={}):
 
     >>> from sympy.physics.quantum.circuitplot import render_label
     >>> render_label('q0')
-    '$\\\\left|q0\\\\right\\\\rangle$'
+    '$|q0\\\\rangle$'
     >>> render_label('q0', {'q0':'0'})
-    '$\\\\left|q0\\\\right\\\\rangle=\\\\left|0\\\\right\\\\rangle$'
+    '$|q0\\\\rangle=|0\\\\rangle$'
     """
     init = inits.get(label)
     if init:
-        return r'$\left|%s\right\rangle=\left|%s\right\rangle$' % (label, init)
-    return r'$\left|%s\right\rangle$' % label
+        return r'$|%s\rangle=|%s\rangle$' % (label, init)
+    return r'$|%s\rangle$' % label
 
 def labeller(n, symbol='q'):
     """Autogenerate labels for wires of quantum circuits.

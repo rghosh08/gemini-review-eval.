@@ -122,28 +122,15 @@ class from SymPy.  For example ``Add(Symbol("a"), Symbol("b"))`` gives an
 instance of the ``Add`` class.  You can call all methods, which the particular
 class supports.
 
-For easier use, there is a syntactic sugar for expressions.
+For easier use, there is a syntactic sugar for expressions like:
 
-For example, ``cos(x) + 1`` is equal to ``cos(x).__add__(1)`` is equal to
+``cos(x) + 1`` is equal to ``cos(x).__add__(1)`` is equal to
 ``Add(cos(x), Integer(1))``
 
-This works because Python allows you to override the behavior of built-in
-operations ``+, *, -, /`` etc., by defining methods with names ``__add__``,
-``__mul__`` etc., so ``cos(x) + 1`` is evaluated as ``cos(x).__add__(1)``.
+or
 
-Then, in the ``__add__``, ``__mul__`` methods defined for SymPy objects, new
-``Add`` or ``Mul`` objects are constructed. Python types are also converted to
-SymPy types through the ``sympify()`` function. Thus, ``cos(x).__add__(1)``
-returns  ``Add(cos(x), Integer(1))``.
-
-Similarly, ``2/cos(x)`` is equal to ``cos(x).__rdiv__(2)`` is equal to
-``Mul(Integer(2), Pow(cos(x), Integer(-1)))``.
-
-Note that ``2/cos(x)`` calls ``cos(x).__rdiv__(2)`` instead of
-``(2).__div__(cos(x))`` because ``2`` (type ``int``) does not know how to
-be divided by ``cos(x)``.
-(Note: In Python 3, ``__div__`` is replaced by ``__truediv__``
-and ``__rdiv__`` is replaced by ``__rtruediv__``.)
+``2/cos(x)`` is equal to ``cos(x).__rdiv__(2)`` is equal to
+``Mul(Rational(2), Pow(cos(x), Rational(-1)))``.
 
 So, you can write normal expressions using python arithmetics like this::
 

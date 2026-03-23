@@ -9,7 +9,7 @@ if not pyglet_gl or not pyglet_window:
     disabled = True
 
 
-from sympy import symbols, sin, cos, log
+from sympy import symbols, sin, cos
 x, y, z = symbols('x, y, z')
 
 

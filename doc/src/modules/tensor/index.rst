@@ -1,8 +1,8 @@
 .. _tensor_module:
 
-======
-Tensor
-======
+=============
+Tensor Module
+=============
 
 .. automodule:: sympy.tensor
 

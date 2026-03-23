@@ -137,17 +137,17 @@ attributes of objects/classes.
 References
 ==========
 
-.. [1] https://en.wikipedia.org/wiki/Negative_number
-.. [2] https://en.wikipedia.org/wiki/Parity_%28mathematics%29
-.. [3] https://en.wikipedia.org/wiki/Imaginary_number
-.. [4] https://en.wikipedia.org/wiki/Composite_number
-.. [5] https://en.wikipedia.org/wiki/Irrational_number
-.. [6] https://en.wikipedia.org/wiki/Prime_number
-.. [7] https://en.wikipedia.org/wiki/Finite
+.. [1] http://en.wikipedia.org/wiki/Negative_number
+.. [2] http://en.wikipedia.org/wiki/Parity_%28mathematics%29
+.. [3] http://en.wikipedia.org/wiki/Imaginary_number
+.. [4] http://en.wikipedia.org/wiki/Composite_number
+.. [5] http://en.wikipedia.org/wiki/Irrational_number
+.. [6] http://en.wikipedia.org/wiki/Prime_number
+.. [7] http://en.wikipedia.org/wiki/Finite
 .. [8] https://docs.python.org/3/library/math.html#math.isfinite
 .. [9] http://docs.scipy.org/doc/numpy/reference/generated/numpy.isfinite.html
-.. [10] https://en.wikipedia.org/wiki/Transcendental_number
-.. [11] https://en.wikipedia.org/wiki/Algebraic_number
+.. [10] http://en.wikipedia.org/wiki/Transcendental_number
+.. [11] http://en.wikipedia.org/wiki/Algebraic_number
 
 """
 from __future__ import print_function, division
@@ -165,58 +165,38 @@ _assume_rules = FactRules([
     'integer        ->  rational',
     'rational       ->  real',
     'rational       ->  algebraic',
-    'algebraic      ->  complex & finite',
-    'transcendental ==  complex & !algebraic & finite',
+    'algebraic      ->  complex',
+    'real           ->  complex',
     'real           ->  hermitian',
-    'imaginary      ->  complex & finite',
+    'imaginary      ->  complex',
     'imaginary      ->  antihermitian',
-    'extended_real  ->  commutative',
     'complex        ->  commutative',
-    'complex        ->  infinite | finite',
 
     'odd            ==  integer & !even',
     'even           ==  integer & !odd',
 
-    'real           ->  complex',
-    'extended_real  ->  real | infinite',
-    'real           ==  extended_real & finite',
-
-    'extended_real        ==  extended_negative | zero | extended_positive',
-    'extended_negative    ==  extended_nonpositive & extended_nonzero',
-    'extended_positive    ==  extended_nonnegative & extended_nonzero',
-
-    'extended_nonpositive ==  extended_real & !extended_positive',
-    'extended_nonnegative ==  extended_real & !extended_negative',
-
     'real           ==  negative | zero | positive',
+    'transcendental ==  complex & !algebraic',
+
     'negative       ==  nonpositive & nonzero',
     'positive       ==  nonnegative & nonzero',
+    'zero           ==  nonnegative & nonpositive',
 
     'nonpositive    ==  real & !positive',
     'nonnegative    ==  real & !negative',
 
-    'positive       ==  extended_positive & finite',
-    'negative       ==  extended_negative & finite',
-    'nonpositive    ==  extended_nonpositive & finite',
-    'nonnegative    ==  extended_nonnegative & finite',
-    'nonzero        ==  extended_nonzero & finite',
-
     'zero           ->  even & finite',
-    'zero           ==  extended_nonnegative & extended_nonpositive',
-    'zero           ==  nonnegative & nonpositive',
-    'nonzero        ->  real',
 
     'prime          ->  integer & positive',
     'composite      ->  integer & positive & !prime',
-    '!composite     ->  !positive | !even | prime',
 
     'irrational     ==  real & !rational',
 
-    'imaginary      ->  !extended_real',
+    'imaginary      ->  !real',
 
     'infinite       ->  !finite',
-    'noninteger     ==  extended_real & !integer',
-    'extended_nonzero == extended_real & !zero',
+    'noninteger     ==  real & !integer',
+    'nonzero        ==  real & !zero',
 ])
 
 _assume_defined = _assume_rules.defined_facts.copy()
@@ -229,8 +209,9 @@ class StdFactKB(FactKB):
 
     This is the only kind of FactKB that Basic objects should use.
     """
+    rules = _assume_rules
+
     def __init__(self, facts=None):
-        super(StdFactKB, self).__init__(_assume_rules)
         # save a copy of the facts dict
         if not facts:
             self._generator = {}
@@ -345,9 +326,10 @@ class ManagedProperties(BasicMeta):
 
         defs = {}
         for base in reversed(cls.__bases__):
-            assumptions = getattr(base, '_explicit_class_assumptions', None)
-            if assumptions is not None:
-                defs.update(assumptions)
+            try:
+                defs.update(base._explicit_class_assumptions)
+            except AttributeError:
+                pass
         defs.update(local_defs)
 
         cls._explicit_class_assumptions = defs
@@ -355,9 +337,10 @@ class ManagedProperties(BasicMeta):
 
         cls._prop_handler = {}
         for k in _assume_defined:
-            eval_is_meth = getattr(cls, '_eval_is_%s' % k, None)
-            if eval_is_meth is not None:
-                cls._prop_handler[k] = eval_is_meth
+            try:
+                cls._prop_handler[k] = getattr(cls, '_eval_is_%s' % k)
+            except AttributeError:
+                pass
 
         # Put definite results directly into the class dict, for speed
         for k, v in cls.default_assumptions.items():
@@ -366,11 +349,10 @@ class ManagedProperties(BasicMeta):
         # protection e.g. for Integer.is_even=F <- (Rational.is_integer=F)
         derived_from_bases = set()
         for base in cls.__bases__:
-            default_assumptions = getattr(base, 'default_assumptions', None)
-            # is an assumption-aware class
-            if default_assumptions is not None:
-                derived_from_bases.update(default_assumptions)
-
+            try:
+                derived_from_bases |= set(base.default_assumptions)
+            except AttributeError:
+                continue  # not an assumption-aware class
         for fact in derived_from_bases - set(cls.default_assumptions):
             pname = as_property(fact)
             if pname not in cls.__dict__:

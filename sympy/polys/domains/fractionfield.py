@@ -2,8 +2,9 @@
 
 from __future__ import print_function, division
 
-from sympy.polys.domains.compositedomain import CompositeDomain
 from sympy.polys.domains.field import Field
+from sympy.polys.domains.compositedomain import CompositeDomain
+
 from sympy.polys.polyerrors import CoercionFailed, GeneratorsError
 from sympy.utilities import public
 
@@ -49,13 +50,6 @@ class FractionField(Field, CompositeDomain):
     @property
     def order(self):
         return self.field.order
-
-    @property
-    def is_Exact(self):
-        return self.domain.is_Exact
-
-    def get_exact(self):
-        return FractionField(self.domain.get_exact(), self.symbols)
 
     def __str__(self):
         return str(self.domain) + '(' + ','.join(map(str, self.symbols)) + ')'

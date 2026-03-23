@@ -1,6 +1,5 @@
-===============
-Category Theory
-===============
+Category Theory Module
+======================
 
 Introduction
 ------------

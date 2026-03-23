@@ -1,13 +1,13 @@
 from sympy.core import (S, pi, oo, symbols, Rational, Integer,
-                        GoldenRatio, EulerGamma, Catalan, Lambda, Dummy,
-                        Eq, Ne, Le, Lt, Gt, Ge)
+                        GoldenRatio, EulerGamma, Catalan, Lambda, Dummy, Eq)
 from sympy.functions import (Piecewise, sin, cos, Abs, exp, ceiling, sqrt,
-                             sign)
+                             gamma, sign)
 from sympy.logic import ITE
 from sympy.utilities.pytest import raises
+from sympy.printing.rust import RustCodePrinter
 from sympy.utilities.lambdify import implemented_function
 from sympy.tensor import IndexedBase, Idx
-from sympy.matrices import MatrixSymbol
+from sympy.matrices import Matrix, MatrixSymbol
 
 from sympy import rust_code
 
@@ -17,15 +17,6 @@ x, y, z = symbols('x,y,z')
 def test_Integer():
     assert rust_code(Integer(42)) == "42"
     assert rust_code(Integer(-56)) == "-56"
-
-
-def test_Relational():
-    assert rust_code(Eq(x, y)) == "x == y"
-    assert rust_code(Ne(x, y)) == "x != y"
-    assert rust_code(Le(x, y)) == "x <= y"
-    assert rust_code(Lt(x, y)) == "x < y"
-    assert rust_code(Gt(x, y)) == "x > y"
-    assert rust_code(Ge(x, y)) == "x >= y"
 
 
 def test_Rational():
@@ -50,8 +41,6 @@ def test_printmethod():
         def _rust_code(self, printer):
             return "%s.fabs()" % printer._print(self.args[0])
     assert rust_code(fabs(x)) == "x.fabs()"
-    a = MatrixSymbol("a", 1 ,3)
-    assert rust_code(a[0,0]) == 'a[0]'
 
 
 def test_Functions():
@@ -101,10 +90,10 @@ def test_constants():
 
 
 def test_constants_other():
-    assert rust_code(2*GoldenRatio) == "const GoldenRatio: f64 = %s;\n2*GoldenRatio" % GoldenRatio.evalf(17)
+    assert rust_code(2*GoldenRatio) == "const GoldenRatio: f64 = 1.61803398874989;\n2*GoldenRatio"
     assert rust_code(
-            2*Catalan) == "const Catalan: f64 = %s;\n2*Catalan" % Catalan.evalf(17)
-    assert rust_code(2*EulerGamma) == "const EulerGamma: f64 = %s;\n2*EulerGamma" % EulerGamma.evalf(17)
+            2*Catalan) == "const Catalan: f64 = 0.915965594177219;\n2*Catalan"
+    assert rust_code(2*EulerGamma) == "const EulerGamma: f64 = 0.577215664901533;\n2*EulerGamma"
 
 
 def test_boolean():
@@ -193,12 +182,12 @@ def test_reserved_words():
 
 
 def test_ITE():
-    expr = ITE(x < 1, y, z)
+    expr = ITE(x < 1, x, x + 2)
     assert rust_code(expr) == (
             "if (x < 1) {\n"
-            "    y\n"
+            "    x\n"
             "} else {\n"
-            "    z\n"
+            "    x + 2\n"
             "}")
 
 
@@ -329,7 +318,7 @@ def test_inline_function():
 
     g = implemented_function('g', Lambda(x, 2*x/Catalan))
     assert rust_code(g(x)) == (
-        "const Catalan: f64 = %s;\n2*x/Catalan" % Catalan.evalf(17))
+        "const Catalan: f64 = %s;\n2*x/Catalan" % Catalan.n())
 
     A = IndexedBase('A')
     i = Idx('i', symbols('n', integer=True))

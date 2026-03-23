@@ -1,6 +1,5 @@
-=====================
-Differential Geometry
-=====================
+Differential Geometry Module
+============================
 
 .. module:: sympy.diffgeom
 

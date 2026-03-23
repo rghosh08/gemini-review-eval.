@@ -2,7 +2,7 @@ from __future__ import print_function, division
 
 from .cartan_type import Standard_Cartan
 from sympy.core.compatibility import range
-from sympy.core.backend import eye
+from sympy.matrices import eye
 
 class TypeB(Standard_Cartan):
 
@@ -29,7 +29,7 @@ class TypeB(Standard_Cartan):
         """
         This is a method just to generate roots
         with a 1 iin the ith position and a -1
-        in the jth position.
+        in the jth postion.
 
         """
         root = [0]*self.n

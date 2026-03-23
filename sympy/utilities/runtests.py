@@ -31,47 +31,37 @@ import random
 import subprocess
 import signal
 import stat
-import tempfile
-import sympy
 
 from sympy.core.cache import clear_cache
-from sympy.core.compatibility import exec_, PY3, string_types, range, unwrap
+from sympy.core.compatibility import exec_, PY3, string_types, range
 from sympy.utilities.misc import find_executable
 from sympy.external import import_module
 from sympy.utilities.exceptions import SymPyDeprecationWarning
 
 IS_WINDOWS = (os.name == 'nt')
-ON_TRAVIS = os.getenv('TRAVIS_BUILD_NUMBER', None)
 
 # emperically generated list of the proportion of time spent running
 # an even split of tests.  This should periodically be regenerated.
 # A list of [.6, .1, .3] would mean that if the tests are evenly split
 # into '1/3', '2/3', '3/3', the first split would take 60% of the time,
 # the second 10% and the third 30%.  These lists are normalized to sum
-# to 1, so [60, 10, 30] has the same behavior as [6, 1, 3] or [.6, .1, .3].
+# to 1, so [60, 10, 30] has the same behavoir as [6, 1, 3] or [.6, .1, .3].
 #
 # This list can be generated with the code:
 #     from time import time
 #     import sympy
-#     import os
-#     os.environ["TRAVIS_BUILD_NUMBER"] = '2' # Mock travis to get more correct densities
+#
 #     delays, num_splits = [], 30
 #     for i in range(1, num_splits + 1):
 #         tic = time()
-#         sympy.test(split='{}/{}'.format(i, num_splits), time_balance=False) # Add slow=True for slow tests
+#         sympy.test(split='{}/{}'.format(i, num_splits), time_balance=False)
 #         delays.append(time() - tic)
 #     tot = sum(delays)
-#     print([round(x / tot, 4) for x in delays])
-SPLIT_DENSITY = [0.0185, 0.0047, 0.0155, 0.02, 0.0311, 0.0098, 0.0045, 0.0102, 0.0127, 0.0532, 0.0171, 0.097, 0.0906, 0.0007, 0.0086, 0.0013, 0.0143, 0.0068, 0.0252, 0.0128, 0.0043, 0.0043, 0.0118, 0.016, 0.0073, 0.0476, 0.0042, 0.0102, 0.012, 0.002, 0.0019, 0.0409, 0.054, 0.0237, 0.1236, 0.0973, 0.0032, 0.0047, 0.0081, 0.0685]
-SPLIT_DENSITY_SLOW = [0.0086, 0.0004, 0.0568, 0.0003, 0.0032, 0.0005, 0.0004, 0.0013, 0.0016, 0.0648, 0.0198, 0.1285, 0.098, 0.0005, 0.0064, 0.0003, 0.0004, 0.0026, 0.0007, 0.0051, 0.0089, 0.0024, 0.0033, 0.0057, 0.0005, 0.0003, 0.001, 0.0045, 0.0091, 0.0006, 0.0005, 0.0321, 0.0059, 0.1105, 0.216, 0.1489, 0.0004, 0.0003, 0.0006, 0.0483]
+#     print([round(x / tot, 4) for x in delays]))
+SPLIT_DENSITY = [0.2464, 0.0507, 0.0328, 0.0113, 0.0418, 0.012, 0.0269, 0.0095, 0.091, 0.0215, 0.001, 0.0023, 0.0116, 0.0137, 0.0041, 0.0039, 0.0145, 0.0172, 0.059, 0.0017, 0.0112, 0.0128, 0.0012, 0.0293, 0.0705, 0.0284, 0.1495, 0.0073, 0.0052, 0.0115]
+SPLIT_DENSITY_SLOW = [0.3616, 0.0003, 0.0004, 0.0004, 0.0255, 0.0005, 0.0674, 0.0337, 0.1057, 0.0329, 0.0002, 0.0002, 0.0184, 0.0028, 0.0046, 0.0148, 0.0046, 0.0083, 0.0004, 0.0002, 0.0069, 0.0004, 0.0004, 0.0046, 0.0205, 0.1378, 0.1451, 0.0003, 0.0006, 0.0006]
 
 class Skipped(Exception):
-    pass
-
-class TimeOutError(Exception):
-    pass
-
-class DependencyError(Exception):
     pass
 
 
@@ -96,7 +86,7 @@ def _indent(s, indent=4):
 
 pdoctest._indent = _indent
 
-# override reporter to maintain windows and python3
+# ovverride reporter to maintain windows and python3
 
 
 def _report_failure(self, out, test, example, got):
@@ -127,7 +117,7 @@ def convert_to_native_paths(lst):
             if pos != -1:
                 if rv[pos + 1] != '\\':
                     rv = rv[:pos + 1] + '\\' + rv[pos + 1:]
-        newlst.append(os.path.normcase(rv))
+        newlst.append(sys_normcase(rv))
     return newlst
 
 
@@ -136,25 +126,32 @@ def get_sympy_dir():
     Returns the root sympy directory and set the global value
     indicating whether the system is case sensitive or not.
     """
+    global sys_case_insensitive
+
     this_file = os.path.abspath(__file__)
     sympy_dir = os.path.join(os.path.dirname(this_file), "..", "..")
     sympy_dir = os.path.normpath(sympy_dir)
-    return os.path.normcase(sympy_dir)
+    sys_case_insensitive = (os.path.isdir(sympy_dir) and
+                            os.path.isdir(sympy_dir.lower()) and
+                            os.path.isdir(sympy_dir.upper()))
+    return sys_normcase(sympy_dir)
+
+
+def sys_normcase(f):
+    if sys_case_insensitive:  # global defined after call to get_sympy_dir()
+        return f.lower()
+    return f
 
 
 def setup_pprint():
     from sympy import pprint_use_unicode, init_printing
-    import sympy.interactive.printing as interactive_printing
 
     # force pprint to be in ascii mode in doctests
-    use_unicode_prev = pprint_use_unicode(False)
+    pprint_use_unicode(False)
 
     # hook our nice, hash-stable strprinter
     init_printing(pretty_print=False)
 
-    # Prevent init_printing() in doctests from affecting other doctests
-    interactive_printing.NO_GLOBAL = True
-    return use_unicode_prev
 
 def run_in_subprocess_with_hash_randomization(
         function, function_args=(),
@@ -207,14 +204,13 @@ def run_in_subprocess_with_hash_randomization(
     # randomization.
 
     """
-    cwd = get_sympy_dir()
     # Note, we must return False everywhere, not None, as subprocess.call will
     # sometimes return None.
 
     # First check if the Python version supports hash randomization
-    # If it doesn't have this support, it won't recognize the -R flag
+    # If it doesn't have this support, it won't reconize the -R flag
     p = subprocess.Popen([command, "-RV"], stdout=subprocess.PIPE,
-                         stderr=subprocess.STDOUT, cwd=cwd)
+                         stderr=subprocess.STDOUT)
     p.communicate()
     if p.returncode != 0:
         return False
@@ -234,7 +230,7 @@ def run_in_subprocess_with_hash_randomization(
                       repr(function_kwargs)))
 
     try:
-        p = subprocess.Popen([command, "-R", "-c", commandstring], cwd=cwd)
+        p = subprocess.Popen([command, "-R", "-c", commandstring])
         p.communicate()
     except KeyboardInterrupt:
         p.wait()
@@ -271,7 +267,6 @@ def run_all_tests(test_args=(), test_kwargs=None,
     ... test_kwargs={"colors:False"}) # doctest: +SKIP
 
     """
-    cwd = get_sympy_dir()
     tests_successful = True
 
     test_kwargs = test_kwargs or {}
@@ -308,7 +303,7 @@ def run_all_tests(test_args=(), test_kwargs=None,
                                stderr=dev_null) == 0:
                 if subprocess.call("sage -python bin/test "
                                    "sympy/external/tests/test_sage.py",
-                    shell=True, cwd=cwd) != 0:
+                    shell=True, cwd=os.path.dirname(os.path.dirname(os.path.dirname(__file__)))) != 0:
                     tests_successful = False
 
         if tests_successful:
@@ -505,7 +500,7 @@ def _test(*paths, **kwargs):
     tb = kwargs.get("tb", "short")
     kw = kwargs.get("kw", None) or ()
     # ensure that kw is a tuple
-    if isinstance(kw, string_types):
+    if isinstance(kw, str):
         kw = (kw, )
     post_mortem = kwargs.get("pdb", False)
     colors = kwargs.get("colors", True)
@@ -515,19 +510,11 @@ def _test(*paths, **kwargs):
     if seed is None:
         seed = random.randrange(100000000)
     timeout = kwargs.get("timeout", False)
-    fail_on_timeout = kwargs.get("fail_on_timeout", False)
-    if ON_TRAVIS and timeout is False:
-        # Travis times out if no activity is seen for 10 minutes.
-        timeout = 595
-        fail_on_timeout = True
     slow = kwargs.get("slow", False)
     enhance_asserts = kwargs.get("enhance_asserts", False)
     split = kwargs.get('split', None)
     time_balance = kwargs.get('time_balance', True)
-    blacklist = kwargs.get('blacklist', ['sympy/integrals/rubi/rubi_tests/tests'])
-    if ON_TRAVIS:
-        # pyglet does not work on Travis
-        blacklist.extend(['sympy/plotting/pygletplot/tests'])
+    blacklist = kwargs.get('blacklist', [])
     blacklist = convert_to_native_paths(blacklist)
     fast_threshold = kwargs.get('fast_threshold', None)
     slow_threshold = kwargs.get('slow_threshold', None)
@@ -536,6 +523,11 @@ def _test(*paths, **kwargs):
     t = SymPyTests(r, kw, post_mortem, seed,
                    fast_threshold=fast_threshold,
                    slow_threshold=slow_threshold)
+
+    # Disable warnings for external modules
+    import sympy.external
+    sympy.external.importtools.WARN_OLD_VERSION = False
+    sympy.external.importtools.WARN_NOT_INSTALLED = False
 
     # Show deprecation warnings
     import warnings
@@ -571,8 +563,8 @@ def _test(*paths, **kwargs):
 
     t._testfiles.extend(matched)
 
-    return int(not t.test(sort=sort, timeout=timeout, slow=slow,
-        enhance_asserts=enhance_asserts, fail_on_timeout=fail_on_timeout))
+    return int(not t.test(sort=sort, timeout=timeout,
+        slow=slow, enhance_asserts=enhance_asserts))
 
 
 def doctest(*paths, **kwargs):
@@ -650,34 +642,31 @@ def doctest(*paths, **kwargs):
             return val
 
 
-def _get_doctest_blacklist():
-    '''Get the default blacklist for the doctests'''
-    blacklist = []
+def _doctest(*paths, **kwargs):
+    """
+    Internal function that actually runs the doctests.
 
+    All keyword arguments from ``doctest()`` are passed to this function
+    except for ``subprocess``.
+
+    Returns 0 if tests passed and 1 if they failed.  See the docstrings of
+    ``doctest()`` and ``test()`` for more information.
+    """
+    normal = kwargs.get("normal", False)
+    verbose = kwargs.get("verbose", False)
+    colors = kwargs.get("colors", True)
+    force_colors = kwargs.get("force_colors", False)
+    blacklist = kwargs.get("blacklist", [])
+    split  = kwargs.get('split', None)
     blacklist.extend([
         "doc/src/modules/plotting.rst",  # generates live plots
-        "doc/src/modules/physics/mechanics/autolev_parser.rst",
-        "sympy/galgebra.py", # no longer part of SymPy
-        "sympy/this.py", # prints text
         "sympy/physics/gaussopt.py", # raises deprecation warning
+        "sympy/galgebra.py", # raises ImportError
         "sympy/matrices/densearith.py", # raises deprecation warning
         "sympy/matrices/densesolve.py", # raises deprecation warning
         "sympy/matrices/densetools.py", # raises deprecation warning
-        "sympy/parsing/autolev/_antlr/autolevlexer.py", # generated code
-        "sympy/parsing/autolev/_antlr/autolevparser.py", # generated code
-        "sympy/parsing/autolev/_antlr/autolevlistener.py", # generated code
-        "sympy/parsing/latex/_antlr/latexlexer.py", # generated code
-        "sympy/parsing/latex/_antlr/latexparser.py", # generated code
-        "sympy/integrals/rubi/rubi.py",
+        "sympy/physics/unitsystems.py", # raises deprecation warning
     ])
-    # autolev parser tests
-    num = 12
-    for i in range (1, num+1):
-        blacklist.append("sympy/parsing/autolev/test-examples/ruletest" + str(i) + ".py")
-    blacklist.extend(["sympy/parsing/autolev/test-examples/pydy-example-repo/mass_spring_damper.py",
-                      "sympy/parsing/autolev/test-examples/pydy-example-repo/chaos_pendulum.py",
-                      "sympy/parsing/autolev/test-examples/pydy-example-repo/double_pendulum.py",
-                      "sympy/parsing/autolev/test-examples/pydy-example-repo/non_min_pendulum.py"])
 
     if import_module('numpy') is None:
         blacklist.extend([
@@ -701,26 +690,16 @@ def _get_doctest_blacklist():
             import matplotlib
             matplotlib.use('Agg')
 
-    if ON_TRAVIS or import_module('pyglet') is None:
+            # don't display matplotlib windows
+            from sympy.plotting.plot import unset_show
+            unset_show()
+
+
+    if import_module('pyglet') is None:
         blacklist.extend(["sympy/plotting/pygletplot"])
 
     if import_module('theano') is None:
-        blacklist.extend([
-            "sympy/printing/theanocode.py",
-            "doc/src/modules/numeric-computation.rst",
-        ])
-
-    if import_module('antlr4') is None:
-        blacklist.extend([
-            "sympy/parsing/autolev/__init__.py",
-            "sympy/parsing/latex/_parse_latex_antlr.py",
-        ])
-
-    if import_module('lfortran') is None:
-        #throws ImportError when lfortran not installed
-        blacklist.extend([
-            "sympy/parsing/sym_expr.py",
-        ])
+        blacklist.extend(["doc/src/modules/numeric-computation.rst"])
 
     # disabled because of doctest failures in asmeurer's bot
     blacklist.extend([
@@ -731,48 +710,16 @@ def _get_doctest_blacklist():
 
     # blacklist these modules until issue 4840 is resolved
     blacklist.extend([
-        "sympy/conftest.py", # Python 2.7 issues
+        "sympy/conftest.py",
         "sympy/utilities/benchmarking.py"
     ])
 
     blacklist = convert_to_native_paths(blacklist)
-    return blacklist
-
-
-def _doctest(*paths, **kwargs):
-    """
-    Internal function that actually runs the doctests.
-
-    All keyword arguments from ``doctest()`` are passed to this function
-    except for ``subprocess``.
-
-    Returns 0 if tests passed and 1 if they failed.  See the docstrings of
-    ``doctest()`` and ``test()`` for more information.
-    """
-    from sympy import pprint_use_unicode
-
-    normal = kwargs.get("normal", False)
-    verbose = kwargs.get("verbose", False)
-    colors = kwargs.get("colors", True)
-    force_colors = kwargs.get("force_colors", False)
-    blacklist = kwargs.get("blacklist", [])
-    split  = kwargs.get('split', None)
-
-    blacklist.extend(_get_doctest_blacklist())
-
-    # Use a non-windowed backend, so that the tests work on Travis
-    if import_module('matplotlib') is not None:
-        import matplotlib
-        matplotlib.use('Agg')
 
     # Disable warnings for external modules
     import sympy.external
     sympy.external.importtools.WARN_OLD_VERSION = False
     sympy.external.importtools.WARN_NOT_INSTALLED = False
-
-    # Disable showing up of plots
-    from sympy.plotting.plot import unset_show
-    unset_show()
 
     # Show deprecation warnings
     import warnings
@@ -845,13 +792,13 @@ def _doctest(*paths, **kwargs):
     if split:
         matched = split_list(matched, split)
 
+    setup_pprint()
     first_report = True
     for rst_file in matched:
         if not os.path.isfile(rst_file):
             continue
         old_displayhook = sys.displayhook
         try:
-            use_unicode_prev = setup_pprint()
             out = sympytestfile(
                 rst_file, module_relative=False, encoding='utf-8',
                 optionflags=pdoctest.ELLIPSIS | pdoctest.NORMALIZE_WHITESPACE |
@@ -860,11 +807,6 @@ def _doctest(*paths, **kwargs):
             # make sure we return to the original displayhook in case some
             # doctest has changed that
             sys.displayhook = old_displayhook
-            # The NO_GLOBAL flag overrides the no_global flag to init_printing
-            # if True
-            import sympy.interactive.printing as interactive_printing
-            interactive_printing.NO_GLOBAL = False
-            pprint_use_unicode(use_unicode_prev)
 
         rstfailed, tested = out
         if tested:
@@ -1097,7 +1039,7 @@ class SymPyTests(object):
         self._post_mortem = post_mortem
         self._kw = kw
         self._count = 0
-        self._root_dir = get_sympy_dir()
+        self._root_dir = sympy_dir
         self._reporter = reporter
         self._reporter.root_dir(self._root_dir)
         self._testfiles = []
@@ -1111,14 +1053,13 @@ class SymPyTests(object):
         if fast_threshold:
             self._fast_threshold = float(fast_threshold)
         else:
-            self._fast_threshold = 8
+            self._fast_threshold = 0.1
         if slow_threshold:
             self._slow_threshold = float(slow_threshold)
         else:
             self._slow_threshold = 10
 
-    def test(self, sort=False, timeout=False, slow=False,
-            enhance_asserts=False, fail_on_timeout=False):
+    def test(self, sort=False, timeout=False, slow=False, enhance_asserts=False):
         """
         Runs the tests returning True if all tests pass, otherwise False.
 
@@ -1134,8 +1075,7 @@ class SymPyTests(object):
         self._reporter.start(self._seed)
         for f in self._testfiles:
             try:
-                self.test_file(f, sort, timeout, slow,
-                    enhance_asserts, fail_on_timeout)
+                self.test_file(f, sort, timeout, slow, enhance_asserts)
             except KeyboardInterrupt:
                 print(" interrupted by user")
                 self._reporter.finish()
@@ -1173,8 +1113,7 @@ class SymPyTests(object):
         new_tree = Transform().visit(tree)
         return fix_missing_locations(new_tree)
 
-    def test_file(self, filename, sort=True, timeout=False, slow=False,
-            enhance_asserts=False, fail_on_timeout=False):
+    def test_file(self, filename, sort=True, timeout=False, slow=False, enhance_asserts=False):
         reporter = self._reporter
         funcs = []
         try:
@@ -1201,7 +1140,7 @@ class SymPyTests(object):
                     except ImportError:
                         pass
 
-                code = compile(source, filename, "exec", flags=0, dont_inherit=True)
+                code = compile(source, filename, "exec")
                 exec_(code, gl)
             except (SystemExit, KeyboardInterrupt):
                 raise
@@ -1268,7 +1207,7 @@ class SymPyTests(object):
                 if getattr(f, '_slow', False) and not slow:
                     raise Skipped("Slow")
                 if timeout:
-                    self._timeout(f, timeout, fail_on_timeout)
+                    self._timeout(f, timeout)
                 else:
                     random.seed(self._seed)
                     f()
@@ -1305,13 +1244,10 @@ class SymPyTests(object):
                     reporter.fast_test_functions.append((f.__name__, taken))
         reporter.leaving_filename()
 
-    def _timeout(self, function, timeout, fail_on_timeout):
+    def _timeout(self, function, timeout):
         def callback(x, y):
             signal.alarm(0)
-            if fail_on_timeout:
-                raise TimeOutError("Timed out after %d seconds" % timeout)
-            else:
-                raise Skipped("Timeout")
+            raise Skipped("Timeout")
         signal.signal(signal.SIGALRM, callback)
         signal.alarm(timeout)  # Set an alarm with a given timeout
         function()
@@ -1341,14 +1277,14 @@ class SymPyTests(object):
         for path, folders, files in os.walk(dir):
             g.extend([os.path.join(path, f) for f in files if fnmatch(f, pat)])
 
-        return sorted([os.path.normcase(gi) for gi in g])
+        return sorted([sys_normcase(gi) for gi in g])
 
 
 class SymPyDocTests(object):
 
     def __init__(self, reporter, normal):
         self._count = 0
-        self._root_dir = get_sympy_dir()
+        self._root_dir = sympy_dir
         self._reporter = reporter
         self._reporter.root_dir(self._root_dir)
         self._normal = normal
@@ -1373,8 +1309,6 @@ class SymPyDocTests(object):
         clear_cache()
 
         from sympy.core.compatibility import StringIO
-        import sympy.interactive.printing as interactive_printing
-        from sympy import pprint_use_unicode
 
         rel_name = filename[len(self._root_dir) + 1:]
         dirname, file = os.path.split(filename)
@@ -1385,6 +1319,7 @@ class SymPyDocTests(object):
             # So we have to temporarily extend sys.path to import them
             sys.path.insert(0, dirname)
             module = file[:-3]  # remove ".py"
+        setup_pprint()
         try:
             module = pdoctest._normalize_module(module)
             tests = SymPyDocTestFinder().find(module)
@@ -1411,16 +1346,16 @@ class SymPyDocTests(object):
         for test in tests:
             assert len(test.examples) != 0
 
-            if self._reporter._verbose:
-                self._reporter.write("\n{} ".format(test.name))
-
             # check if there are external dependencies which need to be met
             if '_doctest_depends_on' in test.globs:
-                try:
-                    self._check_dependencies(**test.globs['_doctest_depends_on'])
-                except DependencyError as e:
-                    self._reporter.test_skip(v=str(e))
+                has_dependencies = self._process_dependencies(test.globs['_doctest_depends_on'])
+                if has_dependencies is not True:
+                    # has_dependencies is either True or a message
+                    self._reporter.test_skip(v="\n" + has_dependencies)
                     continue
+
+            if self._reporter._verbose:
+                self._reporter.write("\n{} ".format(test.name))
 
             runner = SymPyDocTestRunner(optionflags=pdoctest.ELLIPSIS |
                     pdoctest.NORMALIZE_WHITESPACE |
@@ -1441,10 +1376,6 @@ class SymPyDocTests(object):
                 # comes by default with a "from sympy import *"
                 #exec('from sympy import *') in test.globs
             test.globs['print_function'] = print_function
-
-            old_displayhook = sys.displayhook
-            use_unicode_prev = setup_pprint()
-
             try:
                 f, t = runner.run(test, compileflags=future_flags,
                                   out=new.write, clear_globs=False)
@@ -1456,10 +1387,6 @@ class SymPyDocTests(object):
                 self._reporter.doctest_fail(test.name, new.getvalue())
             else:
                 self._reporter.test_pass()
-                sys.displayhook = old_displayhook
-                interactive_printing.NO_GLOBAL = False
-                pprint_use_unicode(use_unicode_prev)
-
         self._reporter.leaving_filename()
 
     def get_test_files(self, dir, pat='*.py', init_only=True):
@@ -1493,65 +1420,76 @@ class SymPyDocTests(object):
             # skip files that are not importable (i.e. missing __init__.py)
             g = [x for x in g if importable(x)]
 
-        return [os.path.normcase(gi) for gi in g]
+        return [sys_normcase(gi) for gi in g]
 
-    def _check_dependencies(self,
-                            executables=(),
-                            modules=(),
-                            disable_viewers=(),
-                            python_version=(2,)):
+    def _process_dependencies(self, deps):
         """
-        Checks if the dependencies for the test are installed.
-
-        Raises ``DependencyError`` it at least one dependency is not installed.
+        Returns ``False`` if some dependencies are not met and the test should be
+        skipped otherwise returns ``True``.
         """
+        executables = deps.get('exe', None)
+        moduledeps = deps.get('modules', None)
+        viewers = deps.get('disable_viewers', None)
+        pyglet = deps.get('pyglet', None)
 
-        for executable in executables:
-            if not find_executable(executable):
-                raise DependencyError("Could not find %s" % executable)
+        # print deps
 
-        for module in modules:
-            if module == 'matplotlib':
-                matplotlib = import_module(
-                    'matplotlib',
-                    __import__kwargs={'fromlist':
-                                      ['pyplot', 'cm', 'collections']},
-                    min_module_version='1.0.0', catch=(RuntimeError,))
-                if matplotlib is None:
-                    raise DependencyError("Could not import matplotlib")
-            else:
-                if not import_module(module):
-                    raise DependencyError("Could not import %s" % module)
-
-        if disable_viewers:
+        if executables is not None:
+            for ex in executables:
+                found = find_executable(ex)
+                if found is None:
+                    return "Could not find %s" % ex
+        if moduledeps is not None:
+            for extmod in moduledeps:
+                if extmod == 'matplotlib':
+                    matplotlib = import_module(
+                        'matplotlib',
+                        __import__kwargs={'fromlist':
+                                          ['pyplot', 'cm', 'collections']},
+                        min_module_version='1.0.0', catch=(RuntimeError,))
+                    if matplotlib is not None:
+                        pass
+                    else:
+                        return "Could not import matplotlib"
+                else:
+                    # TODO min version support
+                    mod = import_module(extmod)
+                    if mod is not None:
+                        version = "unknown"
+                        if hasattr(mod, '__version__'):
+                            version = mod.__version__
+                    else:
+                        return "Could not import %s" % mod
+        if viewers is not None:
+            import tempfile
             tempdir = tempfile.mkdtemp()
             os.environ['PATH'] = '%s:%s' % (tempdir, os.environ['PATH'])
 
-            vw = ('#!/usr/bin/env {}\n'
-                  'import sys\n'
-                  'if len(sys.argv) <= 1:\n'
-                  '    exit("wrong number of args")\n').format(
-                      'python3' if PY3 else 'python')
+            if PY3:
+                vw = '#!/usr/bin/env python3\n' \
+                     'import sys\n' \
+                     'if len(sys.argv) <= 1:\n' \
+                     '    exit("wrong number of args")\n'
+            else:
+                vw = '#!/usr/bin/env python\n' \
+                     'import sys\n' \
+                     'if len(sys.argv) <= 1:\n' \
+                     '    exit("wrong number of args")\n'
 
-            for viewer in disable_viewers:
+            for viewer in viewers:
                 with open(os.path.join(tempdir, viewer), 'w') as fh:
                     fh.write(vw)
 
                 # make the file executable
                 os.chmod(os.path.join(tempdir, viewer),
                          stat.S_IREAD | stat.S_IWRITE | stat.S_IXUSR)
-
-        if python_version:
-            if sys.version_info < python_version:
-                raise DependencyError("Requires Python >= " + '.'.join(map(str, python_version)))
-
-        if 'pyglet' in modules:
+        if pyglet:
             # monkey-patch pyglet s.t. it does not open a window during
             # doctesting
             import pyglet
             class DummyWindow(object):
                 def __init__(self, *args, **kwargs):
-                    self.has_exit = True
+                    self.has_exit=True
                     self.width = 600
                     self.height = 400
 
@@ -1569,6 +1507,7 @@ class SymPyDocTests(object):
 
             pyglet.window.Window = DummyWindow
 
+        return True
 
 class SymPyDocTestFinder(DocTestFinder):
     """
@@ -1578,10 +1517,11 @@ class SymPyDocTestFinder(DocTestFinder):
     object types: modules, functions, classes, methods, staticmethods,
     classmethods, and properties.
 
-    Modified from doctest's version to look harder for code that
-    appears comes from a different module. For example, the @vectorize
-    decorator makes it look like functions come from multidimensional.py
-    even though their code exists elsewhere.
+    Modified from doctest's version by looking harder for code in the
+    case that it looks like the the code comes from a different module.
+    In the case of decorated functions (e.g. @vectorize) they appear
+    to come from a different module (e.g. multidemensional) even though
+    their code is not there.
     """
 
     def _find(self, tests, obj, name, module, source_lines, globs, seen):
@@ -1648,7 +1588,6 @@ class SymPyDocTestFinder(DocTestFinder):
                 self._find(tests, val, valname, module, source_lines,
                            globs, seen)
 
-
         # Look for tests in a class's contained objects.
         if inspect.isclass(obj):
             for valname, val in obj.__dict__.items():
@@ -1658,12 +1597,10 @@ class SymPyDocTestFinder(DocTestFinder):
                 if isinstance(val, classmethod):
                     val = getattr(obj, valname).__func__
 
-
                 # Recurse to methods, properties, and nested classes.
-                if ((inspect.isfunction(unwrap(val)) or
+                if (inspect.isfunction(val) or
                         inspect.isclass(val) or
-                        isinstance(val, property)) and
-                    self._from_module(module, val)):
+                        isinstance(val, property)):
                     # Make sure we don't run doctests functions or classes
                     # from different modules
                     if isinstance(val, property):
@@ -1731,7 +1668,6 @@ class SymPyDocTestFinder(DocTestFinder):
 
         # Find the docstring's location in the file.
         if lineno is None:
-            obj = unwrap(obj)
             # handling of properties is not implemented in _find_lineno so do
             # it here
             if hasattr(obj, 'func_closure') and obj.func_closure is not None:
@@ -1753,7 +1689,10 @@ class SymPyDocTestFinder(DocTestFinder):
             if filename[-4:] in (".pyc", ".pyo"):
                 filename = filename[:-1]
 
-        globs['_doctest_depends_on'] = getattr(obj, '_doctest_depends_on', {})
+        if hasattr(obj, '_doctest_depends_on'):
+            globs['_doctest_depends_on'] = obj._doctest_depends_on
+        else:
+            globs['_doctest_depends_on'] = {}
 
         return self._parser.get_doctest(docstring, globs, name,
                                         filename, lineno)
@@ -1838,7 +1777,7 @@ SymPyDocTestRunner._SymPyDocTestRunner__record_outcome = \
 class SymPyOutputChecker(pdoctest.OutputChecker):
     """
     Compared to the OutputChecker from the stdlib our OutputChecker class
-    supports numerical comparison of floats occurring in the output of the
+    supports numerical comparison of floats occuring in the output of the
     doctest examples
     """
 
@@ -1961,8 +1900,6 @@ class PyTestReporter(Reporter):
         self._terminal_width = None
         self._default_width = 80
         self._split = split
-        self._active_file = ''
-        self._active_f = None
 
         # TODO: Should these be protected?
         self.slow_test_functions = []
@@ -2144,9 +2081,12 @@ class PyTestReporter(Reporter):
         self.write(t + "\n")
 
     def write_exception(self, e, val, tb):
+        t = traceback.extract_tb(tb)
         # remove the first item, as that is always runtests.py
-        tb = tb.tb_next
-        t = traceback.format_exception(e, val, tb)
+        t = t[1:]
+        t = traceback.format_list(t)
+        self.write("".join(t))
+        t = traceback.format_exception_only(e, val)
         self.write("".join(t))
 
     def start(self, seed=None, msg="test process starts"):
@@ -2172,8 +2112,6 @@ class PyTestReporter(Reporter):
                 import gmpy2 as gmpy
             version = gmpy.version()
         self.write("ground types:       %s %s\n" % (GROUND_TYPES, version))
-        numpy = import_module('numpy')
-        self.write("numpy:              %s\n" % (None if not numpy else numpy.__version__))
         if seed is not None:
             self.write("random seed:        %d\n" % seed)
         from .misc import HASH_RANDOMIZATION
@@ -2342,10 +2280,7 @@ class PyTestReporter(Reporter):
 
     def test_exception(self, exc_info):
         self._exceptions.append((self._active_file, self._active_f, exc_info))
-        if exc_info[0] is TimeOutError:
-            self.write("T", "Red")
-        else:
-            self.write("E", "Red")
+        self.write("E", "Red")
         self._active_file_error = True
 
     def import_error(self, filename, exc_info):
@@ -2356,3 +2291,5 @@ class PyTestReporter(Reporter):
         self.write(" ")
         self.write("[FAIL]", "Red", align="right")
         self.write("\n")
+
+sympy_dir = get_sympy_dir()

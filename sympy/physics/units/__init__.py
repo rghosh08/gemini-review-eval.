@@ -1,4 +1,5 @@
-# isort:skip_file
+# -*- coding: utf-8 -*-
+
 """
 Dimensional analysis and unit systems.
 
@@ -34,13 +35,13 @@ from .unitsystem import UnitSystem
 from .util import convert_to
 from .quantities import Quantity
 
-from .definitions.dimension_definitions import (
+from .dimensions import (
     amount_of_substance, acceleration, action,
     capacitance, charge, conductance, current, energy,
     force, frequency, impedance, inductance, length,
     luminous_intensity, magnetic_density,
     magnetic_flux, mass, momentum, power, pressure, temperature, time,
-    velocity, voltage, volume
+    velocity, voltage, volume,
 )
 
 Unit = Quantity
@@ -113,9 +114,6 @@ from .definitions import (
     weber, webers, Wb, wb,
     optical_power, dioptre, D,
     lux, lx,
-    katal, kat,
-    gray, Gy,
-    becquerel, Bq,
     km, kilometer, kilometers,
     dm, decimeter, decimeters,
     cm, centimeter, centimeters,
@@ -150,7 +148,6 @@ from .definitions import (
     year, years, tropical_year,
     G, gravitational_constant,
     c, speed_of_light,
-    elementary_charge,
     Z0,
     hbar,
     planck,
@@ -158,14 +155,13 @@ from .definitions import (
     avogadro_number,
     avogadro, avogadro_constant,
     boltzmann, boltzmann_constant,
-    stefan, stefan_boltzmann_constant,
     R, molar_gas_constant,
     faraday_constant,
     josephson_constant,
     von_klitzing_constant,
     amu, amus, atomic_mass_unit, atomic_mass_constant,
     gee, gees, acceleration_due_to_gravity,
-    u0, magnetic_constant, vacuum_permeability,
+    u0, magnetic_constant,
     e0, electric_constant, vacuum_permittivity,
     Z0, vacuum_impedance,
     coulomb_constant, electric_force_constant,
@@ -184,38 +180,10 @@ from .definitions import (
     planck_time,
     planck_temperature,
     planck_length,
-    planck_charge,
-    planck_area,
-    planck_volume,
-    planck_momentum,
-    planck_energy,
-    planck_force,
-    planck_power,
-    planck_density,
-    planck_energy_density,
-    planck_intensity,
-    planck_angular_frequency,
-    planck_pressure,
-    planck_current,
-    planck_voltage,
-    planck_impedance,
-    planck_acceleration,
-    bit, bits,
-    byte,
-    kibibyte, kibibytes,
-    mebibyte, mebibytes,
-    gibibyte, gibibytes,
-    tebibyte, tebibytes,
-    pebibyte, pebibytes,
-    exbibyte, exbibytes,
-)
-
-from .systems import (
-    mks, mksa, si
 )
 
 
-def find_unit(quantity, unit_system="SI"):
+def find_unit(quantity):
     """
     Return a list of matching units or dimension names.
 
@@ -229,18 +197,16 @@ def find_unit(quantity, unit_system="SI"):
 
     >>> from sympy.physics import units as u
     >>> u.find_unit('charge')
-    ['C', 'coulomb', 'coulombs', 'planck_charge', 'elementary_charge']
+    ['C', 'coulomb', 'coulombs']
     >>> u.find_unit(u.charge)
-    ['C', 'coulomb', 'coulombs', 'planck_charge', 'elementary_charge']
+    ['C', 'coulomb', 'coulombs']
     >>> u.find_unit("ampere")
     ['ampere', 'amperes']
     >>> u.find_unit('volt')
-    ['volt', 'volts', 'electronvolt', 'electronvolts', 'planck_voltage']
+    ['volt', 'volts', 'electronvolt', 'electronvolts']
     >>> u.find_unit(u.inch**3)[:5]
     ['l', 'cl', 'dl', 'ml', 'liter']
     """
-    unit_system = UnitSystem.get_unit_system(unit_system)
-
     import sympy.physics.units as u
     rv = []
     if isinstance(quantity, string_types):
@@ -259,9 +225,10 @@ def find_unit(quantity, unit_system="SI"):
             elif isinstance(quantity, Dimension):
                 if other.dimension == quantity:
                     rv.append(str(i))
-            elif other.dimension == Dimension(unit_system.get_dimensional_expr(quantity)):
+            elif other.dimension == Dimension(Quantity.get_dimensional_expr(quantity)):
                 rv.append(str(i))
-    return sorted(set(rv), key=lambda x: (len(x), x))
+
+    return sorted(rv, key=len)
 
 # NOTE: the old units module had additional variables:
 # 'density', 'illuminance', 'resistance'.

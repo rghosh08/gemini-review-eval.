@@ -4,7 +4,7 @@ Further improvements: eliminate calls to pl_true, implement branching rules,
 efficient unit propagation.
 
 References:
-  - https://en.wikipedia.org/wiki/DPLL_algorithm
+  - http://en.wikipedia.org/wiki/DPLL_algorithm
   - https://www.researchgate.net/publication/242384772_Implementations_of_the_DPLL_Algorithm
 """
 from __future__ import print_function, division
@@ -13,7 +13,6 @@ from sympy.core.compatibility import range
 from sympy import default_sort_key
 from sympy.logic.boolalg import Or, Not, conjuncts, disjuncts, to_cnf, \
     to_int_repr, _find_predicates
-from sympy.assumptions.cnf import CNF
 from sympy.logic.inference import pl_true, literal_symbol
 
 
@@ -30,10 +29,7 @@ def dpll_satisfiable(expr):
     False
 
     """
-    if not isinstance(expr, CNF):
-        clauses = conjuncts(to_cnf(expr))
-    else:
-        clauses = expr.clauses
+    clauses = conjuncts(to_cnf(expr))
     if False in clauses:
         return False
     symbols = sorted(_find_predicates(expr), key=default_sort_key)
@@ -284,7 +280,7 @@ def find_unit_clause(clauses, model):
             sym = literal_symbol(literal)
             if sym not in model:
                 num_not_in_model += 1
-                P, value = sym, not isinstance(literal, Not)
+                P, value = sym, not (literal.func is Not)
         if num_not_in_model == 1:
             return P, value
     return None, None

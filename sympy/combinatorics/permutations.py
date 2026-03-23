@@ -3,12 +3,12 @@ from __future__ import print_function, division
 import random
 from collections import defaultdict
 
-from sympy.core.basic import Atom
+from sympy.core import Basic
 from sympy.core.compatibility import is_sequence, reduce, range, as_int
-from sympy.matrices import zeros
-from sympy.polys.polytools import lcm
 from sympy.utilities.iterables import (flatten, has_variety, minlex,
     has_dups, runs)
+from sympy.polys.polytools import lcm
+from sympy.matrices import zeros
 from mpmath.libmp.libintmath import ifac
 
 
@@ -40,7 +40,6 @@ def _af_rmul(a, b):
 
     See Also
     ========
-
     rmul, _af_rmuln
     """
     return [a[i] for i in b]
@@ -73,7 +72,6 @@ def _af_rmuln(*abc):
 
     See Also
     ========
-
     rmul, _af_rmul
     """
     a = abc
@@ -466,7 +464,7 @@ class Cycle(dict):
         return Cycle(self)
 
 
-class Permutation(Atom):
+class Permutation(Basic):
     """
     A permutation, alternatively known as an 'arrangement number' or 'ordering'
     is an arrangement of the elements of an ordered list into a one-to-one
@@ -812,9 +810,9 @@ class Permutation(Atom):
            Concrete Mathematics: A Foundation for Computer Science, 2nd ed.
            Reading, MA: Addison-Wesley, 1994.
 
-    .. [6] https://en.wikipedia.org/wiki/Permutation#Product_and_inverse
+    .. [6] http://en.wikipedia.org/wiki/Permutation#Product_and_inverse
 
-    .. [7] https://en.wikipedia.org/wiki/Lehmer_code
+    .. [7] http://en.wikipedia.org/wiki/Lehmer_code
 
     """
 
@@ -968,7 +966,7 @@ class Permutation(Atom):
         Permutation([2, 1, 3, 0])
 
         """
-        p = super(Permutation, cls).__new__(cls)
+        p = Basic.__new__(cls, perm)
         p._array_form = perm
         p._size = len(perm)
         return p
@@ -1000,6 +998,7 @@ class Permutation(Atom):
         return self._array_form[:]
 
     def __repr__(self):
+        from sympy.combinatorics.permutations import Permutation, Cycle
         if Permutation.print_cyclic:
             if not self.size:
                 return 'Permutation()'
@@ -1485,7 +1484,7 @@ class Permutation(Atom):
         References
         ==========
 
-        .. [1] https://en.wikipedia.org/wiki/Transposition_%28mathematics%29#Properties
+        1. http://en.wikipedia.org/wiki/Transposition_%28mathematics%29#Properties
 
         """
         a = self.cyclic_form
@@ -1535,7 +1534,6 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> Permutation.print_cyclic = False
         >>> p = Permutation([[2,0], [3,1]])
         >>> ~p
         Permutation([2, 3, 0, 1])
@@ -1927,10 +1925,6 @@ class Permutation(Atom):
         return self.size == 0
 
     @property
-    def is_identity(self):
-        return self.is_Identity
-
-    @property
     def is_Identity(self):
         """
         Returns True if the Permutation is an identity permutation.
@@ -2063,6 +2057,11 @@ class Permutation(Atom):
         For large length of p, it uses a variation of merge
         sort to calculate the number of inversions.
 
+        References
+        ==========
+
+        [1] http://www.cp.eng.chula.ac.th/~piak/teaching/algo/algo2008/count-inv.htm
+
         Examples
         ========
 
@@ -2077,12 +2076,6 @@ class Permutation(Atom):
         ========
 
         descents, ascents, min, max
-
-        References
-        ==========
-
-        .. [1] http://www.cp.eng.chula.ac.th/~piak/teaching/algo/algo2008/count-inv.htm
-
         """
         inversions = 0
         a = self.array_form
@@ -2141,7 +2134,7 @@ class Permutation(Atom):
         References
         ==========
 
-        https://en.wikipedia.org/wiki/Commutator
+        http://en.wikipedia.org/wiki/Commutator
         """
 
         a = self.array_form
@@ -2339,7 +2332,6 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> Permutation.print_cyclic = False
         >>> p = Permutation([4, 8, 0, 7, 1, 5, 3, 6, 2])
         >>> p.inversion_vector()
         [4, 7, 0, 5, 0, 2, 1, 1]
@@ -2364,7 +2356,6 @@ class Permutation(Atom):
 
         See Also
         ========
-
         from_inversion_vector
         """
         self_array_form = self.array_form
@@ -2520,7 +2511,6 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> Permutation.print_cyclic = False
         >>> p = Permutation.josephus(3, 6, 1)
         >>> p
         Permutation([2, 5, 3, 1, 4, 0])
@@ -2726,9 +2716,9 @@ class Permutation(Atom):
         References
         ==========
 
-        .. [1] https://en.wikipedia.org/wiki/Flavius_Josephus
-        .. [2] https://en.wikipedia.org/wiki/Josephus_problem
-        .. [3] http://www.wou.edu/~burtonl/josephus.html
+        1. http://en.wikipedia.org/wiki/Flavius_Josephus
+        2. http://en.wikipedia.org/wiki/Josephus_problem
+        3. http://www.wou.edu/~burtonl/josephus.html
 
         """
         from collections import deque

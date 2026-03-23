@@ -1,6 +1,5 @@
-========
-Concrete
-========
+Concrete Mathematics
+====================
 
 Hypergeometric terms
 --------------------

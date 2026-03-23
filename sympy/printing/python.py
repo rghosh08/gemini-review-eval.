@@ -16,7 +16,8 @@ class PythonPrinter(ReprPrinter, StrPrinter):
     """A printer which converts an expression into its Python interpretation."""
 
     def __init__(self, settings=None):
-        super(PythonPrinter, self).__init__(settings)
+        ReprPrinter.__init__(self)
+        StrPrinter.__init__(self, settings)
         self.symbols = []
         self.functions = []
 
@@ -80,7 +81,7 @@ def python(expr, **settings):
                     break
         result += newfunctionname + ' = Function(\'' + functionname + '\')\n'
 
-    if renamings:
+    if not len(renamings) == 0:
         exprp = expr.subs(renamings)
     result += 'e = ' + printer._str(exprp)
     return result

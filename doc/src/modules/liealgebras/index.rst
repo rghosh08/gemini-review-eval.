@@ -1,6 +1,6 @@
-===========
-Lie Algebra
-===========
+==================
+Lie Algebra Module
+==================
 
 .. automodule:: sympy.liealgebras
 

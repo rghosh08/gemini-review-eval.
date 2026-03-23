@@ -1,9 +1,11 @@
 import itertools
 
-from sympy import Expr, Add, Mul, S, Integral, Eq, Sum, Symbol
-from sympy.core.compatibility import default_sort_key
-from sympy.core.evaluate import global_evaluate
 from sympy.core.sympify import _sympify
+
+from sympy.core.compatibility import default_sort_key
+
+from sympy import Expr, Add, Mul, S, Integral, Eq, Sum, Symbol, Dummy, Basic
+from sympy.core.evaluate import global_evaluate
 from sympy.stats import variance, covariance
 from sympy.stats.rv import RandomSymbol, probability, expectation
 
@@ -44,10 +46,11 @@ class Probability(Expr):
         obj._condition = condition
         return obj
 
-    def _eval_rewrite_as_Integral(self, arg, condition=None, **kwargs):
+    def _eval_rewrite_as_Integral(self, arg, condition=None):
         return probability(arg, condition, evaluate=False)
 
-    _eval_rewrite_as_Sum = _eval_rewrite_as_Integral
+    def _eval_rewrite_as_Sum(self, arg, condition=None):
+        return self.rewrite(Integral)
 
     def evaluate_integral(self):
         return self.rewrite(Integral).doit()
@@ -132,7 +135,7 @@ class Expectation(Expr):
 
         return self
 
-    def _eval_rewrite_as_Probability(self, arg, condition=None, **kwargs):
+    def _eval_rewrite_as_Probability(self, arg, condition=None):
         rvs = arg.atoms(RandomSymbol)
         if len(rvs) > 1:
             raise NotImplementedError()
@@ -157,10 +160,11 @@ class Expectation(Expr):
             else:
                 return Sum(arg.replace(rv, symbol)*Probability(Eq(rv, symbol), condition), (symbol, rv.pspace.domain.set.inf, rv.pspace.set.sup))
 
-    def _eval_rewrite_as_Integral(self, arg, condition=None, **kwargs):
+    def _eval_rewrite_as_Integral(self, arg, condition=None):
         return expectation(arg, condition=condition, evaluate=False)
 
-    _eval_rewrite_as_Sum = _eval_rewrite_as_Integral
+    def _eval_rewrite_as_Sum(self, arg, condition=None):
+        return self.rewrite(Integral)
 
     def evaluate_integral(self):
         return self.rewrite(Integral).doit()
@@ -258,18 +262,19 @@ class Variance(Expr):
         # this expression contains a RandomSymbol somehow:
         return self
 
-    def _eval_rewrite_as_Expectation(self, arg, condition=None, **kwargs):
+    def _eval_rewrite_as_Expectation(self, arg, condition=None):
             e1 = Expectation(arg**2, condition)
             e2 = Expectation(arg, condition)**2
             return e1 - e2
 
-    def _eval_rewrite_as_Probability(self, arg, condition=None, **kwargs):
+    def _eval_rewrite_as_Probability(self, arg, condition=None):
         return self.rewrite(Expectation).rewrite(Probability)
 
-    def _eval_rewrite_as_Integral(self, arg, condition=None, **kwargs):
+    def _eval_rewrite_as_Integral(self, arg, condition=None):
         return variance(self.args[0], self._condition, evaluate=False)
 
-    _eval_rewrite_as_Sum = _eval_rewrite_as_Integral
+    def _eval_rewrite_as_Sum(self, arg, condition=None):
+        return self.rewrite(Integral)
 
     def evaluate_integral(self):
         return self.rewrite(Integral).doit()
@@ -390,18 +395,19 @@ class Covariance(Expr):
                 nonrv.append(a)
         return (Mul(*nonrv), Mul(*rv))
 
-    def _eval_rewrite_as_Expectation(self, arg1, arg2, condition=None, **kwargs):
+    def _eval_rewrite_as_Expectation(self, arg1, arg2, condition=None):
         e1 = Expectation(arg1*arg2, condition)
         e2 = Expectation(arg1, condition)*Expectation(arg2, condition)
         return e1 - e2
 
-    def _eval_rewrite_as_Probability(self, arg1, arg2, condition=None, **kwargs):
+    def _eval_rewrite_as_Probability(self, arg1, arg2, condition=None):
         return self.rewrite(Expectation).rewrite(Probability)
 
-    def _eval_rewrite_as_Integral(self, arg1, arg2, condition=None, **kwargs):
+    def _eval_rewrite_as_Integral(self, arg1, arg2, condition=None):
         return covariance(self.args[0], self.args[1], self._condition, evaluate=False)
 
-    _eval_rewrite_as_Sum = _eval_rewrite_as_Integral
+    def _eval_rewrite_as_Sum(self, arg1, arg2, condition=None):
+        return self.rewrite(Integral)
 
     def evaluate_integral(self):
         return self.rewrite(Integral).doit()

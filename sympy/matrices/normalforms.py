@@ -1,9 +1,10 @@
-'''Functions returning normal forms of matrices'''
-from __future__ import division, print_function
+from __future__ import print_function, division
+from sympy.matrices import diag
 
-from sympy.matrices.dense import diag, zeros
+'''
+Functions returning normal forms of matrices
 
-
+'''
 def smith_normal_form(m, domain = None):
     '''
     Return the Smith Normal Form of a matrix `m` over the ring `domain`.

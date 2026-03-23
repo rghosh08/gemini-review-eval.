@@ -1,5 +1,4 @@
-==============
-Term Rewriting
+Term rewriting
 ==============
 
 Term rewriting is a very general class of functionalities which are used to
@@ -62,7 +61,7 @@ use ``rewrite()`` to do specific type of rewrite::
 Common Subexpression Detection and Collection
 ---------------------------------------------
 
-.. currentmodule:: sympy.simplify.cse_main
+.. module:: sympy.simplify.cse_main
 
 Before evaluating a large expression, it is often useful to identify common
 subexpressions, collect them and evaluate them at once. This is implemented
@@ -105,5 +104,4 @@ will be greatly improved.
 
 More information:
 
-.. autofunction:: cse
-   :noindex:
+.. autofunction:noindex: cse

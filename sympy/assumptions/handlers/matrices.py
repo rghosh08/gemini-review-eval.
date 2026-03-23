@@ -48,19 +48,6 @@ class AskSymmetricHandler(CommonHandler):
             return ask(Q.symmetric(MatMul(*mmul.args[1:-1])), assumptions)
 
     @staticmethod
-    def MatPow(expr, assumptions):
-        # only for integer powers
-        base, exp = expr.args
-        int_exp = ask(Q.integer(exp), assumptions)
-        if not int_exp:
-            return None
-        non_negative = ask(~Q.negative(exp), assumptions)
-        if (non_negative or non_negative == False
-                            and ask(Q.invertible(base), assumptions)):
-            return ask(Q.symmetric(base), assumptions)
-        return None
-
-    @staticmethod
     def MatAdd(expr, assumptions):
         return all(ask(Q.symmetric(arg), assumptions) for arg in expr.args)
 
@@ -114,17 +101,6 @@ class AskInvertibleHandler(CommonHandler):
             return False
 
     @staticmethod
-    def MatPow(expr, assumptions):
-        # only for integer powers
-        base, exp = expr.args
-        int_exp = ask(Q.integer(exp), assumptions)
-        if not int_exp:
-            return None
-        if exp.is_negative == False:
-            return ask(Q.invertible(base), assumptions)
-        return None
-
-    @staticmethod
     def MatAdd(expr, assumptions):
         return None
 
@@ -167,15 +143,6 @@ class AskOrthogonalHandler(CommonHandler):
             return False
 
     @staticmethod
-    def MatPow(expr, assumptions):
-        # only for integer powers
-        base, exp = expr.args
-        int_exp = ask(Q.integer(exp), assumptions)
-        if int_exp:
-            return ask(Q.orthogonal(base), assumptions)
-        return None
-
-    @staticmethod
     def MatAdd(expr, assumptions):
         if (len(expr.args) == 1 and
                 ask(Q.orthogonal(expr.args[0]), assumptions)):
@@ -183,8 +150,7 @@ class AskOrthogonalHandler(CommonHandler):
 
     @staticmethod
     def MatrixSymbol(expr, assumptions):
-        if (not expr.is_square or
-                        ask(Q.invertible(expr), assumptions) is False):
+        if not expr.is_square:
             return False
         if Q.orthogonal(expr) in conjuncts(assumptions):
             return True
@@ -225,18 +191,8 @@ class AskUnitaryHandler(CommonHandler):
             return False
 
     @staticmethod
-    def MatPow(expr, assumptions):
-        # only for integer powers
-        base, exp = expr.args
-        int_exp = ask(Q.integer(exp), assumptions)
-        if int_exp:
-            return ask(Q.unitary(base), assumptions)
-        return None
-
-    @staticmethod
     def MatrixSymbol(expr, assumptions):
-        if (not expr.is_square or
-                        ask(Q.invertible(expr), assumptions) is False):
+        if not expr.is_square:
             return False
         if Q.unitary(expr) in conjuncts(assumptions):
             return True
@@ -274,15 +230,6 @@ class AskFullRankHandler(CommonHandler):
         if all(ask(Q.fullrank(arg), assumptions) for arg in expr.args):
             return True
 
-    @staticmethod
-    def MatPow(expr, assumptions):
-        # only for integer powers
-        base, exp = expr.args
-        int_exp = ask(Q.integer(exp), assumptions)
-        if int_exp and ask(~Q.negative(exp), assumptions):
-            return ask(Q.fullrank(base), assumptions)
-        return None
-
     Identity = staticmethod(CommonHandler.AlwaysTrue)
 
     ZeroMatrix = staticmethod(CommonHandler.AlwaysFalse)
@@ -314,12 +261,6 @@ class AskPositiveDefiniteHandler(CommonHandler):
                 and ask(Q.fullrank(mmul.args[0]), assumptions)):
             return ask(Q.positive_definite(
                 MatMul(*mmul.args[1:-1])), assumptions)
-
-    @staticmethod
-    def MatPow(expr, assumptions):
-        # a power of a positive definite matrix is positive definite
-        if ask(Q.positive_definite(expr.args[0]), assumptions):
-            return True
 
     @staticmethod
     def MatAdd(expr, assumptions):
@@ -368,19 +309,6 @@ class AskUpperTriangularHandler(CommonHandler):
             return True
 
     @staticmethod
-    def MatPow(expr, assumptions):
-        # only for integer powers
-        base, exp = expr.args
-        int_exp = ask(Q.integer(exp), assumptions)
-        if not int_exp:
-            return None
-        non_negative = ask(~Q.negative(exp), assumptions)
-        if (non_negative or non_negative == False
-                            and ask(Q.invertible(base), assumptions)):
-            return ask(Q.upper_triangular(base), assumptions)
-        return None
-
-    @staticmethod
     def MatrixSymbol(expr, assumptions):
         if Q.upper_triangular(expr) in conjuncts(assumptions):
             return True
@@ -419,19 +347,6 @@ class AskLowerTriangularHandler(CommonHandler):
     def MatAdd(expr, assumptions):
         if all(ask(Q.lower_triangular(arg), assumptions) for arg in expr.args):
             return True
-
-    @staticmethod
-    def MatPow(expr, assumptions):
-        # only for integer powers
-        base, exp = expr.args
-        int_exp = ask(Q.integer(exp), assumptions)
-        if not int_exp:
-            return None
-        non_negative = ask(~Q.negative(exp), assumptions)
-        if (non_negative or non_negative == False
-                            and ask(Q.invertible(base), assumptions)):
-            return ask(Q.lower_triangular(base), assumptions)
-        return None
 
     @staticmethod
     def MatrixSymbol(expr, assumptions):
@@ -475,19 +390,6 @@ class AskDiagonalHandler(CommonHandler):
             return True
 
     @staticmethod
-    def MatPow(expr, assumptions):
-        # only for integer powers
-        base, exp = expr.args
-        int_exp = ask(Q.integer(exp), assumptions)
-        if not int_exp:
-            return None
-        non_negative = ask(~Q.negative(exp), assumptions)
-        if (non_negative or non_negative == False
-                            and ask(Q.invertible(base), assumptions)):
-            return ask(Q.diagonal(base), assumptions)
-        return None
-
-    @staticmethod
     def MatAdd(expr, assumptions):
         if all(ask(Q.diagonal(arg), assumptions) for arg in expr.args):
             return True
@@ -522,14 +424,6 @@ class AskDiagonalHandler(CommonHandler):
     def DiagonalMatrix(expr, assumptions):
         return True
 
-    @staticmethod
-    def DiagonalizeVector(expr, assumptions):
-        return True
-
-    @staticmethod
-    def Identity(expr, assumptions):
-        return True
-
     Factorization = staticmethod(partial(_Factorization, Q.diagonal))
 
 
@@ -553,17 +447,6 @@ class AskIntegerElementsHandler(CommonHandler):
     def MatAdd(expr, assumptions):
         return test_closed_group(expr, assumptions, Q.integer_elements)
 
-    @staticmethod
-    def MatPow(expr, assumptions):
-        # only for integer powers
-        base, exp = expr.args
-        int_exp = ask(Q.integer(exp), assumptions)
-        if not int_exp:
-            return None
-        if exp.is_negative == False:
-            return ask(Q.integer_elements(base), assumptions)
-        return None
-
     HadamardProduct, Determinant, Trace, Transpose = [MatAdd]*4
 
     ZeroMatrix, Identity = [staticmethod(CommonHandler.AlwaysTrue)]*2
@@ -578,21 +461,8 @@ class AskRealElementsHandler(CommonHandler):
     def MatAdd(expr, assumptions):
         return test_closed_group(expr, assumptions, Q.real_elements)
 
-    @staticmethod
-    def MatPow(expr, assumptions):
-        # only for integer powers
-        base, exp = expr.args
-        int_exp = ask(Q.integer(exp), assumptions)
-        if not int_exp:
-            return None
-        non_negative = ask(~Q.negative(exp), assumptions)
-        if (non_negative or non_negative == False
-                            and ask(Q.invertible(base), assumptions)):
-            return ask(Q.real_elements(base), assumptions)
-        return None
-
-    HadamardProduct, Determinant, Trace, Transpose, \
-            Factorization = [MatAdd]*5
+    HadamardProduct, Determinant, Trace, Transpose, Inverse, \
+            Factorization = [MatAdd]*6
 
     MatMul = staticmethod(partial(MatMul_elements, Q.real_elements, Q.real))
     MatrixSlice = staticmethod(partial(MS_elements, Q.real_elements))
@@ -603,19 +473,6 @@ class AskComplexElementsHandler(CommonHandler):
     @staticmethod
     def MatAdd(expr, assumptions):
         return test_closed_group(expr, assumptions, Q.complex_elements)
-
-    @staticmethod
-    def MatPow(expr, assumptions):
-        # only for integer powers
-        base, exp = expr.args
-        int_exp = ask(Q.integer(exp), assumptions)
-        if not int_exp:
-            return None
-        non_negative = ask(~Q.negative(exp), assumptions)
-        if (non_negative or non_negative == False
-                            and ask(Q.invertible(base), assumptions)):
-            return ask(Q.complex_elements(base), assumptions)
-        return None
 
     HadamardProduct, Determinant, Trace, Transpose, Inverse, \
          Factorization = [MatAdd]*6

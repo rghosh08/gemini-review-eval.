@@ -2,30 +2,28 @@
 
 from __future__ import print_function, division
 
-from random import uniform, Random, randrange, randint
+from random import uniform
+import random
 
-from sympy.core.compatibility import is_sequence, as_int
-from sympy.core.containers import Tuple
-from sympy.core.numbers import comp, I
-from sympy.core.symbol import Symbol
+from sympy.core.numbers import I
 from sympy.simplify.simplify import nsimplify
+from sympy.core.containers import Tuple
+from sympy.core.numbers import comp
+from sympy.core.symbol import Symbol
+from sympy.core.compatibility import is_sequence, as_int
 
 
-def random_complex_number(a=2, b=-1, c=3, d=1, rational=False, tolerance=None):
+def random_complex_number(a=2, b=-1, c=3, d=1, rational=False):
     """
     Return a random complex number.
 
     To reduce chance of hitting branch cuts or anything, we guarantee
     b <= Im z <= d, a <= Re z <= c
-
-    When rational is True, a rational approximation to a random number
-    is obtained within specified tolerance, if any.
     """
     A, B = uniform(a, c), uniform(b, d)
     if not rational:
         return A + I*B
-    return (nsimplify(A, rational=True, tolerance=tolerance) +
-        I*nsimplify(B, rational=True, tolerance=tolerance))
+    return nsimplify(A, rational=True) + I*nsimplify(B, rational=True)
 
 
 def verify_numerically(f, g, z=None, tol=1.0e-6, a=2, b=-1, c=3, d=1):
@@ -48,7 +46,7 @@ def verify_numerically(f, g, z=None, tol=1.0e-6, a=2, b=-1, c=3, d=1):
     """
     f, g, z = Tuple(f, g, z)
     z = [z] if isinstance(z, Symbol) else (f.free_symbols | g.free_symbols)
-    reps = list(zip(z, [random_complex_number(a, b, c, d) for _ in z]))
+    reps = list(zip(z, [random_complex_number(a, b, c, d) for zi in z]))
     z1 = f.subs(reps).n()
     z2 = g.subs(reps).n()
     return comp(z1, z2, tol)
@@ -101,9 +99,9 @@ def _randrange(seed=None):
     (0, 1)
     """
     if seed is None:
-        return randrange
+        return random.randrange
     elif isinstance(seed, int):
-        return Random(seed).randrange
+        return random.Random(seed).randrange
     elif is_sequence(seed):
         seed = list(seed)  # make a copy
         seed.reverse()
@@ -117,6 +115,8 @@ def _randrange(seed=None):
                 raise ValueError('_randrange got empty range')
             try:
                 x = seq.pop()
+            except AttributeError:
+                raise ValueError('_randrange expects a list-like sequence')
             except IndexError:
                 raise ValueError('_randrange sequence was too short')
             if a <= x < b:
@@ -150,9 +150,9 @@ def _randint(seed=None):
     (1, 2)
     """
     if seed is None:
-        return randint
+        return random.randint
     elif isinstance(seed, int):
-        return Random(seed).randint
+        return random.Random(seed).randint
     elif is_sequence(seed):
         seed = list(seed)  # make a copy
         seed.reverse()
@@ -164,6 +164,8 @@ def _randint(seed=None):
                 raise ValueError('_randint got empty range')
             try:
                 x = seq.pop()
+            except AttributeError:
+                raise ValueError('_randint expects a list-like sequence')
             except IndexError:
                 raise ValueError('_randint sequence was too short')
             if a <= x <= b:

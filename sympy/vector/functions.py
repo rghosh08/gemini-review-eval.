@@ -1,5 +1,4 @@
 from sympy.vector.coordsysrect import CoordSys3D
-from sympy.vector.deloperator import Del
 from sympy.vector.scalar import BaseScalar
 from sympy.vector.vector import Vector, BaseVector
 from sympy.vector.operators import gradient, curl, divergence
@@ -49,7 +48,7 @@ def express(expr, system, system2=None, variables=False):
     >>> express(B.i, N)
     (cos(q))*N.i + (sin(q))*N.j
     >>> express(N.x, B, variables=True)
-    B.x*cos(q) - B.y*sin(q)
+    -sin(q)*B.y + cos(q)*B.x
     >>> d = N.i.outer(N.i)
     >>> express(d, B, N) == (cos(q))*(B.i|N.i) + (-sin(q))*(B.j|N.i)
     True
@@ -114,7 +113,7 @@ def express(expr, system, system2=None, variables=False):
             # Given expr is a scalar field
             system_set = set([])
             expr = sympify(expr)
-            # Substitute all the coordinate variables
+            # Subsitute all the coordinate variables
             for x in expr.atoms(BaseScalar):
                 if x.system != system:
                     system_set.add(x.system)
@@ -125,20 +124,22 @@ def express(expr, system, system2=None, variables=False):
         return expr
 
 
-def directional_derivative(field, direction_vector):
+def directional_derivative(scalar, vect):
     """
-    Returns the directional derivative of a scalar or vector field computed
-    along a given vector in coordinate system which parameters are expressed.
+    Returns the directional derivative of a scalar field computed along a given vector
+    in given coordinate system.
 
     Parameters
     ==========
 
-    field : Vector or Scalar
-        The scalar or vector field to compute the directional derivative of
+    scalar : SymPy Expr
+        The scalar field to compute the gradient of
 
-    direction_vector : Vector
-        The vector to calculated directional derivative along them.
+    vect : Vector
+        The vector operand
 
+    coord_sys : CoordSys3D
+        The coordinate system to calculate the gradient in
 
     Examples
     ========
@@ -154,62 +155,14 @@ def directional_derivative(field, direction_vector):
     5*R.x**2 + 30*R.x*R.z
 
     """
-    from sympy.vector.operators import _get_coord_sys_from_expr
-    coord_sys = _get_coord_sys_from_expr(field)
-    if len(coord_sys) > 0:
-        # TODO: This gets a random coordinate system in case of multiple ones:
-        coord_sys = next(iter(coord_sys))
-        field = express(field, coord_sys, variables=True)
-        i, j, k = coord_sys.base_vectors()
-        x, y, z = coord_sys.base_scalars()
-        out = Vector.dot(direction_vector, i) * diff(field, x)
-        out += Vector.dot(direction_vector, j) * diff(field, y)
-        out += Vector.dot(direction_vector, k) * diff(field, z)
-        if out == 0 and isinstance(field, Vector):
-            out = Vector.zero
-        return out
-    elif isinstance(field, Vector):
-        return Vector.zero
-    else:
-        return S.Zero
-
-
-def laplacian(expr):
-    """
-    Return the laplacian of the given field computed in terms of
-    the base scalars of the given coordinate system.
-
-    Parameters
-    ==========
-
-    expr : SymPy Expr or Vector
-        expr denotes a scalar or vector field.
-
-    Examples
-    ========
-
-    >>> from sympy.vector import CoordSys3D, laplacian
-    >>> R = CoordSys3D('R')
-    >>> f = R.x**2*R.y**5*R.z
-    >>> laplacian(f)
-    20*R.x**2*R.y**3*R.z + 2*R.y**5*R.z
-    >>> f = R.x**2*R.i + R.y**3*R.j + R.z**4*R.k
-    >>> laplacian(f)
-    2*R.i + 6*R.y*R.j + 12*R.z**2*R.k
-
-    """
-
-    delop = Del()
-    if expr.is_Vector:
-        return (gradient(divergence(expr)) - curl(curl(expr))).doit()
-    return delop.dot(delop(expr)).doit()
+    return gradient(scalar).dot(vect).doit()
 
 
 def is_conservative(field):
     """
     Checks if a field is conservative.
 
-    Parameters
+    Paramaters
     ==========
 
     field : Vector
@@ -242,7 +195,7 @@ def is_solenoidal(field):
     """
     Checks if a field is solenoidal.
 
-    Parameters
+    Paramaters
     ==========
 
     field : Vector
@@ -268,7 +221,7 @@ def is_solenoidal(field):
         raise TypeError("field should be a Vector")
     if field == Vector.zero:
         return True
-    return divergence(field).simplify() is S.Zero
+    return divergence(field).simplify() == S(0)
 
 
 def scalar_potential(field, coord_sys):
@@ -305,9 +258,9 @@ def scalar_potential(field, coord_sys):
     if not is_conservative(field):
         raise ValueError("Field is not conservative")
     if field == Vector.zero:
-        return S.Zero
+        return S(0)
     # Express the field exntirely in coord_sys
-    # Substitute coordinate variables also
+    # Subsitute coordinate variables also
     if not isinstance(coord_sys, CoordSys3D):
         raise TypeError("coord_sys must be a CoordSys3D")
     field = express(field, coord_sys, variables=True)
@@ -475,7 +428,7 @@ def orthogonalize(*vlist, **kwargs):
     vlist : sequence of independent vectors to be made orthogonal.
 
     orthonormal : Optional parameter
-                  Set to True if the vectors returned should be
+                  Set to True if the the vectors returned should be
                   orthonormal.
                   Default: False
 

@@ -132,11 +132,11 @@ class ModularInteger(PicklableWithSlots, DomainElement):
             return self.__class__(self.dom.one)
 
         if exp < 0:
-            val, exp = self.invert().val, -exp
+            val, exp = self.invert(), -exp
         else:
             val = self.val
 
-        return self.__class__(pow(val, int(exp), self.mod))
+        return self.__class__(val**exp)
 
     def _compare(self, other, op):
         val = self._get_val(other)

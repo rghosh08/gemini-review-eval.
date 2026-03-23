@@ -1,8 +1,8 @@
 .. _holonomic-docs:
 
-=========
-Holonomic
-=========
+===================
+Holonomic Functions
+===================
 
 .. automodule:: sympy.holonomic
 

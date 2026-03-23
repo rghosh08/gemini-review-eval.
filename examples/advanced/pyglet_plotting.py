@@ -3,15 +3,16 @@
 """
 Plotting Examples
 
-Suggested Usage:    python -i pyglet_plotting.py
+Suggested Usage:    python -i plotting.py
 """
 
 
-from sympy import symbols, sin, cos, pi, sqrt
-from sympy.core.compatibility import range, clock
+from sympy import symbols
 from sympy.plotting.pygletplot import PygletPlot
+from sympy import sin, cos, pi, sqrt, exp
+from sympy.core.compatibility import range
 
-from time import sleep
+from time import sleep, clock
 
 
 def main():

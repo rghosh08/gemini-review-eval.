@@ -1,13 +1,14 @@
 from __future__ import print_function, division
 
-from sympy.core.compatibility import range
+from sympy.tensor.indexed import Idx
 from sympy.core.mul import Mul
 from sympy.core.singleton import S
+from sympy.core.symbol import symbols
 from sympy.concrete.expr_with_intlimits import ExprWithIntLimits
-from sympy.core.exprtools import factor_terms
 from sympy.functions.elementary.exponential import exp, log
 from sympy.polys import quo, roots
 from sympy.simplify import powsimp
+from sympy.core.compatibility import range
 
 
 class Product(ExprWithIntLimits):
@@ -108,10 +109,10 @@ class Product(ExprWithIntLimits):
     pi**2*Product(1 - pi**2/(4*k**2), (k, 1, n))/2
     >>> Pe = P.doit()
     >>> Pe
-    pi**2*RisingFactorial(1 - pi/2, n)*RisingFactorial(1 + pi/2, n)/(2*factorial(n)**2)
+    pi**2*RisingFactorial(1 + pi/2, n)*RisingFactorial(-pi/2 + 1, n)/(2*factorial(n)**2)
     >>> Pe = Pe.rewrite(gamma)
     >>> Pe
-    pi**2*gamma(n + 1 + pi/2)*gamma(n - pi/2 + 1)/(2*gamma(1 - pi/2)*gamma(1 + pi/2)*gamma(n + 1)**2)
+    pi**2*gamma(n + 1 + pi/2)*gamma(n - pi/2 + 1)/(2*gamma(1 + pi/2)*gamma(-pi/2 + 1)*gamma(n + 1)**2)
     >>> Pe = simplify(Pe)
     >>> Pe
     sin(pi**2/2)*gamma(n + 1 + pi/2)*gamma(n - pi/2 + 1)/gamma(n + 1)**2
@@ -181,8 +182,8 @@ class Product(ExprWithIntLimits):
     .. [1] Michael Karr, "Summation in Finite Terms", Journal of the ACM,
            Volume 28 Issue 2, April 1981, Pages 305-350
            http://dl.acm.org/citation.cfm?doid=322248.322255
-    .. [2] https://en.wikipedia.org/wiki/Multiplication#Capital_Pi_notation
-    .. [3] https://en.wikipedia.org/wiki/Empty_product
+    .. [2] http://en.wikipedia.org/wiki/Multiplication#Capital_Pi_notation
+    .. [3] http://en.wikipedia.org/wiki/Empty_product
     """
 
     __slots__ = ['is_commutative']
@@ -191,7 +192,7 @@ class Product(ExprWithIntLimits):
         obj = ExprWithIntLimits.__new__(cls, function, *symbols, **assumptions)
         return obj
 
-    def _eval_rewrite_as_Sum(self, *args, **kwargs):
+    def _eval_rewrite_as_Sum(self, *args):
         from sympy.concrete.summations import Sum
         return exp(Sum(log(self.function), *self.limits))
 
@@ -201,72 +202,15 @@ class Product(ExprWithIntLimits):
     function = term
 
     def _eval_is_zero(self):
-        if self.has_empty_sequence:
-            return False
-
-        z = self.term.is_zero
-        if z is True:
-            return True
-        if self.has_finite_limits:
-            # A Product is zero only if its term is zero assuming finite limits.
-            return z
-
-    def _eval_is_extended_real(self):
-        if self.has_empty_sequence:
-            return True
-
-        return self.function.is_extended_real
-
-    def _eval_is_positive(self):
-        if self.has_empty_sequence:
-            return True
-        if self.function.is_positive and self.has_finite_limits:
-            return True
-
-    def _eval_is_nonnegative(self):
-        if self.has_empty_sequence:
-            return True
-        if self.function.is_nonnegative and self.has_finite_limits:
-            return True
-
-    def _eval_is_extended_nonnegative(self):
-        if self.has_empty_sequence:
-            return True
-        if self.function.is_extended_nonnegative:
-            return True
-
-    def _eval_is_extended_nonpositive(self):
-        if self.has_empty_sequence:
-            return True
-
-    def _eval_is_finite(self):
-        if self.has_finite_limits and self.function.is_finite:
-            return True
+        # a Product is zero only if its term is zero.
+        return self.term.is_zero
 
     def doit(self, **hints):
-        # first make sure any definite limits have product
-        # variables with matching assumptions
-        reps = {}
-        for xab in self.limits:
-            # Must be imported here to avoid circular imports
-            from .summations import _dummy_with_inherited_properties_concrete
-            d = _dummy_with_inherited_properties_concrete(xab)
-            if d:
-                reps[xab[0]] = d
-        if reps:
-            undo = dict([(v, k) for k, v in reps.items()])
-            did = self.xreplace(reps).doit(**hints)
-            if type(did) is tuple:  # when separate=True
-                did = tuple([i.xreplace(undo) for i in did])
-            else:
-                did = did.xreplace(undo)
-            return did
-
         f = self.function
         for index, limit in enumerate(self.limits):
             i, a, b = limit
             dif = b - a
-            if dif.is_integer and dif.is_negative:
+            if dif.is_Integer and dif < 0:
                 a, b = b + 1, a - 1
                 f = 1 / f
 
@@ -308,9 +252,8 @@ class Product(ExprWithIntLimits):
             return deltaproduct(term, limits)
 
         dif = n - a
-        definite = dif.is_Integer
-        if definite and (dif < 100):
-            return self._eval_product_direct(term, limits)
+        if dif.is_Integer:
+            return Mul(*[term.subs(k, a + i) for i in range(dif + 1)])
 
         elif term.is_polynomial(k):
             poly = term.as_poly(k)
@@ -332,39 +275,37 @@ class Product(ExprWithIntLimits):
             return poly.LC()**(n - a + 1) * A * B
 
         elif term.is_Add:
-            factored = factor_terms(term, fraction=True)
-            if factored.is_Mul:
-                return self._eval_product(factored, (k, a, n))
+            p, q = term.as_numer_denom()
+            q = self._eval_product(q, (k, a, n))
+            if q.is_Number:
+
+                # There is expression, which couldn't change by
+                # as_numer_denom(). E.g. n**(2/3) + 1 --> (n**(2/3) + 1, 1).
+                # We have to catch this case.
+
+                p = sum([self._eval_product(i, (k, a, n)) for i in p.as_coeff_Add()])
+            else:
+                p = self._eval_product(p, (k, a, n))
+            return p / q
 
         elif term.is_Mul:
-            # Factor in part without the summation variable and part with
-            without_k, with_k = term.as_coeff_mul(k)
+            exclude, include = [], []
 
-            if len(with_k) >= 2:
-                # More than one term including k, so still a multiplication
-                exclude, include = [], []
-                for t in with_k:
-                    p = self._eval_product(t, (k, a, n))
+            for t in term.args:
+                p = self._eval_product(t, (k, a, n))
 
-                    if p is not None:
-                        exclude.append(p)
-                    else:
-                        include.append(t)
-
-                if not exclude:
-                    return None
+                if p is not None:
+                    exclude.append(p)
                 else:
-                    arg = term._new_rawargs(*include)
-                    A = Mul(*exclude)
-                    B = self.func(arg, (k, a, n)).doit()
-                    return without_k**(n - a + 1)*A * B
-            else:
-                # Just a single term
-                p = self._eval_product(with_k[0], (k, a, n))
-                if p is None:
-                    p = self.func(with_k[0], (k, a, n)).doit()
-                return without_k**(n - a + 1)*p
+                    include.append(t)
 
+            if not exclude:
+                return None
+            else:
+                arg = term._new_rawargs(*include)
+                A = Mul(*exclude)
+                B = self.func(arg, (k, a, n)).doit()
+                return A * B
 
         elif term.is_Pow:
             if not term.base.has(k):
@@ -385,22 +326,14 @@ class Product(ExprWithIntLimits):
             else:
                 return f
 
-        if definite:
-            return self._eval_product_direct(term, limits)
-
-    def _eval_simplify(self, **kwargs):
+    def _eval_simplify(self, ratio, measure):
         from sympy.simplify.simplify import product_simplify
-        rv = product_simplify(self)
-        return rv.doit() if kwargs['doit'] else rv
+        return product_simplify(self)
 
     def _eval_transpose(self):
         if self.is_commutative:
             return self.func(self.function.transpose(), *self.limits)
         return None
-
-    def _eval_product_direct(self, term, limits):
-        (k, a, n) = limits
-        return Mul(*[term.subs(k, a + i) for i in range(n - a + 1)])
 
     def is_convergent(self):
         r"""
@@ -428,6 +361,11 @@ class Product(ExprWithIntLimits):
 
         converges.
 
+        References
+        ==========
+
+        .. [1] https://en.wikipedia.org/wiki/Infinite_product
+
         Examples
         ========
 
@@ -441,11 +379,6 @@ class Product(ExprWithIntLimits):
         True
         >>> Product(exp(-n**2), (n, 1, oo)).is_convergent()
         False
-
-        References
-        ==========
-
-        .. [1] https://en.wikipedia.org/wiki/Infinite_product
         """
         from sympy.concrete.summations import Sum
 
