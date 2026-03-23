@@ -116,38 +116,104 @@ And check manually which line is wrong. Then go to the source code and
 debug this function to figure out the exact problem.
 
 """
-from __future__ import print_function, division
-
-from sympy import cacheit
-from sympy.core import Basic, S, oo, I, Dummy, Wild, Mul
-from sympy.core.compatibility import reduce
+from sympy import SYMPY_DEBUG
+from sympy.core import Basic, S, oo, Symbol, I, Dummy, Wild
 from sympy.functions import log, exp
 from sympy.series.order import Order
-from sympy.simplify.powsimp import powsimp, powdenest
+from sympy.simplify import powsimp
+from sympy import cacheit
 
-from sympy.utilities.misc import debug_decorator as debug
+from sympy.core.compatibility import reduce
+
+O = Order
+
+def debug(func):
+    """Only for debugging purposes: prints a tree
+
+    It will print a nice execution tree with arguments and results
+    of all decorated functions.
+    """
+    if not SYMPY_DEBUG:
+        #normal mode - do nothing
+        return func
+
+    #debug mode
+    def decorated(*args, **kwargs):
+        #r = func(*args, **kwargs)
+        r = maketree(func, *args, **kwargs)
+        #print "%s = %s(%s, %s)" % (r, func.__name__, args, kwargs)
+        return r
+
+    return decorated
+
 from sympy.utilities.timeutils import timethis
 timeit = timethis('gruntz')
 
+def tree(subtrees):
+    "Only debugging purposes: prints a tree"
+    def indent(s, type=1):
+        x = s.split("\n")
+        r = "+-%s\n"%x[0]
+        for a in x[1:]:
+            if a == "":
+                continue
+            if type == 1:
+                r += "| %s\n"%a
+            else:
+                r += "  %s\n"%a
+        return r
+    if len(subtrees) == 0:
+        return ""
+    f = []
+    for a in subtrees[:-1]:
+        f.append(indent(a))
+    f.append(indent(subtrees[-1], 2))
+    return ''.join(f)
 
+tmp = []
+iter = 0
+def maketree(f, *args, **kw):
+    "Only debugging purposes: prints a tree"
+    global tmp
+    global iter
+    oldtmp = tmp
+    tmp = []
+    iter += 1
+
+    # If there is a bug and the algorithm enters an infinite loop, enable the
+    # following line. It will print the names and parameters of all major functions
+    # that are called, *before* they are called
+    #print "%s%s %s%s" % (iter, reduce(lambda x, y: x + y,map(lambda x: '-',range(1,2+iter))), f.func_name, args)
+
+    r = f(*args, **kw)
+
+    iter -= 1
+    s = "%s%s = %s\n" % (f.func_name, args, r)
+    if tmp != []:
+        s += tree(tmp)
+    tmp = oldtmp
+    tmp.append(s)
+    if iter == 0:
+        print tmp[0]
+        tmp = []
+    return r
 
 def compare(a, b, x):
     """Returns "<" if a<b, "=" for a == b, ">" for a>b"""
     # log(exp(...)) must always be simplified here for termination
     la, lb = log(a), log(b)
-    if isinstance(a, Basic) and isinstance(a, exp):
+    if isinstance(a, Basic) and a.func is exp:
         la = a.args[0]
-    if isinstance(b, Basic) and isinstance(b, exp):
+    if isinstance(b, Basic) and b.func is exp:
         lb = b.args[0]
 
     c = limitinf(la/lb, x)
     if c == 0:
         return "<"
-    elif c.is_infinite:
+    elif c.is_unbounded:
         return ">"
     else:
         return "="
-
 
 class SubsSet(dict):
     """
@@ -188,7 +254,7 @@ class SubsSet(dict):
         {d3: exp(x-d2)}.
 
     The function rewrite uses all this information to correctly rewrite our
-    expression in terms of w. In this case w can be chosen to be exp(-x),
+    expression in terms of w. In this case w can be choosen to be exp(-x),
     i.e. d2. The correct rewriting then is::
 
         exp(-w)/w + 1/w + x.
@@ -205,53 +271,48 @@ class SubsSet(dict):
         return dict.__getitem__(self, key)
 
     def do_subs(self, e):
-        """Substitute the variables with expressions"""
-        for expr, var in self.items():
-            e = e.xreplace({var: expr})
+        for expr, var in self.iteritems():
+            e = e.subs(var, expr)
         return e
 
     def meets(self, s2):
         """Tell whether or not self and s2 have non-empty intersection"""
-        return set(self.keys()).intersection(list(s2.keys())) != set()
+        return set(self.keys()).intersection(s2.keys()) != set()
 
     def union(self, s2, exps=None):
         """Compute the union of self and s2, adjusting exps"""
         res = self.copy()
         tr = {}
-        for expr, var in s2.items():
+        for expr, var in s2.iteritems():
             if expr in self:
-                if exps:
-                    exps = exps.xreplace({var: res[expr]})
+                if exps: exps = exps.subs(var, res[expr])
                 tr[var] = res[expr]
             else:
                 res[expr] = var
-        for var, rewr in s2.rewrites.items():
-            res.rewrites[var] = rewr.xreplace(tr)
+        for var, rewr in s2.rewrites.iteritems():
+            res.rewrites[var] = rewr.subs(tr)
         return res, exps
 
     def copy(self):
-        """Create a shallow copy of SubsSet"""
         r = SubsSet()
         r.rewrites = self.rewrites.copy()
-        for expr, var in self.items():
+        for expr, var in self.iteritems():
             r[expr] = var
         return r
-
 
 @debug
 def mrv(e, x):
     """Returns a SubsSet of most rapidly varying (mrv) subexpressions of 'e',
        and e rewritten in terms of these"""
     e = powsimp(e, deep=True, combine='exp')
-    if not isinstance(e, Basic):
-        raise TypeError("e should be an instance of Basic")
+    assert isinstance(e, Basic)
     if not e.has(x):
         return SubsSet(), e
     elif e == x:
         s = SubsSet()
         return s, s[x]
     elif e.is_Mul or e.is_Add:
-        i, d = e.as_independent(x)  # throw away x-independent terms
+        i, d = e.as_independent(x) # throw away x-independent terms
         if d.func != e.func:
             s, expr = mrv(d, x)
             return s, e.func(i, expr)
@@ -261,26 +322,20 @@ def mrv(e, x):
         return mrv_max1(s1, s2, e.func(i, e1, e2), x)
     elif e.is_Pow:
         b, e = e.as_base_exp()
-        if b == 1:
-            return SubsSet(), b
         if e.has(x):
             return mrv(exp(e * log(b)), x)
         else:
             s, expr = mrv(b, x)
             return s, expr**e
-    elif isinstance(e, log):
+    elif e.func is log:
         s, expr = mrv(e.args[0], x)
         return s, log(expr)
-    elif isinstance(e, exp):
+    elif e.func is exp:
         # We know from the theory of this algorithm that exp(log(...)) may always
         # be simplified here, and doing so is vital for termination.
-        if isinstance(e.args[0], log):
+        if e.args[0].func is log:
             return mrv(e.args[0].args[0], x)
-        # if a product has an infinite factor the result will be
-        # infinite if there is no zero, otherwise NaN; here, we
-        # consider the result infinite if any factor is infinite
-        li = limitinf(e.args[0], x)
-        if any(_.is_infinite for _ in Mul.make_args(li)):
+        if limitinf(e.args[0], x).is_unbounded:
             s1 = SubsSet()
             e1 = s1[e]
             s2, e2 = mrv(e.args[0], x)
@@ -298,15 +353,13 @@ def mrv(e, x):
             raise NotImplementedError("MRV set computation for functions in"
                                       " several variables not implemented.")
         s, ss = l2[0], SubsSet()
-        args = [ss.do_subs(x[1]) for x in l]
+        args = map(lambda x: ss.do_subs(x[1]), l)
         return s, e.func(*args)
     elif e.is_Derivative:
         raise NotImplementedError("MRV set computation for derviatives"
                                   " not implemented yet.")
         return mrv(e.args[0], x)
-    raise NotImplementedError(
-        "Don't know how to calculate the mrv of '%s'" % e)
-
+    raise NotImplementedError("Don't know how to calculate the mrv of '%s'" % e)
 
 def mrv_max3(f, expsf, g, expsg, union, expsboth, x):
     """Computes the maximum of two sets of expressions f and g, which
@@ -314,10 +367,9 @@ def mrv_max3(f, expsf, g, expsg, union, expsboth, x):
     f and g and returns either (f, expsf) [if f is larger], (g, expsg)
     [if g is larger] or (union, expsboth) [if f, g are of the same class].
     """
-    if not isinstance(f, SubsSet):
-        raise TypeError("f should be an instance of SubsSet")
-    if not isinstance(g, SubsSet):
-        raise TypeError("g should be an instance of SubsSet")
+    assert isinstance(f, SubsSet)
+    assert isinstance(g, SubsSet)
+
     if f == SubsSet():
         return g, expsg
     elif g == SubsSet():
@@ -325,16 +377,14 @@ def mrv_max3(f, expsf, g, expsg, union, expsboth, x):
     elif f.meets(g):
         return union, expsboth
 
-    c = compare(list(f.keys())[0], list(g.keys())[0], x)
+    c = compare(f.keys()[0], g.keys()[0], x)
     if c == ">":
         return f, expsf
     elif c == "<":
         return g, expsg
     else:
-        if c != "=":
-            raise ValueError("c should be =")
+        assert c == "="
         return union, expsboth
-
 
 def mrv_max1(f, g, exps, x):
     """Computes the maximum of two sets of expressions f and g, which
@@ -346,7 +396,6 @@ def mrv_max1(f, g, exps, x):
     u, b = f.union(g, exps)
     return mrv_max3(f, g.do_subs(exps), g, f.do_subs(exps),
                     u, b, x)
-
 
 @debug
 @cacheit
@@ -362,15 +411,14 @@ def sign(e, x):
         e <  0 for x sufficiently large ... -1
 
     The result of this function is currently undefined if e changes sign
-    arbitrarily often for arbitrarily large x (e.g. sin(x)).
+    arbitarily often for arbitrarily large x (e.g. sin(x)).
 
     Note that this returns zero only if e is *constantly* zero
     for x sufficiently large. [If e is constant, of course, this is just
     the same thing as the sign of e.]
     """
     from sympy import sign as _sign
-    if not isinstance(e, Basic):
-        raise TypeError("e should be an instance of Basic")
+    assert isinstance(e, Basic)
 
     if e.is_positive:
         return 1
@@ -389,7 +437,7 @@ def sign(e, x):
         if not sa:
             return 0
         return sa * sign(b, x)
-    elif isinstance(e, exp):
+    elif e.func is exp:
         return 1
     elif e.is_Pow:
         s = sign(e.base, x)
@@ -397,92 +445,78 @@ def sign(e, x):
             return 1
         if e.exp.is_Integer:
             return s**e.exp
-    elif isinstance(e, log):
-        return sign(e.args[0] - 1, x)
+    elif e.func is log:
+        return sign(e.args[0] -1, x)
 
     # if all else fails, do it the hard way
     c0, e0 = mrv_leadterm(e, x)
     return sign(c0, x)
 
-
 @debug
 @timeit
 @cacheit
-def limitinf(e, x, leadsimp=False):
-    """Limit e(x) for x-> oo.
-
-    If ``leadsimp`` is True, an attempt is made to simplify the leading
-    term of the series expansion of ``e``. That may succeed even if
-    ``e`` cannot be simplified.
-    """
-    # rewrite e in terms of tractable functions only
+def limitinf(e, x):
+    """Limit e(x) for x-> oo"""
+    #rewrite e in terms of tractable functions only
+    e = e.rewrite('tractable', deep=True)
 
     if not e.has(x):
-        return e  # e is a constant
-    if e.has(Order):
-        e = e.expand().removeO()
-    if not x.is_positive or x.is_integer:
-        # We make sure that x.is_positive is True and x.is_integer is None
-        # so we get all the correct mathematical behavior from the expression.
+        return e #e is a constant
+    if not x.is_positive:
+        # We make sure that x.is_positive is True so we
+        # get all the correct mathematical bechavior from the expression.
         # We need a fresh variable.
-        p = Dummy('p', positive=True)
+        p = Dummy('p', positive=True, bounded=True)
         e = e.subs(x, p)
         x = p
-    e = e.rewrite('tractable', deep=True)
-    e = powdenest(e)
     c0, e0 = mrv_leadterm(e, x)
     sig = sign(e0, x)
     if sig == 1:
-        return S.Zero  # e0>0: lim f = 0
-    elif sig == -1:  # e0<0: lim f = +-oo (the sign depends on the sign of c0)
+        return S.Zero # e0>0: lim f = 0
+    elif sig == -1: #e0<0: lim f = +-oo (the sign depends on the sign of c0)
         if c0.match(I*Wild("a", exclude=[I])):
             return c0*oo
         s = sign(c0, x)
-        # the leading term shouldn't be 0:
-        if s == 0:
-            raise ValueError("Leading term should not be 0")
+        #the leading term shouldn't be 0:
+        assert s != 0
         return s*oo
     elif sig == 0:
-        if leadsimp:
-            c0 = c0.simplify()
-        return limitinf(c0, x, leadsimp)  # e0=0: lim f = lim c0
-    else:
-        raise ValueError("{} could not be evaluated".format(sig))
-
+        return limitinf(c0, x) #e0=0: lim f = lim c0
 
 def moveup2(s, x):
     r = SubsSet()
-    for expr, var in s.items():
-        r[expr.xreplace({x: exp(x)})] = var
-    for var, expr in s.rewrites.items():
-        r.rewrites[var] = s.rewrites[var].xreplace({x: exp(x)})
+    for expr, var in s.iteritems():
+        r[expr.subs(x, exp(x))] = var
+    for var, expr in s.rewrites.iteritems():
+        r.rewrites[var] = s.rewrites[var].subs(x, exp(x))
     return r
 
-
 def moveup(l, x):
-    return [e.xreplace({x: exp(x)}) for e in l]
+    return [e.subs(x, exp(x)) for e in l]
 
 
 @debug
 @timeit
-def calculate_series(e, x, logx=None):
+def calculate_series(e, x, skip_abs=False, logx=None):
     """ Calculates at least one term of the series of "e" in "x".
 
     This is a place that fails most often, so it is in its own function.
     """
-    from sympy.polys import cancel
 
-    for t in e.lseries(x, logx=logx):
-        t = cancel(t)
+    f = e
+    for n in [1, 2, 4, 6, 8, 16]:
+        series = f.nseries(x, n=n, logx=logx)
+        if not series.has(O):
+            # The series expansion is locally exact.
+            return series
 
-        if t.has(exp) and t.has(log):
-            t = powdenest(t)
-
-        if t.simplify():
-            break
-
-    return t
-
+        series = series.removeO()
+        if series:
+            if (not skip_abs) or series.has(x):
+                break
+    else:
+        raise ValueError('(%s).series(%s, n=16) gave no terms.' % (f, x))
+    return series
 
 @debug
 @timeit
@@ -498,11 +532,10 @@ def mrv_leadterm(e, x):
         # e really does not depend on x after simplification
         series = calculate_series(e, x)
         c0, e0 = series.leadterm(x)
-        if e0 != 0:
-            raise ValueError("e0 should be 0")
+        assert e0 == 0
         return c0, e0
     if x in Omega:
-        # move the whole omega up (exponentiate each term):
+        #move the whole omega up (exponentiate each term):
         Omega_up = moveup2(Omega, x)
         e_up = moveup([e], x)[0]
         exps_up = moveup([exps], x)[0]
@@ -517,11 +550,11 @@ def mrv_leadterm(e, x):
     # For limits of complex functions, the algorithm would have to be
     # improved, or just find limits of Re and Im components separately.
     #
-    w = Dummy("w", real=True, positive=True, finite=True)
+    w = Dummy("w", real=True, positive=True, bounded=True)
     f, logw = rewrite(exps, Omega, x, w)
     series = calculate_series(f, w, logx=logw)
+    series = series.subs(log(w), logw) # this should not be necessary
     return series.leadterm(w)
-
 
 def build_expression_tree(Omega, rewrites):
     r""" Helper function for rewrite.
@@ -541,7 +574,7 @@ def build_expression_tree(Omega, rewrites):
     class Node:
         def ht(self):
             return reduce(lambda x, y: x + y,
-                          [x.ht() for x in self.before], 1)
+                          map(lambda x: x.ht(), self.before), 1)
     nodes = {}
     for expr, v in Omega:
         n = Node()
@@ -559,7 +592,6 @@ def build_expression_tree(Omega, rewrites):
 
     return nodes
 
-
 @debug
 @timeit
 def rewrite(e, Omega, x, wsym):
@@ -571,29 +603,24 @@ def rewrite(e, Omega, x, wsym):
     for examples and correct results.
     """
     from sympy import ilcm
-    if not isinstance(Omega, SubsSet):
-        raise TypeError("Omega should be an instance of SubsSet")
-    if len(Omega) == 0:
-        raise ValueError("Length can not be 0")
-    # all items in Omega must be exponentials
+    assert isinstance(Omega, SubsSet)
+    assert len(Omega) != 0
+    #all items in Omega must be exponentials
     for t in Omega.keys():
-        if not isinstance(t, exp):
-            raise ValueError("Value should be exp")
+        assert t.func is exp
     rewrites = Omega.rewrites
-    Omega = list(Omega.items())
+    Omega = Omega.items()
 
     nodes = build_expression_tree(Omega, rewrites)
     Omega.sort(key=lambda x: nodes[x[1]].ht(), reverse=True)
 
-    # make sure we know the sign of each exp() term; after the loop,
-    # g is going to be the "w" - the simplest one in the mrv set
-    for g, _ in Omega:
-        sig = sign(g.args[0], x)
-        if sig != 1 and sig != -1:
-            raise NotImplementedError('Result depends on the sign of %s' % sig)
+    g, _ = Omega[-1] #g is going to be the "w" - the simplest one in the mrv set
+    sig = sign(g.args[0], x)
     if sig == 1:
-        wsym = 1/wsym  # if g goes to oo, substitute 1/w
-    # O2 is a list, which results by rewriting each item in Omega using "w"
+        wsym = 1/wsym #if g goes to oo, substitute 1/w
+    elif sig != -1:
+        raise NotImplementedError('Result depends on the sign of %s' % sig)
+    #O2 is a list, which results by rewriting each item in Omega using "w"
     O2 = []
     denominators = []
     for f, var in Omega:
@@ -602,37 +629,35 @@ def rewrite(e, Omega, x, wsym):
             denominators.append(c.q)
         arg = f.args[0]
         if var in rewrites:
-            if not isinstance(rewrites[var], exp):
-                raise ValueError("Value should be exp")
+            assert rewrites[var].func is exp
             arg = rewrites[var].args[0]
         O2.append((var, exp((arg - c*g.args[0]).expand())*wsym**c))
 
-    # Remember that Omega contains subexpressions of "e". So now we find
-    # them in "e" and substitute them for our rewriting, stored in O2
+    #Remember that Omega contains subexpressions of "e". So now we find
+    #them in "e" and substitute them for our rewriting, stored in O2
 
     # the following powsimp is necessary to automatically combine exponentials,
-    # so that the .xreplace() below succeeds:
+    # so that the .subs() below succeeds:
     # TODO this should not be necessary
     f = powsimp(e, deep=True, combine='exp')
     for a, b in O2:
-        f = f.xreplace({a: b})
+        f = f.subs(a, b)
 
     for _, var in Omega:
         assert not f.has(var)
 
-    # finally compute the logarithm of w (logw).
+    #finally compute the logarithm of w (logw).
     logw = g.args[0]
     if sig == 1:
-        logw = -logw  # log(w)->log(1/w)=-log(w)
+        logw = -logw     #log(w)->log(1/w)=-log(w)
 
     # Some parts of sympy have difficulty computing series expansions with
     # non-integral exponents. The following heuristic improves the situation:
     exponent = reduce(ilcm, denominators, 1)
-    f = f.subs({wsym: wsym**exponent})
+    f = f.subs(wsym, wsym**exponent)
     logw /= exponent
 
     return f, logw
-
 
 def gruntz(e, z, z0, dir="+"):
     """
@@ -648,27 +673,23 @@ def gruntz(e, z, z0, dir="+"):
     file. It relies heavily on the series expansion. Most frequently, gruntz()
     is only used if the faster limit() function (which uses heuristics) fails.
     """
-    if not z.is_symbol:
+    if not isinstance(z, Symbol):
         raise NotImplementedError("Second argument must be a Symbol")
 
-    # convert all limits to the limit z->oo; sign of z is handled in limitinf
+    #convert all limits to the limit z->oo; sign of z is handled in limitinf
     r = None
     if z0 == oo:
-        e0 = e
+        r = limitinf(e, z)
     elif z0 == -oo:
-        e0 = e.subs(z, -z)
+        r = limitinf(e.subs(z, -z), z)
     else:
-        if str(dir) == "-":
+        if dir == "-":
             e0 = e.subs(z, z0 - 1/z)
-        elif str(dir) == "+":
+        elif dir == "+":
             e0 = e.subs(z, z0 + 1/z)
         else:
             raise NotImplementedError("dir must be '+' or '-'")
-
-    try:
         r = limitinf(e0, z)
-    except ValueError:
-        r = limitinf(e0, z, leadsimp=True)
 
     # This is a bit of a heuristic for nice results... we always rewrite
     # tractable functions in terms of familiar intractable ones.

@@ -1,37 +1,19 @@
 """This module contains some general purpose utilities that are used across
 SymPy.
 """
-from .iterables import (flatten, group, take, subsets,
+from iterables import (flatten, group, take, subsets,
     variations, numbered_symbols, cartes, capture, dict_merge,
-    postorder_traversal, interactive_traversal,
-    prefixes, postfixes, sift, topological_sort, unflatten,
-    has_dups, has_variety, reshape, default_sort_key, ordered,
-    rotations)
+    postorder_traversal, preorder_traversal, interactive_traversal,
+    prefixes, postfixes, sift, topological_sort)
 
-from .misc import filldedent
+from lambdify import lambdify
+from source import source
 
-from .lambdify import lambdify
+from decorator import threaded, xthreaded
 
-from .source import source
+from runtests import test, doctest
 
-from .decorator import threaded, xthreaded, public, memoize_property
+from cythonutils import cythonized
+from timeutils import timed
 
-from .timeutils import timed
-
-__all__ = [
-    'flatten', 'group', 'take', 'subsets', 'variations', 'numbered_symbols',
-    'cartes', 'capture', 'dict_merge', 'postorder_traversal',
-    'interactive_traversal', 'prefixes', 'postfixes', 'sift',
-    'topological_sort', 'unflatten', 'has_dups', 'has_variety', 'reshape',
-    'default_sort_key', 'ordered', 'rotations',
-
-    'filldedent',
-
-    'lambdify',
-
-    'source',
-
-    'threaded', 'xthreaded', 'public', 'memoize_property',
-
-    'timed',
-]
+from misc import default_sort_key

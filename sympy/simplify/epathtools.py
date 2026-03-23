@@ -1,9 +1,6 @@
 """Tools for manipulation of expressions using paths. """
 
-from __future__ import print_function, division
-
 from sympy.core import Basic
-
 
 class EPath(object):
     r"""
@@ -26,7 +23,7 @@ class EPath(object):
 
     """
 
-    __slots__ = ("_path", "_epath")
+    __slots__ = ["_path", "_epath"]
 
     def __new__(cls, path):
         """Construct new EPath. """
@@ -101,7 +98,7 @@ class EPath(object):
 
                         span = slice(*span)
 
-                    selector = selector[i + 1:]
+                    selector = selector[i+1:]
 
                 if selector:
                     raise ValueError("trailing characters in selector")
@@ -202,7 +199,7 @@ class EPath(object):
                     else:
                         indices = [span]
                 else:
-                    indices = range(len(args))
+                    indices = xrange(len(args))
 
                 for i in indices:
                     try:
@@ -279,7 +276,6 @@ class EPath(object):
         _select(self._epath, expr)
         return result
 
-
 def epath(path, expr=None, func=None, args=None, kwargs=None):
     r"""
     Manipulate parts of an expression selected by a path.
@@ -296,16 +292,17 @@ def epath(path, expr=None, func=None, args=None, kwargs=None):
     only once.  This function should only be used as a convenient shortcut for
     interactive use.
 
-    This is the supported syntax:
+    Syntax
+    ======
 
-    * select all: ``/*``
-          Equivalent of ``for arg in args:``.
-    * select slice: ``/[0]`` or ``/[1:5]`` or ``/[1:5:2]``
-          Supports standard Python's slice syntax.
-    * select by type: ``/list`` or ``/list|tuple``
-          Emulates ``isinstance()``.
-    * select by attribute: ``/__iter__?``
-          Emulates ``hasattr()``.
+    select all : "/*"
+        Equivalent of ``for arg in args:``.
+    select slice : "/[0]" | "/[1:5]" | "/[1:5:2]"
+        Supports standard Python's slice syntax.
+    select by type : "/list" | "/list|tuple"
+        Emulates :func:`isinstance`.
+    select by attribute : "/__iter__?"
+        Emulates :func:`hasattr`.
 
     Parameters
     ==========

@@ -1,10 +1,9 @@
 """Dirac notation for states."""
 
-from __future__ import print_function, division
 
 from sympy import (cacheit, conjugate, Expr, Function, integrate, oo, sqrt,
                    Tuple)
-from sympy.printing.pretty.stringpict import stringPict
+from sympy.printing.pretty.stringpict import prettyForm
 from sympy.physics.quantum.qexpr import QExpr, dispatch_method
 
 __all__ = [
@@ -17,9 +16,6 @@ __all__ = [
     'TimeDepState',
     'TimeDepBra',
     'TimeDepKet',
-    'OrthogonalKet',
-    'OrthogonalBra',
-    'OrthogonalState',
     'Wavefunction'
 ]
 
@@ -28,20 +24,17 @@ __all__ = [
 # States, bras and kets.
 #-----------------------------------------------------------------------------
 
-# ASCII brackets
-_lbracket = "<"
-_rbracket = ">"
-_straight_bracket = "|"
-
-
-# Unicode brackets
-# MATHEMATICAL ANGLE BRACKETS
-_lbracket_ucode = u"\N{MATHEMATICAL LEFT ANGLE BRACKET}"
-_rbracket_ucode = u"\N{MATHEMATICAL RIGHT ANGLE BRACKET}"
 # LIGHT VERTICAL BAR
-_straight_bracket_ucode = u"\N{LIGHT VERTICAL BAR}"
+_straight_bracket = u"\u2758"
+
+# MATHEMATICAL LEFT ANGLE BRACKET
+_lbracket = u"\u27E8"
+_rbracket = u"\u27E9"
 
 # Other options for unicode printing of <, > and | for Dirac notation.
+
+# VERTICAL LINE
+# _straight_bracket = u"\u007C"
 
 # LEFT-POINTING ANGLE BRACKET
 # _lbracket = u"\u2329"
@@ -51,15 +44,12 @@ _straight_bracket_ucode = u"\N{LIGHT VERTICAL BAR}"
 # _lbracket = u"\u3008"
 # _rbracket = u"\u3009"
 
-# VERTICAL LINE
-# _straight_bracket = u"\u007C"
-
 
 class StateBase(QExpr):
     """Abstract base class for general abstract states in quantum mechanics.
 
     All other state classes defined will need to inherit from this class. It
-    carries the basic structure for all other states such as dual, _eval_adjoint
+    carries the basic structure for all other states such as dual, _eval_dagger
     and label.
 
     This is an abstract base class and you should not instantiate it directly,
@@ -70,32 +60,33 @@ class StateBase(QExpr):
     def _operators_to_state(self, ops, **options):
         """ Returns the eigenstate instance for the passed operators.
 
-        This method should be overridden in subclasses. It will handle being
-        passed either an Operator instance or set of Operator instances. It
-        should return the corresponding state INSTANCE or simply raise a
-        NotImplementedError. See cartesian.py for an example.
+        This method should be overridden in subclasses. It will handle
+        being passed either an Operator instance or set of Operator
+        instances. It should return the corresponding state INSTANCE
+        or simply raise a NotImplementedError. See cartesian.py for an
+        example.
         """
 
         raise NotImplementedError("Cannot map operators to states in this class. Method not implemented!")
 
     def _state_to_operators(self, op_classes, **options):
-        """ Returns the operators which this state instance is an eigenstate
-        of.
+        """ Returns the operators which this state instance is an
+        eigenstate of.
 
-        This method should be overridden in subclasses. It will be called on
-        state instances and be passed the operator classes that we wish to make
-        into instances. The state instance will then transform the classes
-        appropriately, or raise a NotImplementedError if it cannot return
-        operator instances. See cartesian.py for examples,
+        This method should be overridden in subclasses. It will be
+        called on state instances and be passed the operator classes
+        that we wish to make into instances. The state instance will
+        then transform the classes appropriately, or raise a
+        NotImplementedError if it cannot return operator
+        instances. See cartesian.py for examples,
         """
 
-        raise NotImplementedError(
-            "Cannot map this state to operators. Method not implemented!")
+        raise NotImplementedError("Cannot map this state to operators. Method not implemented!")
 
     @property
     def operators(self):
         """Return the operator(s) that this state is an eigenstate of"""
-        from .operatorset import state_to_operators  # import internally to avoid circular import errors
+        from operatorset import state_to_operators #import internally to avoid circular import errors
         return state_to_operators(self)
 
     def _enumerate_state(self, num_states, **options):
@@ -115,12 +106,12 @@ class StateBase(QExpr):
 
     @classmethod
     def dual_class(self):
-        """Return the class used to construct the dual."""
+        """Return the class used to construt the dual."""
         raise NotImplementedError(
             'dual_class must be implemented in a subclass'
         )
 
-    def _eval_adjoint(self):
+    def _eval_dagger(self):
         """Compute the dagger of this state using the dual."""
         return self.dual
 
@@ -128,82 +119,36 @@ class StateBase(QExpr):
     # Printing
     #-------------------------------------------------------------------------
 
-    def _pretty_brackets(self, height, use_unicode=True):
-        # Return pretty printed brackets for the state
-        # Ideally, this could be done by pform.parens but it does not support the angled < and >
+    def _print_contents(self, printer, *args):
+        label = self._print_label(printer, *args)
+        return '%s%s%s' % (self.lbracket, label, self.rbracket)
 
-        # Setup for unicode vs ascii
-        if use_unicode:
-            lbracket, rbracket = self.lbracket_ucode, self.rbracket_ucode
-            slash, bslash, vert = u'\N{BOX DRAWINGS LIGHT DIAGONAL UPPER RIGHT TO LOWER LEFT}', \
-                                  u'\N{BOX DRAWINGS LIGHT DIAGONAL UPPER LEFT TO LOWER RIGHT}', \
-                                  u'\N{BOX DRAWINGS LIGHT VERTICAL}'
-        else:
-            lbracket, rbracket = self.lbracket, self.rbracket
-            slash, bslash, vert = '/', '\\', '|'
-
-        # If height is 1, just return brackets
-        if height == 1:
-            return stringPict(lbracket), stringPict(rbracket)
-        # Make height even
-        height += (height % 2)
-
-        brackets = []
-        for bracket in lbracket, rbracket:
-            # Create left bracket
-            if bracket in {_lbracket, _lbracket_ucode}:
-                bracket_args = [ ' ' * (height//2 - i - 1) +
-                                 slash for i in range(height // 2)]
-                bracket_args.extend(
-                    [ ' ' * i + bslash for i in range(height // 2)])
-            # Create right bracket
-            elif bracket in {_rbracket, _rbracket_ucode}:
-                bracket_args = [ ' ' * i + bslash for i in range(height // 2)]
-                bracket_args.extend([ ' ' * (
-                    height//2 - i - 1) + slash for i in range(height // 2)])
-            # Create straight bracket
-            elif bracket in {_straight_bracket, _straight_bracket_ucode}:
-                bracket_args = [vert for i in range(height)]
-            else:
-                raise ValueError(bracket)
-            brackets.append(
-                stringPict('\n'.join(bracket_args), baseline=height//2))
-        return brackets
-
-    def _sympystr(self, printer, *args):
-        contents = self._print_contents(printer, *args)
-        return '%s%s%s' % (self.lbracket, contents, self.rbracket)
-
-    def _pretty(self, printer, *args):
+    def _print_contents_pretty(self, printer, *args):
         from sympy.printing.pretty.stringpict import prettyForm
-        # Get brackets
-        pform = self._print_contents_pretty(printer, *args)
-        lbracket, rbracket = self._pretty_brackets(
-            pform.height(), printer._use_unicode)
-        # Put together state
-        pform = prettyForm(*pform.left(lbracket))
-        pform = prettyForm(*pform.right(rbracket))
+        pform = self._print_label_pretty(printer, *args)
+        pform = prettyForm(*pform.left((self.lbracket_pretty)))
+        pform = prettyForm(*pform.right((self.rbracket_pretty)))
         return pform
 
-    def _latex(self, printer, *args):
-        contents = self._print_contents_latex(printer, *args)
+    def _print_contents_latex(self, printer, *args):
+        label = self._print_label_latex(printer, *args)
         # The extra {} brackets are needed to get matplotlib's latex
         # rendered to render this properly.
-        return '{%s%s%s}' % (self.lbracket_latex, contents, self.rbracket_latex)
+        return '{%s%s%s}' % (self.lbracket_latex, label, self.rbracket_latex)
 
 
 class KetBase(StateBase):
     """Base class for Kets.
 
-    This class defines the dual property and the brackets for printing. This is
-    an abstract base class and you should not instantiate it directly, instead
-    use Ket.
+    This class defines the dual property and the brackets for printing. This
+    is an abstract base class and you should not instantiate it directly,
+    instead use Ket.
     """
 
-    lbracket = _straight_bracket
-    rbracket = _rbracket
-    lbracket_ucode = _straight_bracket_ucode
-    rbracket_ucode = _rbracket_ucode
+    lbracket = '|'
+    rbracket = '>'
+    lbracket_pretty = prettyForm(_straight_bracket)
+    rbracket_pretty = prettyForm(_rbracket)
     lbracket_latex = r'\left|'
     rbracket_latex = r'\right\rangle '
 
@@ -236,13 +181,13 @@ class KetBase(StateBase):
     #-------------------------------------------------------------------------
 
     def _eval_innerproduct(self, bra, **hints):
-        """Evaluate the inner product between this ket and a bra.
+        """Evaluate the inner product betweeen this ket and a bra.
 
         This is called to compute <bra|ket>, where the ket is ``self``.
 
         This method will dispatch to sub-methods having the format::
 
-            ``def _eval_innerproduct_BraClass(self, **hints):``
+            def _eval_innerproduct_BraClass(self, **hints):
 
         Subclasses should define these methods (one for each BraClass) to
         teach the ket how to take inner products with bras.
@@ -254,7 +199,7 @@ class KetBase(StateBase):
 
         This method will dispatch to methods having the format::
 
-            ``def _apply_operator_OperatorName(op, **options):``
+            def _apply_operator_OperatorName(op, **options):
 
         Subclasses should define these methods (one for each OperatorName) to
         teach the Ket how operators act on it.
@@ -270,7 +215,6 @@ class KetBase(StateBase):
         """
         return dispatch_method(self, '_apply_operator', op, **options)
 
-
 class BraBase(StateBase):
     """Base class for Bras.
 
@@ -279,16 +223,16 @@ class BraBase(StateBase):
     instead use Bra.
     """
 
-    lbracket = _lbracket
-    rbracket = _straight_bracket
-    lbracket_ucode = _lbracket_ucode
-    rbracket_ucode = _straight_bracket_ucode
+    lbracket = '<'
+    rbracket = '|'
+    lbracket_pretty = prettyForm(_lbracket)
+    rbracket_pretty = prettyForm(_straight_bracket)
     lbracket_latex = r'\left\langle '
     rbracket_latex = r'\right|'
 
     @classmethod
     def _operators_to_state(self, ops, **options):
-        state = self.dual_class()._operators_to_state(ops, **options)
+        state = self.dual_class().operators_to_state(ops, **options)
         return state.dual
 
     def _state_to_operators(self, op_classes, **options):
@@ -296,7 +240,7 @@ class BraBase(StateBase):
 
     def _enumerate_state(self, num_states, **options):
         dual_states = self.dual._enumerate_state(num_states, **options)
-        return [x.dual for x in dual_states]
+        return map(lambda x: x.dual, dual_states)
 
     @classmethod
     def default_args(self):
@@ -333,13 +277,14 @@ class State(StateBase):
     pass
 
 
+
 class Ket(State, KetBase):
     """A general time-independent Ket in quantum mechanics.
 
     Inherits from State and KetBase. This class should be used as the base
     class for all physical, time-independent Kets in a system. This class
     and its subclasses will be the main classes that users will use for
-    expressing Kets in Dirac notation [1]_.
+    expressing Kets in Dirac notation.
 
     Parameters
     ==========
@@ -390,18 +335,17 @@ class Ket(State, KetBase):
     References
     ==========
 
-    .. [1] https://en.wikipedia.org/wiki/Bra-ket_notation
+    [1] http://en.wikipedia.org/wiki/Bra-ket_notation
     """
 
     @classmethod
     def dual_class(self):
         return Bra
 
-
 class Bra(State, BraBase):
     """A general time-independent Bra in quantum mechanics.
 
-    Inherits from State and BraBase. A Bra is the dual of a Ket [1]_. This
+    Inherits from State and BraBase. A Bra is the dual of a Ket [1]. This
     class and its subclasses will be the main classes that users will use for
     expressing Bras in Dirac notation.
 
@@ -451,7 +395,7 @@ class Bra(State, BraBase):
     References
     ==========
 
-    .. [1] https://en.wikipedia.org/wiki/Bra-ket_notation
+    [1] http://en.wikipedia.org/wiki/Bra-ket_notation
     """
 
     @classmethod
@@ -461,7 +405,6 @@ class Bra(State, BraBase):
 #-----------------------------------------------------------------------------
 # Time dependent states, bras and kets.
 #-----------------------------------------------------------------------------
-
 
 class TimeDepState(StateBase):
     """Base class for a general time-dependent quantum state.
@@ -475,9 +418,10 @@ class TimeDepState(StateBase):
     ==========
 
     args : tuple
-        The list of numbers or parameters that uniquely specify the ket. This
-        will usually be its symbol or its quantum numbers. For time-dependent
-        state, this will include the time as the final argument.
+        The list of numbers or parameters that uniquely specify the
+        ket. This will usually be its symbol or its quantum numbers. For
+        time-dependent state, this will include the time as the final
+        argument.
     """
 
     #-------------------------------------------------------------------------
@@ -519,39 +463,45 @@ class TimeDepState(StateBase):
     def _print_contents(self, printer, *args):
         label = self._print_label(printer, *args)
         time = self._print_time(printer, *args)
-        return '%s;%s' % (label, time)
+        return '%s%s;%s%s' % (self.lbracket, label, time, self.rbracket)
 
-    def _print_label_repr(self, printer, *args):
-        label = self._print_sequence(self.label, ',', printer, *args)
+    def _print_contents_repr(self, printer, *args):
+        label = self._print_label_repr(printer, *args)
         time = self._print_time_repr(printer, *args)
         return '%s,%s' % (label, time)
 
     def _print_contents_pretty(self, printer, *args):
-        label = self._print_label_pretty(printer, *args)
-        time = self._print_time_pretty(printer, *args)
-        return printer._print_seq((label, time), delimiter=';')
+        pform = self._print_label_pretty(printer, *args)
+        pform = prettyForm(*pform.left((self.lbracket_pretty)))
+        pform = prettyForm(*pform.right((';')))
+        nextpform = self._print_time_pretty(printer, *args)
+        pform = prettyForm(*pform.right((nextpform)))
+        pform = prettyForm(*pform.right((self.rbracket_pretty)))
+        return pform
 
     def _print_contents_latex(self, printer, *args):
-        label = self._print_sequence(
-            self.label, self._label_separator, printer, *args)
+        label = self._print_label_latex(printer, *args)
         time = self._print_time_latex(printer, *args)
-        return '%s;%s' % (label, time)
+        # The extra {} brackets are needed to get matplotlib's latex
+        # rendered to render this properly.
+        return '{%s%s;%s%s}' %\
+            (self.lbracket_latex, label, time, self.rbracket_latex)
 
 
 class TimeDepKet(TimeDepState, KetBase):
     """General time-dependent Ket in quantum mechanics.
 
-    This inherits from ``TimeDepState`` and ``KetBase`` and is the main class
-    that should be used for Kets that vary with time. Its dual is a
-    ``TimeDepBra``.
+    This inherits from TimeDepState and KetBase and is the main class that
+    should be used for Kets that vary with time. Its dual is a TimeDepBra.
 
     Parameters
     ==========
 
     args : tuple
-        The list of numbers or parameters that uniquely specify the ket. This
-        will usually be its symbol or its quantum numbers. For time-dependent
-        state, this will include the time as the final argument.
+        The list of numbers or parameters that uniquely specify the
+        ket. This will usually be its symbol or its quantum numbers. For
+        time-dependent state, this will include the time as the final
+        argument.
 
     Examples
     ========
@@ -592,9 +542,10 @@ class TimeDepBra(TimeDepState, BraBase):
     ==========
 
     args : tuple
-        The list of numbers or parameters that uniquely specify the ket. This
-        will usually be its symbol or its quantum numbers. For time-dependent
-        state, this will include the time as the final argument.
+        The list of numbers or parameters that uniquely specify the
+        ket. This will usually be its symbol or its quantum numbers. For
+        time-dependent state, this will include the time as the final
+        argument.
 
     Examples
     ========
@@ -618,63 +569,12 @@ class TimeDepBra(TimeDepState, BraBase):
     def dual_class(self):
         return TimeDepKet
 
-
-class OrthogonalState(State, StateBase):
-    """General abstract quantum state used as a base class for Ket and Bra."""
-    pass
-
-class OrthogonalKet(OrthogonalState, KetBase):
-    """Orthogonal Ket in quantum mechanics.
-
-    The inner product of two states with different labels will give zero,
-    states with the same label will give one.
-
-        >>> from sympy.physics.quantum import OrthogonalBra, OrthogonalKet, qapply
-        >>> from sympy.abc import m, n
-        >>> (OrthogonalBra(n)*OrthogonalKet(n)).doit()
-        1
-        >>> (OrthogonalBra(n)*OrthogonalKet(n+1)).doit()
-        0
-        >>> (OrthogonalBra(n)*OrthogonalKet(m)).doit()
-        <n|m>
-    """
-
-    @classmethod
-    def dual_class(self):
-        return OrthogonalBra
-
-    def _eval_innerproduct(self, bra, **hints):
-
-        if len(self.args) != len(bra.args):
-            raise ValueError('Cannot multiply a ket that has a different number of labels.')
-
-        for i in range(len(self.args)):
-            diff = self.args[i] - bra.args[i]
-            diff = diff.expand()
-
-            if diff.is_zero is False:
-                return 0
-
-            if diff.is_zero is None:
-                return None
-
-        return 1
-
-
-class OrthogonalBra(OrthogonalState, BraBase):
-    """Orthogonal Bra in quantum mechanics.
-    """
-
-    @classmethod
-    def dual_class(self):
-        return OrthogonalKet
-
-
 class Wavefunction(Function):
     """Class for representations in continuous bases
 
-    This class takes an expression and coordinates in its constructor. It can
-    be used to easily calculate normalizations and probabilities.
+    This class takes an expression and coordinates in its
+    constructor. It can be used to easily calculate normalizations and
+    probabilities.
 
     Parameters
     ==========
@@ -688,70 +588,68 @@ class Wavefunction(Function):
     Examples
     ========
 
-    Particle in a box, specifying bounds in the more primitive way of using
-    Piecewise:
+    Particle in a box, specifying bounds in the more primitive way of
+    using Piecewise
 
-        >>> from sympy import Symbol, Piecewise, pi, N
-        >>> from sympy.functions import sqrt, sin
-        >>> from sympy.physics.quantum.state import Wavefunction
-        >>> x = Symbol('x', real=True)
-        >>> n = 1
-        >>> L = 1
-        >>> g = Piecewise((0, x < 0), (0, x > L), (sqrt(2//L)*sin(n*pi*x/L), True))
-        >>> f = Wavefunction(g, x)
-        >>> f.norm
-        1
-        >>> f.is_normalized
-        True
-        >>> p = f.prob()
-        >>> p(0)
-        0
-        >>> p(L)
-        0
-        >>> p(0.5)
-        2
-        >>> p(0.85*L)
-        2*sin(0.85*pi)**2
-        >>> N(p(0.85*L))
-        0.412214747707527
+    >>> from sympy import Symbol, Piecewise, pi, N
+    >>> from sympy.functions import sqrt, sin
+    >>> from sympy.physics.quantum.state import Wavefunction
+    >>> x = Symbol('x')
+    >>> n = 1
+    >>> L = 1
+    >>> g = Piecewise((0, x < 0), (0, x > L), (sqrt(2//L)*sin(n*pi*x/L), True))
+    >>> f = Wavefunction(g, x)
+    >>> f.norm
+    1
+    >>> f.is_normalized
+    True
+    >>> p = f.prob()
+    >>> p(0)
+    0
+    >>> p(L)
+    0
+    >>> p(0.5)
+    2
+    >>> p(0.85*L)
+    2*sin(0.85*pi)**2
+    >>> N(p(0.85*L))
+    0.412214747707527
 
-    Additionally, you can specify the bounds of the function and the indices in
-    a more compact way:
+    Additionally, you can specify the bounds of the function and the
+    indices in a more compact way.
 
-        >>> from sympy import symbols, pi, diff
-        >>> from sympy.functions import sqrt, sin
-        >>> from sympy.physics.quantum.state import Wavefunction
-        >>> x, L = symbols('x,L', positive=True)
-        >>> n = symbols('n', integer=True, positive=True)
-        >>> g = sqrt(2/L)*sin(n*pi*x/L)
-        >>> f = Wavefunction(g, (x, 0, L))
-        >>> f.norm
-        1
-        >>> f(L+1)
-        0
-        >>> f(L-1)
-        sqrt(2)*sin(pi*n*(L - 1)/L)/sqrt(L)
-        >>> f(-1)
-        0
-        >>> f(0.85)
-        sqrt(2)*sin(0.85*pi*n/L)/sqrt(L)
-        >>> f(0.85, n=1, L=1)
-        sqrt(2)*sin(0.85*pi)
-        >>> f.is_commutative
-        False
+    >>> from sympy import symbols, pi, diff
+    >>> from sympy.functions import sqrt, sin
+    >>> from sympy.physics.quantum.state import Wavefunction
+    >>> x, L = symbols('x,L', real=True)
+    >>> n = symbols('n', integer=True)
+    >>> g = sqrt(2/L)*sin(n*pi*x/L)
+    >>> f = Wavefunction(g, (x, 0, L))
+    >>> f.norm
+    1
+    >>> f(L+1)
+    0
+    >>> f(L-1)
+    sqrt(2)*sqrt(1/L)*sin(pi*n*(L - 1)/L)
+    >>> f(-1)
+    0
+    >>> f(0.85)
+    sqrt(2)*sqrt(1/L)*sin(0.85*pi*n/L)
+    >>> f(0.85, n=1, L=1)
+    sqrt(2)*sin(0.85*pi)
+    >>> f.is_commutative
+    False
 
-    All arguments are automatically sympified, so you can define the variables
-    as strings rather than symbols:
+    All arguments are automatically sympified, so you can define the
+    variables as strings rather than symbols
+    >>> expr = x**2
+    >>> f = Wavefunction(expr, 'x')
+    >>> type(f.variables[0])
+    <class 'sympy.core.symbol.Symbol'>
 
-        >>> expr = x**2
-        >>> f = Wavefunction(expr, 'x')
-        >>> type(f.variables[0])
-        <class 'sympy.core.symbol.Symbol'>
-
-    Derivatives of Wavefunctions will return Wavefunctions:
-
-        >>> diff(f, x)
-        Wavefunction(2*x, x)
+    Derivatives of Wavefunctions will return Wavefunctions
+    >>> diff(f, x)
+    Wavefunction(2*x, x)
 
     """
 
@@ -766,31 +664,30 @@ class Wavefunction(Function):
                 new_args[ct] = Tuple(*arg)
             else:
                 new_args[ct] = arg
-            ct += 1
+            ct+=1
 
-        return super(Wavefunction, cls).__new__(cls, *new_args, **options)
+        return super(Function, cls).__new__(cls, *new_args, **options)
 
     def __call__(self, *args, **options):
         var = self.variables
 
         if len(args) != len(var):
-            raise NotImplementedError(
-                "Incorrect number of arguments to function!")
+            raise NotImplementedError("Incorrect number of arguments to function!")
 
         ct = 0
         #If the passed value is outside the specified bounds, return 0
         for v in var:
-            lower, upper = self.limits[v]
+            lower,upper = self.limits[v]
 
             #Do the comparison to limits only if the passed symbol is actually
             #a symbol present in the limits;
             #Had problems with a comparison of x > L
             if isinstance(args[ct], Expr) and \
-                not (lower in args[ct].free_symbols
-                     or upper in args[ct].free_symbols):
+                   not (lower in args[ct].free_symbols \
+                        or upper in args[ct].free_symbols):
                 continue
 
-            if (args[ct] < lower) == True or (args[ct] > upper) == True:
+            if args[ct] < lower or args[ct] > upper:
                 return 0
 
             ct += 1
@@ -811,11 +708,11 @@ class Wavefunction(Function):
 
         return Wavefunction(deriv, *self.args[1:])
 
+    def _eval_dagger(self):
+        return conjugate(self)
+
     def _eval_conjugate(self):
         return Wavefunction(conjugate(self.expr), *self.args[1:])
-
-    def _eval_transpose(self):
-        return self
 
     @property
     def free_symbols(self):
@@ -824,8 +721,8 @@ class Wavefunction(Function):
     @property
     def is_commutative(self):
         """
-        Override Function's is_commutative so that order is preserved in
-        represented expressions
+        Override Function's is_commutative so that order is preserved
+        in represented expressions
         """
         return False
 
@@ -841,15 +738,15 @@ class Wavefunction(Function):
         Examples
         ========
 
-            >>> from sympy.physics.quantum.state import Wavefunction
-            >>> from sympy import symbols
-            >>> x,y = symbols('x,y')
-            >>> f = Wavefunction(x*y, x, y)
-            >>> f.variables
-            (x, y)
-            >>> g = Wavefunction(x*y, x)
-            >>> g.variables
-            (x,)
+        >>> from sympy.physics.quantum.state import Wavefunction
+        >>> from sympy import symbols
+        >>> x,y = symbols('x,y')
+        >>> f = Wavefunction(x*y, x, y)
+        >>> f.variables
+        (x, y)
+        >>> g = Wavefunction(x*y, x)
+        >>> g.variables
+        (x,)
 
         """
         var = [g[0] if isinstance(g, Tuple) else g for g in self._args[1:]]
@@ -858,44 +755,45 @@ class Wavefunction(Function):
     @property
     def limits(self):
         """
-        Return the limits of the coordinates which the w.f. depends on If no
-        limits are specified, defaults to ``(-oo, oo)``.
+        Return the limits of the coordinates which the w.f. depends on
+        If no limits are specified, defaults to (-oo, oo)
 
         Examples
         ========
 
-            >>> from sympy.physics.quantum.state import Wavefunction
-            >>> from sympy import symbols
-            >>> x, y = symbols('x, y')
-            >>> f = Wavefunction(x**2, (x, 0, 1))
-            >>> f.limits
-            {x: (0, 1)}
-            >>> f = Wavefunction(x**2, x)
-            >>> f.limits
-            {x: (-oo, oo)}
-            >>> f = Wavefunction(x**2 + y**2, x, (y, -1, 2))
-            >>> f.limits
-            {x: (-oo, oo), y: (-1, 2)}
+        >>> from sympy.physics.quantum.state import Wavefunction
+        >>> from sympy import symbols
+        >>> x, y = symbols('x, y')
+        >>> f = Wavefunction(x**2, (x, 0, 1))
+        >>> f.limits
+        {x: (0, 1)}
+        >>> f = Wavefunction(x**2, x)
+        >>> f.limits
+        {x: (-oo, oo)}
+        >>> f = Wavefunction(x**2 + y**2, x, (y, -1, 2))
+        >>> f.limits
+        {x: (-oo, oo), y: (-1, 2)}
 
         """
-        limits = [(g[1], g[2]) if isinstance(g, Tuple) else (-oo, oo)
+        limits = [(g[1], g[2]) if isinstance(g, Tuple) else (-oo, oo) \
                   for g in self._args[1:]]
         return dict(zip(self.variables, tuple(limits)))
 
     @property
     def expr(self):
         """
-        Return the expression which is the functional form of the Wavefunction
+        Return the expression which is the functional form of the
+        Wavefunction
 
         Examples
         ========
 
-            >>> from sympy.physics.quantum.state import Wavefunction
-            >>> from sympy import symbols
-            >>> x, y = symbols('x, y')
-            >>> f = Wavefunction(x**2, x)
-            >>> f.expr
-            x**2
+        >>> from sympy.physics.quantum.state import Wavefunction
+        >>> from sympy import symbols
+        >>> x, y = symbols('x, y')
+        >>> f = Wavefunction(x**2, x)
+        >>> f.expr
+        x**2
 
         """
         return self._args[0]
@@ -908,45 +806,45 @@ class Wavefunction(Function):
         Examples
         ========
 
-            >>> from sympy import symbols, pi
-            >>> from sympy.functions import sqrt, sin
-            >>> from sympy.physics.quantum.state import Wavefunction
-            >>> x, L = symbols('x,L', positive=True)
-            >>> n = symbols('n', integer=True, positive=True)
-            >>> g = sqrt(2/L)*sin(n*pi*x/L)
-            >>> f = Wavefunction(g, (x, 0, L))
-            >>> f.is_normalized
-            True
+        >>> from sympy import symbols, pi
+        >>> from sympy.functions import sqrt, sin
+        >>> from sympy.physics.quantum.state import Wavefunction
+        >>> x, L = symbols('x,L', real=True)
+        >>> n = symbols('n', integer=True)
+        >>> g = sqrt(2/L)*sin(n*pi*x/L)
+        >>> f = Wavefunction(g, (x, 0, L))
+        >>> f.is_normalized
+        True
 
         """
 
         return (self.norm == 1.0)
 
-    @property  # type: ignore
+    @property
     @cacheit
     def norm(self):
         """
         Return the normalization of the specified functional form.
 
-        This function integrates over the coordinates of the Wavefunction, with
-        the bounds specified.
+        This function integrates over the coordinates of the Wavefunction,
+        with the bounds specified.
 
         Examples
         ========
 
-            >>> from sympy import symbols, pi
-            >>> from sympy.functions import sqrt, sin
-            >>> from sympy.physics.quantum.state import Wavefunction
-            >>> x, L = symbols('x,L', positive=True)
-            >>> n = symbols('n', integer=True, positive=True)
-            >>> g = sqrt(2/L)*sin(n*pi*x/L)
-            >>> f = Wavefunction(g, (x, 0, L))
-            >>> f.norm
-            1
-            >>> g = sin(n*pi*x/L)
-            >>> f = Wavefunction(g, (x, 0, L))
-            >>> f.norm
-            sqrt(2)*sqrt(L)/2
+        >>> from sympy import symbols, pi
+        >>> from sympy.functions import sqrt, sin
+        >>> from sympy.physics.quantum.state import Wavefunction
+        >>> x, L = symbols('x,L', real=True)
+        >>> n = symbols('n', integer=True)
+        >>> g = sqrt(2/L)*sin(n*pi*x/L)
+        >>> f = Wavefunction(g, (x, 0, L))
+        >>> f.norm
+        1
+        >>> g = sin(n*pi*x/L)
+        >>> f = Wavefunction(g, (x, 0, L))
+        >>> f.norm
+        sqrt(2)*sqrt(L)/2
 
         """
 
@@ -967,41 +865,40 @@ class Wavefunction(Function):
         Examples
         ========
 
-            >>> from sympy import symbols, pi
-            >>> from sympy.functions import sqrt, sin
-            >>> from sympy.physics.quantum.state import Wavefunction
-            >>> x = symbols('x', real=True)
-            >>> L = symbols('L', positive=True)
-            >>> n = symbols('n', integer=True, positive=True)
-            >>> g = sin(n*pi*x/L)
-            >>> f = Wavefunction(g, (x, 0, L))
-            >>> f.normalize()
-            Wavefunction(sqrt(2)*sin(pi*n*x/L)/sqrt(L), (x, 0, L))
+        >>> from sympy import symbols, pi
+        >>> from sympy.functions import sqrt, sin
+        >>> from sympy.physics.quantum.state import Wavefunction
+        >>> x, L = symbols('x,L', real=True)
+        >>> n = symbols('n', integer=True)
+        >>> g = sin(n*pi*x/L)
+        >>> f = Wavefunction(g, (x, 0, L))
+        >>> f.normalize()
+        Wavefunction(sqrt(2)*sin(pi*n*x/L)/sqrt(L), (x, 0, L))
 
         """
         const = self.norm
 
-        if const is oo:
+        if const == oo:
             raise NotImplementedError("The function is not normalizable!")
         else:
             return Wavefunction((const)**(-1)*self.expr, *self.args[1:])
 
     def prob(self):
-        r"""
-        Return the absolute magnitude of the w.f., `|\psi(x)|^2`
+        """
+        Return the absolute magnitude of the w.f., |psi(x)|^2
 
         Examples
         ========
 
-            >>> from sympy import symbols, pi
-            >>> from sympy.functions import sqrt, sin
-            >>> from sympy.physics.quantum.state import Wavefunction
-            >>> x, L = symbols('x,L', real=True)
-            >>> n = symbols('n', integer=True)
-            >>> g = sin(n*pi*x/L)
-            >>> f = Wavefunction(g, (x, 0, L))
-            >>> f.prob()
-            Wavefunction(sin(pi*n*x/L)**2, x)
+        >>> from sympy import symbols, pi
+        >>> from sympy.functions import sqrt, sin
+        >>> from sympy.physics.quantum.state import Wavefunction
+        >>> x, L = symbols('x,L', real=True)
+        >>> n = symbols('n', integer=True)
+        >>> g = sin(n*pi*x/L)
+        >>> f = Wavefunction(g, (x, 0, L))
+        >>> f.prob()
+        Wavefunction(sin(pi*n*x/L)**2, x)
 
         """
 

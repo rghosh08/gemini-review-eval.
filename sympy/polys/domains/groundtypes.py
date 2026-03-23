@@ -1,101 +1,79 @@
 """Ground types for various mathematical domains in SymPy. """
 
-from __future__ import print_function, division
+from sympy.external import import_module
 
-from sympy.core.compatibility import builtins, HAS_GMPY
+HAS_GMPY = True
 
-PythonInteger = builtins.int
-PythonReal = builtins.float
-PythonComplex = builtins.complex
+# Versions of gmpy prior to 1.03 do not work correctly with int(largempz)
+# For example, int(gmpy.mpz(2**256)) would raise OverflowError.
+# See issue 1881.
 
-from .pythonrational import PythonRational
+gmpy = import_module('gmpy', min_module_version='1.03',
+    module_version_attr='version', module_version_attr_call_args=())
+
+HAS_GMPY = bool(gmpy)
+
+from __builtin__ import (
+    int     as PythonIntegerType,
+    float   as PythonRealType,
+    complex as PythonComplexType,
+)
+
+from pythonrationaltype import PythonRationalType
+
+def python_factorial(n):
+    from sympy.functions.combinatorial.factorials import factorial
+    return int(factorial(n))
 
 from sympy.core.numbers import (
-    igcdex as python_gcdex,
-    igcd2 as python_gcd,
-    ilcm as python_lcm,
+    igcdex     as python_gcdex,
+    igcd       as python_gcd,
+    ilcm       as python_lcm,
 )
 
 from sympy import (
-    Float as SymPyReal,
-    Integer as SymPyInteger,
-    Rational as SymPyRational,
+    Float    as SymPyRealType,
+    Integer  as SymPyIntegerType,
+    Rational as SymPyRationalType,
 )
 
-if HAS_GMPY == 1:
+if HAS_GMPY:
     from gmpy import (
-        mpz as GMPYInteger,
-        mpq as GMPYRational,
-        fac as gmpy_factorial,
-        numer as gmpy_numer,
-        denom as gmpy_denom,
+        mpz    as GMPYIntegerType,
+        mpq    as GMPYRationalType,
+        fac    as gmpy_factorial,
+        numer  as gmpy_numer,
+        denom  as gmpy_denom,
         gcdext as gmpy_gcdex,
-        gcd as gmpy_gcd,
-        lcm as gmpy_lcm,
-        sqrt as gmpy_sqrt,
-        qdiv as gmpy_qdiv,
-    )
-elif HAS_GMPY == 2:
-    from gmpy2 import (
-        mpz as GMPYInteger,
-        mpq as GMPYRational,
-        fac as gmpy_factorial,
-        numer as gmpy_numer,
-        denom as gmpy_denom,
-        gcdext as gmpy_gcdex,
-        gcd as gmpy_gcd,
-        lcm as gmpy_lcm,
-        isqrt as gmpy_sqrt,
-        qdiv as gmpy_qdiv,
+        gcd    as gmpy_gcd,
+        lcm    as gmpy_lcm,
+        sqrt   as gmpy_sqrt,
     )
 else:
-    class _GMPYInteger(object):
+    class GMPYIntegerType(object):
         def __init__(self, obj):
             pass
 
-    class _GMPYRational(object):
+    class GMPYRationalType(object):
         def __init__(self, obj):
             pass
 
-    GMPYInteger = _GMPYInteger
-    GMPYRational = _GMPYRational
-    gmpy_factorial = None
-    gmpy_numer = None
-    gmpy_denom = None
-    gmpy_gcdex = None
-    gmpy_gcd = None
-    gmpy_lcm = None
-    gmpy_sqrt = None
-    gmpy_qdiv = None
+    gmpy_factorial   = None
+    gmpy_numer       = None
+    gmpy_denom       = None
+    gmpy_gcdex       = None
+    gmpy_gcd         = None
+    gmpy_lcm         = None
+    gmpy_sqrt        = None
 
+from sympy.mpmath import (
+    mpf as MPmathRealType,
+    mpc as MPmathComplexType,
+    mpi as MPmathIntervalType,
+)
 
-import mpmath.libmp as mlib
+from sympy.mpmath.libmp.libmpf import isqrt
 
+def python_sqrt(a):
+    return int(isqrt(a))
 
-def python_sqrt(n):
-    return int(mlib.isqrt(n))
-
-
-def python_factorial(n):
-    return int(mlib.ifac(n))
-
-
-__all__ = [
-    'PythonInteger', 'PythonReal', 'PythonComplex',
-
-    'PythonRational',
-
-    'python_gcdex', 'python_gcd', 'python_lcm',
-
-    'SymPyReal', 'SymPyInteger', 'SymPyRational',
-
-    'GMPYInteger', 'GMPYRational', 'gmpy_factorial', 'gmpy_numer',
-    'gmpy_denom', 'gmpy_gcdex', 'gmpy_gcd', 'gmpy_lcm', 'gmpy_sqrt',
-    'gmpy_qdiv',
-
-    'GMPYInteger', 'GMPYRational',
-
-    'mlib',
-
-    'python_sqrt', 'python_factorial'
-]

@@ -3,7 +3,7 @@
 Setup ufuncs for the legendre polynomials
 -----------------------------------------
 
-This example demonstrates how you can use the ufuncify utility in SymPy
+This example demonstrates how you can use the ufuncify utility in Sympy
 to create fast, customized universal functions for use with numpy
 arrays. An autowrapped sympy expression can be significantly faster than
 what you would get by applying a sequence of the ufuncs shipped with
@@ -24,18 +24,16 @@ from sympy.external import import_module
 np = import_module('numpy')
 if not np:
     sys.exit("Cannot import numpy. Exiting.")
-plt = import_module('matplotlib.pyplot')
-if not plt:
-    sys.exit("Cannot import matplotlib.pyplot. Exiting.")
 
-import mpmath
+import sympy.mpmath as mpmath
 from sympy.utilities.autowrap import ufuncify
-from sympy import symbols, legendre, pprint
+from sympy.utilities.lambdify import implemented_function
+from sympy import symbols, legendre, Plot, pprint
 
 
 def main():
 
-    print(__doc__)
+    print __doc__
 
     x = symbols('x')
 
@@ -45,14 +43,15 @@ def main():
     # set mpmath precision to 20 significant numbers for verification
     mpmath.mp.dps = 20
 
-    print("Compiling legendre ufuncs and checking results:")
+    print "Compiling legendre ufuncs and checking results:"
 
     # Let's also plot the ufunc's we generate
+    plot1 = Plot(visible=False)
     for n in range(6):
 
-        # Setup the SymPy expression to ufuncify
+        # Setup the Sympy expression to ufuncify
         expr = legendre(n, x)
-        print("The polynomial of degree %i is" % n)
+        print "The polynomial of degree %i is" % n
         pprint(expr)
 
         # This is where the magic happens:
@@ -68,16 +67,16 @@ def main():
             diff = abs(polyvector[j] - precise_val)
             if diff > maxdiff:
                 maxdiff = diff
-        print("The largest error in applied ufunc was %e" % maxdiff)
+        print "The largest error in applied ufunc was %e" % maxdiff
         assert maxdiff < 1e-14
 
         # We can also attach the autowrapped legendre polynomial to a sympy
         # function and plot values as they are calculated by the binary function
-        plot1 = plt.pyplot.plot(grid, polyvector, hold=True)
+        g = implemented_function('g', binary_poly)
+        plot1[n] = g(x), [200]
 
-
-    print("Here's a plot with values calculated by the wrapped binary functions")
-    plt.pyplot.show()
+    print "Here's a plot with values calculated by the wrapped binary functions"
+    plot1.show()
 
 if __name__ == '__main__':
     main()

@@ -1,24 +1,19 @@
 """Constants (like hbar) related to quantum mechanics."""
 
-from __future__ import print_function, division
-
 from sympy.core.numbers import NumberSymbol
-from sympy.core.singleton import Singleton
 from sympy.printing.pretty.stringpict import prettyForm
-import mpmath.libmp as mlib
+import sympy.mpmath.libmp as mlib
 
 #-----------------------------------------------------------------------------
 # Constants
 #-----------------------------------------------------------------------------
 
 __all__ = [
-    'hbar',
-    'HBar',
+    'hbar'
 ]
 
-
-class HBar(NumberSymbol, metaclass=Singleton):
-    """Reduced Plank's constant in numerical and symbolic form [1]_.
+class HBar(NumberSymbol):
+    """Reduced Plank's constant in numerical and symbolic form [1].
 
     Examples
     ========
@@ -30,7 +25,7 @@ class HBar(NumberSymbol, metaclass=Singleton):
     References
     ==========
 
-    .. [1] https://en.wikipedia.org/wiki/Planck_constant
+    [1] http://en.wikipedia.org/wiki/Planck_constant
     """
 
     is_real = True
@@ -38,7 +33,7 @@ class HBar(NumberSymbol, metaclass=Singleton):
     is_negative = False
     is_irrational = True
 
-    __slots__ = ()
+    __slots__ = []
 
     def _as_mpf_val(self, prec):
         return mlib.from_float(1.05457162e-34, prec)
@@ -50,9 +45,7 @@ class HBar(NumberSymbol, metaclass=Singleton):
         return 'hbar'
 
     def _pretty(self, printer, *args):
-        if printer._use_unicode:
-            return prettyForm(u'\N{PLANCK CONSTANT OVER TWO PI}')
-        return prettyForm('hbar')
+        return prettyForm(u'\u210f')
 
     def _latex(self, printer, *args):
         return r'\hbar'

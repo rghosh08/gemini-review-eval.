@@ -2,7 +2,7 @@
 Replacement rules.
 """
 
-class Transform:
+class Transform(object):
     """
     Immutable mapping that can be used as a generic transformation rule.
 
@@ -14,7 +14,7 @@ class Transform:
         If supplied, specifies which objects are in the mapping.
 
     Examples
-    ========
+    --------
 
     >>> from sympy.core.rules import Transform
     >>> from sympy.abc import x

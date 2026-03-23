@@ -5,18 +5,19 @@
 Demonstrates how to expand expressions.
 """
 
-from sympy import pprint, Symbol
+import sympy
+from sympy import pprint
 
 def main():
-    a = Symbol('a')
-    b = Symbol('b')
+    a = sympy.Symbol('a')
+    b = sympy.Symbol('b')
     e = (a + b)**5
 
-    print("\nExpression:")
+    print
     pprint(e)
-    print('\nExpansion of the above expression:')
+    print '\n'
     pprint(e.expand())
-    print()
+    print
 
 if __name__ == "__main__":
     main()

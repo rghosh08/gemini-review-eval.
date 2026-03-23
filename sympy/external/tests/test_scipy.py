@@ -9,18 +9,16 @@ from sympy.external import import_module
 
 scipy = import_module('scipy')
 if not scipy:
-    #bin/test will not execute any tests now
+    #py.test will not execute any tests now
     disabled = True
 
 from sympy import jn_zeros
 
-
 def eq(a, b, tol=1e-6):
     for x, y in zip(a, b):
-        if not (abs(x - y) < tol):
+        if not (abs(x-y) < tol):
             return False
     return True
-
 
 def test_jn_zeros():
     assert eq(jn_zeros(0, 4, method="scipy"),

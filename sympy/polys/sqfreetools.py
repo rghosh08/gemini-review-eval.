@@ -1,13 +1,5 @@
 """Square-free decomposition algorithms and related tools. """
 
-from __future__ import print_function, division
-
-from sympy.polys.densearith import (
-    dup_neg, dmp_neg,
-    dup_sub, dmp_sub,
-    dup_mul,
-    dup_quo, dmp_quo,
-    dup_mul_ground, dmp_mul_ground)
 from sympy.polys.densebasic import (
     dup_strip,
     dup_LC, dmp_ground_LC,
@@ -16,20 +8,33 @@ from sympy.polys.densebasic import (
     dup_degree, dmp_degree,
     dmp_raise, dmp_inject,
     dup_convert)
+
+from sympy.polys.densearith import (
+    dup_neg, dmp_neg,
+    dup_sub, dmp_sub,
+    dup_mul,
+    dup_quo, dmp_quo,
+    dup_mul_ground, dmp_mul_ground)
+
 from sympy.polys.densetools import (
-    dup_diff, dmp_diff, dmp_diff_in,
+    dup_diff, dmp_diff,
     dup_shift, dmp_compose,
     dup_monic, dmp_ground_monic,
     dup_primitive, dmp_ground_primitive)
+
 from sympy.polys.euclidtools import (
     dup_inner_gcd, dmp_inner_gcd,
     dup_gcd, dmp_gcd,
     dmp_resultant)
+
 from sympy.polys.galoistools import (
     gf_sqf_list, gf_sqf_part)
+
 from sympy.polys.polyerrors import (
     MultivariatePolynomialError,
     DomainError)
+
+from sympy.utilities import cythonized
 
 def dup_sqf_p(f, K):
     """
@@ -38,12 +43,12 @@ def dup_sqf_p(f, K):
     Examples
     ========
 
-    >>> from sympy.polys import ring, ZZ
-    >>> R, x = ring("x", ZZ)
+    >>> from sympy.polys.domains import ZZ
+    >>> from sympy.polys.sqfreetools import dup_sqf_p
 
-    >>> R.dup_sqf_p(x**2 - 2*x + 1)
+    >>> dup_sqf_p([ZZ(1),-ZZ(2), ZZ(1)], ZZ)
     False
-    >>> R.dup_sqf_p(x**2 - 1)
+    >>> dup_sqf_p([ZZ(1), ZZ(0),-ZZ(1)], ZZ)
     True
 
     """
@@ -52,7 +57,7 @@ def dup_sqf_p(f, K):
     else:
         return not dup_degree(dup_gcd(f, dup_diff(f, 1, K), K))
 
-
+@cythonized("u")
 def dmp_sqf_p(f, u, K):
     """
     Return ``True`` if ``f`` is a square-free polynomial in ``K[X]``.
@@ -60,12 +65,15 @@ def dmp_sqf_p(f, u, K):
     Examples
     ========
 
-    >>> from sympy.polys import ring, ZZ
-    >>> R, x,y = ring("x,y", ZZ)
+    >>> from sympy.polys.domains import ZZ
+    >>> from sympy.polys.sqfreetools import dmp_sqf_p
 
-    >>> R.dmp_sqf_p(x**2 + 2*x*y + y**2)
+    >>> f = ZZ.map([[1], [2, 0], [1, 0, 0]])
+    >>> dmp_sqf_p(f, 1, ZZ)
     False
-    >>> R.dmp_sqf_p(x**2 + y**2)
+
+    >>> f = ZZ.map([[1], [], [1, 0, 0]])
+    >>> dmp_sqf_p(f, 1, ZZ)
     True
 
     """
@@ -74,7 +82,7 @@ def dmp_sqf_p(f, u, K):
     else:
         return not dmp_degree(dmp_gcd(f, dmp_diff(f, 1, u, K), u, K), u)
 
-
+@cythonized("s")
 def dup_sqf_norm(f, K):
     """
     Square-free norm of ``f`` in ``K[x]``, useful over algebraic domains.
@@ -85,20 +93,19 @@ def dup_sqf_norm(f, K):
     Examples
     ========
 
-    >>> from sympy.polys import ring, QQ
     >>> from sympy import sqrt
+    >>> from sympy.polys.domains import QQ
+    >>> from sympy.polys.sqfreetools import dup_sqf_norm
 
     >>> K = QQ.algebraic_field(sqrt(3))
-    >>> R, x = ring("x", K)
-    >>> _, X = ring("x", QQ)
 
-    >>> s, f, r = R.dup_sqf_norm(x**2 - 2)
+    >>> s, f, r = dup_sqf_norm([K(1), K(0), K(-2)], K)
 
     >>> s == 1
     True
-    >>> f == x**2 + K([QQ(-2), QQ(0)])*x + 1
+    >>> f == [K(1), K([QQ(-2), QQ(0)]), K(1)]
     True
-    >>> r == X**4 - 10*X**2 + 1
+    >>> r == [1, 0, -10, 0, 1]
     True
 
     """
@@ -114,11 +121,11 @@ def dup_sqf_norm(f, K):
         if dup_sqf_p(r, K.dom):
             break
         else:
-            f, s = dup_shift(f, -K.unit, K), s + 1
+            f, s = dup_shift(f, -K.unit, K), s+1
 
     return s, f, r
 
-
+@cythonized("s,u")
 def dmp_sqf_norm(f, u, K):
     """
     Square-free norm of ``f`` in ``K[X]``, useful over algebraic domains.
@@ -129,20 +136,19 @@ def dmp_sqf_norm(f, u, K):
     Examples
     ========
 
-    >>> from sympy.polys import ring, QQ
     >>> from sympy import I
+    >>> from sympy.polys.domains import QQ
+    >>> from sympy.polys.sqfreetools import dmp_sqf_norm
 
     >>> K = QQ.algebraic_field(I)
-    >>> R, x, y = ring("x,y", K)
-    >>> _, X, Y = ring("x,y", QQ)
 
-    >>> s, f, r = R.dmp_sqf_norm(x*y + y**2)
+    >>> s, f, r = dmp_sqf_norm([[K(1), K(0)], [K(1), K(0), K(0)]], 1, K)
 
     >>> s == 1
     True
-    >>> f == x*y + y**2 + K([QQ(-1), QQ(0)])*y
+    >>> f == [[K(1), K(0)], [K(1), K([QQ(-1), QQ(0)]), K(0)]]
     True
-    >>> r == X**2*Y**2 + 2*X*Y**3 + Y**4 + Y**2
+    >>> r == [[1, 0, 0], [2, 0, 0, 0], [1, 0, 1, 0, 0]]
     True
 
     """
@@ -152,47 +158,32 @@ def dmp_sqf_norm(f, u, K):
     if not K.is_Algebraic:
         raise DomainError("ground domain must be algebraic")
 
-    g = dmp_raise(K.mod.rep, u + 1, 0, K.dom)
-    F = dmp_raise([K.one, -K.unit], u, 0, K)
+    g = dmp_raise(K.mod.rep, u+1, 0, K.dom)
+    F = dmp_raise([K.one,-K.unit], u, 0, K)
 
     s = 0
 
     while True:
         h, _ = dmp_inject(f, u, K, front=True)
-        r = dmp_resultant(g, h, u + 1, K.dom)
+        r = dmp_resultant(g, h, u+1, K.dom)
 
         if dmp_sqf_p(r, u, K.dom):
             break
         else:
-            f, s = dmp_compose(f, F, u, K), s + 1
+            f, s = dmp_compose(f, F, u, K), s+1
 
     return s, f, r
 
-
-def dmp_norm(f, u, K):
-    """
-    Norm of ``f`` in ``K[X1, ..., Xn]``, often not square-free.
-    """
-    if not K.is_Algebraic:
-        raise DomainError("ground domain must be algebraic")
-
-    g = dmp_raise(K.mod.rep, u + 1, 0, K.dom)
-    h, _ = dmp_inject(f, u, K, front=True)
-
-    return dmp_resultant(g, h, u + 1, K.dom)
-
-
+@cythonized("i")
 def dup_gf_sqf_part(f, K):
     """Compute square-free part of ``f`` in ``GF(p)[x]``. """
     f = dup_convert(f, K, K.dom)
     g = gf_sqf_part(f, K.mod, K.dom)
     return dup_convert(g, K.dom, K)
 
-
-def dmp_gf_sqf_part(f, u, K):
+def dmp_gf_sqf_part(f, K):
     """Compute square-free part of ``f`` in ``GF(p)[X]``. """
-    raise NotImplementedError('multivariate polynomials over finite fields')
-
+    raise DomainError('multivariate polynomials over %s' % K)
 
 def dup_sqf_part(f, K):
     """
@@ -201,14 +192,14 @@ def dup_sqf_part(f, K):
     Examples
     ========
 
-    >>> from sympy.polys import ring, ZZ
-    >>> R, x = ring("x", ZZ)
+    >>> from sympy.polys.domains import ZZ
+    >>> from sympy.polys.sqfreetools import dup_sqf_part
 
-    >>> R.dup_sqf_part(x**3 - 3*x - 2)
-    x**2 - x - 2
+    >>> dup_sqf_part([ZZ(1), ZZ(0), -ZZ(3), -ZZ(2)], ZZ)
+    [1, -1, -2]
 
     """
-    if K.is_FiniteField:
+    if not K.has_CharacteristicZero:
         return dup_gf_sqf_part(f, K)
 
     if not f:
@@ -220,12 +211,12 @@ def dup_sqf_part(f, K):
     gcd = dup_gcd(f, dup_diff(f, 1, K), K)
     sqf = dup_quo(f, gcd, K)
 
-    if K.is_Field:
+    if K.has_Field or not K.is_Exact:
         return dup_monic(sqf, K)
     else:
         return dup_primitive(sqf, K)[1]
 
-
+@cythonized("u")
 def dmp_sqf_part(f, u, K):
     """
     Returns square-free part of a polynomial in ``K[X]``.
@@ -233,17 +224,19 @@ def dmp_sqf_part(f, u, K):
     Examples
     ========
 
-    >>> from sympy.polys import ring, ZZ
-    >>> R, x,y = ring("x,y", ZZ)
+    >>> from sympy.polys.domains import ZZ
+    >>> from sympy.polys.sqfreetools import dmp_sqf_part
 
-    >>> R.dmp_sqf_part(x**3 + 2*x**2*y + x*y**2)
-    x**2 + x*y
+    >>> f = ZZ.map([[1], [2, 0], [1, 0, 0], []])
+
+    >>> dmp_sqf_part(f, 1, ZZ)
+    [[1], [1, 0], []]
 
     """
     if not u:
         return dup_sqf_part(f, K)
 
-    if K.is_FiniteField:
+    if not K.has_CharacteristicZero:
         return dmp_gf_sqf_part(f, u, K)
 
     if dmp_zero_p(f, u):
@@ -252,17 +245,15 @@ def dmp_sqf_part(f, u, K):
     if K.is_negative(dmp_ground_LC(f, u, K)):
         f = dmp_neg(f, u, K)
 
-    gcd = f
-    for i in range(u+1):
-        gcd = dmp_gcd(gcd, dmp_diff_in(f, 1, i, u, K), u, K)
+    gcd = dmp_gcd(f, dmp_diff(f, 1, u, K), u, K)
     sqf = dmp_quo(f, gcd, u, K)
 
-    if K.is_Field:
+    if K.has_Field or not K.is_Exact:
         return dmp_ground_monic(sqf, u, K)
     else:
         return dmp_ground_primitive(sqf, u, K)[1]
 
-
+@cythonized("i")
 def dup_gf_sqf_list(f, K, all=False):
     """Compute square-free decomposition of ``f`` in ``GF(p)[x]``. """
     f = dup_convert(f, K, K.dom)
@@ -274,12 +265,11 @@ def dup_gf_sqf_list(f, K, all=False):
 
     return K.convert(coeff, K.dom), factors
 
-
 def dmp_gf_sqf_list(f, u, K, all=False):
     """Compute square-free decomposition of ``f`` in ``GF(p)[X]``. """
-    raise NotImplementedError('multivariate polynomials over finite fields')
+    raise DomainError('multivariate polynomials over %s' % K)
 
-
+@cythonized("i")
 def dup_sqf_list(f, K, all=False):
     """
     Return square-free decomposition of a polynomial in ``K[x]``.
@@ -287,21 +277,22 @@ def dup_sqf_list(f, K, all=False):
     Examples
     ========
 
-    >>> from sympy.polys import ring, ZZ
-    >>> R, x = ring("x", ZZ)
+    >>> from sympy.polys.domains import ZZ
+    >>> from sympy.polys.sqfreetools import dup_sqf_list
 
-    >>> f = 2*x**5 + 16*x**4 + 50*x**3 + 76*x**2 + 56*x + 16
+    >>> f = ZZ.map([2, 16, 50, 76, 56, 16])
 
-    >>> R.dup_sqf_list(f)
-    (2, [(x + 1, 2), (x + 2, 3)])
-    >>> R.dup_sqf_list(f, all=True)
-    (2, [(1, 1), (x + 1, 2), (x + 2, 3)])
+    >>> dup_sqf_list(f, ZZ)
+    (2, [([1, 1], 2), ([1, 2], 3)])
+
+    >>> dup_sqf_list(f, ZZ, all=True)
+    (2, [([1], 1), ([1, 1], 2), ([1, 2], 3)])
 
     """
-    if K.is_FiniteField:
+    if not K.has_CharacteristicZero:
         return dup_gf_sqf_list(f, K, all=all)
 
-    if K.is_Field:
+    if K.has_Field or not K.is_Exact:
         coeff = dup_LC(f, K)
         f = dup_monic(f, K)
     else:
@@ -336,7 +327,6 @@ def dup_sqf_list(f, K, all=False):
 
     return coeff, result
 
-
 def dup_sqf_list_include(f, K, all=False):
     """
     Return square-free decomposition of a polynomial in ``K[x]``.
@@ -344,15 +334,16 @@ def dup_sqf_list_include(f, K, all=False):
     Examples
     ========
 
-    >>> from sympy.polys import ring, ZZ
-    >>> R, x = ring("x", ZZ)
+    >>> from sympy.polys.domains import ZZ
+    >>> from sympy.polys.sqfreetools import dup_sqf_list_include
 
-    >>> f = 2*x**5 + 16*x**4 + 50*x**3 + 76*x**2 + 56*x + 16
+    >>> f = ZZ.map([2, 16, 50, 76, 56, 16])
 
-    >>> R.dup_sqf_list_include(f)
-    [(2, 1), (x + 1, 2), (x + 2, 3)]
-    >>> R.dup_sqf_list_include(f, all=True)
-    [(2, 1), (x + 1, 2), (x + 2, 3)]
+    >>> dup_sqf_list_include(f, ZZ)
+    [([2], 1), ([1, 1], 2), ([1, 2], 3)]
+
+    >>> dup_sqf_list_include(f, ZZ, all=True)
+    [([2], 1), ([1, 1], 2), ([1, 2], 3)]
 
     """
     coeff, factors = dup_sqf_list(f, K, all=all)
@@ -364,7 +355,7 @@ def dup_sqf_list_include(f, K, all=False):
         g = dup_strip([coeff])
         return [(g, 1)] + factors
 
-
+@cythonized("u,i")
 def dmp_sqf_list(f, u, K, all=False):
     """
     Return square-free decomposition of a polynomial in ``K[X]``.
@@ -372,24 +363,25 @@ def dmp_sqf_list(f, u, K, all=False):
     Examples
     ========
 
-    >>> from sympy.polys import ring, ZZ
-    >>> R, x,y = ring("x,y", ZZ)
+    >>> from sympy.polys.domains import ZZ
+    >>> from sympy.polys.sqfreetools import dmp_sqf_list
 
-    >>> f = x**5 + 2*x**4*y + x**3*y**2
+    >>> f = ZZ.map([[1], [2, 0], [1, 0, 0], [], [], []])
 
-    >>> R.dmp_sqf_list(f)
-    (1, [(x + y, 2), (x, 3)])
-    >>> R.dmp_sqf_list(f, all=True)
-    (1, [(1, 1), (x + y, 2), (x, 3)])
+    >>> dmp_sqf_list(f, 1, ZZ)
+    (1, [([[1], [1, 0]], 2), ([[1], []], 3)])
+
+    >>> dmp_sqf_list(f, 1, ZZ, all=True)
+    (1, [([[1]], 1), ([[1], [1, 0]], 2), ([[1], []], 3)])
 
     """
     if not u:
         return dup_sqf_list(f, K, all=all)
 
-    if K.is_FiniteField:
+    if not K.has_CharacteristicZero:
         return dmp_gf_sqf_list(f, u, K, all=all)
 
-    if K.is_Field:
+    if K.has_Field or not K.is_Exact:
         coeff = dmp_ground_LC(f, u, K)
         f = dmp_ground_monic(f, u, K)
     else:
@@ -424,7 +416,7 @@ def dmp_sqf_list(f, u, K, all=False):
 
     return coeff, result
 
-
+@cythonized("u")
 def dmp_sqf_list_include(f, u, K, all=False):
     """
     Return square-free decomposition of a polynomial in ``K[x]``.
@@ -432,15 +424,16 @@ def dmp_sqf_list_include(f, u, K, all=False):
     Examples
     ========
 
-    >>> from sympy.polys import ring, ZZ
-    >>> R, x,y = ring("x,y", ZZ)
+    >>> from sympy.polys.domains import ZZ
+    >>> from sympy.polys.sqfreetools import dmp_sqf_list_include
 
-    >>> f = x**5 + 2*x**4*y + x**3*y**2
+    >>> f = ZZ.map([[1], [2, 0], [1, 0, 0], [], [], []])
 
-    >>> R.dmp_sqf_list_include(f)
-    [(1, 1), (x + y, 2), (x, 3)]
-    >>> R.dmp_sqf_list_include(f, all=True)
-    [(1, 1), (x + y, 2), (x, 3)]
+    >>> dmp_sqf_list_include(f, 1, ZZ)
+    [([[1]], 1), ([[1], [1, 0]], 2), ([[1], []], 3)]
+
+    >>> dmp_sqf_list_include(f, 1, ZZ, all=True)
+    [([[1]], 1), ([[1], [1, 0]], 2), ([[1], []], 3)]
 
     """
     if not u:
@@ -455,7 +448,6 @@ def dmp_sqf_list_include(f, u, K, all=False):
         g = dmp_ground(coeff, u)
         return [(g, 1)] + factors
 
-
 def dup_gff_list(f, K):
     """
     Compute greatest factorial factorization of ``f`` in ``K[x]``.
@@ -463,11 +455,13 @@ def dup_gff_list(f, K):
     Examples
     ========
 
-    >>> from sympy.polys import ring, ZZ
-    >>> R, x = ring("x", ZZ)
+    >>> from sympy.polys.domains import ZZ
+    >>> from sympy.polys.sqfreetools import dup_gff_list
 
-    >>> R.dup_gff_list(x**5 + 2*x**4 - x**3 - 2*x**2)
-    [(x, 1), (x + 2, 4)]
+    >>> f = ZZ.map([1, 2, -1, -2, 0, 0])
+
+    >>> dup_gff_list(f, ZZ)
+    [([1, 0], 1), ([1, 2], 4)]
 
     """
     if not f:
@@ -492,7 +486,6 @@ def dup_gff_list(f, K):
         else:
             return [(f, 1)] + H
 
-
 def dmp_gff_list(f, u, K):
     """
     Compute greatest factorial factorization of ``f`` in ``K[X]``.
@@ -500,8 +493,8 @@ def dmp_gff_list(f, u, K):
     Examples
     ========
 
-    >>> from sympy.polys import ring, ZZ
-    >>> R, x,y = ring("x,y", ZZ)
+    >>> from sympy.polys.domains import ZZ
+    >>> from sympy.polys.sqfreetools import dmp_gff_list
 
     """
     if not u:

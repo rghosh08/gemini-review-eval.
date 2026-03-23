@@ -1,1 +1,6 @@
-# Stub __init__.py for sympy.functions.elementary
+import complexes
+import exponential
+import hyperbolic
+import integers
+import trigonometric
+import miscellaneous

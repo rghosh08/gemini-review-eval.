@@ -1,54 +1,43 @@
 """ Optimizations of the expression tree representation for better CSE
 opportunities.
 """
-from __future__ import print_function, division
+from sympy.core import Add, Mul, Expr, S
+from sympy.core.exprtools import factor_terms
+from sympy.utilities.iterables import preorder_traversal
 
-from sympy.core import Add, Basic, Mul
-from sympy.core.basic import preorder_traversal
-from sympy.core.singleton import S
-from sympy.utilities.iterables import default_sort_key
-
+class Neg(Expr):
+    """ Stub to hold negated expression.
+    """
+    __slots__ = []
 
 def sub_pre(e):
-    """ Replace y - x with -(x - y) if -1 can be extracted from y - x.
+    """ Replace Add(x, Mul(NegativeOne(-1), y)) with Sub(x, y).
     """
-    # replacing Add, A, from which -1 can be extracted with -1*-A
-    adds = [a for a in e.atoms(Add) if a.could_extract_minus_sign()]
-    reps = {}
-    ignore = set()
-    for a in adds:
-        na = -a
-        if na.is_Mul:  # e.g. MatExpr
-            ignore.add(a)
-            continue
-        reps[a] = Mul._from_args([S.NegativeOne, na])
-
+    # make canonical, first
+    adds = {}
+    for a in e.atoms(Add):
+        adds[a] = a.could_extract_minus_sign()
+    e = e.subs([(a, Mul(-1, -a, evaluate=False)
+                    if adds[a] else a) for a in adds])
+    # now replace any persisting Adds, a, that can have -1 extracted with Neg(-a)
+    reps = dict([(a, Neg(-a)) for a in e.atoms(Add)
+           if adds.get(a, a.could_extract_minus_sign())])
     e = e.xreplace(reps)
-
-    # repeat again for persisting Adds but mark these with a leading 1, -1
-    # e.g. y - x -> 1*-1*(x - y)
-    if isinstance(e, Basic):
-        negs = {}
-        for a in sorted(e.atoms(Add), key=default_sort_key):
-            if a in ignore:
-                continue
-            if a in reps:
-                negs[a] = reps[a]
-            elif a.could_extract_minus_sign():
-                negs[a] = Mul._from_args([S.One, S.NegativeOne, -a])
-        e = e.xreplace(negs)
     return e
 
-
 def sub_post(e):
-    """ Replace 1*-1*x with -x.
+    """ Replace Neg(x) with -x.
     """
     replacements = []
     for node in preorder_traversal(e):
-        if isinstance(node, Mul) and \
-            node.args[0] is S.One and node.args[1] is S.NegativeOne:
-            replacements.append((node, -Mul._from_args(node.args[2:])))
+        if isinstance(node, Neg):
+            replacements.append((node, -node.args[0]))
     for node, replacement in replacements:
         e = e.xreplace({node: replacement})
 
     return e
+
+default_optimizations = [
+    (sub_pre, sub_post),
+    (factor_terms, None),
+]

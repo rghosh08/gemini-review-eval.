@@ -1,1 +1,2 @@
-# Stub __init__.py for sympy.functions.combinatorial
+import factorials
+import numbers

@@ -1,120 +1,107 @@
 """Polynomial manipulation algorithms and algebraic objects. """
 
-__all__ = [
-    'Poly', 'PurePoly', 'poly_from_expr', 'parallel_poly_from_expr', 'degree',
-    'total_degree', 'degree_list', 'LC', 'LM', 'LT', 'pdiv', 'prem', 'pquo',
-    'pexquo', 'div', 'rem', 'quo', 'exquo', 'half_gcdex', 'gcdex', 'invert',
-    'subresultants', 'resultant', 'discriminant', 'cofactors', 'gcd_list',
-    'gcd', 'lcm_list', 'lcm', 'terms_gcd', 'trunc', 'monic', 'content',
-    'primitive', 'compose', 'decompose', 'sturm', 'gff_list', 'gff',
-    'sqf_norm', 'sqf_part', 'sqf_list', 'sqf', 'factor_list', 'factor',
-    'intervals', 'refine_root', 'count_roots', 'real_roots', 'nroots',
-    'ground_roots', 'nth_power_roots_poly', 'cancel', 'reduced', 'groebner',
-    'is_zero_dimensional', 'GroebnerBasis', 'poly',
+from polytools import (
+    Poly, PurePoly, poly,
+    poly_from_expr,
+    parallel_poly_from_expr,
+    degree, degree_list,
+    LC, LM, LT,
+    pdiv, prem, pquo, pexquo,
+    div, rem, quo, exquo,
+    half_gcdex, gcdex, invert,
+    subresultants,
+    resultant, discriminant,
+    terms_gcd, cofactors,
+    gcd, gcd_list,
+    lcm, lcm_list,
+    trunc,
+    monic, content, primitive,
+    compose, decompose,
+    sturm,
+    gff_list, gff,
+    sqf_norm, sqf_part, sqf_list, sqf,
+    factor_list, factor,
+    intervals, refine_root, count_roots,
+    real_roots, nroots, ground_roots,
+    nth_power_roots_poly,
+    cancel,
+    reduced, groebner,
+    GroebnerBasis, is_zero_dimensional,
+)
 
-    'symmetrize', 'horner', 'interpolate', 'rational_interpolate', 'viete',
+from polyfuncs import (
+    symmetrize, horner, interpolate, viete,
+)
 
-    'together',
+from rationaltools import (
+    together,
+)
 
-    'BasePolynomialError', 'ExactQuotientFailed', 'PolynomialDivisionFailed',
-    'OperationNotSupported', 'HeuristicGCDFailed', 'HomomorphismFailed',
-    'IsomorphismFailed', 'ExtraneousFactors', 'EvaluationFailed',
-    'RefinementFailed', 'CoercionFailed', 'NotInvertible', 'NotReversible',
-    'NotAlgebraic', 'DomainError', 'PolynomialError', 'UnificationFailed',
-    'GeneratorsError', 'GeneratorsNeeded', 'ComputationFailed',
-    'UnivariatePolynomialError', 'MultivariatePolynomialError',
-    'PolificationFailed', 'OptionError', 'FlagError',
+from polyerrors import (
+    OperationNotSupported,
+    ExactQuotientFailed,
+    ComputationFailed,
+    UnificationFailed,
+    GeneratorsNeeded,
+    RefinementFailed,
+    PolynomialError,
+    CoercionFailed,
+    NotInvertible,
+    NotReversible,
+    NotAlgebraic,
+    DomainError,
+)
 
-    'minpoly', 'minimal_polynomial', 'primitive_element', 'field_isomorphism',
-    'to_number_field', 'isolate',
+from numberfields import (
+    minimal_polynomial, minpoly,
+    primitive_element,
+    field_isomorphism,
+    to_number_field,
+    AlgebraicNumber,
+    isolate,
+)
 
-    'itermonomials', 'Monomial',
+from monomialtools import (
+    Monomial, monomials, monomial_count,
+    lex, grlex, grevlex,
+)
 
-    'lex', 'grlex', 'grevlex', 'ilex', 'igrlex', 'igrevlex',
+from rootoftools import (
+    RootOf, RootSum,
+)
 
-    'CRootOf', 'rootof', 'RootOf', 'ComplexRootOf', 'RootSum',
+from polyroots import (
+    roots,
+)
 
-    'roots',
+from domains import (
+    FF, GF, ZZ, QQ, RR, EX,
+)
 
-    'Domain', 'FiniteField', 'IntegerRing', 'RationalField', 'RealField',
-    'ComplexField', 'PythonFiniteField', 'GMPYFiniteField',
-    'PythonIntegerRing', 'GMPYIntegerRing', 'PythonRational',
-    'GMPYRationalField', 'AlgebraicField', 'PolynomialRing', 'FractionField',
-    'ExpressionDomain', 'FF_python', 'FF_gmpy', 'ZZ_python', 'ZZ_gmpy',
-    'QQ_python', 'QQ_gmpy', 'GF', 'FF', 'ZZ', 'QQ', 'RR', 'CC', 'EX',
+from constructor import (
+    construct_domain,
+)
 
-    'construct_domain',
+from specialpolys import (
+    swinnerton_dyer_poly,
+    interpolating_poly,
+    cyclotomic_poly,
+    symmetric_poly,
+    random_poly,
+)
 
-    'swinnerton_dyer_poly', 'cyclotomic_poly', 'symmetric_poly',
-    'random_poly', 'interpolating_poly',
+from orthopolys import (
+    chebyshevt_poly,
+    chebyshevu_poly,
+    hermite_poly,
+    legendre_poly,
+    laguerre_poly,
+)
 
-    'jacobi_poly', 'chebyshevt_poly', 'chebyshevu_poly', 'hermite_poly',
-    'legendre_poly', 'laguerre_poly',
+from partfrac import (
+    apart,
+)
 
-    'apart', 'apart_list', 'assemble_partfrac_list',
+from polyoptions import Options
+import polycontext as ctx
 
-    'Options',
-
-    'ring', 'xring', 'vring', 'sring',
-
-    'field', 'xfield', 'vfield', 'sfield'
-]
-
-from .polytools import (Poly, PurePoly, poly_from_expr,
-        parallel_poly_from_expr, degree, total_degree, degree_list, LC, LM,
-        LT, pdiv, prem, pquo, pexquo, div, rem, quo, exquo, half_gcdex, gcdex,
-        invert, subresultants, resultant, discriminant, cofactors, gcd_list,
-        gcd, lcm_list, lcm, terms_gcd, trunc, monic, content, primitive,
-        compose, decompose, sturm, gff_list, gff, sqf_norm, sqf_part,
-        sqf_list, sqf, factor_list, factor, intervals, refine_root,
-        count_roots, real_roots, nroots, ground_roots, nth_power_roots_poly,
-        cancel, reduced, groebner, is_zero_dimensional, GroebnerBasis, poly)
-
-from .polyfuncs import (symmetrize, horner, interpolate,
-        rational_interpolate, viete)
-
-from .rationaltools import together
-
-from .polyerrors import (BasePolynomialError, ExactQuotientFailed,
-        PolynomialDivisionFailed, OperationNotSupported, HeuristicGCDFailed,
-        HomomorphismFailed, IsomorphismFailed, ExtraneousFactors,
-        EvaluationFailed, RefinementFailed, CoercionFailed, NotInvertible,
-        NotReversible, NotAlgebraic, DomainError, PolynomialError,
-        UnificationFailed, GeneratorsError, GeneratorsNeeded,
-        ComputationFailed, UnivariatePolynomialError,
-        MultivariatePolynomialError, PolificationFailed, OptionError,
-        FlagError)
-
-from .numberfields import (minpoly, minimal_polynomial, primitive_element,
-        field_isomorphism, to_number_field, isolate)
-
-from .monomials import itermonomials, Monomial
-
-from .orderings import lex, grlex, grevlex, ilex, igrlex, igrevlex
-
-from .rootoftools import CRootOf, rootof, RootOf, ComplexRootOf, RootSum
-
-from .polyroots import roots
-
-from .domains import (Domain, FiniteField, IntegerRing, RationalField,
-        RealField, ComplexField, PythonFiniteField, GMPYFiniteField,
-        PythonIntegerRing, GMPYIntegerRing, PythonRational, GMPYRationalField,
-        AlgebraicField, PolynomialRing, FractionField, ExpressionDomain,
-        FF_python, FF_gmpy, ZZ_python, ZZ_gmpy, QQ_python, QQ_gmpy, GF, FF,
-        ZZ, QQ, RR, CC, EX)
-
-from .constructor import construct_domain
-
-from .specialpolys import (swinnerton_dyer_poly, cyclotomic_poly,
-        symmetric_poly, random_poly, interpolating_poly)
-
-from .orthopolys import (jacobi_poly, chebyshevt_poly, chebyshevu_poly,
-        hermite_poly, legendre_poly, laguerre_poly)
-
-from .partfrac import apart, apart_list, assemble_partfrac_list
-
-from .polyoptions import Options
-
-from .rings import ring, xring, vring, sring
-
-from .fields import field, xfield, vfield, sfield

@@ -1,18 +1,18 @@
-from __future__ import print_function, division
+from __future__ import with_statement
 
 from sympy.printing.mathml import mathml
-from sympy.utilities.mathml import c2p
 import tempfile
-import subprocess
-
+import os
 
 def print_gtk(x, start_viewer=True):
     """Print to Gtkmathview, a gtk widget capable of rendering MathML.
 
     Needs libgtkmathview-bin"""
-    with tempfile.NamedTemporaryFile('w') as file:
-        file.write(c2p(mathml(x), simple=True))
-        file.flush()
+    from sympy.utilities.mathml import c2p
 
-        if start_viewer:
-            subprocess.check_call(('mathmlviewer', file.name))
+    tmp = tempfile.mktemp() # create a temp file to store the result
+    with open(tmp, 'wb') as file:
+        file.write( c2p(mathml(x), simple=True) )
+
+    if start_viewer:
+        os.system("mathmlviewer " + tmp)

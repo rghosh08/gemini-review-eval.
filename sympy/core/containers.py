@@ -6,15 +6,9 @@
     They are supposed to work seamlessly within the SymPy framework.
 """
 
-from collections import OrderedDict
-
-from sympy.core import S
-from sympy.core.basic import Basic
-from sympy.core.compatibility import as_int, MutableSet
-from sympy.core.sympify import sympify, converter
+from basic import Basic
+from sympify import sympify
 from sympy.utilities.iterables import iterable
-
-
 
 class Tuple(Basic):
     """
@@ -23,17 +17,6 @@ class Tuple(Basic):
     The Tuple is a subclass of Basic, so that it works well in the
     SymPy framework.  The wrapped tuple is available as self.args, but
     you can also access elements or slices with [:] syntax.
-
-    Parameters
-    ==========
-
-    sympify : bool
-        If ``False``, ``sympify`` is not called on ``args``. This
-        can be used for speedups for very large tuples where the
-        elements are known to already be sympy objects.
-
-    Example
-    =======
 
     >>> from sympy import symbols
     >>> from sympy.core.containers import Tuple
@@ -45,16 +28,15 @@ class Tuple(Basic):
 
     """
 
-    def __new__(cls, *args, **kwargs):
-        if kwargs.get('sympify', True):
-            args = (sympify(arg) for arg in args)
-        obj = Basic.__new__(cls, *args)
+    def __new__(cls, *args, **assumptions):
+        args = [ sympify(arg) for arg in args ]
+        obj = Basic.__new__(cls, *args, **assumptions)
         return obj
 
-    def __getitem__(self, i):
-        if isinstance(i, slice):
+    def __getitem__(self,i):
+        if isinstance(i,slice):
             indices = i.indices(len(self))
-            return Tuple(*(self.args[j] for j in range(*indices)))
+            return Tuple(*[self.args[i] for i in range(*indices)])
         return self.args[i]
 
     def __len__(self):
@@ -82,85 +64,21 @@ class Tuple(Basic):
         else:
             return NotImplemented
 
-    def __mul__(self, other):
-        try:
-            n = as_int(other)
-        except ValueError:
-            raise TypeError("Can't multiply sequence by non-integer of type '%s'" % type(other))
-        return self.func(*(self.args*n))
-
-    __rmul__ = __mul__
-
     def __eq__(self, other):
         if isinstance(other, Basic):
-            return super().__eq__(other)
+            return super(Tuple, self).__eq__(other)
         return self.args == other
 
     def __ne__(self, other):
         if isinstance(other, Basic):
-            return super().__ne__(other)
+            return super(Tuple, self).__ne__(other)
         return self.args != other
 
     def __hash__(self):
         return hash(self.args)
 
     def _to_mpmath(self, prec):
-        return tuple(a._to_mpmath(prec) for a in self.args)
-
-    def __lt__(self, other):
-        return sympify(self.args < other.args)
-
-    def __le__(self, other):
-        return sympify(self.args <= other.args)
-
-    # XXX: Basic defines count() as something different, so we can't
-    # redefine it here. Originally this lead to cse() test failure.
-    def tuple_count(self, value):
-        """T.count(value) -> integer -- return number of occurrences of value"""
-        return self.args.count(value)
-
-    def index(self, value, start=None, stop=None):
-        """Searches and returns the first index of the value."""
-        # XXX: One would expect:
-        #
-        # return self.args.index(value, start, stop)
-        #
-        # here. Any trouble with that? Yes:
-        #
-        # >>> (1,).index(1, None, None)
-        # Traceback (most recent call last):
-        #   File "<stdin>", line 1, in <module>
-        # TypeError: slice indices must be integers or None or have an __index__ method
-        #
-        # See: http://bugs.python.org/issue13340
-
-        if start is None and stop is None:
-            return self.args.index(value)
-        elif stop is None:
-            return self.args.index(value, start)
-        else:
-            return self.args.index(value, start, stop)
-
-    def _eval_Eq(self, other):
-        from sympy.core.function import AppliedUndef
-        from sympy.core.logic import fuzzy_and, fuzzy_bool
-        from sympy.core.relational import Eq
-
-        if other.is_Symbol or isinstance(other, AppliedUndef):
-            return None
-
-        if not isinstance(other, Tuple) or len(self) != len(other):
-            return S.false
-
-        r = fuzzy_and(fuzzy_bool(Eq(s, o)) for s, o in zip(self, other))
-        if r is True:
-            return S.true
-        elif r is False:
-            return S.false
-
-
-converter[tuple] = lambda tup: Tuple(*tup)
-
+        return tuple([a._to_mpmath(prec) for a in self.args])
 
 def tuple_wrapper(method):
     """
@@ -170,7 +88,7 @@ def tuple_wrapper(method):
     call a function with regular tuples in the argument, and the wrapper will
     convert them to Tuples before handing them to the function.
 
-    >>> from sympy.core.containers import tuple_wrapper
+    >>> from sympy.core.containers import tuple_wrapper, Tuple
     >>> def f(*args):
     ...    return args
     >>> g = tuple_wrapper(f)
@@ -182,7 +100,7 @@ def tuple_wrapper(method):
 
     """
     def wrap_tuples(*args, **kw_args):
-        newargs = []
+        newargs=[]
         for arg in args:
             if type(arg) is tuple:
                 newargs.append(Tuple(*arg))
@@ -190,7 +108,6 @@ def tuple_wrapper(method):
                 newargs.append(arg)
         return method(*newargs, **kw_args)
     return wrap_tuples
-
 
 class Dict(Basic):
     """
@@ -202,21 +119,19 @@ class Dict(Basic):
     cannot be changed afterwards.  Otherwise it behaves identically
     to the Python dict.
 
-    >>> from sympy import Symbol
+    >>> from sympy import S
     >>> from sympy.core.containers import Dict
 
-    >>> D = Dict({1: 'one', 2: 'two'})
-    >>> for key in D:
-    ...    if key == 1:
-    ...        print('%s %s' % (key, D[key]))
+    >>> D = Dict({1:'one', 2:'two'})
+    >>> for key in D: print key, D[key]
     1 one
+    2 two
 
     The args are sympified so the 1 and 2 are Integers and the values
     are Symbols. Queries automatically sympify args so the following work:
-
     >>> 1 in D
     True
-    >>> D.has(Symbol('one')) # searches keys and values
+    >>> D.has('one') # searches keys and values
     True
     >>> 'one' in D # not in the keys
     False
@@ -226,7 +141,7 @@ class Dict(Basic):
     """
 
     def __new__(cls, *args):
-        if len(args) == 1 and isinstance(args[0], (dict, Dict)):
+        if len(args)==1 and args[0].__class__ is dict:
             items = [Tuple(k, v) for k, v in args[0].items()]
         elif iterable(args) and all(len(arg) == 2 for arg in args):
             items = [Tuple(k, v) for k, v in args]
@@ -235,7 +150,7 @@ class Dict(Basic):
         elements = frozenset(items)
         obj = Basic.__new__(cls, elements)
         obj.elements = elements
-        obj._dict = dict(items)  # In case Tuple decides it wants to sympify
+        obj._dict = dict(items) # In case Tuple decides it wants to sympify
         return obj
 
     def __getitem__(self, key):
@@ -247,26 +162,18 @@ class Dict(Basic):
 
     @property
     def args(self):
-        """Returns a tuple of arguments of 'self'.
-
-        See Also
-        ========
-
-        sympy.core.basic.Basic.args
-        """
         return tuple(self.elements)
 
     def items(self):
-        '''Returns a set-like object providing a view on dict's items.
-        '''
+        '''D.items() -> list of D's (key, value) pairs, as 2-tuples'''
         return self._dict.items()
 
     def keys(self):
-        '''Returns the list of the dict's keys.'''
+        '''D.keys() -> list of D's keys'''
         return self._dict.keys()
 
     def values(self):
-        '''Returns the list of the dict's values.'''
+        '''D.values() -> list of D's values'''
         return self._dict.values()
 
     def __iter__(self):
@@ -277,70 +184,16 @@ class Dict(Basic):
         '''x.__len__() <==> len(x)'''
         return self._dict.__len__()
 
+    def __str__(self):
+        return str(self._dict)
+
+    def __repr__(self):
+        return self._dict.__repr__()
+
     def get(self, key, default=None):
-        '''Returns the value for key if the key is in the dictionary.'''
+        '''D.get(k[,d]) -> D[k] if k in D, else d.  d defaults to None.'''
         return self._dict.get(sympify(key), default)
 
     def __contains__(self, key):
         '''D.__contains__(k) -> True if D has a key k, else False'''
         return sympify(key) in self._dict
-
-    def __lt__(self, other):
-        return sympify(self.args < other.args)
-
-    @property
-    def _sorted_args(self):
-        from sympy.utilities import default_sort_key
-        return tuple(sorted(self.args, key=default_sort_key))
-
-
-# this handles dict, defaultdict, OrderedDict
-converter[dict] = lambda d: Dict(*d.items())
-
-class OrderedSet(MutableSet):
-    def __init__(self, iterable=None):
-        if iterable:
-            self.map = OrderedDict((item, None) for item in iterable)
-        else:
-            self.map = OrderedDict()
-
-    def __len__(self):
-        return len(self.map)
-
-    def __contains__(self, key):
-        return key in self.map
-
-    def add(self, key):
-        self.map[key] = None
-
-    def discard(self, key):
-        self.map.pop(key)
-
-    def pop(self, last=True):
-        return self.map.popitem(last=last)[0]
-
-    def __iter__(self):
-        yield from self.map.keys()
-
-    def __repr__(self):
-        if not self.map:
-            return '%s()' % (self.__class__.__name__,)
-        return '%s(%r)' % (self.__class__.__name__, list(self.map.keys()))
-
-    def intersection(self, other):
-        result = []
-        for val in self:
-            if val in other:
-                result.append(val)
-        return self.__class__(result)
-
-    def difference(self, other):
-        result = []
-        for val in self:
-            if val not in other:
-                result.append(val)
-        return self.__class__(result)
-
-    def update(self, iterable):
-        for val in iterable:
-            self.add(val)

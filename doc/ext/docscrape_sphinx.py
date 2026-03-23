@@ -1,29 +1,11 @@
-from __future__ import division, absolute_import, print_function
-
-import sys
-import re
-import inspect
-import textwrap
-import pydoc
+import re, inspect, textwrap, pydoc
 import sphinx
-import collections
-
 from docscrape import NumpyDocString, FunctionDoc, ClassDoc
-
-if sys.version_info[0] >= 3:
-    sixu = lambda s: s
-else:
-    sixu = lambda s: unicode(s, 'unicode_escape')
-
 
 class SphinxDocString(NumpyDocString):
     def __init__(self, docstring, config={}):
-        NumpyDocString.__init__(self, docstring, config=config)
-        self.load_config(config)
-
-    def load_config(self, config):
         self.use_plots = config.get('use_plots', False)
-        self.class_members_toctree = config.get('class_members_toctree', True)
+        NumpyDocString.__init__(self, docstring, config=config)
 
     # string conversion routines
     def _str_header(self, name, symbol='`'):
@@ -51,37 +33,16 @@ class SphinxDocString(NumpyDocString):
     def _str_extended_summary(self):
         return self['Extended Summary'] + ['']
 
-    def _str_returns(self, name='Returns'):
-        out = []
-        if self[name]:
-            out += self._str_field_list(name)
-            out += ['']
-            for param, param_type, desc in self[name]:
-                if param_type:
-                    out += self._str_indent(['**%s** : %s' % (param.strip(),
-                                                              param_type)])
-                else:
-                    out += self._str_indent([param.strip()])
-                if desc:
-                    out += ['']
-                    out += self._str_indent(desc, 8)
-                out += ['']
-        return out
-
     def _str_param_list(self, name):
         out = []
         if self[name]:
             out += self._str_field_list(name)
             out += ['']
-            for param, param_type, desc in self[name]:
-                if param_type:
-                    out += self._str_indent(['**%s** : %s' % (param.strip(),
-                                                              param_type)])
-                else:
-                    out += self._str_indent(['**%s**' % param.strip()])
-                if desc:
-                    out += ['']
-                    out += self._str_indent(desc, 8)
+            for param,param_type,desc in self[name]:
+                out += self._str_indent(['**%s** : %s' % (param.strip(),
+                                                          param_type)])
+                out += ['']
+                out += self._str_indent(desc,8)
                 out += ['']
         return out
 
@@ -106,45 +67,34 @@ class SphinxDocString(NumpyDocString):
 
             if prefix:
                 prefix = '~%s.' % prefix
-
-            # Lines that are commented out are used to make the
-            # autosummary:: table. Since SymPy does not use the
-            # autosummary:: functionality, it is easiest to just comment it
-            # out.
-            # autosum = []
+            
+            ## Lines that are commented out are used to make the
+            ## autosummary:: table. Since Sympy does not use the
+            ## autosummary:: functionality, it is easiest to just comment it
+            ## out.
+            #autosum = []
             others = []
             for param, param_type, desc in self[name]:
                 param = param.strip()
-
-                # Check if the referenced member can have a docstring or not
-                param_obj = getattr(self._obj, param, None)
-                if not (callable(param_obj)
-                        or isinstance(param_obj, property)
-                        or inspect.isgetsetdescriptor(param_obj)):
-                    param_obj = None
-
-                # if param_obj and (pydoc.getdoc(param_obj) or not desc):
-                #     # Referenced object has a docstring
-                #     autosum += ["   %s%s" % (prefix, param)]
-                # else:
+                #if not self._obj or hasattr(self._obj, param):
+                #    autosum += ["   %s%s" % (prefix, param)]
+                #else:
                 others.append((param, param_type, desc))
 
-            # if autosum:
-            #     out += ['.. autosummary::']
-            #     if self.class_members_toctree:
-            #         out += ['   :toctree:']
-            #     out += [''] + autosum
+            #if autosum:
+            #    out += ['.. autosummary::', '   :toctree:', '']
+            #    out += autosum
 
             if others:
-                maxlen_0 = max(3, max([len(x[0]) for x in others]))
-                hdr = sixu("=")*maxlen_0 + sixu("  ") + sixu("=")*10
-                fmt = sixu('%%%ds  %%s  ') % (maxlen_0,)
-                out += ['', '', hdr]
+                maxlen_0 = max([len(x[0]) for x in others])
+                maxlen_1 = max([len(x[1]) for x in others])
+                hdr = "="*maxlen_0 + "  " + "="*maxlen_1 + "  " + "="*10
+                fmt = '%%%ds  %%%ds  ' % (maxlen_0, maxlen_1)
+                n_indent = maxlen_0 + maxlen_1 + 4
+                out += [hdr]
                 for param, param_type, desc in others:
-                    desc = sixu(" ").join(x.strip() for x in desc).strip()
-                    if param_type:
-                        desc = "(%s) %s" % (param_type, desc)
-                    out += [fmt % (param.strip(), desc)]
+                    out += [fmt % (param.strip(), param_type)]
+                    out += self._str_indent(desc, n_indent)
                 out += [hdr]
             out += ['']
         return out
@@ -180,8 +130,8 @@ class SphinxDocString(NumpyDocString):
         if len(idx) == 0:
             return out
 
-        out += ['.. index:: %s' % idx.get('default', '')]
-        for section, references in idx.items():
+        out += ['.. index:: %s' % idx.get('default','')]
+        for section, references in idx.iteritems():
             if section == 'default':
                 continue
             elif section == 'refguide':
@@ -201,9 +151,9 @@ class SphinxDocString(NumpyDocString):
             # Latex collects all references to a separate bibliography,
             # so we need to insert links to it
             if sphinx.__version__ >= "0.6":
-                out += ['.. only:: latex', '']
+                out += ['.. only:: latex','']
             else:
-                out += ['.. latexonly::', '']
+                out += ['.. latexonly::','']
             items = []
             for line in self['References']:
                 m = re.match(r'.. \[([a-z0-9._-]+)\]', line, re.I)
@@ -232,39 +182,32 @@ class SphinxDocString(NumpyDocString):
         out += self._str_index() + ['']
         out += self._str_summary()
         out += self._str_extended_summary()
-        out += self._str_param_list('Parameters')
-        out += self._str_returns('Returns')
-        out += self._str_returns('Yields')
-        for param_list in ('Other Parameters', 'Raises', 'Warns'):
+        for param_list in ('Parameters', 'Returns', 'Other Parameters',
+                           'Raises', 'Warns'):
             out += self._str_param_list(param_list)
         out += self._str_warnings()
-        for s in self._other_keys:
-            out += self._str_section(s)
         out += self._str_see_also(func_role)
+        out += self._str_section('Notes')
         out += self._str_references()
+        out += self._str_examples()
         out += self._str_member_list('Attributes')
-        out = self._str_indent(out, indent)
+        out = self._str_indent(out,indent)
         return '\n'.join(out)
-
 
 class SphinxFunctionDoc(SphinxDocString, FunctionDoc):
     def __init__(self, obj, doc=None, config={}):
-        self.load_config(config)
+        self.use_plots = config.get('use_plots', False)
         FunctionDoc.__init__(self, obj, doc=doc, config=config)
-
 
 class SphinxClassDoc(SphinxDocString, ClassDoc):
     def __init__(self, obj, doc=None, func_doc=None, config={}):
-        self.load_config(config)
+        self.use_plots = config.get('use_plots', False)
         ClassDoc.__init__(self, obj, doc=doc, func_doc=None, config=config)
-
 
 class SphinxObjDoc(SphinxDocString):
     def __init__(self, obj, doc=None, config={}):
         self._f = obj
-        self.load_config(config)
         SphinxDocString.__init__(self, doc, config=config)
-
 
 def get_doc_object(obj, what=None, doc=None, config={}):
     if inspect.isclass(obj):

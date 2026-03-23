@@ -3,11 +3,8 @@ This module implements the Residue function and related tools for working
 with residues.
 """
 
-from __future__ import print_function, division
-
-from sympy import sympify
+from sympy import Wild, sympify, Integer, Add
 from sympy.utilities.timeutils import timethis
-
 
 @timethis('residue')
 def residue(expr, x, x0):
@@ -34,7 +31,7 @@ def residue(expr, x, x0):
     References
     ==========
 
-    .. [1] https://en.wikipedia.org/wiki/Residue_theorem
+    1. http://en.wikipedia.org/wiki/Residue_theorem
     """
     # The current implementation uses series expansion to
     # calculate it. A more general implementation is explained in
@@ -51,17 +48,25 @@ def residue(expr, x, x0):
     from sympy import collect, Mul, Order, S
     expr = sympify(expr)
     if x0 != 0:
-        expr = expr.subs(x, x + x0)
+        expr = expr.subs(x, x+x0)
     for n in [0, 1, 2, 4, 8, 16, 32]:
-        s = expr.nseries(x, n=n)
+        if n == 0:
+            s = expr.series(x, n=0)
+        else:
+            s = expr.nseries(x, n=n)
+        if s.has(Order) and s.removeO() == 0:
+            # bug in nseries
+            continue
         if not s.has(Order) or s.getn() >= 0:
             break
+    if s.has(Order) and s.getn() < 0:
+        raise NotImplementedError('Bug in nseries?')
     s = collect(s.removeO(), x)
     if s.is_Add:
         args = s.args
     else:
         args = [s]
-    res = S.Zero
+    res = S(0)
     for arg in args:
         c, m = arg.as_coeff_mul(x)
         m = Mul(*m)
