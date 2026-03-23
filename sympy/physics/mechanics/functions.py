@@ -1,16 +1,18 @@
 from __future__ import print_function, division
+import warnings
 
+from sympy.utilities.exceptions import SymPyDeprecationWarning
+from sympy.utilities.misc import filldedent
 from sympy.utilities import dict_merge
 from sympy.utilities.iterables import iterable
-from sympy.physics.vector import (Dyadic, Vector, ReferenceFrame,
-                                  Point, dynamicsymbols)
+from sympy.physics.vector import Vector, ReferenceFrame, Point, dynamicsymbols
 from sympy.physics.vector.printing import (vprint, vsprint, vpprint, vlatex,
                                            init_vprinting)
 from sympy.physics.mechanics.particle import Particle
 from sympy.physics.mechanics.rigidbody import RigidBody
-from sympy import simplify
-from sympy.core.backend import (Matrix, sympify, Mul, Derivative, sin, cos,
-                                tan, AppliedUndef, S)
+from sympy import sympify, Matrix, Derivative, sin, cos, tan, simplify, Mul
+from sympy.core.function import AppliedUndef
+from sympy.core.basic import S
 
 __all__ = ['inertia',
            'inertia_of_point_mass',
@@ -27,6 +29,8 @@ __all__ = ['inertia',
            'msubs',
            'find_dynamicsymbols']
 
+warnings.simplefilter("always", SymPyDeprecationWarning)
+
 # These are functions that we've moved and renamed during extracting the
 # basic vector calculus code from the mechanics packages.
 
@@ -37,6 +41,26 @@ mlatex = vlatex
 
 
 def mechanics_printing(**kwargs):
+
+    # mechanics_printing has slightly different functionality in 0.7.5 but
+    # shouldn't fundamentally need a deprecation warning so we do this
+    # little wrapper that gives the warning that things have changed.
+
+    # TODO : Remove this warning in the release after SymPy 0.7.5
+
+    # The message is only printed if this function is called with no args,
+    # as was the previous only way to call it.
+
+    def dict_is_empty(D):
+        for k in D:
+            return False
+        return True
+
+    if dict_is_empty(kwargs):
+        msg = ('See the doc string for slight changes to this function: '
+               'keyword args may be needed for the desired effect. '
+               'Otherwise use sympy.physics.vector.init_vprinting directly.')
+        SymPyDeprecationWarning(filldedent(msg)).warn()
 
     init_vprinting(**kwargs)
 
@@ -322,8 +346,8 @@ def potential_energy(*body):
     >>> a = ReferenceFrame('a')
     >>> I = outer(N.z, N.z)
     >>> A = RigidBody('A', Ac, a, M, (I, Ac))
-    >>> Pa.potential_energy = m * g * h
-    >>> A.potential_energy = M * g * h
+    >>> Pa.set_potential_energy(m * g * h)
+    >>> A.set_potential_energy(M * g * h)
     >>> potential_energy(Pa, A)
     M*g*h + g*h*m
 
@@ -380,8 +404,8 @@ def Lagrangian(frame, *body):
     >>> a.set_ang_vel(N, 10 * N.z)
     >>> I = outer(N.z, N.z)
     >>> A = RigidBody('A', Ac, a, 20, (I, Ac))
-    >>> Pa.potential_energy = m * g * h
-    >>> A.potential_energy = M * g * h
+    >>> Pa.set_potential_energy(m * g * h)
+    >>> A.set_potential_energy(M * g * h)
     >>> Lagrangian(N, Pa, A)
     -M*g*h - g*h*m + 350
 
@@ -410,7 +434,7 @@ def find_dynamicsymbols(expression, exclude=None):
     >>> find_dynamicsymbols(expr, [x, y])
     set([Derivative(x(t), t)])
     """
-    t_set = {dynamicsymbols._t}
+    t_set = set([dynamicsymbols._t])
     if exclude:
         if iterable(exclude):
             exclude_set = set(exclude)
@@ -461,11 +485,9 @@ def msubs(expr, *sub_dicts, **kwargs):
     smart = kwargs.pop('smart', False)
     if smart:
         func = _smart_subs
-    elif hasattr(expr, 'msubs'):
-        return expr.msubs(sub_dict)
     else:
         func = lambda expr, sub_dict: _crawl(expr, _sub_func, sub_dict)
-    if isinstance(expr, (Matrix, Vector, Dyadic)):
+    if isinstance(expr, Matrix):
         return expr.applyfunc(lambda x: func(x, sub_dict))
     else:
         return func(expr, sub_dict)
@@ -554,15 +576,14 @@ def _f_list_parser(fl, ref_frame):
     """Parses the provided forcelist composed of items
     of the form (obj, force).
     Returns a tuple containing:
-        vel_list: The velocity (ang_vel for Frames, vel for Points) in
+        vlist: The velocity (ang_vel for Frames, vel for Points) in
                 the provided reference frame.
-        f_list: The forces.
+        flist: The forces.
 
     Used internally in the KanesMethod and LagrangesMethod classes.
     """
     def flist_iter():
-        for pair in fl:
-            obj, force = pair
+        for obj, force in fl:
             if isinstance(obj, ReferenceFrame):
                 yield obj.ang_vel_in(ref_frame), force
             elif isinstance(obj, Point):
@@ -570,10 +591,6 @@ def _f_list_parser(fl, ref_frame):
             else:
                 raise TypeError('First entry in each forcelist pair must '
                                 'be a point or frame.')
-
-    if not fl:
-        vel_list, f_list = (), ()
-    else:
-        unzip = lambda l: list(zip(*l)) if l[0] else [(), ()]
-        vel_list, f_list = unzip(list(flist_iter()))
+    unzip = lambda l: list(zip(*l)) if l[0] else [(), ()]
+    vel_list, f_list = unzip(list(flist_iter()))
     return vel_list, f_list

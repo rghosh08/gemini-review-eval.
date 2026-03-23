@@ -1,9 +1,10 @@
 from __future__ import print_function, division
 
+from sympy.core.core import C
 from sympy.core.sympify import _sympify, sympify
 from sympy.core.basic import Basic, _aresame
 from sympy.core.cache import cacheit
-from sympy.core.compatibility import ordered, range
+from sympy.core.compatibility import ordered, xrange
 from sympy.core.logic import fuzzy_and
 from sympy.core.evaluate import global_evaluate
 
@@ -26,7 +27,6 @@ class AssocOp(Basic):
 
     @cacheit
     def __new__(cls, *args, **options):
-        from sympy import Order
         args = list(map(_sympify, args))
         args = [a for a in args if a is not cls.identity]
 
@@ -43,7 +43,7 @@ class AssocOp(Basic):
         obj = cls._from_args(c_part + nc_part, is_commutative)
 
         if order_symbols is not None:
-            return Order(obj, *order_symbols)
+            return C.Order(obj, *order_symbols)
         return obj
 
     @classmethod
@@ -163,8 +163,7 @@ class AssocOp(Basic):
 
         """
         # make sure expr is Expr if pattern is Expr
-        from .expr import Add, Expr
-        from sympy import Mul
+        from .expr import Expr
         if isinstance(self, Expr) and not isinstance(expr, Expr):
             return None
 
@@ -223,9 +222,9 @@ class AssocOp(Basic):
                     # make e**i look like Mul
                     if expr.is_Pow and expr.exp.is_Integer:
                         if expr.exp > 0:
-                            expr = Mul(*[expr.base, expr.base**(expr.exp - 1)], evaluate=False)
+                            expr = C.Mul(*[expr.base, expr.base**(expr.exp - 1)], evaluate=False)
                         else:
-                            expr = Mul(*[1/expr.base, expr.base**(expr.exp + 1)], evaluate=False)
+                            expr = C.Mul(*[1/expr.base, expr.base**(expr.exp + 1)], evaluate=False)
                         i += 1
                         continue
 
@@ -234,14 +233,14 @@ class AssocOp(Basic):
                     c, e = expr.as_coeff_Mul()
                     if abs(c) > 1:
                         if c > 0:
-                            expr = Add(*[e, (c - 1)*e], evaluate=False)
+                            expr = C.Add(*[e, (c - 1)*e], evaluate=False)
                         else:
-                            expr = Add(*[-e, (c + 1)*e], evaluate=False)
+                            expr = C.Add(*[-e, (c + 1)*e], evaluate=False)
                         i += 1
                         continue
 
                     # try collection on non-Wild symbols
-                    from sympy.simplify.radsimp import collect
+                    from sympy.simplify.simplify import collect
                     was = expr
                     did = set()
                     for w in reversed(wild_part):
@@ -286,11 +285,30 @@ class AssocOp(Basic):
                     if not nc:
                         return True
                     elif len(nc) <= len(_nc):
-                        for i in range(len(_nc) - len(nc)):
+                        for i in xrange(len(_nc) - len(nc)):
                             if _nc[i:i + len(nc)] == nc:
                                 return True
             return False
         return is_in
+
+    def _eval_template_is_attr(self, is_attr, when_multiple=False):
+        # return True if all elements have the property;
+        # False if one doesn't have the property; and
+        # if more than one doesn't have property, return
+        #    False if when_multiple = False
+        #    None if when_multiple is not False
+        quick = when_multiple is None
+        multi = False
+        for t in self.args:
+            a = getattr(t, is_attr)
+            if a is True:
+                continue
+            if a is None:
+                return
+            if quick and multi:
+                return None
+            multi = True
+        return not multi
 
     def _eval_evalf(self, prec):
         """
@@ -304,36 +322,27 @@ class AssocOp(Basic):
         walks the args of the non-number part recursively (doing the same
         thing).
         """
-        from .add import Add
-        from .mul import Mul
-        from .symbol import Symbol
-        from .function import AppliedUndef
-        if isinstance(self, (Mul, Add)):
-            x, tail = self.as_independent(Symbol, AppliedUndef)
-            # if x is an AssocOp Function then the _evalf below will
-            # call _eval_evalf (here) so we must break the recursion
-            if not (tail is self.identity or
-                    isinstance(x, AssocOp) and x.is_Function or
-                    x is self.identity and isinstance(tail, AssocOp)):
-                # here, we have a number so we just call to _evalf with prec;
-                # prec is not the same as n, it is the binary precision so
-                # that's why we don't call to evalf.
-                x = x._evalf(prec) if x is not self.identity else self.identity
-                args = []
-                tail_args = tuple(self.func.make_args(tail))
-                for a in tail_args:
-                    # here we call to _eval_evalf since we don't know what we
-                    # are dealing with and all other _eval_evalf routines should
-                    # be doing the same thing (i.e. taking binary prec and
-                    # finding the evalf-able args)
-                    newa = a._eval_evalf(prec)
-                    if newa is None:
-                        args.append(a)
-                    else:
-                        args.append(newa)
-                if not _aresame(tuple(args), tail_args):
-                    tail = self.func(*args)
-                return self.func(x, tail)
+        x, tail = self.as_independent(C.Symbol, C.AppliedUndef)
+
+        if tail is not self.identity:
+            # here, we have a number so we just call to _evalf with prec;
+            # prec is not the same as n, it is the binary precision so
+            # that's why we don't call to evalf.
+            x = x._evalf(prec) if x is not self.identity else self.identity
+            args = []
+            for a in self.func.make_args(tail):
+                # here we call to _eval_evalf since we don't know what we
+                # are dealing with and all other _eval_evalf routines should
+                # be doing the same thing (i.e. taking binary prec and
+                # finding the evalf-able args)
+                newa = a._eval_evalf(prec)
+                if newa is None:
+                    args.append(a)
+                else:
+                    args.append(newa)
+            if not _aresame(tuple(args), self.func.make_args(tail)):
+                tail = self.func(*args)
+            return self.func(x, tail)
 
         # this is the same as above, but there were no pure-number args to
         # deal with
@@ -367,7 +376,7 @@ class AssocOp(Basic):
         if isinstance(expr, cls):
             return expr.args
         else:
-            return (sympify(expr),)
+            return (expr,)
 
 
 class ShortCircuit(Exception):
@@ -428,13 +437,13 @@ class LatticeOp(AssocOp):
     @classmethod
     def _new_args_filter(cls, arg_sequence, call_cls=None):
         """Generator filtering args"""
-        ncls = call_cls or cls
+        cls = call_cls or cls
         for arg in arg_sequence:
-            if arg == ncls.zero:
+            if arg == cls.zero:
                 raise ShortCircuit(arg)
-            elif arg == ncls.identity:
+            elif arg == cls.identity:
                 continue
-            elif arg.func == ncls:
+            elif arg.func == cls:
                 for x in arg.args:
                     yield x
             else:
@@ -443,12 +452,23 @@ class LatticeOp(AssocOp):
     @classmethod
     def make_args(cls, expr):
         """
-        Return a set of args such that cls(*arg_set) == expr.
+        Return a sequence of elements `args` such that cls(*args) == expr
+
+        >>> from sympy import Symbol, Mul, Add
+        >>> x, y = map(Symbol, 'xy')
+
+        >>> Mul.make_args(x*y)
+        (x, y)
+        >>> Add.make_args(x*y)
+        (x*y,)
+        >>> set(Add.make_args(x*y + y)) == set([y, x*y])
+        True
+
         """
         if isinstance(expr, cls):
             return expr._argset
         else:
-            return frozenset([sympify(expr)])
+            return frozenset([expr])
 
     @property
     @cacheit

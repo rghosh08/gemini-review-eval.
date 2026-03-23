@@ -1,9 +1,4 @@
-from sympy.utilities.pytest import raises, USE_PYTEST
-
-if USE_PYTEST:
-    import py.test
-    pytestmark = py.test.mark.skipif(USE_PYTEST,
-                                     reason=("using py.test"))
+from sympy.utilities.pytest import raises
 
 # Test callables
 

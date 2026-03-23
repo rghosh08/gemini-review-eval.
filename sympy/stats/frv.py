@@ -11,7 +11,7 @@ from __future__ import print_function, division
 
 from itertools import product
 
-from sympy import (Basic, Symbol, cacheit, sympify, Mul,
+from sympy import (And, Eq, Basic, S, Expr, Symbol, cacheit, sympify, Mul, Add,
         And, Or, Tuple, Piecewise, Eq, Lambda)
 from sympy.sets.sets import FiniteSet
 from sympy.stats.rv import (RandomDomain, ProductDomain, ConditionalDomain,
@@ -124,9 +124,6 @@ class ConditionalFiniteDomain(ConditionalDomain, ProductFiniteDomain):
     """
 
     def __new__(cls, domain, condition):
-        """
-        Create a new instance of ConditionalFiniteDomain class
-        """
         if condition is True:
             return domain
         cond = rv_subs(condition)
@@ -164,6 +161,7 @@ class ConditionalFiniteDomain(ConditionalDomain, ProductFiniteDomain):
         else:
             raise NotImplementedError(
                 "Not implemented on multi-dimensional conditional domain")
+        #return FiniteSet(elem for elem in self.fulldomain if elem in self)
 
     def as_boolean(self):
         return FiniteDomain.as_boolean(self)
@@ -218,7 +216,7 @@ class FinitePSpace(PSpace):
 
     @property
     def density(self):
-        return self.args[1]
+        return self.args[0]
 
     def __new__(cls, domain, density):
         density = dict((sympify(key), sympify(val))
@@ -230,7 +228,6 @@ class FinitePSpace(PSpace):
         return obj
 
     def prob_of(self, elem):
-        elem = sympify(elem)
         return self._density.get(elem, 0)
 
     def where(self, condition):
@@ -283,7 +280,7 @@ class FinitePSpace(PSpace):
         domain = self.where(condition)
         prob = self.probability(condition)
         density = dict((key, val / prob)
-                for key, val in self._density.items() if domain._test(key))
+                for key, val in self._density.items() if key in domain)
         return FinitePSpace(domain, density)
 
     def sample(self):
@@ -323,7 +320,7 @@ class SingleFinitePSpace(SinglePSpace, FinitePSpace):
     @property
     @cacheit
     def _density(self):
-        return dict((FiniteSet((self.symbol, val)), prob)
+        return dict((frozenset(((self.symbol, val),)), prob)
                     for val, prob in self.distribution.dict.items())
 
 

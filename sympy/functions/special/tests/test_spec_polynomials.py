@@ -1,11 +1,10 @@
 from sympy import (
-    Symbol, Dummy, diff, Derivative, Rational, roots, S, sqrt, hyper,
+    Symbol, diff, Derivative, Rational, roots, S, sqrt, hyper,
     cos, gamma, conjugate, factorial, pi, oo, zoo, binomial, RisingFactorial,
     legendre, assoc_legendre, chebyshevu, chebyshevt, chebyshevt_root, chebyshevu_root,
     laguerre, assoc_laguerre, laguerre_poly, hermite, gegenbauer, jacobi, jacobi_normalized)
 
-from sympy.core.compatibility import range
-from sympy.utilities.pytest import raises, XFAIL
+from sympy.utilities.pytest import raises
 
 x = Symbol('x')
 
@@ -51,9 +50,6 @@ def test_jacobi():
     assert jacobi_normalized(n, a, b, x) == \
            (jacobi(n, a, b, x)/sqrt(2**(a + b + 1)*gamma(a + n + 1)*gamma(b + n + 1)
                                     /((a + b + 2*n + 1)*factorial(n)*gamma(a + b + n + 1))))
-
-    raises(ValueError, lambda: jacobi(-2.1, a, b, x))
-    raises(ValueError, lambda: jacobi(Dummy(positive=True, integer=True), 1, 2, oo))
 
 
 def test_gegenbauer():
@@ -242,9 +238,6 @@ def test_laguerre():
     assert laguerre(2, x) == x**2/2 - 2*x + 1
     assert laguerre(3, x) == -x**3/6 + 3*x**2/2 - 3*x + 1
 
-    X = laguerre(Rational(5,2), x)
-    assert isinstance(X, laguerre)
-
     X = laguerre(n, x)
     assert isinstance(X, laguerre)
 
@@ -253,8 +246,6 @@ def test_laguerre():
     assert conjugate(laguerre(n, x)) == laguerre(n, conjugate(x))
 
     assert diff(laguerre(n, x), x) == -assoc_laguerre(n - 1, 1, x)
-
-    raises(ValueError, lambda: laguerre(-2.1, x))
 
 
 def test_assoc_laguerre():
@@ -283,15 +274,8 @@ def test_assoc_laguerre():
 
     assert diff(assoc_laguerre(n, alpha, x), x) == \
         -assoc_laguerre(n - 1, alpha + 1, x)
+    #k = Dummy("k")
+    #assert diff(assoc_laguerre(n, alpha, x), alpha) == Sum(assoc_laguerre(k, alpha, x)/(-alpha + n), (k, 0, n - 1))
 
     assert conjugate(assoc_laguerre(n, alpha, x)) == \
         assoc_laguerre(n, conjugate(alpha), conjugate(x))
-
-    raises(ValueError, lambda: assoc_laguerre(-2.1, alpha, x))
-
-
-@XFAIL
-def test_laguerre_2():
-    # This fails due to issue for Sum, like issue 2440
-    alpha, k = Symbol("alpha"), Dummy("k")
-    assert diff(assoc_laguerre(n, alpha, x), alpha) == Sum(assoc_laguerre(k, alpha, x)/(-alpha + n), (k, 0, n - 1))

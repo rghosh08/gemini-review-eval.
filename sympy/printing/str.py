@@ -6,11 +6,12 @@ from __future__ import print_function, division
 
 from sympy.core import S, Rational, Pow, Basic, Mul
 from sympy.core.mul import _keep_coeff
+from sympy.core.numbers import Integer
 from .printer import Printer
 from sympy.printing.precedence import precedence, PRECEDENCE
 
-import mpmath.libmp as mlib
-from mpmath.libmp import prec_to_dps
+import sympy.mpmath.libmp as mlib
+from sympy.mpmath.libmp import prec_to_dps
 
 from sympy.utilities import default_sort_key
 
@@ -24,8 +25,8 @@ class StrPrinter(Printer):
 
     _relationals = dict()
 
-    def parenthesize(self, item, level, strict=False):
-        if (precedence(item) < level) or ((not strict) and precedence(item) <= level):
+    def parenthesize(self, item, level):
+        if precedence(item) <= level:
             return "(%s)" % self._print(item)
         else:
             return self._print(item)
@@ -186,13 +187,6 @@ class StrPrinter(Printer):
         return "%s%s, %s%s" % \
                (left, self._print(i.start), self._print(i.end), right)
 
-    def _print_AccumulationBounds(self, i):
-        left = '<'
-        right = '>'
-
-        return "%s%s, %s%s" % \
-                (left, self._print(i.min), self._print(i.max), right)
-
     def _print_Inverse(self, I):
         return "%s^-1" % self.parenthesize(I.arg, PRECEDENCE["Pow"])
 
@@ -287,13 +281,16 @@ class StrPrinter(Printer):
 
         a = a or [S.One]
 
-        a_str = [self.parenthesize(x, prec, strict=False) for x in a]
-        b_str = [self.parenthesize(x, prec, strict=False) for x in b]
+        a_str = list(map(lambda x: self.parenthesize(x, prec), a))
+        b_str = list(map(lambda x: self.parenthesize(x, prec), b))
 
         if len(b) == 0:
             return sign + '*'.join(a_str)
         elif len(b) == 1:
-            return sign + '*'.join(a_str) + "/" + b_str[0]
+            if len(a) == 1 and not (a[0].is_Atom or a[0].is_Add):
+                return sign + "%s/" % a_str[0] + '*'.join(b_str)
+            else:
+                return sign + '*'.join(a_str) + "/%s" % b_str[0]
         else:
             return sign + '*'.join(a_str) + "/(%s)" % '*'.join(b_str)
 
@@ -328,21 +325,30 @@ class StrPrinter(Printer):
             return 'O(%s)' % self.stringify(expr.args, ', ', 0)
 
     def _print_Cycle(self, expr):
-        return expr.__str__()
+        """We want it to print as Cycle in doctests for which a repr is required.
+
+        With __repr__ defined in Cycle, interactive output gives Cycle form but
+        during doctests, the dict's __repr__ form is used. Defining this _print
+        function solves that problem.
+
+        >>> from sympy.combinatorics import Cycle
+        >>> Cycle(1, 2) # will print as a dict without this method
+        Cycle(1, 2)
+        """
+        return expr.__repr__()
 
     def _print_Permutation(self, expr):
         from sympy.combinatorics.permutations import Permutation, Cycle
         if Permutation.print_cyclic:
             if not expr.size:
-                return '()'
+                return 'Permutation()'
             # before taking Cycle notation, see if the last element is
             # a singleton and move it to the head of the string
             s = Cycle(expr)(expr.size - 1).__repr__()[len('Cycle'):]
             last = s.rfind('(')
             if not last == 0 and ',' not in s[last:]:
                 s = s[last:] + s[:last]
-            s = s.replace(',', '')
-            return s
+            return 'Permutation%s' % s
         else:
             s = expr.support()
             if not s:
@@ -359,9 +365,6 @@ class StrPrinter(Printer):
         return expr._print()
 
     def _print_TensorHead(self, expr):
-        return expr._print()
-
-    def _print_Tensor(self, expr):
         return expr._print()
 
     def _print_TensMul(self, expr):
@@ -390,23 +393,19 @@ class StrPrinter(Printer):
         return "Rational function field in %s over %s with %s order" % \
             (", ".join(map(self._print, field.symbols)), field.domain, field.order)
 
-    def _print_FreeGroupElement(self, elm):
-        return elm.__str__()
-
     def _print_PolyElement(self, poly):
-        return poly.str(self, PRECEDENCE, "%s**%s", "*")
+        return poly.str(self, PRECEDENCE, "%s**%d", "*")
 
     def _print_FracElement(self, frac):
         if frac.denom == 1:
             return self._print(frac.numer)
         else:
-            numer = self.parenthesize(frac.numer, PRECEDENCE["Mul"], strict=True)
-            denom = self.parenthesize(frac.denom, PRECEDENCE["Atom"], strict=True)
+            numer = self.parenthesize(frac.numer, PRECEDENCE["Add"])
+            denom = self.parenthesize(frac.denom, PRECEDENCE["Atom"]-1)
             return numer + "/" + denom
 
     def _print_Poly(self, expr):
-        ATOM_PREC = PRECEDENCE["Atom"] - 1
-        terms, gens = [], [ self.parenthesize(s, ATOM_PREC) for s in expr.gens ]
+        terms, gens = [], [ self._print(s) for s in expr.gens ]
 
         for monom, coeff in expr.terms():
             s_monom = []
@@ -464,10 +463,6 @@ class StrPrinter(Printer):
 
         format += ")"
 
-        for index, item in enumerate(gens):
-            if len(item) > 2 and (item[:1] == "(" and item[len(item) - 1:] == ")"):
-                gens[index] = item[1:len(item) - 1]
-
         return format % (' '.join(terms), ', '.join(gens))
 
     def _print_ProductSet(self, p):
@@ -490,31 +485,21 @@ class StrPrinter(Printer):
                 # Note: Don't test "expr.exp == -S.Half" here, because that will
                 # match -0.5, which we don't want.
                 return "1/sqrt(%s)" % self._print(expr.base)
-            if expr.exp is -S.One:
-                # Similarly to the S.Half case, don't test with "==" here.
-                return '1/%s' % self.parenthesize(expr.base, PREC, strict=False)
+            if expr.exp == -1:
+                return '1/%s' % self.parenthesize(expr.base, PREC)
 
-        e = self.parenthesize(expr.exp, PREC, strict=False)
+        e = self.parenthesize(expr.exp, PREC)
         if self.printmethod == '_sympyrepr' and expr.exp.is_Rational and expr.exp.q != 1:
             # the parenthesized exp should be '(Rational(a, b))' so strip parens,
             # but just check to be sure.
             if e.startswith('(Rational'):
-                return '%s**%s' % (self.parenthesize(expr.base, PREC, strict=False), e[1:-1])
-        return '%s**%s' % (self.parenthesize(expr.base, PREC, strict=False), e)
-
-    def _print_UnevaluatedExpr(self, expr):
-        return self._print(expr.args[0])
+                return '%s**%s' % (self.parenthesize(expr.base, PREC), e[1:-1])
+        return '%s**%s' % (self.parenthesize(expr.base, PREC), e)
 
     def _print_MatPow(self, expr):
         PREC = precedence(expr)
-        return '%s**%s' % (self.parenthesize(expr.base, PREC, strict=False),
-                         self.parenthesize(expr.exp, PREC, strict=False))
-
-    def _print_ImmutableDenseNDimArray(self, expr):
-        return str(expr)
-
-    def _print_ImmutableSparseNDimArray(self, expr):
-        return str(expr)
+        return '%s**%s' % (self.parenthesize(expr.base, PREC),
+                         self.parenthesize(expr.exp, PREC))
 
     def _print_Integer(self, expr):
         return str(expr.p)
@@ -569,28 +554,12 @@ class StrPrinter(Printer):
         return rv
 
     def _print_Relational(self, expr):
-
-        charmap = {
-            "==": "Eq",
-            "!=": "Ne",
-            ":=": "Assignment",
-            '+=': "AddAugmentedAssignment",
-            "-=": "SubAugmentedAssignment",
-            "*=": "MulAugmentedAssignment",
-            "/=": "DivAugmentedAssignment",
-            "%=": "ModAugmentedAssignment",
-        }
-
-        if expr.rel_op in charmap:
-            return '%s(%s, %s)' % (charmap[expr.rel_op], expr.lhs, expr.rhs)
-
         return '%s %s %s' % (self.parenthesize(expr.lhs, precedence(expr)),
                            self._relationals.get(expr.rel_op) or expr.rel_op,
                            self.parenthesize(expr.rhs, precedence(expr)))
 
-    def _print_ComplexRootOf(self, expr):
-        return "CRootOf(%s, %d)" % (self._print_Add(expr.expr, order='lex'),
-                                    expr.index)
+    def _print_RootOf(self, expr):
+        return "RootOf(%s, %d)" % (self._print_Add(expr.expr, order='lex'), expr.index)
 
     def _print_RootSum(self, expr):
         args = [self._print_Add(expr.expr, order='lex')]
@@ -668,17 +637,13 @@ class StrPrinter(Printer):
         return self._print_tuple(expr)
 
     def _print_Transpose(self, T):
-        return "%s.T" % self.parenthesize(T.arg, PRECEDENCE["Pow"])
+        return "%s'" % self.parenthesize(T.arg, PRECEDENCE["Pow"])
 
     def _print_Uniform(self, expr):
         return "Uniform(%s, %s)" % (expr.a, expr.b)
 
     def _print_Union(self, expr):
         return ' U '.join(self._print(set) for set in expr.args)
-
-    def _print_Complement(self, expr):
-        return ' \ '.join(self._print(set) for set in expr.args)
-
 
     def _print_Unit(self, expr):
         return expr.abbrev
@@ -757,7 +722,7 @@ def sstr(expr, **settings):
     >>> from sympy import symbols, Eq, sstr
     >>> a, b = symbols('a b')
     >>> sstr(Eq(a + b, 0))
-    'Eq(a + b, 0)'
+    'a + b == 0'
     """
 
     p = StrPrinter(settings)

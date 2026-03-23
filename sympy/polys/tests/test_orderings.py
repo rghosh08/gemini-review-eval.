@@ -1,7 +1,7 @@
 """Tests of monomial orderings. """
 
 from sympy.polys.orderings import (
-    monomial_key, lex, grlex, grevlex, ilex, igrlex,
+    monomial_key, lex, grlex, grevlex, ilex, igrlex, igrevlex,
     LexOrder, InverseOrder, ProductOrder, build_product_order,
 )
 

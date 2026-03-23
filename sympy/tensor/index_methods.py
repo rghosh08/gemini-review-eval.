@@ -12,10 +12,9 @@
 
 from __future__ import print_function, division
 
-from sympy.core.function import Function
-from sympy.functions import exp, Piecewise
 from sympy.tensor.indexed import Idx, Indexed
-
+from sympy.functions import exp
+from sympy.core import C
 
 from sympy.core.compatibility import reduce
 
@@ -235,11 +234,10 @@ def get_indices(expr):
         return inds, {}
     elif expr is None:
         return set(), {}
-    elif isinstance(expr, Idx):
-        return {expr}, {}
     elif expr.is_Atom:
         return set(), {}
-
+    elif isinstance(expr, Idx):
+        return set([expr]), {}
 
     # recurse via specialized functions
     else:
@@ -250,10 +248,10 @@ def get_indices(expr):
         elif expr.is_Pow or isinstance(expr, exp):
             return _get_indices_Pow(expr)
 
-        elif isinstance(expr, Piecewise):
+        elif isinstance(expr, C.Piecewise):
             # FIXME:  No support for Piecewise yet
             return set(), {}
-        elif isinstance(expr, Function):
+        elif isinstance(expr, C.Function):
             # Support ufunc like behaviour by returning indices from arguments.
             # Functions do not interpret repeated indices across argumnts
             # as summation
@@ -336,11 +334,11 @@ def get_contraction_structure(expr):
 
     >>> d = get_contraction_structure(x[i]*(y[i] + A[i, j]*x[j]))
     >>> sorted(d.keys(), key=default_sort_key)
-    [(A[i, j]*x[j] + y[i])*x[i], (i,)]
+    [(x[j]*A[i, j] + y[i])*x[i], (i,)]
     >>> d[(i,)]
-    set([(A[i, j]*x[j] + y[i])*x[i]])
+    set([(x[j]*A[i, j] + y[i])*x[i]])
     >>> d[x[i]*(A[i, j]*x[j] + y[i])]
-    [{None: set([y[i]]), (j,): set([A[i, j]*x[j]])}]
+    [{None: set([y[i]]), (j,): set([x[j]*A[i, j]])}]
 
     Powers with contractions in either base or exponent will also be found as
     keys in the dictionary, mapping to a list of results from recursive calls:
@@ -374,12 +372,12 @@ def get_contraction_structure(expr):
 
     if isinstance(expr, Indexed):
         junk, key = _remove_repeated(expr.indices)
-        return {key or None: {expr}}
+        return {key or None: set([expr])}
     elif expr.is_Atom:
-        return {None: {expr}}
+        return {None: set([expr])}
     elif expr.is_Mul:
         junk, junk, key = _get_indices_Mul(expr, return_dummies=True)
-        result = {key or None: {expr}}
+        result = {key or None: set([expr])}
         # recurse on every factor
         nested = []
         for fac in expr.args:
@@ -400,7 +398,7 @@ def get_contraction_structure(expr):
         for d in dbase, dexp:
             if not (None in d and len(d) == 1):
                 dicts.append(d)
-        result = {None: {expr}}
+        result = {None: set([expr])}
         if dicts:
             result[expr] = dicts
         return result
@@ -420,10 +418,10 @@ def get_contraction_structure(expr):
                     result[key] = d[key]
         return result
 
-    elif isinstance(expr, Piecewise):
+    elif isinstance(expr, C.Piecewise):
         # FIXME:  No support for Piecewise yet
         return {None: expr}
-    elif isinstance(expr, Function):
+    elif isinstance(expr, C.Function):
         # Collect non-trivial contraction structures in each argument
         # We do not report repeated indices in separate arguments as a
         # contraction
@@ -432,13 +430,13 @@ def get_contraction_structure(expr):
             deep = get_contraction_structure(arg)
             if not (None in deep and len(deep) == 1):
                 deeplist.append(deep)
-        d = {None: {expr}}
+        d = {None: set([expr])}
         if deeplist:
             d[expr] = deeplist
         return d
 
     # this test is expensive, so it should be at the end
     elif not expr.has(Indexed):
-        return {None: {expr}}
+        return {None: set([expr])}
     raise NotImplementedError(
         "FIXME: No specialized handling of type %s" % type(expr))

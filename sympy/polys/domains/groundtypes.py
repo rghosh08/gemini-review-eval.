@@ -69,7 +69,7 @@ else:
     gmpy_qdiv = None
 
 
-import mpmath.libmp as mlib
+import sympy.mpmath.libmp as mlib
 
 
 def python_sqrt(n):

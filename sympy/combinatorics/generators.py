@@ -4,7 +4,7 @@ from sympy.combinatorics.permutations import Permutation
 from sympy.utilities.iterables import variations, rotate_left
 from sympy.core.symbol import symbols
 from sympy.matrices import Matrix
-from sympy.core.compatibility import range
+from sympy.core.compatibility import xrange
 
 
 def symmetric(n):
@@ -18,7 +18,8 @@ def symmetric(n):
     >>> Permutation.print_cyclic = True
     >>> from sympy.combinatorics.generators import symmetric
     >>> list(symmetric(3))
-    [(2), (1 2), (2)(0 1), (0 1 2), (0 2 1), (0 2)]
+    [Permutation(2), Permutation(1, 2), Permutation(2)(0, 1),
+     Permutation(0, 1, 2), Permutation(0, 2, 1), Permutation(0, 2)]
     """
     for perm in variations(list(range(n)), n):
         yield Permutation(perm)
@@ -35,15 +36,15 @@ def cyclic(n):
     >>> Permutation.print_cyclic = True
     >>> from sympy.combinatorics.generators import cyclic
     >>> list(cyclic(5))
-    [(4), (0 1 2 3 4), (0 2 4 1 3),
-     (0 3 1 4 2), (0 4 3 2 1)]
+    [Permutation(4), Permutation(0, 1, 2, 3, 4), Permutation(0, 2, 4, 1, 3),
+     Permutation(0, 3, 1, 4, 2), Permutation(0, 4, 3, 2, 1)]
 
     See Also
     ========
     dihedral
     """
     gen = list(range(n))
-    for i in range(n):
+    for i in xrange(n):
         yield Permutation(gen)
         gen = rotate_left(gen, 1)
 
@@ -59,7 +60,7 @@ def alternating(n):
     >>> Permutation.print_cyclic = True
     >>> from sympy.combinatorics.generators import alternating
     >>> list(alternating(3))
-    [(2), (0 1 2), (0 2 1)]
+    [Permutation(2), Permutation(0, 1, 2), Permutation(0, 2, 1)]
     """
     for perm in variations(list(range(n)), n):
         p = Permutation(perm)
@@ -82,7 +83,8 @@ def dihedral(n):
     >>> Permutation.print_cyclic = True
     >>> from sympy.combinatorics.generators import dihedral
     >>> list(dihedral(3))
-    [(2), (0 2), (0 1 2), (1 2), (0 2 1), (2)(0 1)]
+    [Permutation(2), Permutation(0, 2), Permutation(0, 1, 2),
+     Permutation(1, 2), Permutation(0, 2, 1), Permutation(2)(0, 1)]
 
     See Also
     ========
@@ -98,7 +100,7 @@ def dihedral(n):
         yield Permutation([3, 2, 1, 0])
     else:
         gen = list(range(n))
-        for i in range(n):
+        for i in xrange(n):
             yield Permutation(gen)
             yield Permutation(gen[::-1])
             gen = rotate_left(gen, 1)
@@ -253,7 +255,7 @@ def rubik(n):
     g = []  # container for the group's permutations
     I = list(range(6*n**2))  # the identity permutation used for checking
 
-    # define permutations corresponding to cw rotations of the planes
+    # define permutations corresonding to cw rotations of the planes
     # up TO the last plane from that direction; by not including the
     # last plane, the orientation of the cube is maintained.
 
@@ -274,7 +276,7 @@ def rubik(n):
         # record
         perm()
         # restore
-        # bring face to front
+        # bring face to fron
         UCW()
         fccw(i)
     # restore

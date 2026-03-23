@@ -24,14 +24,11 @@ from sympy.external import import_module
 np = import_module('numpy')
 if not np:
     sys.exit("Cannot import numpy. Exiting.")
-plt = import_module('matplotlib.pyplot')
-if not plt:
-    sys.exit("Cannot import matplotlib.pyplot. Exiting.")
 
-import mpmath
+import sympy.mpmath as mpmath
 from sympy.utilities.autowrap import ufuncify
 from sympy.utilities.lambdify import implemented_function
-from sympy import symbols, legendre, pprint
+from sympy import symbols, legendre, Plot, pprint
 
 
 def main():
@@ -49,6 +46,7 @@ def main():
     print("Compiling legendre ufuncs and checking results:")
 
     # Let's also plot the ufunc's we generate
+    plot1 = Plot(visible=False)
     for n in range(6):
 
         # Setup the SymPy expression to ufuncify
@@ -74,11 +72,11 @@ def main():
 
         # We can also attach the autowrapped legendre polynomial to a sympy
         # function and plot values as they are calculated by the binary function
-        plot1 = plt.pyplot.plot(grid, polyvector, hold=True)
-
+        g = implemented_function('g', binary_poly)
+        plot1[n] = g(x), [200]
 
     print("Here's a plot with values calculated by the wrapped binary functions")
-    plt.pyplot.show()
+    plot1.show()
 
 if __name__ == '__main__':
     main()

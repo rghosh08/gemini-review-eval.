@@ -3,18 +3,13 @@
 
 from __future__ import print_function, division
 
-from sympy.core import Add, S, sympify, cacheit, pi, I
+from sympy.core import Add, S, C, sympify, cacheit, pi, I
 from sympy.core.function import Function, ArgumentIndexError
-from sympy.core.symbol import Symbol
-from sympy.functions.combinatorial.factorials import factorial
-from sympy.functions.elementary.integers import floor
 from sympy.functions.elementary.miscellaneous import sqrt, root
 from sympy.functions.elementary.exponential import exp, log
 from sympy.functions.elementary.complexes import polar_lift
-from sympy.functions.elementary.hyperbolic import cosh, sinh
-from sympy.functions.elementary.trigonometric import cos, sin, sinc
 from sympy.functions.special.hyper import hyper, meijerg
-from sympy.core.compatibility import range
+from sympy.core.compatibility import xrange
 
 # TODO series expansions
 # TODO see the "Note:" in Ei
@@ -99,7 +94,7 @@ class erf(Function):
 
     def fdiff(self, argindex=1):
         if argindex == 1:
-            return 2*exp(-self.args[0]**2)/sqrt(S.Pi)
+            return 2*C.exp(-self.args[0]**2)/sqrt(S.Pi)
         else:
             raise ArgumentIndexError(self, argindex)
 
@@ -147,11 +142,11 @@ class erf(Function):
             return S.Zero
         else:
             x = sympify(x)
-            k = floor((n - 1)/S(2))
+            k = C.floor((n - 1)/S(2))
             if len(previous_terms) > 2:
                 return -previous_terms[-2] * x**2 * (n - 2)/(n*k)
             else:
-                return 2*(-1)**k * x**n/(n*factorial(k)*sqrt(S.Pi))
+                return 2*(-1)**k * x**n/(n*C.factorial(k)*sqrt(S.Pi))
 
     def _eval_conjugate(self):
         return self.func(self.args[0].conjugate())
@@ -160,8 +155,7 @@ class erf(Function):
         return self.args[0].is_real
 
     def _eval_rewrite_as_uppergamma(self, z):
-        from sympy import uppergamma
-        return sqrt(z**2)/z*(S.One - uppergamma(S.Half, z**2)/sqrt(S.Pi))
+        return sqrt(z**2)/z*(S.One - C.uppergamma(S.Half, z**2)/sqrt(S.Pi))
 
     def _eval_rewrite_as_fresnels(self, z):
         arg = (S.One - S.ImaginaryUnit)*z/sqrt(pi)
@@ -181,7 +175,7 @@ class erf(Function):
         return sqrt(z**2)/z - z*expint(S.Half, z**2)/sqrt(S.Pi)
 
     def _eval_rewrite_as_tractable(self, z):
-        return S.One - _erfs(z)*exp(-z**2)
+        return S.One - _erfs(z)*C.exp(-z**2)
 
     def _eval_rewrite_as_erfc(self, z):
         return S.One - erfc(z)
@@ -190,10 +184,9 @@ class erf(Function):
         return -I*erfi(I*z)
 
     def _eval_as_leading_term(self, x):
-        from sympy import Order
         arg = self.args[0].as_leading_term(x)
 
-        if x in arg.free_symbols and Order(1, x).contains(arg):
+        if x in arg.free_symbols and C.Order(1, x).contains(arg):
             return 2*x/sqrt(pi)
         else:
             return self.func(arg)
@@ -215,7 +208,6 @@ class erf(Function):
         im = x/(2*y) * sqrt(sq) * (self.func(x - x*sqrt(sq)) -
                     self.func(x + x*sqrt(sq)))
         return (re, im)
-
 
 class erfc(Function):
     r"""
@@ -292,7 +284,7 @@ class erfc(Function):
 
     def fdiff(self, argindex=1):
         if argindex == 1:
-            return -2*exp(-self.args[0]**2)/sqrt(S.Pi)
+            return -2*C.exp(-self.args[0]**2)/sqrt(S.Pi)
         else:
             raise ArgumentIndexError(self, argindex)
 
@@ -336,11 +328,11 @@ class erfc(Function):
             return S.Zero
         else:
             x = sympify(x)
-            k = floor((n - 1)/S(2))
+            k = C.floor((n - 1)/S(2))
             if len(previous_terms) > 2:
                 return -previous_terms[-2] * x**2 * (n - 2)/(n*k)
             else:
-                return -2*(-1)**k * x**n/(n*factorial(k)*sqrt(S.Pi))
+                return -2*(-1)**k * x**n/(n*C.factorial(k)*sqrt(S.Pi))
 
     def _eval_conjugate(self):
         return self.func(self.args[0].conjugate())
@@ -372,17 +364,15 @@ class erfc(Function):
         return S.One - 2*z/sqrt(pi)*hyper([S.Half], [3*S.Half], -z**2)
 
     def _eval_rewrite_as_uppergamma(self, z):
-        from sympy import uppergamma
-        return S.One - sqrt(z**2)/z*(S.One - uppergamma(S.Half, z**2)/sqrt(S.Pi))
+        return S.One - sqrt(z**2)/z*(S.One - C.uppergamma(S.Half, z**2)/sqrt(S.Pi))
 
     def _eval_rewrite_as_expint(self, z):
         return S.One - sqrt(z**2)/z + z*expint(S.Half, z**2)/sqrt(S.Pi)
 
     def _eval_as_leading_term(self, x):
-        from sympy import Order
         arg = self.args[0].as_leading_term(x)
 
-        if x in arg.free_symbols and Order(1, x).contains(arg):
+        if x in arg.free_symbols and C.Order(1, x).contains(arg):
             return S.One
         else:
             return self.func(arg)
@@ -477,7 +467,7 @@ class erfi(Function):
 
     def fdiff(self, argindex=1):
         if argindex == 1:
-            return 2*exp(self.args[0]**2)/sqrt(S.Pi)
+            return 2*C.exp(self.args[0]**2)/sqrt(S.Pi)
         else:
             raise ArgumentIndexError(self, argindex)
 
@@ -514,11 +504,11 @@ class erfi(Function):
             return S.Zero
         else:
             x = sympify(x)
-            k = floor((n - 1)/S(2))
+            k = C.floor((n - 1)/S(2))
             if len(previous_terms) > 2:
                 return previous_terms[-2] * x**2 * (n - 2)/(n*k)
             else:
-                return 2 * x**n/(n*factorial(k)*sqrt(S.Pi))
+                return 2 * x**n/(n*C.factorial(k)*sqrt(S.Pi))
 
     def _eval_conjugate(self):
         return self.func(self.args[0].conjugate())
@@ -550,8 +540,7 @@ class erfi(Function):
         return 2*z/sqrt(pi)*hyper([S.Half], [3*S.Half], z**2)
 
     def _eval_rewrite_as_uppergamma(self, z):
-        from sympy import uppergamma
-        return sqrt(-z**2)/z*(uppergamma(S.Half, -z**2)/sqrt(S.Pi) - S.One)
+        return sqrt(-z**2)/z*(C.uppergamma(S.Half, -z**2)/sqrt(S.Pi) - S.One)
 
     def _eval_rewrite_as_expint(self, z):
         return sqrt(-z**2)/z - z*expint(S.Half, -z**2)/sqrt(S.Pi)
@@ -641,9 +630,9 @@ class erf2(Function):
     def fdiff(self, argindex):
         x, y = self.args
         if argindex == 1:
-            return -2*exp(-x**2)/sqrt(S.Pi)
+            return -2*C.exp(-x**2)/sqrt(S.Pi)
         elif argindex == 2:
-            return 2*exp(-y**2)/sqrt(S.Pi)
+            return 2*C.exp(-y**2)/sqrt(S.Pi)
         else:
             raise ArgumentIndexError(self, argindex)
 
@@ -698,9 +687,8 @@ class erf2(Function):
         return erf(y).rewrite(hyper) - erf(x).rewrite(hyper)
 
     def _eval_rewrite_as_uppergamma(self, x, y):
-        from sympy import uppergamma
-        return (sqrt(y**2)/y*(S.One - uppergamma(S.Half, y**2)/sqrt(S.Pi)) -
-            sqrt(x**2)/x*(S.One - uppergamma(S.Half, x**2)/sqrt(S.Pi)))
+        return (sqrt(y**2)/y*(S.One - C.uppergamma(S.Half, y**2)/sqrt(S.Pi)) -
+            sqrt(x**2)/x*(S.One - C.uppergamma(S.Half, x**2)/sqrt(S.Pi)))
 
     def _eval_rewrite_as_expint(self, x, y):
         return erf(y).rewrite(expint) - erf(x).rewrite(expint)
@@ -757,7 +745,7 @@ class erfinv(Function):
 
     def fdiff(self, argindex =1):
         if argindex == 1:
-            return sqrt(S.Pi)*exp(self.func(self.args[0])**2)*S.Half
+            return sqrt(S.Pi)*C.exp(self.func(self.args[0])**2)*S.Half
         else :
             raise ArgumentIndexError(self, argindex)
 
@@ -835,7 +823,7 @@ class erfcinv (Function):
 
     def fdiff(self, argindex =1):
         if argindex == 1:
-            return -sqrt(S.Pi)*exp(self.func(self.args[0])**2)*S.Half
+            return -sqrt(S.Pi)*C.exp(self.func(self.args[0])**2)*S.Half
         else:
             raise ArgumentIndexError(self, argindex)
 
@@ -913,9 +901,9 @@ class erf2inv(Function):
     def fdiff(self, argindex):
         x, y = self.args
         if argindex == 1:
-            return exp(self.func(x,y)**2-x**2)
+            return C.exp(self.func(x,y)**2-x**2)
         elif argindex == 2:
-            return sqrt(S.Pi)*S.Half*exp(self.func(x,y)**2)
+            return sqrt(S.Pi)*S.Half*C.exp(self.func(x,y)**2)
         else:
             raise ArgumentIndexError(self, argindex)
 
@@ -1050,13 +1038,6 @@ class Ei(Function):
 
     @classmethod
     def eval(cls, z):
-        if z is S.Zero:
-            return S.NegativeInfinity
-        elif z is S.Infinity:
-            return S.Infinity
-        elif z is S.NegativeInfinity:
-            return S.Zero
-
         if not z.is_polar and z.is_negative:
             # Note: is this a good idea?
             return Ei(polar_lift(z)) - pi*I
@@ -1068,7 +1049,7 @@ class Ei(Function):
         from sympy import unpolarify
         arg = unpolarify(self.args[0])
         if argindex == 1:
-            return exp(arg)/arg
+            return C.exp(arg)/arg
         else:
             raise ArgumentIndexError(self, argindex)
 
@@ -1102,7 +1083,7 @@ class Ei(Function):
     _eval_rewrite_as_Shi = _eval_rewrite_as_Si
 
     def _eval_rewrite_as_tractable(self, z):
-        return exp(z) * _eis(z)
+        return C.exp(z) * _eis(z)
 
     def _eval_nseries(self, x, n, logx):
         x0 = self.args[0].limit(x, 0)
@@ -1166,7 +1147,7 @@ class expint(Function):
     At half-integers it reduces to error functions:
 
     >>> expint(S(1)/2, z)
-    sqrt(pi)*erfc(sqrt(z))/sqrt(z)
+    -sqrt(pi)*erf(sqrt(z))/sqrt(z) + sqrt(pi)/sqrt(z)
 
     At positive integer orders it can be rewritten in terms of exponentials
     and expint(1, z). Use expand_func() to do this:
@@ -1285,10 +1266,6 @@ class expint(Function):
                 return f._eval_nseries(x, n, logx)
         return super(expint, self)._eval_nseries(x, n, logx)
 
-    def _sage_(self):
-        import sage.all as sage
-        return sage.exp_integral_e(self.args[0]._sage_(), self.args[1]._sage_())
-
 
 def E1(z):
     """
@@ -1362,7 +1339,7 @@ class li(Function):
 
     We can even compute Soldner's constant by the help of mpmath:
 
-    >>> from mpmath import findroot
+    >>> from sympy.mpmath import findroot
     >>> findroot(li, 2)
     1.45136923488338
 
@@ -1413,7 +1390,7 @@ class li(Function):
     def fdiff(self, argindex=1):
         arg = self.args[0]
         if argindex == 1:
-            return S.One / log(arg)
+            return S.One / C.log(arg)
         else:
             raise ArgumentIndexError(self, argindex)
 
@@ -1427,34 +1404,34 @@ class li(Function):
         return Li(z) + li(2)
 
     def _eval_rewrite_as_Ei(self, z):
-        return Ei(log(z))
+        return Ei(C.log(z))
 
     def _eval_rewrite_as_uppergamma(self, z):
         from sympy import uppergamma
-        return (-uppergamma(0, -log(z)) +
-                S.Half*(log(log(z)) - log(S.One/log(z))) - log(-log(z)))
+        return (-uppergamma(0, -C.log(z)) +
+                S.Half*(C.log(C.log(z)) - C.log(S.One/C.log(z))) - C.log(-C.log(z)))
 
     def _eval_rewrite_as_Si(self, z):
-        return (Ci(I*log(z)) - I*Si(I*log(z)) -
-                S.Half*(log(S.One/log(z)) - log(log(z))) - log(I*log(z)))
+        return (Ci(I*C.log(z)) - I*Si(I*C.log(z)) -
+                S.Half*(C.log(S.One/C.log(z)) - C.log(C.log(z))) - C.log(I*C.log(z)))
 
     _eval_rewrite_as_Ci = _eval_rewrite_as_Si
 
     def _eval_rewrite_as_Shi(self, z):
-        return (Chi(log(z)) - Shi(log(z)) - S.Half*(log(S.One/log(z)) - log(log(z))))
+        return (Chi(C.log(z)) - Shi(C.log(z)) - S.Half*(C.log(S.One/C.log(z)) - C.log(C.log(z))))
 
     _eval_rewrite_as_Chi = _eval_rewrite_as_Shi
 
     def _eval_rewrite_as_hyper(self, z):
-        return (log(z)*hyper((1, 1), (2, 2), log(z)) +
-                S.Half*(log(log(z)) - log(S.One/log(z))) + S.EulerGamma)
+        return (C.log(z)*hyper((1, 1), (2, 2), C.log(z)) +
+                S.Half*(C.log(C.log(z)) - C.log(S.One/C.log(z))) + S.EulerGamma)
 
     def _eval_rewrite_as_meijerg(self, z):
-        return (-log(-log(z)) - S.Half*(log(S.One/log(z)) - log(log(z)))
-                - meijerg(((), (1,)), ((0, 0), ()), -log(z)))
+        return (-C.log(-C.log(z)) - S.Half*(C.log(S.One/C.log(z)) - C.log(C.log(z)))
+                - meijerg(((), (1,)), ((0, 0), ()), -C.log(z)))
 
     def _eval_rewrite_as_tractable(self, z):
-        return z * _eis(log(z))
+        return z * _eis(C.log(z))
 
 
 class Li(Function):
@@ -1528,7 +1505,7 @@ class Li(Function):
     def fdiff(self, argindex=1):
         arg = self.args[0]
         if argindex == 1:
-            return S.One / log(arg)
+            return S.One / C.log(arg)
         else:
             raise ArgumentIndexError(self, argindex)
 
@@ -1554,9 +1531,9 @@ class TrigonometricIntegral(Function):
         if z == 0:
             return cls._atzero
         elif z is S.Infinity:
-            return cls._atinf()
+            return cls._atinf
         elif z is S.NegativeInfinity:
-            return cls._atneginf()
+            return cls._atneginf
 
         nz = z.extract_multiplicatively(polar_lift(I))
         if nz is None and cls._trigfunc(0) == 0:
@@ -1648,12 +1625,6 @@ class Si(TrigonometricIntegral):
     -I*(-expint(1, z*exp_polar(-I*pi/2))/2 +
          expint(1, z*exp_polar(I*pi/2))/2) + pi/2
 
-    It can be rewritten in the form of sinc function (By definition)
-
-    >>> from sympy import sinc
-    >>> Si(z).rewrite(sinc)
-    Integral(sinc(t), (t, 0, z))
-
     See Also
     ========
 
@@ -1662,7 +1633,6 @@ class Si(TrigonometricIntegral):
     Chi: Hyperbolic cosine integral.
     Ei: Exponential integral.
     expint: Generalised exponential integral.
-    sinc: unnormalized sinc function
     E1: Special case of the generalised exponential integral.
     li: Logarithmic integral.
     Li: Offset logarithmic integral.
@@ -1674,16 +1644,10 @@ class Si(TrigonometricIntegral):
 
     """
 
-    _trigfunc = sin
+    _trigfunc = C.sin
     _atzero = S(0)
-
-    @classmethod
-    def _atinf(cls):
-        return pi*S.Half
-
-    @classmethod
-    def _atneginf(cls):
-        return -pi*S.Half
+    _atinf = pi*S.Half
+    _atneginf = -pi*S.Half
 
     @classmethod
     def _minusfactor(cls, z):
@@ -1697,14 +1661,6 @@ class Si(TrigonometricIntegral):
         # XXX should we polarify z?
         return pi/2 + (E1(polar_lift(I)*z) - E1(polar_lift(-I)*z))/2/I
 
-    def _eval_rewrite_as_sinc(self, z):
-        from sympy import Integral
-        t = Symbol('t', Dummy=True)
-        return Integral(sinc(t), (t, 0, z))
-
-    def _sage_(self):
-        import sage.all as sage
-        return sage.sin_integral(self.args[0]._sage_())
 
 class Ci(TrigonometricIntegral):
     r"""
@@ -1782,16 +1738,10 @@ class Ci(TrigonometricIntegral):
 
     """
 
-    _trigfunc = cos
+    _trigfunc = C.cos
     _atzero = S.ComplexInfinity
-
-    @classmethod
-    def _atinf(cls):
-        return S.Zero
-
-    @classmethod
-    def _atneginf(cls):
-        return I*pi
+    _atinf = S.Zero
+    _atneginf = I*pi
 
     @classmethod
     def _minusfactor(cls, z):
@@ -1803,10 +1753,6 @@ class Ci(TrigonometricIntegral):
 
     def _eval_rewrite_as_expint(self, z):
         return -(E1(polar_lift(I)*z) + E1(polar_lift(-I)*z))/2
-
-    def _sage_(self):
-        import sage.all as sage
-        return sage.cos_integral(self.args[0]._sage_())
 
 
 class Shi(TrigonometricIntegral):
@@ -1869,16 +1815,10 @@ class Shi(TrigonometricIntegral):
 
     """
 
-    _trigfunc = sinh
+    _trigfunc = C.sinh
     _atzero = S(0)
-
-    @classmethod
-    def _atinf(cls):
-        return S.Infinity
-
-    @classmethod
-    def _atneginf(cls):
-        return S.NegativeInfinity
+    _atinf = S.Infinity
+    _atneginf = S.NegativeInfinity
 
     @classmethod
     def _minusfactor(cls, z):
@@ -1892,10 +1832,6 @@ class Shi(TrigonometricIntegral):
         from sympy import exp_polar
         # XXX should we polarify z?
         return (E1(z) - E1(exp_polar(I*pi)*z))/2 - I*pi/2
-
-    def _sage_(self):
-        import sage.all as sage
-        return sage.sinh_integral(self.args[0]._sage_())
 
 
 class Chi(TrigonometricIntegral):
@@ -1969,16 +1905,10 @@ class Chi(TrigonometricIntegral):
 
     """
 
-    _trigfunc = cosh
+    _trigfunc = C.cosh
     _atzero = S.ComplexInfinity
-
-    @classmethod
-    def _atinf(cls):
-        return S.Infinity
-
-    @classmethod
-    def _atneginf(cls):
-        return S.Infinity
+    _atinf = S.Infinity
+    _atneginf = S.Infinity
 
     @classmethod
     def _minusfactor(cls, z):
@@ -2005,11 +1935,6 @@ class Chi(TrigonometricIntegral):
     @staticmethod
     def _latex_no_arg(printer):
         return r'\operatorname{Chi}'
-
-    def _sage_(self):
-        import sage.all as sage
-        return sage.cosh_integral(self.args[0]._sage_())
-
 
 ###############################################################################
 #################### FRESNEL INTEGRALS ########################################
@@ -2175,7 +2100,7 @@ class fresnels(FresnelIntegral):
             by John W. Wrench Jr. and Vicki Alley
 
     """
-    _trigfunc = sin
+    _trigfunc = C.sin
     _sign = -S.One
 
     @staticmethod
@@ -2189,7 +2114,7 @@ class fresnels(FresnelIntegral):
                 p = previous_terms[-1]
                 return (-pi**2*x**4*(4*n - 1)/(8*n*(2*n + 1)*(4*n + 3))) * p
             else:
-                return x**3 * (-x**4)**n * (S(2)**(-2*n - 1)*pi**(2*n + 1)) / ((4*n + 3)*factorial(2*n + 1))
+                return x**3 * (-x**4)**n * (S(2)**(-2*n - 1)*pi**(2*n + 1)) / ((4*n + 3)*C.factorial(2*n + 1))
 
     def _eval_rewrite_as_erf(self, z):
         return (S.One + I)/4 * (erf((S.One + I)/2*sqrt(pi)*z) - I*erf((S.One - I)/2*sqrt(pi)*z))
@@ -2202,7 +2127,6 @@ class fresnels(FresnelIntegral):
                 * meijerg([], [1], [S(3)/4], [S(1)/4, 0], -pi**2*z**4/16))
 
     def _eval_aseries(self, n, args0, x, logx):
-        from sympy import Order
         point = args0[0]
 
         # Expansion at oo
@@ -2210,17 +2134,17 @@ class fresnels(FresnelIntegral):
             z = self.args[0]
 
             # expansion of S(x) = S1(x*sqrt(pi/2)), see reference[5] page 1-8
-            p = [(-1)**k * factorial(4*k + 1) /
-                 (2**(2*k + 2) * z**(4*k + 3) * 2**(2*k)*factorial(2*k))
-                 for k in range(0, n)]
-            q = [1/(2*z)] + [(-1)**k * factorial(4*k - 1) /
-                 (2**(2*k + 1) * z**(4*k + 1) * 2**(2*k - 1)*factorial(2*k - 1))
-                 for k in range(1, n)]
+            p = [(-1)**k * C.factorial(4*k + 1) /
+                 (2**(2*k + 2) * z**(4*k + 3) * 2**(2*k)*C.factorial(2*k))
+                 for k in xrange(0, n)]
+            q = [1/(2*z)] + [(-1)**k * C.factorial(4*k - 1) /
+                 (2**(2*k + 1) * z**(4*k + 1) * 2**(2*k - 1)*C.factorial(2*k - 1))
+                 for k in xrange(1, n)]
 
-            p = [-sqrt(2/pi)*t for t in p] + [Order(1/z**n, x)]
-            q = [-sqrt(2/pi)*t for t in q] + [Order(1/z**n, x)]
+            p = [-sqrt(2/pi)*t for t in p] + [C.Order(1/z**n, x)]
+            q = [-sqrt(2/pi)*t for t in q] + [C.Order(1/z**n, x)]
 
-            return S.Half + (sin(z**2)*Add(*p) + cos(z**2)*Add(*q)).subs(x, sqrt(2/pi)*x)
+            return S.Half + (C.sin(z**2)*Add(*p) + C.cos(z**2)*Add(*q)).subs(x, sqrt(2/pi)*x)
 
         # All other points are not handled
         return super(fresnels, self)._eval_aseries(n, args0, x, logx)
@@ -2307,7 +2231,7 @@ class fresnelc(FresnelIntegral):
     .. [5] The converging factors for the fresnel integrals
             by John W. Wrench Jr. and Vicki Alley
     """
-    _trigfunc = cos
+    _trigfunc = C.cos
     _sign = S.One
 
     @staticmethod
@@ -2321,7 +2245,7 @@ class fresnelc(FresnelIntegral):
                 p = previous_terms[-1]
                 return (-pi**2*x**4*(4*n - 3)/(8*n*(2*n - 1)*(4*n + 1))) * p
             else:
-                return x * (-x**4)**n * (S(2)**(-2*n)*pi**(2*n)) / ((4*n + 1)*factorial(2*n))
+                return x * (-x**4)**n * (S(2)**(-2*n)*pi**(2*n)) / ((4*n + 1)*C.factorial(2*n))
 
     def _eval_rewrite_as_erf(self, z):
         return (S.One - I)/4 * (erf((S.One + I)/2*sqrt(pi)*z) + I*erf((S.One - I)/2*sqrt(pi)*z))
@@ -2334,7 +2258,6 @@ class fresnelc(FresnelIntegral):
                 * meijerg([], [1], [S(1)/4], [S(3)/4, 0], -pi**2*z**4/16))
 
     def _eval_aseries(self, n, args0, x, logx):
-        from sympy import Order
         point = args0[0]
 
         # Expansion at oo
@@ -2342,17 +2265,17 @@ class fresnelc(FresnelIntegral):
             z = self.args[0]
 
             # expansion of C(x) = C1(x*sqrt(pi/2)), see reference[5] page 1-8
-            p = [(-1)**k * factorial(4*k + 1) /
-                 (2**(2*k + 2) * z**(4*k + 3) * 2**(2*k)*factorial(2*k))
-                 for k in range(0, n)]
-            q = [1/(2*z)] + [(-1)**k * factorial(4*k - 1) /
-                 (2**(2*k + 1) * z**(4*k + 1) * 2**(2*k - 1)*factorial(2*k - 1))
-                 for k in range(1, n)]
+            p = [(-1)**k * C.factorial(4*k + 1) /
+                 (2**(2*k + 2) * z**(4*k + 3) * 2**(2*k)*C.factorial(2*k))
+                 for k in xrange(0, n)]
+            q = [1/(2*z)] + [(-1)**k * C.factorial(4*k - 1) /
+                 (2**(2*k + 1) * z**(4*k + 1) * 2**(2*k - 1)*C.factorial(2*k - 1))
+                 for k in xrange(1, n)]
 
-            p = [-sqrt(2/pi)*t for t in p] + [Order(1/z**n, x)]
-            q = [ sqrt(2/pi)*t for t in q] + [Order(1/z**n, x)]
+            p = [-sqrt(2/pi)*t for t in p] + [C.Order(1/z**n, x)]
+            q = [ sqrt(2/pi)*t for t in q] + [C.Order(1/z**n, x)]
 
-            return S.Half + (cos(z**2)*Add(*p) + sin(z**2)*Add(*q)).subs(x, sqrt(2/pi)*x)
+            return S.Half + (C.cos(z**2)*Add(*p) + C.sin(z**2)*Add(*q)).subs(x, sqrt(2/pi)*x)
 
         # All other points are not handled
         return super(fresnelc, self)._eval_aseries(n, args0, x, logx)
@@ -2371,15 +2294,14 @@ class _erfs(Function):
 
 
     def _eval_aseries(self, n, args0, x, logx):
-        from sympy import Order
         point = args0[0]
 
         # Expansion at oo
         if point is S.Infinity:
             z = self.args[0]
-            l = [ 1/sqrt(S.Pi) * factorial(2*k)*(-S(
-                4))**(-k)/factorial(k) * (1/z)**(2*k + 1) for k in range(0, n) ]
-            o = Order(1/z**(2*n + 1), x)
+            l = [ 1/sqrt(S.Pi) * C.factorial(2*k)*(-S(
+                4))**(-k)/C.factorial(k) * (1/z)**(2*k + 1) for k in xrange(0, n) ]
+            o = C.Order(1/z**(2*n + 1), x)
             # It is very inefficient to first add the order and then do the nseries
             return (Add(*l))._eval_nseries(x, n, logx) + o
 
@@ -2388,9 +2310,9 @@ class _erfs(Function):
         if t is S.Infinity:
             z = self.args[0]
             # TODO: is the series really correct?
-            l = [ 1/sqrt(S.Pi) * factorial(2*k)*(-S(
-                4))**(-k)/factorial(k) * (1/z)**(2*k + 1) for k in range(0, n) ]
-            o = Order(1/z**(2*n + 1), x)
+            l = [ 1/sqrt(S.Pi) * C.factorial(2*k)*(-S(
+                4))**(-k)/C.factorial(k) * (1/z)**(2*k + 1) for k in xrange(0, n) ]
+            o = C.Order(1/z**(2*n + 1), x)
             # It is very inefficient to first add the order and then do the nseries
             return (Add(*l))._eval_nseries(x, n, logx) + o
 
@@ -2405,7 +2327,7 @@ class _erfs(Function):
             raise ArgumentIndexError(self, argindex)
 
     def _eval_rewrite_as_intractable(self, z):
-        return (S.One - erf(z))*exp(z**2)
+        return (S.One - erf(z))*C.exp(z**2)
 
 
 class _eis(Function):
@@ -2416,13 +2338,12 @@ class _eis(Function):
 
 
     def _eval_aseries(self, n, args0, x, logx):
-        from sympy import Order
         if args0[0] != S.Infinity:
             return super(_erfs, self)._eval_aseries(n, args0, x, logx)
 
         z = self.args[0]
-        l = [ factorial(k) * (1/z)**(k + 1) for k in range(0, n) ]
-        o = Order(1/z**(n + 1), x)
+        l = [ C.factorial(k) * (1/z)**(k + 1) for k in xrange(0, n) ]
+        o = C.Order(1/z**(n + 1), x)
         # It is very inefficient to first add the order and then do the nseries
         return (Add(*l))._eval_nseries(x, n, logx) + o
 
@@ -2435,7 +2356,7 @@ class _eis(Function):
             raise ArgumentIndexError(self, argindex)
 
     def _eval_rewrite_as_intractable(self, z):
-        return exp(-z)*Ei(z)
+        return C.exp(-z)*Ei(z)
 
     def _eval_nseries(self, x, n, logx):
         x0 = self.args[0].limit(x, 0)

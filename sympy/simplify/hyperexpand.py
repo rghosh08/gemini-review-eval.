@@ -65,7 +65,7 @@ from sympy import SYMPY_DEBUG
 from sympy.core import (S, Dummy, symbols, sympify, Tuple, expand, I, pi, Mul,
     EulerGamma, oo, zoo, expand_func, Add, nan, Expr)
 from sympy.core.mod import Mod
-from sympy.core.compatibility import default_sort_key, range
+from sympy.core.compatibility import default_sort_key, xrange
 from sympy.utilities.iterables import sift
 from sympy.functions import (exp, sqrt, root, log, lowergamma, cos,
         besseli, gamma, uppergamma, expint, erf, sin, besselj, Ei, Ci, Si, Shi,
@@ -75,9 +75,7 @@ from sympy.functions.special.hyper import (hyper, HyperRep_atanh,
         HyperRep_power1, HyperRep_power2, HyperRep_log1, HyperRep_asin1,
         HyperRep_asin2, HyperRep_sqrts1, HyperRep_sqrts2, HyperRep_log2,
         HyperRep_cosasin, HyperRep_sinasin, meijerg)
-from sympy.simplify import simplify
-from sympy.functions.elementary.complexes import polarify, unpolarify
-from sympy.simplify.powsimp import powdenest
+from sympy.simplify import powdenest, simplify, polarify, unpolarify
 from sympy.polys import poly, Poly
 from sympy.series import residue
 
@@ -156,6 +154,8 @@ def add_formulae(formulae):
          Matrix([[(z - S.Half)/(1 - z), 1/(1 - z)/2], [0, 0]]))
 
     # Complete elliptic integrals K(z) and E(z), both a 2F1 function
+    #add((S.Half, S.Half), (S.One, ), 2*elliptic_k(z)/pi)
+    #add((-S.Half, S.Half), (S.One, ), 2*elliptic_e(z)/pi)
     addb([S.Half, S.Half], [S.One],
          Matrix([elliptic_k(z), elliptic_e(z)]),
          Matrix([[2/pi, 0]]),
@@ -404,7 +404,7 @@ def add_meijerg_formulae(formulae):
         if not _mod1((x - y).simplify()):
             swapped = True
             (y, z) = (z, y)
-        if _mod1((x - z).simplify()) or x - z > 0:
+        if _mod1((x - z).simplify()) or x > z:
             return None
         l = [y, x]
         if swapped:
@@ -438,7 +438,7 @@ def add_meijerg_formulae(formulae):
         if (_mod1((x - x1).simplify()) != 0 or
             _mod1((x - x2).simplify()) != 0 or
             _mod1((x - y).simplify()) != S(1)/2 or
-                x - x1 > 0 or x - x2 > 0):
+                x > x1 or x > x2):
             return
 
         return {a: x}, G_Function([x], [], [x - S(1)/2 + t for t in sig], [])
@@ -533,7 +533,6 @@ class Hyper_Function(Expr):
                     n1 = 1, n2 = 1,   n2 = 2
              r = 1, t1 = 0
                     m1 = 2:
-
         >>> Hyper_Function(ap, bq).build_invariants()
         (1, ((0, 1), (1/3, 1), (1/2, 2)), ((0, 2),))
         """
@@ -587,7 +586,7 @@ class Hyper_Function(Expr):
         """
         for a in self.ap:
             for b in self.bq:
-                if (a - b).is_integer and (a - b).is_negative is False:
+                if (a - b).is_integer and (a - b).is_negative == False:
                     return False
         for a in self.ap:
             if a == 0:
@@ -695,7 +694,7 @@ class Formula(object):
 
         n = poly.degree() - 1
         b = [closed_form]
-        for _ in range(n):
+        for _ in xrange(n):
             b.append(self.z*b[-1].diff(self.z))
 
         self.B = Matrix(b)
@@ -1030,16 +1029,19 @@ class UnShiftA(Operator):
         m = Poly(z*ai, _x)
         for a in ap:
             m *= Poly(_x + a, _x)
+        #print m
 
         A = Dummy('A')
         n = D = Poly(ai*A - ai, A)
         for b in bq:
             n *= (D + b - 1)
+        #print n
 
         b0 = -n.nth(0)
         if b0 == 0:
             raise ValueError('Cannot decrement upper index: '
                              'cancels with lower')
+        #print b0
 
         n = Poly(Poly(n.all_coeffs()[:-1], A).as_expr().subs(A, _x/ai + 1), _x)
 
@@ -1071,19 +1073,24 @@ class UnShiftB(Operator):
         m = Poly(_x*(bi - 1), _x)
         for b in bq:
             m *= Poly(_x + b - 1, _x)
+        #print m
 
         B = Dummy('B')
         D = Poly((bi - 1)*B - bi + 1, B)
         n = Poly(z, B)
         for a in ap:
             n *= (D + a)
+        #print n
 
         b0 = n.nth(0)
+        #print b0
         if b0 == 0:
             raise ValueError('Cannot increment index: cancels with upper')
+        #print b0
 
         n = Poly(Poly(n.all_coeffs()[:-1], B).as_expr().subs(
             B, _x/(bi - 1) + 1), _x)
+        #print n
 
         self._poly = Poly((m - n)/b0, _x)
 
@@ -1160,6 +1167,7 @@ class MeijerUnShiftA(Operator):
             m *= Poly(b - _x, _x)
         for b in bq:
             m *= Poly(_x - b, _x)
+        #print m
 
         A = Dummy('A')
         D = Poly(bi - A, A)
@@ -1168,12 +1176,16 @@ class MeijerUnShiftA(Operator):
             n *= (D + 1 - a)
         for a in ap:
             n *= (-D + a - 1)
+        #print n
 
         b0 = n.nth(0)
+        #print b0
         if b0 == 0:
             raise ValueError('Cannot decrement upper b index (cancels)')
+        #print b0
 
         n = Poly(Poly(n.all_coeffs()[:-1], A).as_expr().subs(A, bi - _x), _x)
+        #print n
 
         self._poly = Poly((m - n)/b0, _x)
 
@@ -1206,6 +1218,7 @@ class MeijerUnShiftB(Operator):
             m *= Poly(1 - a + _x, _x)
         for a in ap:
             m *= Poly(a - 1 - _x, _x)
+        #print m
 
         B = Dummy('B')
         D = Poly(B + ai - 1, B)
@@ -1214,13 +1227,17 @@ class MeijerUnShiftB(Operator):
             n *= (-D + b)
         for b in bq:
             n *= (D - b)
+        #print n
 
         b0 = n.nth(0)
+        #print b0
         if b0 == 0:
             raise ValueError('Cannot increment upper a index (cancels)')
+        #print b0
 
         n = Poly(Poly(n.all_coeffs()[:-1], B).as_expr().subs(
             B, 1 - ai + _x), _x)
+        #print n
 
         self._poly = Poly((m - n)/b0, _x)
 
@@ -1258,6 +1275,7 @@ class MeijerUnShiftC(Operator):
             m *= Poly(b - _x, _x)
         for b in bq:
             m *= Poly(_x - b, _x)
+        #print m
 
         C = Dummy('C')
         D = Poly(bi + C, C)
@@ -1266,12 +1284,16 @@ class MeijerUnShiftC(Operator):
             n *= (D + 1 - a)
         for a in ap:
             n *= (-D + a - 1)
+        #print n
 
         b0 = n.nth(0)
+        #print b0
         if b0 == 0:
             raise ValueError('Cannot decrement lower b index (cancels)')
+        #print b0
 
         n = Poly(Poly(n.all_coeffs()[:-1], C).as_expr().subs(C, _x - bi), _x)
+        #print n
 
         self._poly = Poly((m - n)/b0, _x)
 
@@ -1306,6 +1328,7 @@ class MeijerUnShiftD(Operator):
             m *= Poly(1 - a + _x, _x)
         for a in ap:
             m *= Poly(a - 1 - _x, _x)
+        #print m
 
         B = Dummy('B')  # - this is the shift operator `D_I`
         D = Poly(ai - 1 - B, B)
@@ -1314,13 +1337,17 @@ class MeijerUnShiftD(Operator):
             n *= (-D + b)
         for b in bq:
             n *= (D - b)
+        #print n
 
         b0 = n.nth(0)
+        #print b0
         if b0 == 0:
             raise ValueError('Cannot increment lower a index (cancels)')
+        #print b0
 
         n = Poly(Poly(n.all_coeffs()[:-1], B).as_expr().subs(
             B, ai - 1 - _x), _x)
+        #print n
 
         self._poly = Poly((m - n)/b0, _x)
 
@@ -1342,17 +1369,17 @@ class ReduceOrder(Operator):
         if bj.is_integer and bj <= 0 and bj + n - 1 >= 0:
             return None
 
-        expr = Operator.__new__(cls)
+        self = Operator.__new__(cls)
 
         p = S(1)
-        for k in range(n):
+        for k in xrange(n):
             p *= (_x + bj + k)/(bj + k)
 
-        expr._poly = Poly(p, _x)
-        expr._a = ai
-        expr._b = bj
+        self._poly = Poly(p, _x)
+        self._a = ai
+        self._b = bj
 
-        return expr
+        return self
 
     @classmethod
     def _meijer(cls, b, a, sign):
@@ -1364,21 +1391,21 @@ class ReduceOrder(Operator):
         if n.is_negative or not n.is_Integer:
             return None
 
-        expr = Operator.__new__(cls)
+        self = Operator.__new__(cls)
 
         p = S(1)
-        for k in range(n):
+        for k in xrange(n):
             p *= (sign*_x + a + k)
 
-        expr._poly = Poly(p, _x)
+        self._poly = Poly(p, _x)
         if sign == -1:
-            expr._a = b
-            expr._b = a
+            self._a = b
+            self._b = a
         else:
-            expr._b = Add(1, a - 1, evaluate=False)
-            expr._a = Add(1, b - 1, evaluate=False)
+            self._b = Add(1, a - 1, evaluate=False)
+            self._a = Add(1, b - 1, evaluate=False)
 
-        return expr
+        return self
 
     @classmethod
     def meijer_minus(cls, b, a):
@@ -1406,7 +1433,7 @@ def _reduce_order(ap, bq, gen, key):
     operators = []
     for a in ap:
         op = None
-        for i in range(len(bq)):
+        for i in xrange(len(bq)):
             op = gen(a, bq[i])
             if op is not None:
                 bq.pop(i)
@@ -1548,7 +1575,7 @@ def devise_plan(target, origin, z):
 
     def do_shifts(fro, to, inc, dec):
         ops = []
-        for i in range(len(fro)):
+        for i in xrange(len(fro)):
             if to[i] - fro[i] > 0:
                 sh = inc
                 ch = 1
@@ -1609,10 +1636,10 @@ def devise_plan(target, origin, z):
             namax = nal[-1]
             amax = al[-1]
 
-            if nbk[0] - namax <= 0 or bk[0] - amax <= 0:
+            if nbk[0] <= namax or bk[0] <= amax:
                 raise ValueError('Non-suitable parameters.')
 
-            if namax - amax > 0:
+            if namax > amax:
                 # we are going to shift down - first do the as, then the bs
                 ops += do_shifts_a(nal, nbk, al, aother, bother)
                 ops += do_shifts_b(al, nbk, bk, aother, bother)
@@ -1653,7 +1680,7 @@ def try_shifted_sum(func, z):
     nbq = [x - k for x in nbq]
 
     ops = []
-    for n in range(r - 1):
+    for n in xrange(r - 1):
         ops.append(ShiftA(n + 1))
     ops.reverse()
 
@@ -1666,7 +1693,7 @@ def try_shifted_sum(func, z):
     ops += [MultOperator(fac)]
 
     p = 0
-    for n in range(k):
+    for n in xrange(k):
         m = z**n/factorial(n)
         for a in nap:
             m *= rf(a, n)
@@ -1859,7 +1886,7 @@ def build_hypergeometric_formula(func):
         n = poly.degree()
         basis = []
         M = zeros(n)
-        for k in range(n):
+        for k in xrange(n):
             a = func.ap[0] + k
             basis += [hyper([a] + list(func.ap[1:]), func.bq, z)]
             if k < n - 1:
@@ -1868,7 +1895,7 @@ def build_hypergeometric_formula(func):
         B = Matrix(basis)
         C = Matrix([[1] + [0]*(n - 1)])
         derivs = [eye(n)]
-        for k in range(n):
+        for k in xrange(n):
             derivs.append(M*derivs[k])
         l = poly.all_coeffs()
         l.reverse()
@@ -1925,7 +1952,7 @@ def hyperexpand_special(ap, bq, z):
             b, a = a, b
         if z == -1 and simplify(a - b + c) == 1:
             # Kummer
-            if b.is_integer and b.is_negative:
+            if b.is_integer and b < 0:
                 return 2*cos(pi*b/2)*gamma(-b)*gamma(b - a + 1) \
                     /gamma(-b/2)/gamma(b/2 - a + 1)
             else:
@@ -1985,7 +2012,7 @@ def _hyperexpand(func, z, ops0=[], z0=Dummy('z0'), premult=1, prem=0,
     # First reduce order as much as possible.
     func, ops = reduce_order(func)
     if ops:
-        debug('  Reduced order to ', func)
+        debug('  Reduced order to', func)
     else:
         debug('  Could not reduce order.')
 
@@ -2002,7 +2029,7 @@ def _hyperexpand(func, z, ops0=[], z0=Dummy('z0'), premult=1, prem=0,
     res = try_shifted_sum(func, z0)
     if res is not None:
         func, nops, p = res
-        debug('  Recognised shifted sum, reduced order to ', func)
+        debug('  Recognised shifted sum, reduced order to', func)
         ops += nops
 
     # apply the plan for poly
@@ -2025,12 +2052,12 @@ def _hyperexpand(func, z, ops0=[], z0=Dummy('z0'), premult=1, prem=0,
         formula = try_lerchphi(func)
 
     if formula is None:
-        debug('  Could not find an origin. ',
+        debug('  Could not find an origin.',
               'Will return answer in terms of '
               'simpler hypergeometric functions.')
         formula = build_hypergeometric_formula(func)
 
-    debug('  Found an origin: ', formula.closed_form, ' ', formula.func)
+    debug('  Found an origin:', formula.closed_form, formula.func)
 
     # We need to find the operators that convert formula into func.
     ops += devise_plan(func, formula.func, z0)
@@ -2188,21 +2215,21 @@ def _meijergexpand(func, z0, allow_hyper=False, rewrite='default'):
         rewrite = None
 
     func0 = func
-    debug('Try to expand Meijer G function corresponding to ', func)
+    debug('Try to expand meijer G function corresponding to', func)
 
     # We will play games with analytic continuation - rather use a fresh symbol
     z = Dummy('z')
 
     func, ops = reduce_order_meijer(func)
     if ops:
-        debug('  Reduced order to ', func)
+        debug('  Reduced order to', func)
     else:
         debug('  Could not reduce order.')
 
     # Try to find a direct formula
     f = _meijercollection.lookup_origin(func)
     if f is not None:
-        debug('  Found a Meijer G formula: ', f.func)
+        debug('  Found a Meijer G formula:', f.func)
         ops += devise_plan_meijer(f.func, func, z)
 
         # Now carry out the plan.
@@ -2214,7 +2241,7 @@ def _meijergexpand(func, z0, allow_hyper=False, rewrite='default'):
         r = r[0].subs(z, z0)
         return powdenest(r, polar=True)
 
-    debug("  Could not find a direct formula. Trying Slater's theorem.")
+    debug("  Could not find a direct formula. Trying slater's theorem.")
 
     # TODO the following would be possible:
     # *) Paired Index Theorems
@@ -2409,7 +2436,7 @@ def _meijergexpand(func, z0, allow_hyper=False, rewrite='default'):
     #      is known to diverge.
     r = Piecewise((slater1, cond1), (slater2, cond2), (func0(z0), True))
     if r.has(hyper) and not allow_hyper:
-        debug('  Could express using hypergeometric functions, '
+        debug('  Could express using hypergeometric functions, ' +
               'but not allowed.')
     if not r.has(hyper) or allow_hyper:
         return r

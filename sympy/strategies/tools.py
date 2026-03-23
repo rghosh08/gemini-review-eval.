@@ -7,8 +7,8 @@ from .traverse import top_down
 def subs(d, **kwargs):
     """ Full simultaneous exact substitution
 
-    Examples
-    ========
+    Example
+    =======
 
     >>> from sympy.strategies.tools import subs
     >>> from sympy import Basic

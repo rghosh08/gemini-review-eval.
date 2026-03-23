@@ -5,133 +5,58 @@ set -e
 # Echo each command
 set -x
 
-if [[ "${TEST_SETUP}" == "true" ]]; then
-    python bin/test_setup.py
-fi
-
 if [[ "${TEST_SPHINX}" == "true" ]]; then
-    echo "Testing SPHINX"
     cd doc
     make html-errors
+    make clean
     make man
     make latex
     cd _build/latex
     export LATEXOPTIONS="-interaction=nonstopmode"
     make all
-fi
-
-if [[ "${TEST_SAGE}" == "true" ]]; then
-    echo "Testing SAGE"
+elif [[ "${TEST_SAGE}" == "true" ]]; then
     sage -v
     sage -python bin/test sympy/external/tests/test_sage.py
-    ./bin/test -k tensorflow
-fi
+else
+    # We change directories to make sure that we test the installed version of
+    # sympy.
+    mkdir empty
+    cd empty
 
-if [[ "${TEST_SYMENGINE}" == "true" ]]; then
-    echo "Testing SYMENGINE"
-    export USE_SYMENGINE=1
-fi
-
-# We change directories to make sure that we test the installed version of
-# sympy.
-mkdir empty
-cd empty
-
-if [[ "${TEST_ASCII}" == "true" ]]; then
-    export OLD_LANG=$LANG
-    export LANG=c
-    cat <<EOF | python
-print('Testing ASCII')
-import sympy
-sympy.test('print')
-EOF
-    cd ..
-    bin/doctest
-    export LANG=$OLD_LANG
-fi
-
-if [[ "${TEST_DOCTESTS}" == "true" ]]; then
-    cat << EOF | python
-print('Testing DOCTESTS')
+    if [[ "${TEST_DOCTESTS}" == "true" ]]; then
+        cat << EOF | python
 import sympy
 if not sympy.doctest():
     raise Exception('Tests failed')
 EOF
-    cd ..
-    bin/doctest doc/
-fi
-
-if [[ "${TEST_SLOW}" == "true" ]]; then
-    cat << EOF | python
-print('Testing SLOW')
+        cd ..
+        bin/doctest doc/
+    elif [[ "${TEST_SLOW}" == "true" ]]; then
+        cat << EOF | python
 import sympy
-if not sympy.test(split='${SPLIT}', slow=True):
+if not sympy.test(split='${SPLIT}', slow=True, timeout=180):
     # Travis times out if no activity is seen for 10 minutes. It also times
     # out if the whole tests run for more than 50 minutes.
     raise Exception('Tests failed')
 EOF
-fi
-
-if [[ "${TEST_THEANO}" == "true" ]]; then
-    cat << EOF | python
-print('Testing THEANO')
+    elif [[ "${TEST_THEANO}" == "true" ]]; then
+        cat << EOF | python
 import sympy
 if not sympy.test('*theano*'):
     raise Exception('Tests failed')
 EOF
-fi
-
-if [[ "${TEST_GMPY}" == "true" ]]; then
-    cat << EOF | python
-print('Testing GMPY')
+    elif [[ "${TEST_GMPY}" == "true" ]] && [[ "${TEST_MATPLOTLIB}" == "true" ]]; then
+        cat << EOF | python
 import sympy
-if not (sympy.test('sympy/polys/') and sympy.doctest('sympy/polys/')):
+if not (sympy.test('sympy/polys/', 'sympy/plotting') and
+        sympy.doctest('sympy/polys/', 'sympy/plotting')):
     raise Exception('Tests failed')
 EOF
-fi
-
-if [[ "${TEST_MATPLOTLIB}" == "true" ]]; then
-    cat << EOF | python
-print('Testing MATPLOTLIB')
-# Set matplotlib so that it works correctly in headless Travis. We have to do
-# this here because it doesn't work after the sympy plotting module is
-# imported.
-import matplotlib
-matplotlib.use("Agg")
-import sympy
-# Unfortunately, we have to use subprocess=False so that the above will be
-# applied, so no hash randomization here.
-if not (sympy.test('sympy/plotting', subprocess=False) and
-    sympy.doctest('sympy/plotting', subprocess=False)):
-    raise Exception('Tests failed')
-EOF
-fi
-
-if [[ "${TEST_AUTOWRAP}" == "true" ]]; then
-    cat << EOF | python
-print('Testing AUTOWRAP')
-import sympy
-if not sympy.test('sympy/external/tests/test_autowrap.py'):
-    raise Exception('Tests failed')
-EOF
-fi
-
-if [[ "${TEST_SYMPY}" == "true" ]]; then
-    cat << EOF | python
-print('Testing SYMPY, split ${SPLIT}')
+    else
+        cat << EOF | python
 import sympy
 if not sympy.test(split='${SPLIT}'):
-   raise Exception('Tests failed')
-EOF
-fi
-
-
-if [[ "${TEST_SYMENGINE}" == "true" ]]; then
-    cat << EOF | python
-print('Testing SymEngine')
-import sympy
-if not sympy.test('sympy/physics/mechanics'):
     raise Exception('Tests failed')
 EOF
+        fi
 fi
-

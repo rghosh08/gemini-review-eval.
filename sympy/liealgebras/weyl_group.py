@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 
 from sympy.core import Basic, Rational
-from sympy.core.compatibility import range
 from sympy.core.numbers import igcd
 from .cartan_type import CartanType
-from mpmath import fac
+from sympy.mpmath import fac
+from operator import itemgetter
+from itertools import groupby
 from sympy.matrices import Matrix, eye
 
 class WeylGroup(Basic):
@@ -30,9 +31,8 @@ class WeylGroup(Basic):
         different generating reflections.  This function returns them as
         a list.
 
-        Examples
-        ========
-
+        Example
+        =======
         >>> from sympy.liealgebras.weyl_group import WeylGroup
         >>> c = WeylGroup("F4")
         >>> c.generators()
@@ -52,9 +52,8 @@ class WeylGroup(Basic):
         the rank of the Lie algebra.  For types F and G,
         the order is fixed.
 
-        Examples
-        ========
-
+        Example
+        =======
         >>> from sympy.liealgebras.weyl_group import WeylGroup
         >>> c = WeylGroup("D4")
         >>> c.group_order()
@@ -125,9 +124,8 @@ class WeylGroup(Basic):
         the specified element, and then finding what power of the matrix is the
         identity.  It then returns this power.
 
-        Examples
+        Example
         ========
-
         >>> from sympy.liealgebras.weyl_group import WeylGroup
         >>> b = WeylGroup("B4")
         >>> b.element_order('r1*r4*r2')
@@ -226,9 +224,8 @@ class WeylGroup(Basic):
         This method uses the standard representation for all the generating
         reflections.
 
-        Examples
-        ========
-
+        Example
+        =======
         >>> from sympy.liealgebras.weyl_group import WeylGroup
         >>> f = WeylGroup("F4")
         >>> f.matrix_form('r2*r3')
@@ -377,9 +374,8 @@ class WeylGroup(Basic):
         m(i, j) is 3.  If there are two edges, the order m(i, j) is 4, and if there
         are three edges, the order m(i, j) is 6.
 
-        Examples
+        Example
         ========
-
         >>> from sympy.liealgebras.weyl_group import WeylGroup
         >>> c = WeylGroup("B3")
         >>> print(c.coxeter_diagram())

@@ -1,13 +1,12 @@
 from sympy import (
-    Add, Mul, S, Symbol, cos, cot, pi, I, sin, sqrt, tan, root,
+    Add, Mul, S, Symbol, cos, cot, csc, pi, I, sec, sin, sqrt, tan, root,
     powsimp, symbols, sinh, cosh, tanh, coth, Dummy)
 from sympy.simplify.fu import (
     L, TR1, TR10, TR10i, TR11, TR12, TR12i, TR13, TR14, TR15, TR16,
     TR111, TR2, TR2i, TR3, TR5, TR6, TR7, TR8, TR9, TRmorrie, _TR56 as T,
     hyper_as_trig, csc, fu, process_common_addends, sec, trig_split,
     as_f_sign_1)
-from sympy.utilities.randtest import verify_numerically
-from sympy.core.compatibility import range
+from sympy.utilities.randtest import test_numerically
 from sympy.abc import a, b, c, x, y, z
 
 
@@ -65,7 +64,7 @@ def test_TR3():
     for f in (cos, sin, tan, cot, csc, sec):
         i = f(3*pi/7)
         j = TR3(i)
-        assert verify_numerically(i, j) and i.func != j.func
+        assert test_numerically(i, j) and i.func != j.func
 
 
 def test__TR56():
@@ -131,7 +130,7 @@ def test_TR9():
             ex = Add(*[Mul(*ai) for ai in args])
             t = TR9(ex)
             assert not (a[0].func == a[1].func and (
-                not verify_numerically(ex, t.expand(trig=True)) or t.is_Add)
+                not test_numerically(ex, t.expand(trig=True)) or t.is_Add)
                 or a[1].func != a[0].func and ex != t)
 
 

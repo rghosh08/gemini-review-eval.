@@ -1,7 +1,8 @@
-from sympy.core import S, symbols
+from sympy.core import Lambda, S, symbols
+from sympy.functions import adjoint, conjugate, transpose
 from sympy.matrices import eye, Matrix, ShapeError
 from sympy.matrices.expressions import (
-    Identity, MatrixExpr, MatrixSymbol, Determinant,
+    Adjoint, Identity, FunctionMatrix, MatrixExpr, MatrixSymbol, Determinant,
     det, ZeroMatrix, Transpose
 )
 from sympy.utilities.pytest import raises

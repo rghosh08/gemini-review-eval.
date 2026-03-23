@@ -1,5 +1,6 @@
 from sympy import sin, cos, symbols, pi, ImmutableMatrix as Matrix
-from sympy.physics.vector import ReferenceFrame, Vector, dynamicsymbols
+from sympy.physics.vector import (ReferenceFrame, Vector, Dyadic, \
+     dynamicsymbols)
 
 
 Vector.simp = True

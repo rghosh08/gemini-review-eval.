@@ -1,4 +1,6 @@
-from sympy import sin, cos, exp, cot, I, symbols
+from sympy import (sin, cos, exp, cot, sqrt, S, I, E, pi, symbols, Function,
+    Matrix, Eq, RootSum, Lambda)
+from sympy.integrals import integrate
 
 x, y, z, n = symbols('x,y,z,n')
 

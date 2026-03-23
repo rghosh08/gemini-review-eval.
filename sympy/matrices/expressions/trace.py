@@ -1,7 +1,6 @@
 from __future__ import print_function, division
 
-from sympy import Basic, Expr, sympify
-from sympy.matrices.matrices import MatrixBase
+from sympy import Basic, Expr
 from .matexpr import ShapeError
 
 
@@ -21,8 +20,6 @@ class Trace(Expr):
     is_Trace = True
 
     def __new__(cls, mat):
-        mat = sympify(mat)
-
         if not mat.is_Matrix:
             raise TypeError("input to Trace, %s, is not a matrix" % str(mat))
 
@@ -39,19 +36,14 @@ class Trace(Expr):
         return self.args[0]
 
     def doit(self, **kwargs):
-        if kwargs.get('deep', True):
-            arg = self.arg.doit(**kwargs)
-            try:
-                return arg._eval_trace()
-            except (AttributeError, NotImplementedError):
-                return Trace(arg)
+        if kwargs.get('deep', False):
+            arg = self.arg.doit()
         else:
-            # _eval_trace would go too deep here
-            if isinstance(self.arg, MatrixBase):
-                return trace(self.arg)
-            else:
-                return Trace(self.arg)
-
+            arg = self.arg
+        try:
+            return arg._eval_trace()
+        except (AttributeError, NotImplementedError):
+            return Trace(arg)
 
     def _eval_rewrite_as_Sum(self):
         from sympy import Sum, Dummy

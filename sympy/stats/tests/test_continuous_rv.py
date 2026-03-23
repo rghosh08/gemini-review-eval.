@@ -1,18 +1,18 @@
-from __future__ import division
 from sympy.stats import (P, E, where, density, variance, covariance, skewness,
                          given, pspace, cdf, ContinuousRV, sample,
                          Arcsin, Benini, Beta, BetaPrime, Cauchy,
                          Chi, ChiSquared,
                          ChiNoncentral, Dagum, Erlang, Exponential,
                          FDistribution, FisherZ, Frechet, Gamma, GammaInverse,
-                         Gompertz, Kumaraswamy, Laplace, Logistic,
+                         Kumaraswamy, Laplace, Logistic,
                          LogNormal, Maxwell, Nakagami, Normal, Pareto,
-                         QuadraticU, RaisedCosine, Rayleigh, ShiftedGompertz,
-                         StudentT, Triangular, Uniform, UniformSum,
-                         VonMises, Weibull, WignerSemicircle, correlation,
-                         moment, cmoment, smoment)
+                         QuadraticU, RaisedCosine, Rayleigh, StudentT,
+                         Triangular, Uniform, UniformSum, VonMises, Weibull,
+                         WignerSemicircle, correlation, moment, cmoment,
+                         smoment)
 
-from sympy import (Symbol, Abs, exp, S, N, pi, simplify, Interval, erf, erfc,
+from sympy import (Symbol, Dummy, Abs, exp, S, N, pi, simplify, Interval, erf,
+                   Eq, log, lowergamma, Sum, symbols, sqrt, And, gamma, beta,
                    Eq, log, lowergamma, Sum, symbols, sqrt, And, gamma, beta,
                    Piecewise, Integral, sin, cos, besseli, factorial, binomial,
                    floor, expand_func)
@@ -23,7 +23,7 @@ from sympy.stats.rv import ProductPSpace
 
 from sympy.utilities.pytest import raises, XFAIL, slow
 
-from sympy.core.compatibility import range
+from sympy.core.compatibility import xrange
 
 oo = S.Infinity
 
@@ -31,8 +31,8 @@ x, y, z = map(Symbol, 'xyz')
 
 
 def test_single_normal():
-    mu = Symbol('mu', real=True, finite=True)
-    sigma = Symbol('sigma', real=True, positive=True, finite=True)
+    mu = Symbol('mu', real=True, bounded=True)
+    sigma = Symbol('sigma', real=True, positive=True, bounded=True)
     X = Normal('x', 0, 1)
     Y = X*sigma + mu
 
@@ -41,7 +41,7 @@ def test_single_normal():
     pdf = density(Y)
     x = Symbol('x')
     assert (pdf(x) ==
-            2**S.Half*exp(-(mu - x)**2/(2*sigma**2))/(2*pi**S.Half*sigma))
+            2**S.Half*exp(-(x - mu)**2/(2*sigma**2))/(2*pi**S.Half*sigma))
 
     assert P(X**2 < 1) == erf(2**S.Half/2)
 
@@ -73,7 +73,6 @@ def test_ContinuousDomain():
     assert Y.pspace.domain.set == Interval(0, oo)
 
 
-@slow
 def test_multiple_normal():
     X, Y = Normal('x', 0, 1), Normal('y', 0, 1)
 
@@ -98,13 +97,13 @@ def test_multiple_normal():
 
 @slow
 def test_symbolic():
-    mu1, mu2 = symbols('mu1 mu2', real=True, finite=True)
-    s1, s2 = symbols('sigma1 sigma2', real=True, finite=True, positive=True)
-    rate = Symbol('lambda', real=True, positive=True, finite=True)
+    mu1, mu2 = symbols('mu1 mu2', real=True, bounded=True)
+    s1, s2 = symbols('sigma1 sigma2', real=True, bounded=True, positive=True)
+    rate = Symbol('lambda', real=True, positive=True, bounded=True)
     X = Normal('x', mu1, s1)
     Y = Normal('y', mu2, s2)
     Z = Exponential('z', rate)
-    a, b, c = symbols('a b c', real=True, finite=True)
+    a, b, c = symbols('a b c', real=True, bounded=True)
 
     assert E(X) == mu1
     assert E(X + Y) == mu1 + mu2
@@ -251,7 +250,7 @@ def test_erlang():
     assert density(X)(x) == x**(k - 1)*l**k*exp(-x*l)/gamma(k)
 
 def test_exponential():
-    rate = Symbol('lambda', positive=True, real=True, finite=True)
+    rate = Symbol('lambda', positive=True, real=True, bounded=True)
     X = Exponential('x', rate)
 
     assert E(X) == 1/rate
@@ -303,7 +302,7 @@ def test_gamma():
     # assert simplify(variance(X)) == k*theta**2  # handled numerically below
     assert E(X) == moment(X, 1)
 
-    k, theta = symbols('k theta', real=True, finite=True, positive=True)
+    k, theta = symbols('k theta', real=True, bounded=True, positive=True)
     X = Gamma('x', k, theta)
     assert simplify(E(X)) == k*theta
     # can't get things to simplify on this one so we use subs
@@ -317,13 +316,6 @@ def test_gamma_inverse():
 
     X = GammaInverse("x", a, b)
     assert density(X)(x) == x**(-a - 1)*b**a*exp(-b/x)/gamma(a)
-
-def test_gompertz():
-    b = Symbol("b", positive=True)
-    eta = Symbol("eta", positive=True)
-
-    X = Gompertz("x", b, eta)
-    assert density(X)(x) == b*eta*exp(eta)*exp(b*x)*exp(-eta*exp(b*x))
 
 def test_kumaraswamy():
     a = Symbol("a", positive=True)
@@ -347,8 +339,8 @@ def test_logistic():
     assert density(X)(x) == exp((-x + mu)/s)/(s*(exp((-x + mu)/s) + 1)**2)
 
 def test_lognormal():
-    mean = Symbol('mu', real=True, finite=True)
-    std = Symbol('sigma', positive=True, real=True, finite=True)
+    mean = Symbol('mu', real=True, bounded=True)
+    std = Symbol('sigma', positive=True, real=True, bounded=True)
     X = LogNormal('x', mean, std)
     # The sympy integrator can't do this too well
     #assert E(X) == exp(mean+std**2/2)
@@ -397,7 +389,7 @@ def test_nakagami():
 
 
 def test_pareto():
-    xm, beta = symbols('xm beta', positive=True, finite=True)
+    xm, beta = symbols('xm beta', positive=True, bounded=True)
     alpha = beta + 5
     X = Pareto('x', xm, alpha)
 
@@ -437,11 +429,6 @@ def test_rayleigh():
     assert E(X) == sqrt(2)*sqrt(pi)*sigma/2
     assert variance(X) == -pi*sigma**2/2 + 2*sigma**2
 
-def test_shiftedgompertz():
-    b = Symbol("b", positive=True)
-    eta = Symbol("eta", positive=True)
-    X = ShiftedGompertz("x", b, eta)
-    assert density(X)(x) == b*(eta*(1 - exp(-b*x)) + 1)*exp(-b*x)*exp(-eta*exp(-b*x))
 
 def test_studentt():
     nu = Symbol("nu", positive=True)
@@ -473,8 +460,8 @@ def test_quadratic_u():
                           And(x <= b, a <= x)), (0, True)))
 
 def test_uniform():
-    l = Symbol('l', real=True, finite=True)
-    w = Symbol('w', positive=True, finite=True)
+    l = Symbol('l', real=True, bounded=True)
+    w = Symbol('w', positive=True, bounded=True)
     X = Uniform('x', l, l + w)
 
     assert simplify(E(X)) == l + w/2
@@ -496,8 +483,8 @@ def test_uniform_P():
     I decided to regress on this class for general cleanliness (and I suspect
     speed) of the algorithm.
     """
-    l = Symbol('l', real=True, finite=True)
-    w = Symbol('w', positive=True, finite=True)
+    l = Symbol('l', real=True, bounded=True)
+    w = Symbol('w', positive=True, bounded=True)
     X = Uniform('x', l, l + w)
     assert P(X < l) == 0 and P(X > l + w) == 0
 
@@ -562,23 +549,22 @@ def test_prefab_sampling():
     variables = [N, L, E, P, W, U, B, G]
     niter = 10
     for var in variables:
-        for i in range(niter):
+        for i in xrange(niter):
             assert sample(var) in var.pspace.domain.set
 
 
 def test_input_value_assertions():
     a, b = symbols('a b')
     p, q = symbols('p q', positive=True)
-    m, n = symbols('m n', positive=False, real=True)
 
     raises(ValueError, lambda: Normal('x', 3, 0))
-    raises(ValueError, lambda: Normal('x', m, n))
+    raises(ValueError, lambda: Normal('x', a, b))
     Normal('X', a, p)  # No error raised
-    raises(ValueError, lambda: Exponential('x', m))
+    raises(ValueError, lambda: Exponential('x', a))
     Exponential('Ex', p)  # No error raised
     for fn in [Pareto, Weibull, Beta, Gamma]:
-        raises(ValueError, lambda: fn('x', m, p))
-        raises(ValueError, lambda: fn('x', p, n))
+        raises(ValueError, lambda: fn('x', a, p))
+        raises(ValueError, lambda: fn('x', p, a))
         fn('x', p, q)  # No error raised
 
 
@@ -613,7 +599,7 @@ def test_density_unevaluated():
 def test_NormalDistribution():
     nd = NormalDistribution(0, 1)
     x = Symbol('x')
-    assert nd.cdf(x) == (1 - erfc(sqrt(2)*x/2))/2 + S.One/2
+    assert nd.cdf(x) == erf(sqrt(2)*x/2)/2 + S.One/2
     assert isinstance(nd.sample(), float) or nd.sample().is_Number
     assert nd.expectation(1, x) == 1
     assert nd.expectation(x, x) == 0
@@ -646,10 +632,3 @@ def test_difficult_univariate():
     assert density(x**3)
     assert density(exp(x**2))
     assert density(log(x))
-
-
-def test_issue_10003():
-    X = Exponential('x', 3)
-    G = Gamma('g', 1, 2)
-    assert P(X < -1) == S.Zero
-    assert P(G < -1) == S.Zero

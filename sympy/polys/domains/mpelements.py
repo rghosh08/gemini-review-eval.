@@ -1,14 +1,14 @@
-"""Real and complex elements. """
+"""Real and complex elements with built-in truncation. """
 
 from __future__ import print_function, division
 
 from sympy.polys.domains.domainelement import DomainElement
 
-from mpmath.ctx_mp_python import PythonMPContext, _mpf, _mpc, _constant
-from mpmath.libmp import (MPZ_ONE, fzero, fone, finf, fninf, fnan,
+from sympy.mpmath.ctx_mp_python import PythonMPContext, _mpf, _mpc, _constant
+from sympy.mpmath.libmp import (MPZ_ONE, fzero, fone, finf, fninf, fnan,
     round_nearest, mpf_mul, mpf_abs, mpf_lt, mpc_abs, repr_dps, int_types,
     from_int, from_float, from_str, to_rational)
-from mpmath.rational import mpq
+from sympy.mpmath.rational import mpq
 
 from sympy.utilities import public
 
@@ -19,7 +19,13 @@ class RealElement(_mpf, DomainElement):
     __slots__ = ['__mpf__']
 
     def _set_mpf(self, val):
-        self.__mpf__ = val
+        prec, rounding = self.context._prec_rounding
+        tol = self.context.tol
+
+        if mpf_lt(mpf_abs(val, prec, rounding), tol):
+            self.__mpf__ = fzero
+        else:
+            self.__mpf__ = val
 
     _mpf_ = property(lambda self: self.__mpf__, _set_mpf)
 
@@ -33,7 +39,20 @@ class ComplexElement(_mpc, DomainElement):
     __slots__ = ['__mpc__']
 
     def _set_mpc(self, val):
-        self.__mpc__ = val
+        prec, rounding = self.context._prec_rounding
+        tol = self.context.tol
+
+        # norm = mpc_abs(val, prec, rounding)
+        # tol = mpf_max(tol, mpf_mul(norm, tol))
+
+        re, im = val
+
+        if mpf_lt(mpf_abs(re, prec, rounding), tol):
+            re = fzero
+        if mpf_lt(mpf_abs(im, prec, rounding), tol):
+            im = fzero
+
+        self.__mpc__ = (re, im)
 
     _mpc_ = property(lambda self: self.__mpc__, _set_mpc)
 

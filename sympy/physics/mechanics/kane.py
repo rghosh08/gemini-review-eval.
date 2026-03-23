@@ -1,20 +1,21 @@
 from __future__ import print_function, division
 
-from sympy.core.backend import zeros, Matrix, diff, eye
-from sympy import solve_linear_system_LU
-from sympy.core.compatibility import range
+__all__ = ['KanesMethod']
+
+from sympy import zeros, Matrix, diff, solve_linear_system_LU, eye
 from sympy.utilities import default_sort_key
 from sympy.physics.vector import (ReferenceFrame, dynamicsymbols,
-                                  partial_velocity)
+        partial_velocity)
 from sympy.physics.mechanics.particle import Particle
 from sympy.physics.mechanics.rigidbody import RigidBody
 from sympy.physics.mechanics.functions import (msubs, find_dynamicsymbols,
-                                               _f_list_parser)
+        _f_list_parser)
 from sympy.physics.mechanics.linearize import Linearizer
 from sympy.utilities.exceptions import SymPyDeprecationWarning
+import warnings
 from sympy.utilities.iterables import iterable
 
-__all__ = ['KanesMethod']
+warnings.simplefilter("always", SymPyDeprecationWarning)
 
 
 class KanesMethod(object):
@@ -29,13 +30,6 @@ class KanesMethod(object):
     Attributes
     ==========
 
-    q, u : Matrix
-        Matrices of the generalized coordinates and speeds
-    bodylist : iterable
-        Iterable of Point and RigidBody objects in the system.
-    forcelist : iterable
-        Iterable of (Point, vector) or (ReferenceFrame, vector) tuples
-        describing the forces on the system.
     auxiliary : Matrix
         If applicable, the set of auxiliary Kane's
         equations used to solve for non-contributing
@@ -79,10 +73,10 @@ class KanesMethod(object):
     assigned to it.
     Finally, a list of all bodies and particles needs to be created.
 
-        >>> kd = [qd - u]
-        >>> FL = [(P, (-k * q - c * u) * N.x)]
-        >>> pa = Particle('pa', P, m)
-        >>> BL = [pa]
+    >>> kd = [qd - u]
+    >>> FL = [(P, (-k * q - c * u) * N.x)]
+    >>> pa = Particle('pa', P, m)
+    >>> BL = [pa]
 
     Finally we can generate the equations of motion.
     First we create the KanesMethod object and supply an inertial frame,
@@ -98,7 +92,7 @@ class KanesMethod(object):
     generalized speeds, and forcing is a vector representing "forcing" terms.
 
         >>> KM = KanesMethod(N, q_ind=[q], u_ind=[u], kd_eqs=kd)
-        >>> (fr, frstar) = KM.kanes_equations(BL, FL)
+        >>> (fr, frstar) = KM.kanes_equations(FL, BL)
         >>> MM = KM.mass_matrix
         >>> forcing = KM.forcing
         >>> rhs = MM.inv() * forcing
@@ -129,14 +123,11 @@ class KanesMethod(object):
         self._fr = None
         self._frstar = None
 
-        self._forcelist = None
-        self._bodylist = None
-
         self._initialize_vectors(q_ind, q_dependent, u_ind, u_dependent,
                 u_auxiliary)
-        self._initialize_kindiffeq_matrices(kd_eqs)
         self._initialize_constraint_matrices(configuration_constraints,
                 velocity_constraints, acceleration_constraints)
+        self._initialize_kindiffeq_matrices(kd_eqs)
 
     def _initialize_vectors(self, q_ind, q_dep, u_ind, u_dep, u_aux):
         """Initialize the coordinate and speed vectors."""
@@ -152,7 +143,7 @@ class KanesMethod(object):
         q_ind = Matrix(q_ind)
         self._qdep = q_dep
         self._q = Matrix([q_ind, q_dep])
-        self._qdot = self.q.diff(dynamicsymbols._t)
+        self._qdot = self._q.diff(dynamicsymbols._t)
 
         # Initialize generalized speeds
         u_dep = none_handler(u_dep)
@@ -163,14 +154,14 @@ class KanesMethod(object):
         u_ind = Matrix(u_ind)
         self._udep = u_dep
         self._u = Matrix([u_ind, u_dep])
-        self._udot = self.u.diff(dynamicsymbols._t)
+        self._udot = self._u.diff(dynamicsymbols._t)
         self._uaux = none_handler(u_aux)
 
     def _initialize_constraint_matrices(self, config, vel, acc):
         """Initializes constraint matrices."""
 
         # Define vector dimensions
-        o = len(self.u)
+        o = len(self._u)
         m = len(self._udep)
         p = o - m
         none_handler = lambda x: Matrix(x) if x else Matrix()
@@ -192,28 +183,18 @@ class KanesMethod(object):
             raise ValueError('There must be an equal number of dependent '
                              'speeds and acceleration constraints.')
         if vel:
-            u_zero = dict((i, 0) for i in self.u)
+            u_zero = dict((i, 0) for i in self._u)
             udot_zero = dict((i, 0) for i in self._udot)
 
-            # When calling kanes_equations, another class instance will be
-            # created if auxiliary u's are present. In this case, the
-            # computation of kinetic differential equation matrices will be
-            # skipped as this was computed during the original KanesMethod
-            # object, and the qd_u_map will not be available.
-            if self._qdot_u_map is not None:
-                vel = msubs(vel, self._qdot_u_map)
-
-            self._f_nh = msubs(vel, u_zero)
-            self._k_nh = (vel - self._f_nh).jacobian(self.u)
+            self._f_nh = vel.subs(u_zero)
+            self._k_nh = (vel - self._f_nh).jacobian(self._u)
             # If no acceleration constraints given, calculate them.
             if not acc:
-                self._f_dnh = (self._k_nh.diff(dynamicsymbols._t) * self.u +
+                self._f_dnh = (self._k_nh.diff(dynamicsymbols._t) * self._u +
                                self._f_nh.diff(dynamicsymbols._t))
                 self._k_dnh = self._k_nh
             else:
-                if self._qdot_u_map is not None:
-                    acc = msubs(acc, self._qdot_u_map)
-                self._f_dnh = msubs(acc, udot_zero)
+                self._f_dnh = acc.subs(udot_zero)
                 self._k_dnh = (acc - self._f_dnh).jacobian(self._udot)
 
             # Form of non-holonomic constraints is B*u + C = 0.
@@ -234,21 +215,21 @@ class KanesMethod(object):
         """Initialize the kinematic differential equation matrices."""
 
         if kdeqs:
-            if len(self.q) != len(kdeqs):
+            if len(self._q) != len(kdeqs):
                 raise ValueError('There must be an equal number of kinematic '
                                  'differential equations and coordinates.')
             kdeqs = Matrix(kdeqs)
 
-            u = self.u
+            u = self._u
             qdot = self._qdot
             # Dictionaries setting things to zero
             u_zero = dict((i, 0) for i in u)
             uaux_zero = dict((i, 0) for i in self._uaux)
             qdot_zero = dict((i, 0) for i in qdot)
 
-            f_k = msubs(kdeqs, u_zero, qdot_zero)
-            k_ku = (msubs(kdeqs, qdot_zero) - f_k).jacobian(u)
-            k_kqdot = (msubs(kdeqs, u_zero) - f_k).jacobian(qdot)
+            f_k = kdeqs.subs(u_zero).subs(qdot_zero)
+            k_ku = (kdeqs.subs(qdot_zero) - f_k).jacobian(u)
+            k_kqdot = (kdeqs.subs(u_zero) - f_k).jacobian(qdot)
 
             f_k = k_kqdot.LUsolve(f_k)
             k_ku = k_kqdot.LUsolve(k_ku)
@@ -257,8 +238,8 @@ class KanesMethod(object):
             self._qdot_u_map = solve_linear_system_LU(
                     Matrix([k_kqdot.T, -(k_ku * u + f_k).T]).T, qdot)
 
-            self._f_k = msubs(f_k, uaux_zero)
-            self._k_ku = msubs(k_ku, uaux_zero)
+            self._f_k = f_k.subs(uaux_zero)
+            self._k_ku = k_ku.subs(uaux_zero)
             self._k_kqdot = k_kqdot
         else:
             self._qdot_u_map = None
@@ -268,20 +249,20 @@ class KanesMethod(object):
 
     def _form_fr(self, fl):
         """Form the generalized active force."""
-        if fl != None and (len(fl) == 0 or not iterable(fl)):
-            raise ValueError('Force pairs must be supplied in an '
-                'non-empty iterable or None.')
+
+        if not iterable(fl):
+            raise TypeError('Force pairs must be supplied in an iterable.')
 
         N = self._inertial
         # pull out relevant velocities for constructing partial velocities
         vel_list, f_list = _f_list_parser(fl, N)
-        vel_list = [msubs(i, self._qdot_u_map) for i in vel_list]
+        vel_list = [i.subs(self._qdot_u_map) for i in vel_list]
 
         # Fill Fr with dot product of partial velocities and forces
-        o = len(self.u)
+        o = len(self._u)
         b = len(f_list)
         FR = zeros(o, 1)
-        partials = partial_velocity(vel_list, self.u, N)
+        partials = partial_velocity(vel_list, self._u, N)
         for i in range(o):
             FR[i] = sum(partials[j][i] & f_list[j] for j in range(b))
 
@@ -293,7 +274,6 @@ class KanesMethod(object):
             FRtilde += self._Ars.T * FRold
             FR = FRtilde
 
-        self._forcelist = fl
         self._fr = FR
         return FR
 
@@ -329,17 +309,17 @@ class KanesMethod(object):
             else:
                 raise TypeError('The body list may only contain either '
                                 'RigidBody or Particle as list elements.')
-            v = [msubs(vel, self._qdot_u_map) for vel in vlist]
-            return partial_velocity(v, self.u, N)
+            v = [vel.subs(self._qdot_u_map) for vel in vlist]
+            return partial_velocity(v, self._u, N)
         partials = [get_partial_velocity(body) for body in bl]
 
         # Compute fr_star in two components:
         # fr_star = -(MM*u' + nonMM)
-        o = len(self.u)
+        o = len(self._u)
         MM = zeros(o, o)
         nonMM = zeros(o, 1)
-        zero_uaux = lambda expr: msubs(expr, uaux_zero)
-        zero_udot_uaux = lambda expr: msubs(msubs(expr, udot_zero), uaux_zero)
+        zero_uaux = lambda expr: expr.subs(uaux_zero)
+        zero_udot_uaux = lambda expr: expr.subs(udot_zero).subs(uaux_zero)
         for i, body in enumerate(bl):
             if isinstance(body, RigidBody):
                 M = zero_uaux(body.mass)
@@ -349,7 +329,7 @@ class KanesMethod(object):
                 acc = zero_udot_uaux(body.masscenter.acc(N))
                 inertial_force = (M.diff(t) * vel + M * acc)
                 inertial_torque = zero_uaux((I.dt(body.frame) & omega) +
-                    msubs(I & body.frame.ang_acc_in(N), udot_zero) +
+                    (I & body.frame.ang_acc_in(N)).subs(udot_zero) +
                     (omega ^ (I & omega)))
                 for j in range(o):
                     tmp_vel = zero_uaux(partials[i][0][j])
@@ -375,7 +355,7 @@ class KanesMethod(object):
         MM = zero_uaux(msubs(MM, q_ddot_u_map))
         nonMM = msubs(msubs(nonMM, q_ddot_u_map),
                 udot_zero, uauxdot_zero, uaux_zero)
-        fr_star = -(MM * msubs(Matrix(self._udot), uauxdot_zero) + nonMM)
+        fr_star = -(MM * Matrix(self._udot).subs(uauxdot_zero) + nonMM)
 
         # If there are dependent speeds, we need to find fr_star_tilde
         if self._udep:
@@ -388,7 +368,6 @@ class KanesMethod(object):
             MMd = MM[p:o, :]
             MM = MMi + (self._Ars.T * MMd)
 
-        self._bodylist = bl
         self._frstar = fr_star
         self._k_d = MM
         self._f_d = -msubs(self._fr + self._frstar, udot_zero)
@@ -407,7 +386,7 @@ class KanesMethod(object):
         # these into pieces. Need to reassemble
         f_c = self._f_h
         if self._f_nh and self._k_nh:
-            f_v = self._f_nh + self._k_nh*Matrix(self.u)
+            f_v = self._f_nh + self._k_nh*Matrix(self._u)
         else:
             f_v = Matrix()
         if self._f_dnh and self._k_dnh:
@@ -415,21 +394,21 @@ class KanesMethod(object):
         else:
             f_a = Matrix()
         # Dicts to sub to zero, for splitting up expressions
-        u_zero = dict((i, 0) for i in self.u)
+        u_zero = dict((i, 0) for i in self._u)
         ud_zero = dict((i, 0) for i in self._udot)
         qd_zero = dict((i, 0) for i in self._qdot)
-        qd_u_zero = dict((i, 0) for i in Matrix([self._qdot, self.u]))
+        qd_u_zero = dict((i, 0) for i in Matrix([self._qdot, self._u]))
         # Break the kinematic differential eqs apart into f_0 and f_1
         f_0 = msubs(self._f_k, u_zero) + self._k_kqdot*Matrix(self._qdot)
-        f_1 = msubs(self._f_k, qd_zero) + self._k_ku*Matrix(self.u)
+        f_1 = msubs(self._f_k, qd_zero) + self._k_ku*Matrix(self._u)
         # Break the dynamic differential eqs into f_2 and f_3
         f_2 = msubs(self._frstar, qd_u_zero)
         f_3 = msubs(self._frstar, ud_zero) + self._fr
         f_4 = zeros(len(f_2), 1)
 
         # Get the required vector components
-        q = self.q
-        u = self.u
+        q = self._q
+        u = self._u
         if self._qdep:
             q_i = q[:-len(self._qdep)]
         else:
@@ -456,7 +435,7 @@ class KanesMethod(object):
 
         # Find all other dynamic symbols, forming the forcing vector r.
         # Sort r to make it canonical.
-        r = list(find_dynamicsymbols(msubs(self._f_d, uaux_zero), sym_list))
+        r = list(find_dynamicsymbols(self._f_d.subs(uaux_zero), sym_list))
         r.sort(key=default_sort_key)
 
         # Check for any derivatives of variables in r that are also found in r.
@@ -524,7 +503,7 @@ class KanesMethod(object):
         # Note that this is now unneccessary, and it should never be
         # encountered; I still think it should be in here in case the user
         # manually sets these matrices incorrectly.
-        for i in self.q:
+        for i in self._q:
             if self._k_kqdot.diff(i) != 0 * self._k_kqdot:
                 raise ValueError('Matrix K_kqdot must not depend on any q.')
 
@@ -532,18 +511,16 @@ class KanesMethod(object):
         uaux = self._uaux
         uauxdot = [diff(i, t) for i in uaux]
         # dictionary of auxiliary speeds & derivatives which are equal to zero
-        subdict = dict(zip(uaux[:] + uauxdot[:],
-                           [0] * (len(uaux) + len(uauxdot))))
+        subdict = dict(list(zip(uaux + uauxdot, [0] * (len(uaux) + len(uauxdot)))))
 
         # Checking for dynamic symbols outside the dynamic differential
         # equations; throws error if there is.
-        insyms = set(self.q[:] + self._qdot[:] + self.u[:] + self._udot[:] +
-                     uaux[:] + uauxdot)
+        insyms = set(Matrix([self._q, self._qdot, self._u, self._udot, uaux, uauxdot]))
         if any(find_dynamicsymbols(i, insyms) for i in [self._k_kqdot,
                 self._k_ku, self._f_k, self._k_dnh, self._f_dnh, self._k_d]):
             raise ValueError('Cannot have dynamicsymbols outside dynamic \
                              forcing vector.')
-        other_dyns = list(find_dynamicsymbols(msubs(self._f_d, subdict), insyms))
+        other_dyns = list(find_dynamicsymbols(self._f_d.subs(subdict), insyms))
 
         # make it canonically ordered so the jacobian is canonical
         other_dyns.sort(key=default_sort_key)
@@ -553,14 +530,14 @@ class KanesMethod(object):
                 raise ValueError('Cannot have derivatives of specified '
                                  'quantities when linearizing forcing terms.')
 
-        o = len(self.u)  # number of speeds
-        n = len(self.q)  # number of coordinates
+        o = len(self._u)  # number of speeds
+        n = len(self._q)  # number of coordinates
         l = len(self._qdep)  # number of configuration constraints
         m = len(self._udep)  # number of motion constraints
-        qi = Matrix(self.q[: n - l])  # independent coords
-        qd = Matrix(self.q[n - l: n])  # dependent coords; could be empty
-        ui = Matrix(self.u[: o - m])  # independent speeds
-        ud = Matrix(self.u[o - m: o])  # dependent speeds; could be empty
+        qi = Matrix(self._q[: n - l])  # independent coords
+        qd = Matrix(self._q[n - l: n])  # dependent coords; could be empty
+        ui = Matrix(self._u[: o - m])  # independent speeds
+        ud = Matrix(self._u[o - m: o])  # dependent speeds; could be empty
         qdot = Matrix(self._qdot)  # time derivatives of coordinates
 
         # with equations in the form MM udot = forcing, expand that to:
@@ -570,18 +547,18 @@ class KanesMethod(object):
         # from the kinematic differential equations, f2 is the rows from the
         # dynamic differential equations (and differentiated non-holonomic
         # constraints).
-        f1 = self._k_ku * Matrix(self.u) + self._f_k
+        f1 = self._k_ku * Matrix(self._u) + self._f_k
         f2 = self._f_d
         # Only want to do this if these matrices have been filled in, which
         # occurs when there are dependent speeds
         if m != 0:
             f2 = self._f_d.col_join(self._f_dnh)
-            fnh = self._f_nh + self._k_nh * Matrix(self.u)
-        f1 = msubs(f1, subdict)
-        f2 = msubs(f2, subdict)
-        fh = msubs(self._f_h, subdict)
-        fku = msubs(self._k_ku * Matrix(self.u), subdict)
-        fkf = msubs(self._f_k, subdict)
+            fnh = self._f_nh + self._k_nh * Matrix(self._u)
+        f1 = f1.subs(subdict)
+        f2 = f2.subs(subdict)
+        fh = self._f_h.subs(subdict)
+        fku = (self._k_ku * Matrix(self._u)).subs(subdict)
+        fkf = self._f_k.subs(subdict)
 
         # In the code below, we are applying the chain rule by hand on these
         # things. All the matrices have been changed into vectors (by
@@ -685,7 +662,7 @@ class KanesMethod(object):
             f_lin_B = Matrix()
         return (f_lin_A, f_lin_B, Matrix(other_dyns))
 
-    def kanes_equations(self, bodies, loads=None):
+    def kanes_equations(self, FL, BL):
         """ Method to form Kane's equations, Fr + Fr* = 0.
 
         Returns (Fr, Fr*). In the case where auxiliary generalized speeds are
@@ -698,80 +675,63 @@ class KanesMethod(object):
         Parameters
         ==========
 
-        bodies : iterable
-            An iterable of all RigidBody's and Particle's in the system.
-            A system must have at least one body.
-        loads : iterable
-            Takes in an iterable of (Particle, Vector) or (ReferenceFrame, Vector)
+        FL : list
+            Takes in a list of (Point, Vector) or (ReferenceFrame, Vector)
             tuples which represent the force at a point or torque on a frame.
-            Must be either a non-empty iterable of tuples or None which corresponds
-            to a system with no constraints.
+        BL : list
+            A list of all RigidBody's and Particle's in the system.
+
         """
-        if (bodies is None and loads != None) or isinstance(bodies[0], tuple):
-            # This switches the order if they use the old way.
-            bodies, loads = loads, bodies
-            SymPyDeprecationWarning(value='The API for kanes_equations() has changed such '
-                    'that the loads (forces and torques) are now the second argument '
-                    'and is optional with None being the default.',
-                    feature='The kanes_equation() argument order',
-                    useinstead='switched argument order to update your code, For example: '
-                    'kanes_equations(loads, bodies) > kanes_equations(bodies, loads).',
-                    issue=10945, deprecated_since_version="1.1").warn()
 
         if not self._k_kqdot:
             raise AttributeError('Create an instance of KanesMethod with '
                     'kinematic differential equations to use this method.')
-        fr = self._form_fr(loads)
-        frstar = self._form_frstar(bodies)
+
+        fr = self._form_fr(FL)
+        frstar = self._form_frstar(BL)
         if self._uaux:
             if not self._udep:
-                km = KanesMethod(self._inertial, self.q, self._uaux,
+                km = KanesMethod(self._inertial, self._q, self._uaux,
                              u_auxiliary=self._uaux)
             else:
-                km = KanesMethod(self._inertial, self.q, self._uaux,
+                km = KanesMethod(self._inertial, self._q, self._uaux,
                         u_auxiliary=self._uaux, u_dependent=self._udep,
-                        velocity_constraints=(self._k_nh * self.u +
+                        velocity_constraints=(self._k_nh * self._u +
                         self._f_nh))
             km._qdot_u_map = self._qdot_u_map
             self._km = km
-            fraux = km._form_fr(loads)
-            frstaraux = km._form_frstar(bodies)
+            fraux = km._form_fr(FL)
+            frstaraux = km._form_frstar(BL)
             self._aux_eq = fraux + frstaraux
             self._fr = fr.col_join(fraux)
             self._frstar = frstar.col_join(frstaraux)
         return (self._fr, self._frstar)
 
     def rhs(self, inv_method=None):
-        """Returns the system's equations of motion in first order form. The
-        output is the right hand side of::
+        """ Returns the system's equations of motion in first order form.
 
-           x' = |q'| =: f(q, u, r, p, t)
-                |u'|
+        The output of this will be the right hand side of:
 
-        The right hand side is what is needed by most numerical ODE
-        integrators.
+        [qdot, udot].T = f(q, u, t)
+
+        Or, the equations of motion in first order form.  The right hand side
+        is what is needed by most numerical ODE integrators.
 
         Parameters
         ==========
+
         inv_method : str
             The specific sympy inverse matrix calculation method to use. For a
             list of valid methods, see
             :meth:`~sympy.matrices.matrices.MatrixBase.inv`
 
         """
-        rhs = zeros(len(self.q) + len(self.u), c=1)
-        kdes = self.kindiffdict()
-        for i, q_i in enumerate(self.q):
-            rhs[i] = kdes[q_i.diff()]
-
         if inv_method is None:
-            rhs[len(self.q):, 0] = self.mass_matrix.LUsolve(self.forcing)
+            self._rhs = self.mass_matrix_full.LUsolve(self.forcing_full)
         else:
-            rhs[len(self.q):, 0] = (self.mass_matrix.inv(inv_method,
-                                                         try_block_diag=True) *
-                                    self.forcing)
-
-        return rhs
+            self._rhs = (self.mass_matrix_full.inv(inv_method,
+                         try_block_diag=True) * self.forcing_full)
+        return self._rhs
 
     def kindiffdict(self):
         """Returns a dictionary mapping q' to u."""
@@ -802,8 +762,8 @@ class KanesMethod(object):
         differential equations."""
         if not self._fr or not self._frstar:
             raise ValueError('Need to compute Fr, Fr* first.')
-        o = len(self.u)
-        n = len(self.q)
+        o = len(self._u)
+        n = len(self._q)
         return ((self._k_kqdot).row_join(zeros(n, o))).col_join((zeros(o,
                 n)).row_join(self.mass_matrix))
 
@@ -820,21 +780,5 @@ class KanesMethod(object):
         differential equations."""
         if not self._fr or not self._frstar:
             raise ValueError('Need to compute Fr, Fr* first.')
-        f1 = self._k_ku * Matrix(self.u) + self._f_k
+        f1 = self._k_ku * Matrix(self._u) + self._f_k
         return -Matrix([f1, self._f_d, self._f_dnh])
-
-    @property
-    def q(self):
-        return self._q
-
-    @property
-    def u(self):
-        return self._u
-
-    @property
-    def bodylist(self):
-        return self._bodylist
-
-    @property
-    def forcelist(self):
-        return self._forcelist
