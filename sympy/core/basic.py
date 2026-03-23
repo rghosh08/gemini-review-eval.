@@ -73,7 +73,6 @@ class Basic(with_metaclass(ManagedProperties)):
     is_Not = False
     is_Matrix = False
     is_Vector = False
-    is_Point = False
 
     def __new__(cls, *args):
         obj = object.__new__(cls)
@@ -565,7 +564,7 @@ class Basic(with_metaclass(ManagedProperties)):
     @property
     def is_comparable(self):
         """Return True if self can be computed to a real number
-        (or already is a real number) with precision, else False.
+        with precision, else False.
 
         Examples
         ========
@@ -575,19 +574,6 @@ class Basic(with_metaclass(ManagedProperties)):
         True
         >>> (I*exp_polar(I*pi*2)).is_comparable
         False
-
-        A False result does not mean that `self` cannot be rewritten
-        into a form that would be comparable. For example, the
-        difference computed below is zero but without simplification
-        it does not evaluate to a zero with precision:
-
-        >>> e = 2**pi*(1 + 2**pi)
-        >>> dif = e - e.expand()
-        >>> dif.is_comparable
-        False
-        >>> dif.n(2)._prec
-        1
-
         """
         is_real = self.is_real
         if is_real is False:
@@ -595,15 +581,14 @@ class Basic(with_metaclass(ManagedProperties)):
         is_number = self.is_number
         if is_number is False:
             return False
-        n, i = [p.evalf(2) if not p.is_Number else p
-            for p in self.as_real_imag()]
+        if is_real and is_number:
+            return True
+        n, i = [p.evalf(2) for p in self.as_real_imag()]
         if not i.is_Number or not n.is_Number:
             return False
         if i:
             # if _prec = 1 we can't decide and if not,
-            # the answer is False because numbers with
-            # imaginary parts can't be compared
-            # so return False
+            # the answer is False so return False
             return False
         else:
             return n._prec != 1
@@ -1494,8 +1479,17 @@ class Basic(with_metaclass(ManagedProperties)):
         {p_: 2/x**2}
 
         """
+        from sympy import signsimp
         pattern = sympify(pattern)
-        return pattern.matches(self, old=old)
+        s = signsimp(self)
+        p = signsimp(pattern)
+        # if we still have the same relationship between the types of
+        # input, then use the sign simplified forms
+        if (pattern.func == self.func) and (s.func == p.func):
+            rv = p.matches(s, old=old)
+        else:
+            rv = pattern.matches(self, old=old)
+        return rv
 
     def count_ops(self, visual=None):
         """wrapper for count_ops that returns the operation count."""

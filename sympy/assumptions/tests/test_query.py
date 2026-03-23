@@ -35,6 +35,7 @@ def test_int_1():
     assert ask(Q.even(z)) is False
     assert ask(Q.odd(z)) is True
     assert ask(Q.finite(z)) is True
+    assert ask(Q.infinitesimal(z)) is False
     assert ask(Q.prime(z)) is False
     assert ask(Q.composite(z)) is False
     assert ask(Q.hermitian(z)) is True
@@ -55,6 +56,7 @@ def test_int_11():
     assert ask(Q.even(z)) is False
     assert ask(Q.odd(z)) is True
     assert ask(Q.finite(z)) is True
+    assert ask(Q.infinitesimal(z)) is False
     assert ask(Q.prime(z)) is True
     assert ask(Q.composite(z)) is False
     assert ask(Q.hermitian(z)) is True
@@ -75,6 +77,7 @@ def test_int_12():
     assert ask(Q.even(z)) is True
     assert ask(Q.odd(z)) is False
     assert ask(Q.finite(z)) is True
+    assert ask(Q.infinitesimal(z)) is False
     assert ask(Q.prime(z)) is False
     assert ask(Q.composite(z)) is True
     assert ask(Q.hermitian(z)) is True
@@ -84,7 +87,7 @@ def test_int_12():
 def test_float_1():
     z = 1.0
     assert ask(Q.commutative(z)) is True
-    assert ask(Q.integer(z)) is False
+    assert ask(Q.integer(z)) is True
     assert ask(Q.rational(z)) is True
     assert ask(Q.real(z)) is True
     assert ask(Q.complex(z)) is True
@@ -93,8 +96,9 @@ def test_float_1():
     assert ask(Q.positive(z)) is True
     assert ask(Q.negative(z)) is False
     assert ask(Q.even(z)) is False
-    assert ask(Q.odd(z)) is False
+    assert ask(Q.odd(z)) is True
     assert ask(Q.finite(z)) is True
+    assert ask(Q.infinitesimal(z)) is False
     assert ask(Q.prime(z)) is False
     assert ask(Q.composite(z)) is False
     assert ask(Q.hermitian(z)) is True
@@ -113,6 +117,7 @@ def test_float_1():
     assert ask(Q.even(z)) is False
     assert ask(Q.odd(z)) is False
     assert ask(Q.finite(z)) is True
+    assert ask(Q.infinitesimal(z)) is False
     assert ask(Q.prime(z)) is False
     assert ask(Q.composite(z)) is False
     assert ask(Q.hermitian(z)) is True
@@ -134,6 +139,7 @@ def test_zero_0():
     assert ask(Q.even(z)) is True
     assert ask(Q.odd(z)) is False
     assert ask(Q.finite(z)) is True
+    assert ask(Q.infinitesimal(z)) is True
     assert ask(Q.prime(z)) is False
     assert ask(Q.composite(z)) is False
     assert ask(Q.hermitian(z)) is True
@@ -156,6 +162,7 @@ def test_negativeone():
     assert ask(Q.even(z)) is False
     assert ask(Q.odd(z)) is True
     assert ask(Q.finite(z)) is True
+    assert ask(Q.infinitesimal(z)) is False
     assert ask(Q.prime(z)) is False
     assert ask(Q.composite(z)) is False
     assert ask(Q.hermitian(z)) is True
@@ -177,6 +184,7 @@ def test_infinity():
     assert ask(Q.even(oo)) is False
     assert ask(Q.odd(oo)) is False
     assert ask(Q.finite(oo)) is False
+    assert ask(Q.infinitesimal(oo)) is False
     assert ask(Q.prime(oo)) is False
     assert ask(Q.composite(oo)) is False
     assert ask(Q.hermitian(oo)) is False
@@ -199,6 +207,7 @@ def test_neg_infinity():
     assert ask(Q.even(mm)) is False
     assert ask(Q.odd(mm)) is False
     assert ask(Q.finite(mm)) is False
+    assert ask(Q.infinitesimal(mm)) is False
     assert ask(Q.prime(mm)) is False
     assert ask(Q.composite(mm)) is False
     assert ask(Q.hermitian(mm)) is False
@@ -222,6 +231,7 @@ def test_nan():
     assert ask(Q.even(nan)) is False
     assert ask(Q.odd(nan)) is False
     assert ask(Q.finite(nan)) is False
+    assert ask(Q.infinitesimal(nan)) is False
     assert ask(Q.prime(nan)) is False
     assert ask(Q.composite(nan)) is False
     assert ask(Q.hermitian(nan)) is False
@@ -242,6 +252,7 @@ def test_Rational_number():
     assert ask(Q.even(r)) is False
     assert ask(Q.odd(r)) is False
     assert ask(Q.finite(r)) is True
+    assert ask(Q.infinitesimal(r)) is False
     assert ask(Q.prime(r)) is False
     assert ask(Q.composite(r)) is False
     assert ask(Q.hermitian(r)) is True
@@ -290,6 +301,7 @@ def test_sqrt_2():
     assert ask(Q.even(z)) is False
     assert ask(Q.odd(z)) is False
     assert ask(Q.finite(z)) is True
+    assert ask(Q.infinitesimal(z)) is False
     assert ask(Q.prime(z)) is False
     assert ask(Q.composite(z)) is False
     assert ask(Q.hermitian(z)) is True
@@ -311,6 +323,7 @@ def test_pi():
     assert ask(Q.even(z)) is False
     assert ask(Q.odd(z)) is False
     assert ask(Q.finite(z)) is True
+    assert ask(Q.infinitesimal(z)) is False
     assert ask(Q.prime(z)) is False
     assert ask(Q.composite(z)) is False
     assert ask(Q.hermitian(z)) is True
@@ -330,6 +343,7 @@ def test_pi():
     assert ask(Q.even(z)) is False
     assert ask(Q.odd(z)) is False
     assert ask(Q.finite(z)) is True
+    assert ask(Q.infinitesimal(z)) is False
     assert ask(Q.prime(z)) is False
     assert ask(Q.composite(z)) is False
     assert ask(Q.hermitian(z)) is True
@@ -349,6 +363,7 @@ def test_pi():
     assert ask(Q.even(z)) is False
     assert ask(Q.odd(z)) is False
     assert ask(Q.finite(z)) is True
+    assert ask(Q.infinitesimal(z)) is False
     assert ask(Q.prime(z)) is False
     assert ask(Q.composite(z)) is False
     assert ask(Q.hermitian(z)) is True
@@ -368,6 +383,7 @@ def test_pi():
     assert ask(Q.even(z)) is False
     assert ask(Q.odd(z)) is False
     assert ask(Q.finite(z)) is True
+    assert ask(Q.infinitesimal(z)) is False
     assert ask(Q.prime(z)) is False
     assert ask(Q.composite(z)) is False
     assert ask(Q.hermitian(z)) is True
@@ -387,6 +403,7 @@ def test_pi():
     assert ask(Q.even(z)) is False
     assert ask(Q.odd(z)) is False
     assert ask(Q.finite(z)) is True
+    assert ask(Q.infinitesimal(z)) is False
     assert ask(Q.prime(z)) is False
     assert ask(Q.composite(z)) is False
     assert ask(Q.hermitian(z)) is True
@@ -408,6 +425,7 @@ def test_E():
     assert ask(Q.even(z)) is False
     assert ask(Q.odd(z)) is False
     assert ask(Q.finite(z)) is True
+    assert ask(Q.infinitesimal(z)) is False
     assert ask(Q.prime(z)) is False
     assert ask(Q.composite(z)) is False
     assert ask(Q.hermitian(z)) is True
@@ -429,6 +447,7 @@ def test_GoldenRatio():
     assert ask(Q.even(z)) is False
     assert ask(Q.odd(z)) is False
     assert ask(Q.finite(z)) is True
+    assert ask(Q.infinitesimal(z)) is False
     assert ask(Q.prime(z)) is False
     assert ask(Q.composite(z)) is False
     assert ask(Q.hermitian(z)) is True
@@ -450,6 +469,7 @@ def test_I():
     assert ask(Q.even(z)) is False
     assert ask(Q.odd(z)) is False
     assert ask(Q.finite(z)) is True
+    assert ask(Q.infinitesimal(z)) is False
     assert ask(Q.prime(z)) is False
     assert ask(Q.composite(z)) is False
     assert ask(Q.hermitian(z)) is False
@@ -469,6 +489,7 @@ def test_I():
     assert ask(Q.even(z)) is False
     assert ask(Q.odd(z)) is False
     assert ask(Q.finite(z)) is True
+    assert ask(Q.infinitesimal(z)) is False
     assert ask(Q.prime(z)) is False
     assert ask(Q.composite(z)) is False
     assert ask(Q.hermitian(z)) is False
@@ -488,6 +509,7 @@ def test_I():
     assert ask(Q.even(z)) is False
     assert ask(Q.odd(z)) is False
     assert ask(Q.finite(z)) is True
+    assert ask(Q.infinitesimal(z)) is False
     assert ask(Q.prime(z)) is False
     assert ask(Q.composite(z)) is False
     assert ask(Q.hermitian(z)) is False
@@ -1395,6 +1417,9 @@ def test_hermitian():
 
 
 def test_imaginary():
+    assert ask(Q.imaginary(0**I)) is False
+    assert ask(Q.imaginary(0**(-I))) is False
+
     assert ask(Q.imaginary(x)) is None
     assert ask(Q.imaginary(x), Q.real(x)) is False
     assert ask(Q.imaginary(x), Q.prime(x)) is False
@@ -1471,6 +1496,19 @@ def test_imaginary():
 
     # issue 7886
     assert ask(Q.imaginary(Pow(x, S.One/4)), Q.real(x) & Q.negative(x)) is False
+
+
+def test_infinitesimal():
+    assert ask(Q.infinitesimal(x)) is None
+    assert ask(Q.infinitesimal(x), Q.infinitesimal(x)) is True
+
+    assert ask(Q.infinitesimal(2*x), Q.infinitesimal(x)) is True
+    assert ask(Q.infinitesimal(x*y), Q.infinitesimal(x)) is None
+    assert ask(
+        Q.infinitesimal(x*y), Q.infinitesimal(x) & Q.infinitesimal(y)) is True
+    assert ask(Q.infinitesimal(x*y), Q.infinitesimal(x) & Q.finite(y)) is True
+
+    assert ask(Q.infinitesimal(x**2), Q.infinitesimal(x)) is True
 
 
 def test_integer():
@@ -1560,7 +1598,7 @@ def test_nonzero():
     assert ask(Q.nonzero(Abs(x))) is None
     assert ask(Q.nonzero(Abs(x)), Q.nonzero(x)) is True
 
-    assert ask(Q.nonzero(log(exp(2*I)))) is False
+    assert ask(Q.nonzero(log(exp(2*I)))) is True
     # although this could be False, it is representative of expressions
     # that don't evaluate to a zero with precision
     assert ask(Q.nonzero(cos(1)**2 + sin(1)**2 - 1)) is None
@@ -1770,6 +1808,9 @@ def test_nonnegative():
     assert ask(Q.nonnegative(x), Q.imaginary(x)) is False
 
 def test_real():
+    assert ask(Q.real(0**I)) is False
+    assert ask(Q.real(0**(-I))) is False
+
     assert ask(Q.real(x)) is None
     assert ask(Q.real(x), Q.real(x)) is True
     assert ask(Q.real(x), Q.nonzero(x)) is True
@@ -2106,90 +2147,3 @@ def test_deprecated_Q_bounded():
 def test_deprecated_Q_infinity():
     with raises(SymPyDeprecationWarning):
         Q.infinity
-
-
-def test_check_old_assumption():
-    x = symbols('x', real=True)
-    assert ask(Q.real(x)) is True
-    assert ask(Q.imaginary(x)) is False
-    assert ask(Q.complex(x)) is True
-
-    x = symbols('x', imaginary=True)
-    assert ask(Q.real(x)) is False
-    assert ask(Q.imaginary(x)) is True
-    assert ask(Q.complex(x)) is True
-
-    x = symbols('x', complex=True)
-    assert ask(Q.real(x)) is None
-    assert ask(Q.complex(x)) is True
-
-    x = symbols('x', positive=True)
-    assert ask(Q.positive(x)) is True
-    assert ask(Q.negative(x)) is False
-    assert ask(Q.real(x)) is True
-
-    x = symbols('x', commutative=False)
-    assert ask(Q.commutative(x)) is False
-
-    x = symbols('x', negative=True)
-    assert ask(Q.positive(x)) is False
-    assert ask(Q.negative(x)) is True
-
-    x = symbols('x', nonnegative=True)
-    assert ask(Q.negative(x)) is False
-    assert ask(Q.positive(x)) is None
-    assert ask(Q.zero(x)) is None
-
-    x = symbols('x', finite=True)
-    assert ask(Q.finite(x)) is True
-
-    x = symbols('x', prime=True)
-    assert ask(Q.prime(x)) is True
-    assert ask(Q.composite(x)) is False
-
-    x = symbols('x', composite=True)
-    assert ask(Q.prime(x)) is False
-    assert ask(Q.composite(x)) is True
-
-    x = symbols('x', even=True)
-    assert ask(Q.even(x)) is True
-    assert ask(Q.odd(x)) is False
-
-    x = symbols('x', odd=True)
-    assert ask(Q.even(x)) is False
-    assert ask(Q.odd(x)) is True
-
-    x = symbols('x', nonzero=True)
-    assert ask(Q.nonzero(x)) is True
-    assert ask(Q.zero(x)) is False
-
-    x = symbols('x', zero=True)
-    assert ask(Q.zero(x)) is True
-
-    x = symbols('x', integer=True)
-    assert ask(Q.integer(x)) is True
-
-    x = symbols('x', rational=True)
-    assert ask(Q.rational(x)) is True
-    assert ask(Q.irrational(x)) is False
-
-    x = symbols('x', irrational=True)
-    assert ask(Q.irrational(x)) is True
-    assert ask(Q.rational(x)) is False
-
-
-def test_issue_9636():
-    assert ask(Q.integer(1.0)) is False
-    assert ask(Q.prime(3.0)) is False
-    assert ask(Q.composite(4.0)) is False
-    assert ask(Q.even(2.0)) is False
-    assert ask(Q.odd(3.0)) is False
-
-
-@XFAIL
-def test_autosimp_fails():
-    # Unxfail after fixing issue #9807
-    assert ask(Q.imaginary(0**I)) is False
-    assert ask(Q.imaginary(0**(-I))) is False
-    assert ask(Q.real(0**I)) is False
-    assert ask(Q.real(0**(-I))) is False

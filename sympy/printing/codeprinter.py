@@ -44,15 +44,15 @@ class Assignment(Relational):
     >>> from sympy.printing.codeprinter import Assignment
     >>> x, y, z = symbols('x, y, z')
     >>> Assignment(x, y)
-    Assignment(x, y)
+    x := y
     >>> Assignment(x, 0)
-    Assignment(x, 0)
+    x := 0
     >>> A = MatrixSymbol('A', 1, 3)
     >>> mat = Matrix([x, y, z]).T
     >>> Assignment(A, mat)
-    Assignment(A, Matrix([[x, y, z]]))
+    A := Matrix([[x, y, z]])
     >>> Assignment(A[0, 1], x)
-    Assignment(A[0, 1], x)
+    A[0, 1] := x
     """
 
     rel_op = ':='
@@ -83,8 +83,6 @@ class Assignment(Relational):
             raise ValueError("Cannot assign a matrix to a scalar.")
         return Relational.__new__(cls, lhs, rhs, **assumptions)
 
-# XXX: This should be handled better
-Relational.ValidRelationOperator[':='] = Assignment
 
 class CodePrinter(StrPrinter):
     """
@@ -492,7 +490,6 @@ class CodePrinter(StrPrinter):
     _print_Infinity = _print_not_supported
     _print_Integral = _print_not_supported
     _print_Interval = _print_not_supported
-    _print_AccumulationBounds = _print_not_supported
     _print_Limit = _print_not_supported
     _print_list = _print_not_supported
     _print_Matrix = _print_not_supported

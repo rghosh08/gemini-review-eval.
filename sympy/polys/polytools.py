@@ -12,7 +12,6 @@ from sympy.core.basic import preorder_traversal
 from sympy.core.relational import Relational
 from sympy.core.sympify import sympify
 from sympy.core.decorators import _sympifyit
-from sympy.core.function import Derivative
 
 from sympy.logic.boolalg import BooleanAtom
 
@@ -2184,7 +2183,7 @@ class Poly(Expr):
         else:  # pragma: no cover
             raise OperationNotSupported(f, 'integrate')
 
-    def diff(f, *specs, **kwargs):
+    def diff(f, *specs):
         """
         Computes partial derivative of ``f``.
 
@@ -2201,9 +2200,6 @@ class Poly(Expr):
         Poly(2*x*y, x, y, domain='ZZ')
 
         """
-        if not kwargs.get('evaluate', True):
-            return Derivative(f, *specs, **kwargs)
-
         if hasattr(f.rep, 'diff'):
             if not specs:
                 return f.per(f.rep.diff(m=1))
@@ -2221,9 +2217,6 @@ class Poly(Expr):
             return f.per(rep)
         else:  # pragma: no cover
             raise OperationNotSupported(f, 'diff')
-
-    _eval_derivative = diff
-    _eval_diff = diff
 
     def eval(self, x, a=None, auto=True):
         """
@@ -5611,15 +5604,11 @@ def _symbolic_factor_list(expr, opt, method):
     """Helper function for :func:`_symbolic_factor`. """
     coeff, factors = S.One, []
 
-    args = [i._eval_factor() if hasattr(i, '_eval_factor') else i for i in Mul.make_args(expr)]
-    for arg in args:
+    for arg in Mul.make_args(expr):
         if arg.is_Number:
             coeff *= arg
             continue
-        if arg.is_Mul:
-            args.extend(arg.args)
-            continue
-        if arg.is_Pow:
+        elif arg.is_Pow:
             base, exp = arg.args
             if base.is_Number:
                 factors.append((base, exp))

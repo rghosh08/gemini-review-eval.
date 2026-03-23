@@ -194,7 +194,7 @@ _assume_rules = FactRules([
 
     'infinite       ->  !finite',
     'noninteger     ==  real & !integer',
-    'nonzero        ==  real & !zero',
+    'nonzero        ==  !zero',
 ])
 
 _assume_defined = _assume_rules.defined_facts.copy()

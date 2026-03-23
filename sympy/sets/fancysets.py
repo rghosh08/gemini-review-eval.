@@ -1,7 +1,6 @@
 from __future__ import print_function, division
 
 from sympy.logic.boolalg import And
-from sympy.core import oo
 from sympy.core.basic import Basic
 from sympy.core.compatibility import as_int, with_metaclass, range
 from sympy.sets.sets import (Set, Interval, Intersection, EmptySet, Union,
@@ -178,12 +177,6 @@ class Reals(with_metaclass(Singleton, Interval)):
     def __new__(cls):
         return Interval.__new__(cls, -S.Infinity, S.Infinity)
 
-    def __eq__(self, other):
-        return other == Interval(-S.Infinity, S.Infinity)
-
-    def __hash__(self):
-        return hash(Interval(-S.Infinity, S.Infinity))
-
 
 class ImageSet(Set):
     """
@@ -233,20 +226,21 @@ class ImageSet(Set):
         return len(self.lamda.variables) > 1
 
     def _contains(self, other):
-        from sympy.solvers.solveset import solveset, linsolve
+        from sympy.solvers import solve
         L = self.lamda
         if self._is_multivariate():
-            solns = list(linsolve([expr - val for val, expr in zip(other, L.expr)],
-                         L.variables).args[0])
+            solns = solve([expr - val for val, expr in zip(other, L.expr)],
+                    L.variables)
         else:
-            solns = list(solveset(L.expr - other, L.variables[0]))
+            solns = solve(L.expr - other, L.variables[0])
 
         for soln in solns:
             try:
                 if soln in self.base_set:
                     return S.true
             except TypeError:
-                return self.base_set.contains(soln.evalf())
+                if soln.evalf() in self.base_set:
+                    return S.true
         return S.false
 
     @property
@@ -543,7 +537,7 @@ def normalize_theta_set(theta):
         raise ValueError(" %s is not a real set" % (theta))
 
 
-class ComplexRegion(Set):
+class ComplexPlane(Set):
     """
     Represents the Set of all Complex Numbers. It can represent a
     region of Complex Plane in both the standard forms Polar and
@@ -565,23 +559,23 @@ class ComplexRegion(Set):
     Examples
     ========
 
-    >>> from sympy.sets.fancysets import ComplexRegion
+    >>> from sympy.sets.fancysets import ComplexPlane
     >>> from sympy.sets import Interval
     >>> from sympy import S, I, Union
     >>> a = Interval(2, 3)
     >>> b = Interval(4, 6)
     >>> c = Interval(1, 8)
-    >>> c1 = ComplexRegion(a*b)  # Rectangular Form
+    >>> c1 = ComplexPlane(a*b)  # Rectangular Form
     >>> c1
-    ComplexRegion(Lambda((_x, _y), _x + _y*I), [2, 3] x [4, 6])
+    ComplexPlane(Lambda((x, y), x + I*y), [2, 3] x [4, 6])
 
     * c1 represents the rectangular region in complex plane
       surrounded by the coordinates (2, 4), (3, 4), (3, 6) and
       (2, 6), of the four vertices.
 
-    >>> c2 = ComplexRegion(Union(a*b, b*c))
+    >>> c2 = ComplexPlane(Union(a*b, b*c))
     >>> c2
-    ComplexRegion(Lambda((_x, _y), _x + _y*I),
+    ComplexPlane(Lambda((x, y), x + I*y),
                  [2, 3] x [4, 6] U [4, 6] x [1, 8])
 
     * c2 represents the Union of two rectangular regions in complex
@@ -596,9 +590,9 @@ class ComplexRegion(Set):
 
     >>> r = Interval(0, 1)
     >>> theta = Interval(0, 2*S.Pi)
-    >>> c2 = ComplexRegion(r*theta, polar=True)  # Polar Form
+    >>> c2 = ComplexPlane(r*theta, polar=True)  # Polar Form
     >>> c2  # unit Disk
-    ComplexRegion(Lambda((_r, _theta), _r*(I*sin(_theta) + cos(_theta))),
+    ComplexPlane(Lambda((r, theta), r*(I*sin(theta) + cos(theta))),
                  [0, 1] x [0, 2*pi))
 
     * c2 represents the region in complex plane inside the
@@ -609,11 +603,11 @@ class ComplexRegion(Set):
     >>> 1 + 2*I in c2
     False
 
-    >>> unit_disk = ComplexRegion(Interval(0, 1)*Interval(0, 2*S.Pi), polar=True)
-    >>> upper_half_unit_disk = ComplexRegion(Interval(0, 1)*Interval(0, S.Pi), polar=True)
+    >>> unit_disk = ComplexPlane(Interval(0, 1)*Interval(0, 2*S.Pi), polar=True)
+    >>> upper_half_unit_disk = ComplexPlane(Interval(0, 1)*Interval(0, S.Pi), polar=True)
     >>> intersection = unit_disk.intersect(upper_half_unit_disk)
     >>> intersection
-    ComplexRegion(Lambda((_r, _theta), _r*(I*sin(_theta) + cos(_theta))), [0, 1] x [0, pi])
+    ComplexPlane(Lambda((r, theta), r*(I*sin(theta) + cos(theta))), [0, 1] x [0, pi])
     >>> intersection == upper_half_unit_disk
     True
 
@@ -623,45 +617,27 @@ class ComplexRegion(Set):
     Reals
 
     """
-    is_ComplexRegion = True
+    is_ComplexPlane = True
 
     def __new__(cls, sets, polar=False):
-        from sympy import symbols, Dummy
+        from sympy import symbols
 
-        x, y, r, theta = symbols('x, y, r, theta', cls=Dummy)
+        x, y, r, theta = symbols('x, y, r, theta')
         I = S.ImaginaryUnit
 
         # Rectangular Form
         if polar is False:
-
-            if all(_a.is_FiniteSet for _a in sets.args) and (len(sets.args) == 2):
-
-                # ** ProductSet of FiniteSets in the Complex Plane. **
-                # For Cases like ComplexRegion({2, 4}*{3}), It
-                # would return {2 + 3*I, 4 + 3*I}
-                complex_num = []
-                for x in sets.args[0]:
-                    for y in sets.args[1]:
-                        complex_num.append(x + I*y)
-                obj = FiniteSet(*complex_num)
-
-            else:
-                obj = ImageSet.__new__(cls, Lambda((x, y), x + I*y), sets)
+            obj = ImageSet.__new__(cls, Lambda((x, y), x + I*y), sets)
 
         # Polar Form
         elif polar is True:
             new_sets = []
-
-            # sets is Union of ProductSets
             if not sets.is_ProductSet:
                 for k in sets.args:
                     new_sets.append(k)
-
-            # sets is ProductSets
             else:
                 new_sets.append(sets)
 
-            # Normalize input theta
             for k, v in enumerate(new_sets):
                 from sympy.sets import ProductSet
                 new_sets[k] = ProductSet(v.args[0],
@@ -682,14 +658,14 @@ class ComplexRegion(Set):
         Examples
         ========
 
-        >>> from sympy import Interval, ComplexRegion, Union
+        >>> from sympy import Interval, ComplexPlane, Union
         >>> a = Interval(2, 3)
         >>> b = Interval(4, 5)
         >>> c = Interval(1, 7)
-        >>> C1 = ComplexRegion(a*b)
+        >>> C1 = ComplexPlane(a*b)
         >>> C1.sets
         [2, 3] x [4, 5]
-        >>> C2 = ComplexRegion(Union(a*b, b*c))
+        >>> C2 = ComplexPlane(Union(a*b, b*c))
         >>> C2.sets
         [2, 3] x [4, 5] U [4, 5] x [1, 7]
 
@@ -704,14 +680,14 @@ class ComplexRegion(Set):
         Examples
         ========
 
-        >>> from sympy import Interval, ComplexRegion, Union
+        >>> from sympy import Interval, ComplexPlane, Union
         >>> a = Interval(2, 3)
         >>> b = Interval(4, 5)
         >>> c = Interval(1, 7)
-        >>> C1 = ComplexRegion(a*b)
+        >>> C1 = ComplexPlane(a*b)
         >>> C1.psets
         ([2, 3] x [4, 5],)
-        >>> C2 = ComplexRegion(Union(a*b, b*c))
+        >>> C2 = ComplexPlane(Union(a*b, b*c))
         >>> C2.psets
         ([2, 3] x [4, 5], [4, 5] x [1, 7])
 
@@ -733,14 +709,14 @@ class ComplexRegion(Set):
         Examples
         ========
 
-        >>> from sympy import Interval, ComplexRegion, Union
+        >>> from sympy import Interval, ComplexPlane, Union
         >>> a = Interval(2, 3)
         >>> b = Interval(4, 5)
         >>> c = Interval(1, 7)
-        >>> C1 = ComplexRegion(a*b)
+        >>> C1 = ComplexPlane(a*b)
         >>> C1.a_interval
         [2, 3]
-        >>> C2 = ComplexRegion(Union(a*b, b*c))
+        >>> C2 = ComplexPlane(Union(a*b, b*c))
         >>> C2.a_interval
         [2, 3] U [4, 5]
 
@@ -762,14 +738,14 @@ class ComplexRegion(Set):
         Examples
         ========
 
-        >>> from sympy import Interval, ComplexRegion, Union
+        >>> from sympy import Interval, ComplexPlane, Union
         >>> a = Interval(2, 3)
         >>> b = Interval(4, 5)
         >>> c = Interval(1, 7)
-        >>> C1 = ComplexRegion(a*b)
+        >>> C1 = ComplexPlane(a*b)
         >>> C1.b_interval
         [4, 5]
-        >>> C2 = ComplexRegion(Union(a*b, b*c))
+        >>> C2 = ComplexPlane(Union(a*b, b*c))
         >>> C2.b_interval
         [1, 7]
 
@@ -789,14 +765,14 @@ class ComplexRegion(Set):
         Examples
         ========
 
-        >>> from sympy import Interval, ComplexRegion, Union, S
+        >>> from sympy import Interval, ComplexPlane, Union, S
         >>> a = Interval(2, 3)
         >>> b = Interval(4, 5)
         >>> theta = Interval(0, 2*S.Pi)
-        >>> C1 = ComplexRegion(a*b)
+        >>> C1 = ComplexPlane(a*b)
         >>> C1.polar
         False
-        >>> C2 = ComplexRegion(a*theta, polar=True)
+        >>> C2 = ComplexPlane(a*theta, polar=True)
         >>> C2.polar
         True
         """
@@ -810,13 +786,13 @@ class ComplexRegion(Set):
         Examples
         ========
 
-        >>> from sympy import Interval, ComplexRegion, S
+        >>> from sympy import Interval, ComplexPlane, S
         >>> a, b = Interval(2, 5), Interval(4, 8)
         >>> c = Interval(0, 2*S.Pi)
-        >>> c1 = ComplexRegion(a*b)
+        >>> c1 = ComplexPlane(a*b)
         >>> c1.measure
         12
-        >>> c2 = ComplexRegion(a*c, polar=True)
+        >>> c2 = ComplexPlane(a*c, polar=True)
         >>> c2.measure
         6*pi
 
@@ -849,10 +825,10 @@ class ComplexRegion(Set):
 
     def _intersect(self, other):
 
-        if other.is_ComplexRegion:
+        if other.is_ComplexPlane:
             # self in rectangular form
             if (not self.polar) and (not other.polar):
-                return ComplexRegion(Intersection(self.sets, other.sets))
+                return ComplexPlane(Intersection(self.sets, other.sets))
 
             # self in polar form
             elif self.polar and other.polar:
@@ -866,7 +842,7 @@ class ComplexRegion(Set):
                    (2*S.Pi in theta2 and S(0) in theta1)):
                     new_theta_interval = Union(new_theta_interval,
                                                FiniteSet(0))
-                return ComplexRegion(new_r_interval*new_theta_interval,
+                return ComplexPlane(new_r_interval*new_theta_interval,
                                     polar=True)
 
         if other is S.Reals:
@@ -893,30 +869,24 @@ class ComplexRegion(Set):
 
     def _union(self, other):
 
-        if other.is_ComplexRegion:
+        if other.is_ComplexPlane:
 
             # self in rectangular form
             if (not self.polar) and (not other.polar):
-                return ComplexRegion(Union(self.sets, other.sets))
+                return ComplexPlane(Union(self.sets, other.sets))
 
             # self in polar form
             elif self.polar and other.polar:
-                return ComplexRegion(Union(self.sets, other.sets), polar=True)
+                return ComplexPlane(Union(self.sets, other.sets), polar=True)
 
-        if other.is_subset(S.Reals):
+        if other is S.Reals:
             return self
 
         return None
 
 
-class Complexes(with_metaclass(Singleton, ComplexRegion)):
+class Complex(with_metaclass(Singleton, ComplexPlane)):
 
     def __new__(cls):
-        return ComplexRegion.__new__(cls, S.Reals*S.Reals)
-
-    def __eq__(self, other):
-        if other == ComplexRegion(S.Reals*S.Reals):
-            return True
-
-    def __hash__(self):
-        return hash(ComplexRegion(S.Reals*S.Reals))
+        from sympy import oo
+        return ComplexPlane.__new__(cls, Interval(-oo, oo)*Interval(-oo, oo))

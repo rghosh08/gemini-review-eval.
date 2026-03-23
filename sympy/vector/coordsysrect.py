@@ -45,7 +45,6 @@ class CoordSysCartesian(Basic):
 
         """
 
-        name = str(name)
         Vector = sympy.vector.Vector
         BaseVector = sympy.vector.BaseVector
         Point = sympy.vector.Point
@@ -71,8 +70,6 @@ class CoordSysCartesian(Basic):
             if location is None:
                 location = Vector.zero
             else:
-                if not isinstance(location, Vector):
-                    raise TypeError("location should be a Vector")
                 #Check that location does not contain base
                 #scalars
                 for x in location.free_symbols:
@@ -81,9 +78,12 @@ class CoordSysCartesian(Basic):
                                          " BaseScalars")
             origin = parent.origin.locate_new(name + '.origin',
                                               location)
+            arg_parent = parent
+            arg_self = Symbol('default')
         else:
-            location = Vector.zero
             origin = Point(name + '.origin')
+            arg_parent = Symbol('default')
+            arg_self = Symbol(name)
 
         #All systems that are defined as 'roots' are unequal, unless
         #they have the same name.
@@ -94,12 +94,8 @@ class CoordSysCartesian(Basic):
         #However, coincident systems may be seen as unequal if
         #positioned/oriented wrt different parents, even though
         #they may actually be 'coincident' wrt the root system.
-        if parent is not None:
-            obj = super(CoordSysCartesian, cls).__new__(
-                cls, Symbol(name), location, parent_orient, parent)
-        else:
-            obj = super(CoordSysCartesian, cls).__new__(
-                cls, Symbol(name), location, parent_orient)
+        obj = super(CoordSysCartesian, cls).__new__(
+            cls, arg_self, parent_orient, origin, arg_parent)
         obj._name = name
 
         #Initialize the base vectors
@@ -146,7 +142,7 @@ class CoordSysCartesian(Basic):
 
         #Assign a Del operator instance
         from sympy.vector.deloperator import Del
-        obj._delop = Del(obj)
+        obj._del = Del(obj)
 
         #Assign params
         obj._parent = parent
@@ -176,7 +172,7 @@ class CoordSysCartesian(Basic):
 
     @property
     def delop(self):
-        return self._delop
+        return self._del
 
     @property
     def i(self):

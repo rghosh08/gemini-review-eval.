@@ -1160,6 +1160,7 @@ class Rational(Number):
                     neg_pow, digits, expt = decimal.Decimal(p).as_tuple()
                     p = [1, -1][neg_pow]*int("".join(str(x) for x in digits))
                     if expt > 0:
+                        # TODO: this branch needs a test
                         return Rational(p*Pow(10, expt), 1)
                     return Rational(p, Pow(10, -expt))
                 except decimal.InvalidOperation:
@@ -1866,9 +1867,6 @@ class Integer(Rational):
             # (-2)**k --> 2**k
             if self.is_negative and expt.is_even:
                 return (-self)**expt
-        if isinstance(expt, Float):
-            # Rational knows how to exponentiate by a Float
-            return super(Integer, self)._eval_power(expt)
         if not isinstance(expt, Rational):
             return
         if expt is S.Half and self.is_negative:
@@ -2463,8 +2461,6 @@ class Infinity(with_metaclass(Singleton, Number)):
         NegativeInfinity
 
         """
-        from sympy.functions import re
-
         if expt.is_positive:
             return S.Infinity
         if expt.is_negative:
@@ -2473,15 +2469,8 @@ class Infinity(with_metaclass(Singleton, Number)):
             return S.NaN
         if expt is S.ComplexInfinity:
             return S.NaN
-        if expt.is_real is False and expt.is_number:
-            expt_real = re(expt)
-            if expt_real.is_positive:
-                return S.ComplexInfinity
-            if expt_real.is_negative:
-                return S.Zero
-            if expt_real.is_zero:
-                return S.NaN
 
+        if expt.is_number:
             return self**expt.evalf()
 
     def _as_mpf_val(self, prec):
@@ -2519,7 +2508,7 @@ class Infinity(with_metaclass(Singleton, Number)):
                 return S.false
             elif other.is_nonpositive:
                 return S.false
-            elif other.is_infinite and other.is_positive:
+            elif other is S.Infinity:
                 return S.true
         return Expr.__le__(self, other)
 
@@ -2533,7 +2522,7 @@ class Infinity(with_metaclass(Singleton, Number)):
                 return S.true
             elif other.is_nonpositive:
                 return S.true
-            elif other.is_infinite and other.is_positive:
+            elif other is S.Infinity:
                 return S.false
         return Expr.__gt__(self, other)
 
@@ -2681,7 +2670,7 @@ class NegativeInfinity(with_metaclass(Singleton, Number)):
         NaN
 
         """
-        if expt.is_number:
+        if isinstance(expt, Number):
             if expt is S.NaN or \
                 expt is S.Infinity or \
                     expt is S.NegativeInfinity:
@@ -2721,7 +2710,7 @@ class NegativeInfinity(with_metaclass(Singleton, Number)):
                 return S.true
             elif other.is_nonnegative:
                 return S.true
-            elif other.is_infinite and other.is_negative:
+            elif other is S.NegativeInfinity:
                 return S.false
         return Expr.__lt__(self, other)
 
@@ -2753,7 +2742,7 @@ class NegativeInfinity(with_metaclass(Singleton, Number)):
                 return S.false
             elif other.is_nonnegative:
                 return S.false
-            elif other.is_infinite and other.is_negative:
+            elif other is S.NegativeInfinity:
                 return S.true
         return Expr.__ge__(self, other)
 

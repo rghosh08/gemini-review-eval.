@@ -30,7 +30,6 @@ from sympy.utilities.iterables import is_sequence
 LG10 = math.log(10, 2)
 rnd = round_nearest
 
-
 def bitcount(n):
     return mpmath_bitcount(int(n))
 
@@ -109,28 +108,20 @@ def fastlog(x):
     return x[2] + x[3]
 
 
-def pure_complex(v, or_real=False):
+def pure_complex(v):
     """Return a and b if v matches a + I*b where b is not zero and
-    a and b are Numbers, else None. If `or_real` is True then 0 will
-    be returned for `b` if `v` is a real number.
+    a and b are Numbers, else None.
 
     >>> from sympy.core.evalf import pure_complex
-    >>> from sympy import sqrt, I, S
-    >>> a, b, surd = S(2), S(3), sqrt(2)
+    >>> from sympy import Tuple, I
+    >>> a, b = Tuple(2, 3)
     >>> pure_complex(a)
-    >>> pure_complex(a, or_real=True)
-    (2, 0)
-    >>> pure_complex(surd)
     >>> pure_complex(a + b*I)
     (2, 3)
     >>> pure_complex(I)
     (0, 1)
     """
     h, t = v.as_coeff_Add()
-    if not t:
-        if or_real:
-            return h, t
-        return
     c, i = t.as_coeff_Mul()
     if i is S.ImaginaryUnit:
         return h, c
@@ -1181,11 +1172,11 @@ def evalf_symbol(x, prec, options):
         if not '_cache' in options:
             options['_cache'] = {}
         cache = options['_cache']
-        cached, cached_prec = cache.get(x, (None, MINUS_INF))
+        cached, cached_prec = cache.get(x.name, (None, MINUS_INF))
         if cached_prec >= prec:
             return cached
         v = evalf(sympify(val), prec, options)
-        cache[x] = (v, prec)
+        cache[x.name] = (v, prec)
         return v
 
 evalf_table = None
@@ -1220,7 +1211,7 @@ def _create_evalf_table():
         Exp1: lambda x, prec, options: (mpf_e(prec), None, prec, None),
         ImaginaryUnit: lambda x, prec, options: (None, fone, None, prec),
         NegativeOne: lambda x, prec, options: (fnone, None, prec, None),
-        NaN: lambda x, prec, options: (fnan, None, prec, None),
+        NaN : lambda x, prec, options: (fnan, None, prec, None),
 
         exp: lambda x, prec, options: evalf_pow(
             Pow(S.Exp1, x.args[0], evaluate=False), prec, options),
@@ -1281,7 +1272,7 @@ def evalf(x, prec, options):
     if options.get("verbose"):
         print("### input", x)
         print("### output", to_str(r[0] or fzero, 50))
-        print("### raw", r) # r[0], r[2]
+        print("### raw", r ) # r[0], r[2]
         print()
     chop = options.get('chop', False)
     if chop:

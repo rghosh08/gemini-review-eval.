@@ -87,9 +87,7 @@ Range
 .. autoclass:: Range
    :members:
 
-ComplexRegion
-^^^^^^^^^^^^^
-.. autoclass:: ComplexRegion
+ComplexPlane
+^^^^^^^^^^^^
+.. autoclass:: ComplexPlane
    :members:
-
-.. autofunction:: normalize_theta_set

@@ -32,9 +32,9 @@ class Tuple(Basic):
 
     """
 
-    def __new__(cls, *args):
+    def __new__(cls, *args, **assumptions):
         args = [ sympify(arg) for arg in args ]
-        obj = Basic.__new__(cls, *args)
+        obj = Basic.__new__(cls, *args, **assumptions)
         return obj
 
     def __getitem__(self, i):

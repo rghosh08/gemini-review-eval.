@@ -27,7 +27,6 @@ access any SymPy module, or use this contens:
    galgebra/index.rst
    geometry/index.rst
    integrals/integrals.rst
-   liealgebras/index.rst
    logic.rst
    matrices/index.rst
    polys/index.rst
@@ -35,7 +34,7 @@ access any SymPy module, or use this contens:
    plotting.rst
    assumptions/index.rst
    rewriting.rst
-   series/index.rst
+   series.rst
    sets.rst
    simplify/simplify.rst
    simplify/hyperexpand.rst

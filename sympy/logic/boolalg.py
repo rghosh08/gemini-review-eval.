@@ -11,7 +11,7 @@ from sympy.core.cache import cacheit
 from sympy.core.numbers import Number
 from sympy.core.decorators import deprecated
 from sympy.core.operations import LatticeOp
-from sympy.core.function import Application, Derivative
+from sympy.core.function import Application
 from sympy.core.compatibility import ordered, range, with_metaclass, as_int
 from sympy.core.sympify import converter, _sympify, sympify
 from sympy.core.singleton import Singleton, S
@@ -514,7 +514,7 @@ class Not(BooleanFunction):
         (-oo, 0]
         """
         if len(self.free_symbols) == 1:
-            return self.args[0].as_set().complement(S.Reals)
+            return self.args[0].as_set().complement
         else:
             raise NotImplementedError("Sorry, Not.as_set has not yet been"
                                       " implemented for mutivariate"
@@ -913,16 +913,6 @@ class ITE(BooleanFunction):
     def to_nnf(self, simplify=True):
         a, b, c = self.args
         return And._to_nnf(Or(~a, b), Or(a, c), simplify=simplify)
-
-    def _eval_derivative(self, x):
-        return self.func(self.args[0], *[a.diff(x) for a in self.args[1:]])
-
-    # the diff method below is copied from Expr class
-    def diff(self, *symbols, **assumptions):
-        new_symbols = list(map(sympify, symbols))  # e.g. x, 2, y, z
-        assumptions.setdefault("evaluate", True)
-        return Derivative(self, *new_symbols, **assumptions)
-
 
 ### end class definitions. Some useful methods
 
@@ -1405,7 +1395,7 @@ def truth_table(expr, variables, input=True):
     [1, 0] -> False
     [1, 1] -> True
 
-    >>> table = truth_table(x | y, [x, y])
+    >>> table = truth_table('x | y', ['x', 'y'])
     >>> list(table)
     [([0, 0], False), ([0, 1], True), ([1, 0], True), ([1, 1], True)]
 
@@ -1573,12 +1563,10 @@ def SOPform(variables, minterms, dontcares=None):
     ========
 
     >>> from sympy.logic import SOPform
-    >>> from sympy import symbols
-    >>> w, x, y, z = symbols('w x y z')
     >>> minterms = [[0, 0, 0, 1], [0, 0, 1, 1],
     ...             [0, 1, 1, 1], [1, 0, 1, 1], [1, 1, 1, 1]]
     >>> dontcares = [[0, 0, 0, 0], [0, 0, 1, 0], [0, 1, 0, 1]]
-    >>> SOPform([w, x, y, z], minterms, dontcares)
+    >>> SOPform(['w','x','y','z'], minterms, dontcares)
     Or(And(Not(w), z), And(y, z))
 
     References
@@ -1625,12 +1613,10 @@ def POSform(variables, minterms, dontcares=None):
     ========
 
     >>> from sympy.logic import POSform
-    >>> from sympy import symbols
-    >>> w, x, y, z = symbols('w x y z')
     >>> minterms = [[0, 0, 0, 1], [0, 0, 1, 1], [0, 1, 1, 1],
     ...             [1, 0, 1, 1], [1, 1, 1, 1]]
     >>> dontcares = [[0, 0, 0, 0], [0, 0, 1, 0], [0, 1, 0, 1]]
-    >>> POSform([w, x, y, z], minterms, dontcares)
+    >>> POSform(['w','x','y','z'], minterms, dontcares)
     And(Or(Not(w), y), z)
 
     References
@@ -1698,7 +1684,7 @@ def simplify_logic(expr, form=None, deep=True):
     >>> from sympy.logic import simplify_logic
     >>> from sympy.abc import x, y, z
     >>> from sympy import S
-    >>> b = (~x & ~y & ~z) | ( ~x & ~y & z)
+    >>> b = '(~x & ~y & ~z) | ( ~x & ~y & z)'
     >>> simplify_logic(b)
     And(Not(x), Not(y))
 
@@ -1791,8 +1777,8 @@ def bool_map(bool1, bool2):
 
     >>> from sympy import SOPform, bool_map, Or, And, Not, Xor
     >>> from sympy.abc import w, x, y, z, a, b, c, d
-    >>> function1 = SOPform([x, z, y],[[1, 0, 1], [0, 0, 1]])
-    >>> function2 = SOPform([a, b, c],[[1, 0, 1], [1, 0, 0]])
+    >>> function1 = SOPform(['x','z','y'],[[1, 0, 1], [0, 0, 1]])
+    >>> function2 = SOPform(['a','b','c'],[[1, 0, 1], [1, 0, 0]])
     >>> bool_map(function1, function2)
     (And(Not(z), y), {y: a, z: b})
 

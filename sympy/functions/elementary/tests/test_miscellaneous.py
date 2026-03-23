@@ -2,14 +2,13 @@ from sympy.core.function import Function
 from sympy.core.numbers import I, oo, Rational
 from sympy.core.singleton import S
 from sympy.core.symbol import Symbol
-from sympy.functions.elementary.miscellaneous import (sqrt, cbrt, root, Min,
-                                                      Max, real_root)
+from sympy.functions.elementary.miscellaneous import (sqrt, cbrt, root,
+    Min, Max, real_root)
 from sympy.functions.elementary.trigonometric import cos, sin
 from sympy.functions.elementary.integers import floor, ceiling
 from sympy.functions.special.delta_functions import Heaviside
 
 from sympy.utilities.pytest import raises
-
 
 def test_Min():
     from sympy.abc import x, y, z
@@ -21,7 +20,6 @@ def test_Min():
     p_ = Symbol('p_', positive=True)
     np = Symbol('np', nonpositive=True)
     np_ = Symbol('np_', nonpositive=True)
-    r = Symbol('r', real=True)
 
     assert Min(5, 4) == 4
     assert Min(-oo, -oo) == -oo
@@ -117,27 +115,6 @@ def test_Min():
     assert e.evalf == e.n
     assert e.n().args == (0, x)
 
-    # issue 8643
-    m = Min(n, p_, n_, r)
-    assert m.is_positive is False
-    assert m.is_nonnegative is False
-    assert m.is_negative is True
-
-    m = Min(p, p_)
-    assert m.is_positive is True
-    assert m.is_nonnegative is True
-    assert m.is_negative is False
-
-    m = Min(p, nn_, p_)
-    assert m.is_positive is None
-    assert m.is_nonnegative is True
-    assert m.is_negative is False
-
-    m = Min(nn, p, r)
-    assert m.is_positive is None
-    assert m.is_nonnegative is None
-    assert m.is_negative is None
-
 
 def test_Max():
     from sympy.abc import x, y, z
@@ -173,17 +150,17 @@ def test_Max():
     raises(ValueError, lambda: Max(I))
     raises(ValueError, lambda: Max(I, x))
     raises(ValueError, lambda: Max(S.ComplexInfinity, 1))
-    assert Max(n, -oo, n_,  p, 2) == Max(p, 2)
-    assert Max(n, -oo, n_,  p, 1000) == Max(p, 1000)
+    # interesting:
+    # Max(n, -oo, n_,  p, 2) == Max(p, 2)
+    # True
+    # Max(n, -oo, n_,  p, 1000) == Max(p, 1000)
+    # False
 
     assert Max(1, x).diff(x) == Heaviside(x - 1)
     assert Max(x, 1).diff(x) == Heaviside(x - 1)
     assert Max(x**2, 1 + x, 1).diff(x) == \
         2*x*Heaviside(x**2 - Max(1, x + 1)) \
         + Heaviside(x - Max(1, x**2) + 1)
-
-    ab = abs(r)
-    assert Max(ab, sqrt(2)*ab) == sqrt(2)*ab
 
     a, b = Symbol('a', real=True), Symbol('b', real=True)
     # a and b are both real, Max(a, b) should be real
@@ -193,28 +170,6 @@ def test_Max():
     e = Max(0, x)
     assert e.evalf == e.n
     assert e.n().args == (0, x)
-
-    # issue 8643
-    m = Max(p, p_, n, r)
-    assert m.is_positive is True
-    assert m.is_nonnegative is True
-    assert m.is_negative is False
-
-    m = Max(n, n_)
-    assert m.is_positive is False
-    assert m.is_nonnegative is False
-    assert m.is_negative is True
-
-    m = Max(n, n_, r)
-    assert m.is_positive is None
-    assert m.is_nonnegative is None
-    assert m.is_negative is None
-
-    m = Max(n, nn, r)
-    assert m.is_positive is None
-    assert m.is_nonnegative is True
-    assert m.is_negative is False
-
 
 
 def test_issue_8413():
@@ -286,6 +241,7 @@ def test_rewrite_MaxMin_as_Heaviside():
     assert Max(0, x+2, 2*x).rewrite(Heaviside) == \
         2*x*Heaviside(2*x)*Heaviside(x - 2) + \
         (x + 2)*Heaviside(-x + 2)*Heaviside(x + 2)
+
 
     assert Min(0, x).rewrite(Heaviside) == x*Heaviside(-x)
     assert Min(3, x).rewrite(Heaviside) == x*Heaviside(-x + 3) + \

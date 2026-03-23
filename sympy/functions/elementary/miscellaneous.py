@@ -14,7 +14,7 @@ from sympy.core.singleton import Singleton
 from sympy.core.symbol import Dummy
 from sympy.core.rules import Transform
 from sympy.core.compatibility import as_int, with_metaclass, range
-from sympy.core.logic import fuzzy_and, fuzzy_or
+from sympy.core.logic import fuzzy_and
 from sympy.functions.elementary.integers import floor
 from sympy.logic.boolalg import And
 
@@ -97,7 +97,7 @@ def sqrt(arg):
 
     >>> from sympy import RootOf
 
-    >>> [RootOf(x**2 - 3, i) for i in (0, 1)]
+    >>> [ RootOf(x**2-3,i) for i in (0,1) ]
     [-sqrt(3), sqrt(3)]
 
     See Also
@@ -411,30 +411,23 @@ class MinMaxBase(Expr, LatticeOp):
         """
         Check if x and y are connected somehow.
         """
-        from sympy.core.exprtools import factor_terms
         def hit(v, t, f):
             if not v.is_Relational:
                 return t if v else f
-        for i in range(2):
-            if x == y:
-                return True
-            r = hit(x >= y, Max, Min)
-            if r is not None:
-                return r
-            r = hit(y <= x, Max, Min)
-            if r is not None:
-                return r
-            r = hit(x <= y, Min, Max)
-            if r is not None:
-                return r
-            r = hit(y >= x, Min, Max)
-            if r is not None:
-                return r
-            # simplification can be expensive, so be conservative
-            # in what is attempted
-            x = factor_terms(x - y)
-            y = S.Zero
-
+        if x == y:
+            return True
+        r = hit(x >= y, Max, Min)
+        if r is not None:
+            return r
+        r = hit(y <= x, Max, Min)
+        if r is not None:
+            return r
+        r = hit(x <= y, Min, Max)
+        if r is not None:
+            return r
+        r = hit(y >= x, Min, Max)
+        if r is not None:
+            return r
         return False
 
     def _eval_derivative(self, s):
@@ -567,15 +560,6 @@ class Max(MinMaxBase, Application):
         return Add(*[j*Mul(*[Heaviside(j - i) for i in args if i!=j]) \
                 for j in args])
 
-    def _eval_is_positive(self):
-        return fuzzy_or(a.is_positive for a in self.args)
-
-    def _eval_is_nonnegative(self):
-        return fuzzy_or(a.is_nonnegative for a in self.args)
-
-    def _eval_is_negative(self):
-        return fuzzy_and(a.is_negative for a in self.args)
-
 
 class Min(MinMaxBase, Application):
     """
@@ -626,12 +610,3 @@ class Min(MinMaxBase, Application):
         from sympy import Heaviside
         return Add(*[j*Mul(*[Heaviside(i-j) for i in args if i!=j]) \
                 for j in args])
-
-    def _eval_is_positive(self):
-        return fuzzy_and(a.is_positive for a in self.args)
-
-    def _eval_is_nonnegative(self):
-        return fuzzy_and(a.is_nonnegative for a in self.args)
-
-    def _eval_is_negative(self):
-        return fuzzy_or(a.is_negative for a in self.args)
