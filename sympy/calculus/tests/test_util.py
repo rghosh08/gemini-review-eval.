@@ -21,7 +21,7 @@ def test_function_range():
     assert function_range(tan(x), x, Interval(pi/2, pi)
         ) == Interval(-oo, 0)
     assert function_range((x + 3)/(x - 2), x, Interval(-5, 5)
-        ) == Interval(-oo, oo)
+        ) == Union(Interval(-oo, 2/7), Interval(8/3, oo))
     assert function_range(1/(x**2), x, Interval(-1, 1)
         ) == Interval(1, oo)
     assert function_range(exp(x), x, Interval(-1, 1)
@@ -34,8 +34,16 @@ def test_function_range():
         ) == FiniteSet(0)
     assert function_range(x*(x - 1) - (x**2 - x) + y, x, S.Reals
         ) == FiniteSet(y)
+    assert function_range(sin(x), x, Union(Interval(-5, -3), FiniteSet(4))
+        ) == Union(Interval(-sin(3), 1), FiniteSet(sin(4)))
+    assert function_range(cos(x), x, Interval(-oo, -4)
+        ) == Interval(-1, 1)
     raises(NotImplementedError, lambda : function_range(
         exp(x)*(sin(x) - cos(x))/2 - x, x, S.Reals))
+    raises(NotImplementedError, lambda : function_range(
+        log(x), x, S.Integers))
+    raises(NotImplementedError, lambda : function_range(
+        sin(x)/2, x, S.Naturals))
 
 
 def test_continuous_domain():
@@ -328,19 +336,26 @@ def test_AccumBounds_pow():
 def test_comparison_AccumBounds():
     assert (AccumBounds(1, 3) < 4) == S.true
     assert (AccumBounds(1, 3) < -1) == S.false
-    assert (AccumBounds(1, 3) < 2) is None
+    assert (AccumBounds(1, 3) < 2).rel_op == '<'
+    assert (AccumBounds(1, 3) <= 2).rel_op == '<='
 
     assert (AccumBounds(1, 3) > 4) == S.false
     assert (AccumBounds(1, 3) > -1) == S.true
-    assert (AccumBounds(1, 3) > 2) is None
+    assert (AccumBounds(1, 3) > 2).rel_op == '>'
+    assert (AccumBounds(1, 3) >= 2).rel_op == '>='
 
     assert (AccumBounds(1, 3) < AccumBounds(4, 6)) == S.true
-    assert (AccumBounds(1, 3) < AccumBounds(2, 4)) is None
+    assert (AccumBounds(1, 3) < AccumBounds(2, 4)).rel_op == '<'
     assert (AccumBounds(1, 3) < AccumBounds(-2, 0)) == S.false
 
+    # issue 13499
+    assert (cos(x) > 0).subs(x, oo) == (AccumBounds(-1, 1) > 0)
 
 def test_contains_AccumBounds():
     assert (1 in AccumBounds(1, 2)) == S.true
     raises(TypeError, lambda: a in AccumBounds(1, 2))
+    assert 0 in AccumBounds(-1, 0)
+    raises(TypeError, lambda:
+        (cos(1)**2 + sin(1)**2 - 1) in AccumBounds(-1, 0))
     assert (-oo in AccumBounds(1, oo)) == S.true
     assert (oo in AccumBounds(-oo, 0)) == S.true

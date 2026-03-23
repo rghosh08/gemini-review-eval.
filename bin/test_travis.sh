@@ -72,15 +72,17 @@ if not sympy.test(split='${SPLIT}', slow=True, verbose=True):
 EOF
 fi
 
-# lambdify with tensorflow is tested here
+# lambdify with tensorflow and numexpr is tested here
 if [[ "${TEST_OPT_DEPENDENCY}" == *"numpy"* ]]; then
     cat << EOF | python
 print('Testing NUMPY')
 import sympy
-if not (sympy.test('*numpy*', 'sympy/matrices/', 'sympy/physics/quantum/',
-        'sympy/core/tests/test_sympify.py', 'sympy/utilities/tests/test_lambdify.py',
-        blacklist=['sympy/physics/quantum/tests/test_circuitplot.py']) and sympy.
-        doctest('sympy/matrices/', 'sympy/utilities/lambdify.py')):
+if not (sympy.test('*numpy*', 'sympy/core/tests/test_numbers.py',
+                   'sympy/matrices/', 'sympy/physics/quantum/',
+                   'sympy/core/tests/test_sympify.py',
+                   'sympy/utilities/tests/test_lambdify.py',
+                   blacklist=['sympy/physics/quantum/tests/test_circuitplot.py'])
+        and sympy.doctest('sympy/matrices/', 'sympy/utilities/lambdify.py')):
     raise Exception('Tests failed')
 EOF
 fi
@@ -150,6 +152,15 @@ if not (sympy.test('sympy/external/tests/test_autowrap.py')
 EOF
 fi
 
+if [[ "${TEST_OPT_DEPENDENCY}" == *"ipython"* ]]; then
+    cat << EOF | python
+print('Testing IPYTHON')
+import sympy
+if not sympy.test('*ipython*'):
+    raise Exception('Tests failed')
+EOF
+fi
+
 if [[ "${TEST_SYMPY}" == "true" ]]; then
     # -We:invalid makes invalid escape sequences error in Python 3.6. See
     # -#12028.
@@ -173,4 +184,13 @@ if not sympy.test('sympy/liealgebras'):
     raise Exception('Tests failed')
 EOF
     unset USE_SYMENGINE
+fi
+
+if [[ "${TEST_OPT_DEPENDENCY}" == *"antlr"* ]]; then
+    cat << EOF | python -We:invalid
+print('Testing ANTLR')
+import sympy
+if not sympy.test('sympy/parsing/tests/test_latex'):
+    raise Exception('Tests failed')
+EOF
 fi

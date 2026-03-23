@@ -199,12 +199,16 @@ def test_files():
 
     # Files to test at top level
     top_level_files = [join(TOP_PATH, file) for file in [
+        "isympy.py",
         "build.py",
         "setup.py",
         "setupegg.py",
     ]]
     # Files to exclude from all tests
-    exclude = set()
+    exclude = set([
+        "%(sep)ssympy%(sep)sparsing%(sep)slatex%(sep)s_antlr%(sep)slatexparser.py" % sepd,
+        "%(sep)ssympy%(sep)sparsing%(sep)slatex%(sep)s_antlr%(sep)slatexlexer.py" % sepd,
+    ])
     # Files to exclude from the implicit import test
     import_exclude = set([
         # glob imports are allowed in top-level __init__.py:
@@ -218,8 +222,8 @@ def test_files():
         "%(sep)spolys%(sep)sdomains%(sep)s__init__.py" % sepd,
         # interactive sympy executes ``from sympy import *``:
         "%(sep)sinteractive%(sep)ssession.py" % sepd,
-        # isympy executes ``from sympy import *``:
-        "%(sep)sbin%(sep)sisympy" % sepd,
+        # isympy.py executes ``from sympy import *``:
+        "%(sep)sisympy.py" % sepd,
         # these two are import timing tests:
         "%(sep)sbin%(sep)ssympy_time.py" % sepd,
         "%(sep)sbin%(sep)ssympy_time_cache.py" % sepd,

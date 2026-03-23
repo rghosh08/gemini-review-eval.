@@ -378,6 +378,9 @@ class erfc(Function):
     def _eval_rewrite_as_expint(self, z):
         return S.One - sqrt(z**2)/z + z*expint(S.Half, z**2)/sqrt(S.Pi)
 
+    def _eval_expand_func(self, **hints):
+        return self.rewrite(erf)
+
     def _eval_as_leading_term(self, x):
         from sympy import Order
         arg = self.args[0].as_leading_term(x)
@@ -556,6 +559,9 @@ class erfi(Function):
     def _eval_rewrite_as_expint(self, z):
         return sqrt(-z**2)/z - z*expint(S.Half, -z**2)/sqrt(S.Pi)
 
+    def _eval_expand_func(self, **hints):
+        return self.rewrite(erf)
+
     def as_real_imag(self, deep=True, **hints):
         if self.args[0].is_real:
             if deep:
@@ -705,6 +711,10 @@ class erf2(Function):
     def _eval_rewrite_as_expint(self, x, y):
         return erf(y).rewrite(expint) - erf(x).rewrite(expint)
 
+    def _eval_expand_func(self, **hints):
+        return self.rewrite(erf)
+
+
 class erfinv(Function):
     r"""
     Inverse Error Function. The erfinv function is defined as:
@@ -789,6 +799,7 @@ class erfinv(Function):
     def _eval_rewrite_as_erfcinv(self, z):
        return erfcinv(1-z)
 
+
 class erfcinv (Function):
     r"""
     Inverse Complementary Error Function. The erfcinv function is defined as:
@@ -858,6 +869,7 @@ class erfcinv (Function):
 
     def _eval_rewrite_as_erfinv(self, z):
         return erfinv(1-z)
+
 
 class erf2inv(Function):
     r"""
@@ -967,34 +979,14 @@ class Ei(Function):
     If the integral is interpreted as a Cauchy principal value, this statement
     holds for `x > 0` and `\operatorname{Ei}(x)` as defined above.
 
-    Note that we carefully avoided defining `\operatorname{Ei}(x)` for
-    negative real `x`. This is because above integral formula does not hold for
-    any polar lift of such `x`, indeed all branches of
-    `\operatorname{Ei}(x)` above the negative reals are imaginary.
-
-    However, the following statement holds for all `x \in \mathbb{R}^*`:
-
-    .. math:: \int_{-\infty}^x \frac{e^t}{t} \mathrm{d}t =
-              \frac{\operatorname{Ei}\left(|x|e^{i \arg(x)}\right) +
-                    \operatorname{Ei}\left(|x|e^{- i \arg(x)}\right)}{2},
-
-    where the integral is again understood to be a principal value if
-    `x > 0`, and `|x|e^{i \arg(x)}`,
-    `|x|e^{- i \arg(x)}` denote two conjugate polar lifts of `x`.
-
     Examples
     ========
 
     >>> from sympy import Ei, polar_lift, exp_polar, I, pi
     >>> from sympy.abc import x
 
-    The exponential integral in SymPy is strictly undefined for negative values
-    of the argument. For convenience, exponential integrals with negative
-    arguments are immediately converted into an expression that agrees with
-    the classical integral definition:
-
     >>> Ei(-1)
-    -I*pi + Ei(exp_polar(I*pi))
+    Ei(-1)
 
     This yields a real value:
 
@@ -1057,9 +1049,6 @@ class Ei(Function):
         elif z is S.NegativeInfinity:
             return S.Zero
 
-        if not z.is_polar and z.is_negative:
-            # Note: is this a good idea?
-            return Ei(polar_lift(z)) - pi*I
         nz, n = z.extract_branch_factor()
         if n:
             return Ei(nz) + 2*I*pi*n
@@ -1991,20 +1980,6 @@ class Chi(TrigonometricIntegral):
     def _eval_rewrite_as_expint(self, z):
         from sympy import exp_polar
         return -I*pi/2 - (E1(z) + E1(exp_polar(I*pi)*z))/2
-
-    def _latex(self, printer, exp=None):
-        if len(self.args) != 1:
-            raise ValueError("Arg length should be 1")
-        if exp:
-            return r'\operatorname{Chi}^{%s}{\left (%s \right )}' \
-                % (printer._print(exp), printer._print(self.args[0]))
-        else:
-            return r'\operatorname{Chi}{\left (%s \right )}' \
-                % printer._print(self.args[0])
-
-    @staticmethod
-    def _latex_no_arg(printer):
-        return r'\operatorname{Chi}'
 
     def _sage_(self):
         import sage.all as sage
