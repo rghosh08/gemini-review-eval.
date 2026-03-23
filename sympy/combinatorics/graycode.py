@@ -1,10 +1,8 @@
-from __future__ import print_function, division
-
 from sympy.core import Basic
-from sympy.core.compatibility import range
+
+from sympy.core.compatibility import bin
 
 import random
-
 
 class GrayCode(Basic):
     """
@@ -80,20 +78,17 @@ class GrayCode(Basic):
 
         """
         if n < 1 or int(n) != n:
-            raise ValueError(
-                'Gray code dimension must be a positive integer, not %i' % n)
+            raise ValueError('Gray code dimension must be a positive integer, not %i' % n)
         n = int(n)
         args = (n,) + args
-        obj = Basic.__new__(cls, *args)
-        if 'start' in kw_args:
+        obj = Basic.__new__(cls, *args, **kw_args)
+        if kw_args.has_key("start"):
             obj._current = kw_args["start"]
             if len(obj._current) > n:
-                raise ValueError('Gray code start has length %i but '
-                'should not be greater than %i' % (len(obj._current), n))
-        elif 'rank' in kw_args:
+                raise ValueError('Gray code start has length %i but should not be greater than %i' % (len(obj._current), n))
+        elif kw_args.has_key("rank"):
             if int(kw_args["rank"]) != kw_args["rank"]:
-                raise ValueError('Gray code rank must be a positive integer, '
-                'not %i' % kw_args["rank"])
+                raise ValueError('Gray code rank must be a positive integer, not %i' % kw_args["rank"])
             obj._rank = int(kw_args["rank"]) % obj.selections
             obj._current = obj.unrank(n, obj._rank)
         return obj
@@ -171,20 +166,19 @@ class GrayCode(Basic):
         """
         bits = self.n
         start = None
-        if "start" in hints:
+        if hints.has_key("start"):
             start = hints["start"]
-        elif "rank" in hints:
+        elif hints.has_key("rank"):
             start = GrayCode.unrank(self.n, hints["rank"])
-        if start is not None:
+        if start != None:
             self._current = start
         current = self.current
         graycode_bin = gray_to_bin(current)
         if len(graycode_bin) > self.n:
-            raise ValueError('Gray code start has length %i but should '
-            'not be greater than %i' % (len(graycode_bin), bits))
+            raise ValueError('Gray code start has length %i but should not be greater than %i' % (len(graycode_bin), bits))
         self._current = int(current, 2)
         graycode_int = int(''.join(graycode_bin), 2)
-        for i in range(graycode_int, 1 << bits):
+        for i in xrange(graycode_int, 1 << bits):
             if self._skip:
                 self._skip = False
             else:
@@ -206,7 +200,7 @@ class GrayCode(Basic):
         >>> for i in a.generate_gray():
         ...     if i == '010':
         ...         a.skip()
-        ...     print(i)
+        ...     print i
         ...
         000
         001
@@ -235,7 +229,7 @@ class GrayCode(Basic):
         of 4 bit Gray codes.
 
         References:
-        [1] http://statweb.stanford.edu/~susan/courses/s208/node12.html
+        [1] http://www-stat.stanford.edu/~susan/courses/s208/node12.html
 
         Examples
         ========
@@ -264,7 +258,6 @@ class GrayCode(Basic):
 
         Examples
         ========
-
         >>> from sympy.combinatorics.graycode import GrayCode
         >>> GrayCode(3, start='100').current
         '100'
@@ -306,7 +299,6 @@ class GrayCode(Basic):
             return '1' + _unrank(m - (k % m) - 1, n - 1)
         return _unrank(rank, n)
 
-
 def random_bitstring(n):
     """
     Generates a random bitlist of length n.
@@ -318,8 +310,7 @@ def random_bitstring(n):
     >>> random_bitstring(3) # doctest: +SKIP
     100
     """
-    return ''.join([random.choice('01') for i in range(n)])
-
+    return ''.join([random.choice('01') for i in xrange(n)])
 
 def gray_to_bin(bin_list):
     """
@@ -339,10 +330,9 @@ def gray_to_bin(bin_list):
     bin_to_gray
     """
     b = [bin_list[0]]
-    for i in range(1, len(bin_list)):
-        b += str(int(b[i - 1] != bin_list[i]))
+    for i in xrange(1, len(bin_list)):
+        b += str(int(b[i-1] != bin_list[i]))
     return ''.join(b)
-
 
 def bin_to_gray(bin_list):
     """
@@ -362,10 +352,9 @@ def bin_to_gray(bin_list):
     gray_to_bin
     """
     b = [bin_list[0]]
-    for i in range(0, len(bin_list) - 1):
+    for i in xrange(0, len(bin_list) - 1):
         b += str(int(bin_list[i]) ^ int(b[i - 1]))
     return ''.join(b)
-
 
 def get_subset_from_bitstring(super_set, bitstring):
     """
@@ -375,9 +364,9 @@ def get_subset_from_bitstring(super_set, bitstring):
     ========
 
     >>> from sympy.combinatorics.graycode import get_subset_from_bitstring
-    >>> get_subset_from_bitstring(['a', 'b', 'c', 'd'], '0011')
+    >>> get_subset_from_bitstring(['a','b','c','d'], '0011')
     ['c', 'd']
-    >>> get_subset_from_bitstring(['c', 'a', 'c', 'c'], '1100')
+    >>> get_subset_from_bitstring(['c','a','c','c'], '1100')
     ['c', 'a']
 
     See Also
@@ -386,9 +375,8 @@ def get_subset_from_bitstring(super_set, bitstring):
     """
     if len(super_set) != len(bitstring):
         raise ValueError("The sizes of the lists are not equal")
-    return [super_set[i] for i, j in enumerate(bitstring)
+    return [super_set[i] for i, j in enumerate(bitstring) \
             if bitstring[i] == '1']
-
 
 def graycode_subsets(gray_code_set):
     """
@@ -398,10 +386,10 @@ def graycode_subsets(gray_code_set):
     ========
 
     >>> from sympy.combinatorics.graycode import graycode_subsets
-    >>> list(graycode_subsets(['a', 'b', 'c']))
+    >>> list(graycode_subsets(['a','b','c']))
     [[], ['c'], ['b', 'c'], ['b'], ['a', 'b'], ['a', 'b', 'c'], \
     ['a', 'c'], ['a']]
-    >>> list(graycode_subsets(['a', 'b', 'c', 'c']))
+    >>> list(graycode_subsets(['a','b','c','c']))
     [[], ['c'], ['c', 'c'], ['c'], ['b', 'c'], ['b', 'c', 'c'], \
     ['b', 'c'], ['b'], ['a', 'b'], ['a', 'b', 'c'], ['a', 'b', 'c', 'c'], \
     ['a', 'b', 'c'], ['a', 'c'], ['a', 'c', 'c'], ['a', 'c'], ['a']]
@@ -410,5 +398,5 @@ def graycode_subsets(gray_code_set):
     ========
     get_subset_from_bitstring
     """
-    for bitstring in list(GrayCode(len(gray_code_set)).generate_gray()):
-        yield get_subset_from_bitstring(gray_code_set, bitstring)
+    return [get_subset_from_bitstring(gray_code_set, bitstring) for \
+            bitstring in list(GrayCode(len(gray_code_set)).generate_gray())]

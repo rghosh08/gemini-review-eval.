@@ -1,12 +1,6 @@
-from __future__ import print_function, division
 import inspect
-from sympy.core.cache import cacheit
-from sympy.core.singleton import S
-from sympy.core.sympify import _sympify
-from sympy.logic.boolalg import Boolean
 from sympy.utilities.source import get_class
-from contextlib import contextmanager
-
+from sympy.logic.boolalg import Boolean
 
 class AssumptionsContext(set):
     """Set representing assumptions.
@@ -18,18 +12,17 @@ class AssumptionsContext(set):
     Examples
     ========
 
-    >>> from sympy import AppliedPredicate, Q
-    >>> from sympy.assumptions.assume import global_assumptions
-    >>> global_assumptions
-    AssumptionsContext()
-    >>> from sympy.abc import x
-    >>> global_assumptions.add(Q.real(x))
-    >>> global_assumptions
-    AssumptionsContext({Q.real(x)})
-    >>> global_assumptions.remove(Q.real(x))
-    >>> global_assumptions
-    AssumptionsContext()
-    >>> global_assumptions.clear()
+        >>> from sympy import global_assumptions, AppliedPredicate, Q
+        >>> global_assumptions
+        AssumptionsContext()
+        >>> from sympy.abc import x
+        >>> global_assumptions.add(Q.real(x))
+        >>> global_assumptions
+        AssumptionsContext([Q.real(x)])
+        >>> global_assumptions.remove(Q.real(x))
+        >>> global_assumptions
+        AssumptionsContext()
+        >>> global_assumptions.clear()
 
     """
 
@@ -38,19 +31,10 @@ class AssumptionsContext(set):
         for a in assumptions:
             super(AssumptionsContext, self).add(a)
 
-    def _sympystr(self, printer):
-        if not self:
-            return "%s()" % self.__class__.__name__
-        return "%s(%s)" % (self.__class__.__name__, printer._print_set(self))
-
 global_assumptions = AssumptionsContext()
-
 
 class AppliedPredicate(Boolean):
     """The class of expressions resulting from applying a Predicate.
-
-    Examples
-    ========
 
     >>> from sympy import Q, Symbol
     >>> x = Symbol('x')
@@ -63,12 +47,9 @@ class AppliedPredicate(Boolean):
     __slots__ = []
 
     def __new__(cls, predicate, arg):
-        if not isinstance(arg, bool):
-            # XXX: There is not yet a Basic type for True and False
-            arg = _sympify(arg)
         return Boolean.__new__(cls, predicate, arg)
 
-    is_Atom = True  # do not attempt to decompose this
+    is_Atom = True # do not attempt to decompose this
 
     @property
     def arg(self):
@@ -78,11 +59,11 @@ class AppliedPredicate(Boolean):
         Examples
         ========
 
-        >>> from sympy import Q, Symbol
-        >>> x = Symbol('x')
-        >>> a = Q.integer(x + 1)
-        >>> a.arg
-        x + 1
+            >>> from sympy import Q, Symbol
+            >>> x = Symbol('x')
+            >>> a = Q.integer(x + 1)
+            >>> a.arg
+            x + 1
 
         """
         return self._args[1]
@@ -95,11 +76,6 @@ class AppliedPredicate(Boolean):
     def func(self):
         return self._args[0]
 
-    @cacheit
-    def sort_key(self, order=None):
-        return (self.class_key(), (2, (self.func.name, self.arg.sort_key())),
-                S.One.sort_key(), S.One)
-
     def __eq__(self, other):
         if type(other) is AppliedPredicate:
             return self._args == other._args
@@ -111,13 +87,12 @@ class AppliedPredicate(Boolean):
     def _eval_ask(self, assumptions):
         return self.func.eval(self.arg, assumptions)
 
-
 class Predicate(Boolean):
     """A predicate is a function that returns a boolean value.
 
     Predicates merely wrap their argument and remain unevaluated:
 
-        >>> from sympy import Q, ask, Symbol, S
+        >>> from sympy import Q, ask, Symbol
         >>> x = Symbol('x')
         >>> Q.prime(7)
         Q.prime(7)
@@ -131,8 +106,6 @@ class Predicate(Boolean):
     The tautological predicate `Q.is_true` can be used to wrap other objects:
 
         >>> Q.is_true(x > 1)
-        Q.is_true(x > 1)
-        >>> Q.is_true(S(1) < x)
         Q.is_true(1 < x)
 
     """
@@ -160,10 +133,6 @@ class Predicate(Boolean):
     def remove_handler(self, handler):
         self.handlers.remove(handler)
 
-    @cacheit
-    def sort_key(self, order=None):
-        return self.class_key(), (1, (self.name,)), S.One.sort_key(), S.One
-
     def eval(self, expr, assumptions=True):
         """
         Evaluate self(expr) under the given assumptions.
@@ -180,10 +149,6 @@ class Predicate(Boolean):
                 except AttributeError:
                     continue
                 res = eval(expr, assumptions)
-                # Do not stop if value returned is None
-                # Try to check for higher classes
-                if res is None:
-                    continue
                 if _res is None:
                     _res = res
                 elif res is None:
@@ -195,29 +160,3 @@ class Predicate(Boolean):
                         raise ValueError('incompatible resolutors')
                 break
         return res
-
-
-@contextmanager
-def assuming(*assumptions):
-    """ Context manager for assumptions
-
-    Examples
-    ========
-
-    >>> from sympy.assumptions import assuming, Q, ask
-    >>> from sympy.abc import x, y
-
-    >>> print(ask(Q.integer(x + y)))
-    None
-
-    >>> with assuming(Q.integer(x), Q.integer(y)):
-    ...     print(ask(Q.integer(x + y)))
-    True
-    """
-    old_global_assumptions = global_assumptions.copy()
-    global_assumptions.update(assumptions)
-    try:
-        yield
-    finally:
-        global_assumptions.clear()
-        global_assumptions.update(old_global_assumptions)

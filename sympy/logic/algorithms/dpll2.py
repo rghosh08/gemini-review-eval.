@@ -8,68 +8,46 @@ Features:
 References:
   - http://en.wikipedia.org/wiki/DPLL_algorithm
 """
-from __future__ import print_function, division
-
 from collections import defaultdict
 from heapq import heappush, heappop
 
-from sympy.core.compatibility import range
-from sympy import default_sort_key, ordered
-from sympy.logic.boolalg import conjuncts, to_cnf, to_int_repr, _find_predicates
+from sympy.core import Symbol
+from sympy import Predicate
+from sympy.logic.boolalg import conjuncts, to_cnf, to_int_repr
 
-
-def dpll_satisfiable(expr, all_models=False):
+def dpll_satisfiable(expr):
     """
     Check satisfiability of a propositional sentence.
-    It returns a model rather than True when it succeeds.
-    Returns a generator of all models if all_models is True.
+    It returns a model rather than True when it succeeds
 
     Examples
     ========
 
+    >>> from sympy import symbols
     >>> from sympy.abc import A, B
-    >>> from sympy.logic.algorithms.dpll2 import dpll_satisfiable
+    >>> from sympy.logic.algorithms.dpll import dpll_satisfiable
     >>> dpll_satisfiable(A & ~B)
     {A: True, B: False}
     >>> dpll_satisfiable(A & ~A)
     False
 
     """
+    symbols = list(expr.atoms(Symbol, Predicate))
+    symbols_int_repr = set(range(1, len(symbols) + 1))
     clauses = conjuncts(to_cnf(expr))
-    if False in clauses:
-        if all_models:
-            return (f for f in [False])
-        return False
-    symbols = sorted(_find_predicates(expr), key=default_sort_key)
-    symbols_int_repr = range(1, len(symbols) + 1)
     clauses_int_repr = to_int_repr(clauses, symbols)
 
-    solver = SATSolver(clauses_int_repr, symbols_int_repr, set(), symbols)
-    models = solver._find_model()
+    solver = SATSolver(clauses_int_repr, symbols_int_repr, set())
+    result = solver._find_model()
 
-    if all_models:
-        return _all_models(models)
-
-    try:
-        return next(models)
-    except StopIteration:
-        return False
-
+    if not result:
+        return result
     # Uncomment to confirm the solution is valid (hitting set for the clauses)
     #else:
         #for cls in clauses_int_repr:
             #assert solver.var_settings.intersection(cls)
 
-
-def _all_models(models):
-    satisfiable = False
-    try:
-        while True:
-            yield next(models)
-            satisfiable = True
-    except StopIteration:
-        if not satisfiable:
-            yield False
+    return dict((symbols[abs(lit) - 1], lit > 0) for lit in solver.var_settings)
 
 
 class SATSolver(object):
@@ -79,20 +57,14 @@ class SATSolver(object):
      normal form.
     """
 
-    def __init__(self, clauses, variables, var_settings, symbols=None,
-                heuristic='vsids', clause_learning='none', INTERVAL=500):
-
+    def __init__(self, clauses, variables, var_settings, heuristic = 'vsids', \
+                 clause_learning = 'none', INTERVAL = 500):
         self.var_settings = var_settings
         self.heuristic = heuristic
         self.is_unsatisfied = False
         self._unit_prop_queue = []
         self.update_functions = []
         self.INTERVAL = INTERVAL
-
-        if symbols is None:
-            self.symbols = list(ordered(variables))
-        else:
-            self.symbols = symbols
 
         self._initialize_variables(variables)
         self._initialize_clauses(clauses)
@@ -160,9 +132,9 @@ class SATSolver(object):
             for lit in self.clauses[i]:
                 self.occurrence_count[lit] += 1
 
+
     def _find_model(self):
-        """
-        Main DPLL loop. Returns a generator of models.
+        """Main DPLL loop.
 
         Variables are chosen successively, and assigned to be either
         True or False. If a solution is not found with this setting,
@@ -173,16 +145,10 @@ class SATSolver(object):
         ========
 
         >>> from sympy.logic.algorithms.dpll2 import SATSolver
-        >>> l = SATSolver([{2, -3}, {1}, {3, -3}, {2, -2},
-        ... {3, -2}], {1, 2, 3}, set())
-        >>> list(l._find_model())
-        [{1: True, 2: False, 3: False}, {1: True, 2: True, 3: True}]
-
-        >>> from sympy.abc import A, B, C
-        >>> l = SATSolver([{2, -3}, {1}, {3, -3}, {2, -2},
-        ... {3, -2}], {1, 2, 3}, set(), [A, B, C])
-        >>> list(l._find_model())
-        [{A: True, B: False, C: False}, {A: True, B: True, C: True}]
+        >>> SATSolver([set([-1]), set([1])], set([1]), set([]))._find_model()
+        False
+        >>> SATSolver([set([1]), set([-2])], set([-2, 3]), set([]))._find_model()
+        True
         """
 
         # We use this variable to keep track of if we should flip a
@@ -192,7 +158,7 @@ class SATSolver(object):
         # Check if unit prop says the theory is unsat right off the bat
         self._simplify()
         if self.is_unsatisfied:
-            return
+            return False
 
         # While the theory still has clauses remaining
         while True:
@@ -213,17 +179,7 @@ class SATSolver(object):
 
                 # Stopping condition for a satisfying theory
                 if 0 == lit:
-                    yield dict((self.symbols[abs(lit) - 1],
-                                lit > 0) for lit in self.var_settings)
-                    while self._current_level.flipped:
-                        self._undo()
-                    if len(self.levels) == 1:
-                        return
-                    flip_lit = -self._current_level.decision
-                    self._undo()
-                    self.levels.append(Level(flip_lit, flipped=True))
-                    flip_var = True
-                    continue
+                    return True
 
                 # Start the new decision level
                 self.levels.append(Level(lit))
@@ -245,7 +201,7 @@ class SATSolver(object):
 
                     # If we've unrolled all the way, the theory is unsat
                     if 1 == len(self.levels):
-                        return
+                        return False
 
                 # Detect and add a learned clause
                 self.add_learned_clause(self.compute_conflict())
@@ -253,8 +209,9 @@ class SATSolver(object):
                 # Try the opposite setting of the most recent decision
                 flip_lit = -self._current_level.decision
                 self._undo()
-                self.levels.append(Level(flip_lit, flipped=True))
+                self.levels.append(Level(flip_lit, flipped = True))
                 flip_var = True
+
 
     ########################
     #    Helper Methods    #
@@ -267,15 +224,15 @@ class SATSolver(object):
         ========
 
         >>> from sympy.logic.algorithms.dpll2 import SATSolver
-        >>> l = SATSolver([{1}, {2}], {1, 2}, set())
-        >>> next(l._find_model())
-        {1: True, 2: True}
+        >>> l = SATSolver([set([1]), set([2])], set([1, 2]), set([]))
+        >>> l._find_model()
+        True
         >>> l._current_level.decision
         0
         >>> l._current_level.flipped
         False
         >>> l._current_level.var_settings
-        {1, 2}
+        set([1, 2])
         """
         return self.levels[-1]
 
@@ -286,11 +243,9 @@ class SATSolver(object):
         ========
 
         >>> from sympy.logic.algorithms.dpll2 import SATSolver
-        >>> l = SATSolver([{1}, {-1}], {1}, set())
-        >>> try:
-        ...     next(l._find_model())
-        ... except StopIteration:
-        ...     pass
+        >>> l = SATSolver([set([1]), set([-1])], set([1]), set([]))
+        >>> l._find_model()
+        False
         >>> l._clause_sat(0)
         False
         >>> l._clause_sat(1)
@@ -308,10 +263,11 @@ class SATSolver(object):
         ========
 
         >>> from sympy.logic.algorithms.dpll2 import SATSolver
-        >>> l = SATSolver([{2, -3}, {1}, {3, -3}, {2, -2},
-        ... {3, -2}], {1, 2, 3}, set())
-        >>> next(l._find_model())
-        {1: True, 2: False, 3: False}
+        >>> l = SATSolver([set([2, -3]), set([1]), set([3, -3]), set([2, -2]),
+        ... set([3, -2])], set([1, 2, 3]), set([]))
+        >>> l._find_model()
+        True
+
         >>> l._is_sentinel(2, 3)
         True
         >>> l._is_sentinel(-3, 1)
@@ -332,22 +288,21 @@ class SATSolver(object):
         ========
 
         >>> from sympy.logic.algorithms.dpll2 import SATSolver
-        >>> l = SATSolver([{2, -3}, {1}, {3, -3}, {2, -2},
-        ... {3, -2}], {1, 2, 3}, set())
-        >>> next(l._find_model())
-        {1: True, 2: False, 3: False}
-        >>> l.var_settings
-        {-3, -2, 1}
+        >>> l = SATSolver([set([2, -3]), set([1]), set([3, -3]), set([2, -2]),
+        ... set([3, -2])], set([1, 2, 3]), set([]))
+        >>> l._find_model()
+        True
 
-        >>> l = SATSolver([{2, -3}, {1}, {3, -3}, {2, -2},
-        ... {3, -2}], {1, 2, 3}, set())
-        >>> l._assign_literal(-1)
-        >>> try:
-        ...     next(l._find_model())
-        ... except StopIteration:
-        ...     pass
         >>> l.var_settings
-        {-1}
+        set([-3, -2, 1])
+
+        >>> l = SATSolver([set([2, -3]), set([1]), set([3, -3]), set([2, -2]),
+        ... set([3, -2])], set([1, 2, 3]), set([]))
+        >>> l._assign_literal(-1)
+        >>> l._find_model()
+        False
+        >>> l.var_settings
+        set([-1])
         """
         self.var_settings.add(lit)
         self._current_level.var_settings.add(lit)
@@ -381,17 +336,20 @@ class SATSolver(object):
         ========
 
         >>> from sympy.logic.algorithms.dpll2 import SATSolver
-        >>> l = SATSolver([{2, -3}, {1}, {3, -3}, {2, -2},
-        ... {3, -2}], {1, 2, 3}, set())
-        >>> next(l._find_model())
-        {1: True, 2: False, 3: False}
+        >>> l = SATSolver([set([2, -3]), set([1]), set([3, -3]), set([2, -2]),
+        ... set([3, -2])], set([1, 2, 3]), set([]))
+        >>> l._find_model()
+        True
+
         >>> level = l._current_level
         >>> level.decision, level.var_settings, level.flipped
-        (-3, {-3, -2}, False)
+        (-3, set([-3, -2]), False)
+
         >>> l._undo()
+
         >>> level = l._current_level
         >>> level.decision, level.var_settings, level.flipped
-        (0, {1}, False)
+        (0, set([1]), False)
         """
         # Undo the variable settings
         for lit in self._current_level.var_settings:
@@ -401,6 +359,7 @@ class SATSolver(object):
 
         # Pop the level off the stack
         self.levels.pop()
+
 
     #########################
     #      Propagation      #
@@ -417,20 +376,20 @@ class SATSolver(object):
         ========
 
         >>> from sympy.logic.algorithms.dpll2 import SATSolver
-        >>> l = SATSolver([{2, -3}, {1}, {3, -3}, {2, -2},
-        ... {3, -2}], {1, 2, 3}, set())
+        >>> l = SATSolver([set([2, -3]), set([1]), set([3, -3]), set([2, -2]),
+        ... set([3, -2])], set([1, 2, 3]), set([]))
         >>> l.variable_set
         [False, False, False, False]
         >>> l.sentinels
-        {-3: {0, 2}, -2: {3, 4}, 2: {0, 3}, 3: {2, 4}}
+        {-3: set([0, 2]), -2: set([3, 4]), 2: set([0, 3]), 3: set([2, 4])}
 
         >>> l._simplify()
 
         >>> l.variable_set
         [False, True, False, False]
         >>> l.sentinels
-        {-3: {0, 2}, -2: {3, 4}, -1: set(), 2: {0, 3},
-        ...3: {2, 4}}
+        {-3: set([0, 2]), -2: set([3, 4]), -1: set(), 2: set([0, 3]),
+        ...3: set([2, 4])}
         """
         changed = True
         while changed:
@@ -463,10 +422,19 @@ class SATSolver(object):
         """Initialize the data structures needed for the VSIDS heuristic."""
         self.lit_heap = []
         self.lit_scores = {}
+        def _nfloat(a):
+            """Return negative, float value of a.
 
+            If a is zero, don't negate it as this leads to 0.0
+            in Python 2.5. The calls to this can be dropped when
+            support for 2.5 is dropped."""
+            if a:
+                return -float(a)
+            else:
+                return 0.0
         for var in range(1, len(self.variable_set)):
-            self.lit_scores[var] = float(-self.occurrence_count[var])
-            self.lit_scores[-var] = float(-self.occurrence_count[-var])
+            self.lit_scores[var] = _nfloat(self.occurrence_count[var])
+            self.lit_scores[-var] = _nfloat(self.occurrence_count[-var])
             heappush(self.lit_heap, (self.lit_scores[var], var))
             heappush(self.lit_heap, (self.lit_scores[-var], -var))
 
@@ -477,8 +445,8 @@ class SATSolver(object):
         ========
 
         >>> from sympy.logic.algorithms.dpll2 import SATSolver
-        >>> l = SATSolver([{2, -3}, {1}, {3, -3}, {2, -2},
-        ... {3, -2}], {1, 2, 3}, set())
+        >>> l = SATSolver([set([2, -3]), set([1]), set([3, -3]), set([2, -2]),
+        ... set([3, -2])], set([1, 2, 3]), set([]))
 
         >>> l.lit_scores
         {-3: -2.0, -2: -2.0, -1: 0.0, 1: 0.0, 2: -2.0, 3: -2.0}
@@ -501,8 +469,8 @@ class SATSolver(object):
         ========
 
         >>> from sympy.logic.algorithms.dpll2 import SATSolver
-        >>> l = SATSolver([{2, -3}, {1}, {3, -3}, {2, -2},
-        ... {3, -2}], {1, 2, 3}, set())
+        >>> l = SATSolver([set([2, -3]), set([1]), set([3, -3]), set([2, -2]),
+        ... set([3, -2])], set([1, 2, 3]), set([]))
 
         >>> l.lit_heap
         [(-2.0, -3), (-2.0, 2), (-2.0, -2), (0.0, 1), (-2.0, 3), (0.0, -1)]
@@ -535,8 +503,8 @@ class SATSolver(object):
         ========
 
         >>> from sympy.logic.algorithms.dpll2 import SATSolver
-        >>> l = SATSolver([{2, -3}, {1}, {3, -3}, {2, -2},
-        ... {3, -2}], {1, 2, 3}, set())
+        >>> l = SATSolver([set([2, -3]), set([1]), set([3, -3]), set([2, -2]),
+        ... set([3, -2])], set([1, 2, 3]), set([]))
         >>> l.lit_heap
         [(-2.0, -3), (-2.0, 2), (-2.0, -2), (0.0, 1), (-2.0, 3), (0.0, -1)]
 
@@ -557,15 +525,15 @@ class SATSolver(object):
         ========
 
         >>> from sympy.logic.algorithms.dpll2 import SATSolver
-        >>> l = SATSolver([{2, -3}, {1}, {3, -3}, {2, -2},
-        ... {3, -2}], {1, 2, 3}, set())
+        >>> l = SATSolver([set([2, -3]), set([1]), set([3, -3]), set([2, -2]),
+        ... set([3, -2])], set([1, 2, 3]), set([]))
 
         >>> l.num_learned_clauses
         0
         >>> l.lit_scores
         {-3: -2.0, -2: -2.0, -1: 0.0, 1: 0.0, 2: -2.0, 3: -2.0}
 
-        >>> l._vsids_clause_added({2, -3})
+        >>> l._vsids_clause_added(set([2, -3]))
 
         >>> l.num_learned_clauses
         1
@@ -576,9 +544,11 @@ class SATSolver(object):
         for lit in cls:
             self.lit_scores[lit] += 1
 
+
     ########################
     #   Clause Learning    #
     ########################
+
     def _simple_add_learned_clause(self, cls):
         """Add a new clause to the theory.
 
@@ -586,22 +556,22 @@ class SATSolver(object):
         ========
 
         >>> from sympy.logic.algorithms.dpll2 import SATSolver
-        >>> l = SATSolver([{2, -3}, {1}, {3, -3}, {2, -2},
-        ... {3, -2}], {1, 2, 3}, set())
+        >>> l = SATSolver([set([2, -3]), set([1]), set([3, -3]), set([2, -2]),
+        ... set([3, -2])], set([1, 2, 3]), set([]))
 
         >>> l.num_learned_clauses
         0
         >>> l.clauses
         [[2, -3], [1], [3, -3], [2, -2], [3, -2]]
         >>> l.sentinels
-        {-3: {0, 2}, -2: {3, 4}, 2: {0, 3}, 3: {2, 4}}
+        {-3: set([0, 2]), -2: set([3, 4]), 2: set([0, 3]), 3: set([2, 4])}
 
         >>> l._simple_add_learned_clause([3])
 
         >>> l.clauses
         [[2, -3], [1], [3, -3], [2, -2], [3, -2], [3]]
         >>> l.sentinels
-        {-3: {0, 2}, -2: {3, 4}, 2: {0, 3}, 3: {2, 4, 5}}
+        {-3: set([0, 2]), -2: set([3, 4]), 2: set([0, 3]), 3: set([2, 4, 5])}
         """
         cls_num = len(self.clauses)
         self.clauses.append(cls)
@@ -622,10 +592,10 @@ class SATSolver(object):
         ========
 
         >>> from sympy.logic.algorithms.dpll2 import SATSolver
-        >>> l = SATSolver([{2, -3}, {1}, {3, -3}, {2, -2},
-        ... {3, -2}], {1, 2, 3}, set())
-        >>> next(l._find_model())
-        {1: True, 2: False, 3: False}
+        >>> l = SATSolver([set([2, -3]), set([1]), set([3, -3]), set([2, -2]),
+        ... set([3, -2])], set([1, 2, 3]), set([]))
+        >>> l._find_model()
+        True
         >>> l._simple_compute_conflict()
         [3]
         """
@@ -635,14 +605,13 @@ class SATSolver(object):
         """Clean up learned clauses."""
         pass
 
-
 class Level(object):
     """
     Represents a single level in the DPLL algorithm, and contains
     enough information for a sound backtracking procedure.
     """
 
-    def __init__(self, decision, flipped=False):
+    def __init__(self, decision, flipped = False):
         self.decision = decision
         self.var_settings = set()
         self.flipped = flipped

@@ -1,46 +1,42 @@
-from __future__ import print_function, division
-
+from matexpr import MatrixExpr
 from sympy import Basic
-from sympy.functions import adjoint, conjugate
-
-from sympy.matrices.expressions.matexpr import MatrixExpr
 
 class Transpose(MatrixExpr):
-    """
-    The transpose of a matrix expression.
+    """Matrix Transpose
 
-    This is a symbolic object that simply stores its argument without
-    evaluating it. To actually compute the transpose, use the ``transpose()``
-    function, or the ``.T`` attribute of matrices.
+    Represents the transpose of a matrix expression.
 
-    Examples
-    ========
+    Use .T as shorthand
 
-    >>> from sympy.matrices import MatrixSymbol, Transpose
-    >>> from sympy.functions import transpose
+    >>> from sympy import MatrixSymbol, Transpose
     >>> A = MatrixSymbol('A', 3, 5)
     >>> B = MatrixSymbol('B', 5, 3)
     >>> Transpose(A)
-    A.T
-    >>> A.T == transpose(A) == Transpose(A)
-    True
+    A'
+    >>> A.T
+    A'
     >>> Transpose(A*B)
-    (A*B).T
-    >>> transpose(A*B)
-    B.T*A.T
-
+    B'*A'
     """
     is_Transpose = True
+    def __new__(cls, mat):
 
-    def doit(self, **hints):
-        arg = self.arg
-        if hints.get('deep', True) and isinstance(arg, Basic):
-            arg = arg.doit(**hints)
-        try:
-            result = arg._eval_transpose()
-            return result if result is not None else Transpose(arg)
-        except AttributeError:
-            return Transpose(arg)
+        if not mat.is_Matrix:
+            return mat
+
+        if isinstance(mat, Transpose):
+            return mat.arg
+
+        if hasattr(mat, 'transpose'):
+            return mat.transpose()
+
+        if mat.is_Mul:
+            return MatMul(*[Transpose(arg) for arg in mat.args[::-1]])
+
+        if mat.is_Add:
+            return MatAdd(*[Transpose(arg) for arg in mat.args])
+
+        return Basic.__new__(cls, mat)
 
     @property
     def arg(self):
@@ -50,48 +46,5 @@ class Transpose(MatrixExpr):
     def shape(self):
         return self.arg.shape[::-1]
 
-    def _entry(self, i, j):
-        return self.arg._entry(j, i)
-
-    def _eval_adjoint(self):
-        return conjugate(self.arg)
-
-    def _eval_conjugate(self):
-        return adjoint(self.arg)
-
-    def _eval_transpose(self):
-        return self.arg
-
-    def _eval_trace(self):
-        from .trace import Trace
-        return Trace(self.arg)  # Trace(X.T) => Trace(X)
-
-    def _eval_determinant(self):
-        from sympy.matrices.expressions.determinant import det
-        return det(self.arg)
-
-def transpose(expr):
-    """ Matrix transpose """
-    return Transpose(expr).doit()
-
-
-from sympy.assumptions.ask import ask, Q
-from sympy.assumptions.refine import handlers_dict
-
-
-def refine_Transpose(expr, assumptions):
-    """
-    >>> from sympy import MatrixSymbol, Q, assuming, refine
-    >>> X = MatrixSymbol('X', 2, 2)
-    >>> X.T
-    X.T
-    >>> with assuming(Q.symmetric(X)):
-    ...     print(refine(X.T))
-    X
-    """
-    if ask(Q.symmetric(expr), assumptions):
-        return expr.arg
-
-    return expr
-
-handlers_dict['Transpose'] = refine_Transpose
+from matmul import MatMul
+from matadd import MatAdd

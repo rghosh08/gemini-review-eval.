@@ -1,107 +1,49 @@
 """py.test hacks to support XFAIL/XPASS"""
 
-from __future__ import print_function, division
+# XXX this should be integrated into py.test
+# XXX but we can't force everyone to install py-lib trunk
 
 import sys
 import functools
-import os
-
-from sympy.core.compatibility import get_function_name
 
 try:
-    import py
-    from py.test import skip, raises
-    USE_PYTEST = getattr(sys, '_running_pytest', False)
+    # tested with py-lib 0.9.0
+    from py.__.test.outcome import Outcome, Passed, Failed, Skipped
+    from py.__.test.terminal.terminal import TerminalSession
+    from py.test import skip
+    USE_PYTEST = True
 except ImportError:
     USE_PYTEST = False
 
-ON_TRAVIS = os.getenv('TRAVIS_BUILD_NUMBER', None)
+def raises(ExpectedException, code):
+    """
+    Tests that ``code`` raises the exception ``ExpectedException``.
+
+    Does nothing if the right exception is raised, otherwise raises an
+    AssertionError.
+
+    Examples
+    ========
+
+    >>> from sympy.utilities.pytest import raises
+    >>> raises(ZeroDivisionError, "1/0")
+    >>> raises(ZeroDivisionError, "1/2")
+    Traceback (most recent call last):
+    ...
+    AssertionError: DID NOT RAISE
+
+    """
+    if not isinstance(code, str):
+        raise TypeError('raises() expects a code string for the 2nd argument.')
+    frame = sys._getframe(1)
+    loc = frame.f_locals.copy()
+    try:
+        exec code in frame.f_globals, loc
+    except ExpectedException:
+        return
+    raise AssertionError("DID NOT RAISE")
 
 if not USE_PYTEST:
-    def raises(expectedException, code=None):
-        """
-        Tests that ``code`` raises the exception ``expectedException``.
-
-        ``code`` may be a callable, such as a lambda expression or function
-        name.
-
-        If ``code`` is not given or None, ``raises`` will return a context
-        manager for use in ``with`` statements; the code to execute then
-        comes from the scope of the ``with``.
-
-        ``raises()`` does nothing if the callable raises the expected exception,
-        otherwise it raises an AssertionError.
-
-        Examples
-        ========
-
-        >>> from sympy.utilities.pytest import raises
-
-        >>> raises(ZeroDivisionError, lambda: 1/0)
-        >>> raises(ZeroDivisionError, lambda: 1/2)
-        Traceback (most recent call last):
-        ...
-        AssertionError: DID NOT RAISE
-
-        >>> with raises(ZeroDivisionError):
-        ...     n = 1/0
-        >>> with raises(ZeroDivisionError):
-        ...     n = 1/2
-        Traceback (most recent call last):
-        ...
-        AssertionError: DID NOT RAISE
-
-        Note that you cannot test multiple statements via
-        ``with raises``:
-
-        >>> with raises(ZeroDivisionError):
-        ...     n = 1/0    # will execute and raise, aborting the ``with``
-        ...     n = 9999/0 # never executed
-
-        This is just what ``with`` is supposed to do: abort the
-        contained statement sequence at the first exception and let
-        the context manager deal with the exception.
-
-        To test multiple statements, you'll need a separate ``with``
-        for each:
-
-        >>> with raises(ZeroDivisionError):
-        ...     n = 1/0    # will execute and raise
-        >>> with raises(ZeroDivisionError):
-        ...     n = 9999/0 # will also execute and raise
-
-        """
-        if code is None:
-            return RaisesContext(expectedException)
-        elif callable(code):
-            try:
-                code()
-            except expectedException:
-                return
-            raise AssertionError("DID NOT RAISE")
-        elif isinstance(code, str):
-            raise TypeError(
-                '\'raises(xxx, "code")\' has been phased out; '
-                'change \'raises(xxx, "expression")\' '
-                'to \'raises(xxx, lambda: expression)\', '
-                '\'raises(xxx, "statement")\' '
-                'to \'with raises(xxx): statement\'')
-        else:
-            raise TypeError(
-                'raises() expects a callable for the 2nd argument.')
-
-    class RaisesContext(object):
-        def __init__(self, expectedException):
-            self.expectedException = expectedException
-
-        def __enter__(self):
-            return None
-
-        def __exit__(self, exc_type, exc_value, traceback):
-            if exc_type is None:
-                raise AssertionError("DID NOT RAISE")
-            return issubclass(exc_type, self.expectedException)
-
     class XFail(Exception):
         pass
 
@@ -115,49 +57,122 @@ if not USE_PYTEST:
         def wrapper():
             try:
                 func()
-            except Exception as e:
-                message = str(e)
+            except Exception, e:
+                if sys.version_info[:2] < (2, 6):
+                    message = getattr(e, 'message', '')
+                else:
+                    message = str(e)
                 if message != "Timeout":
-                    raise XFail(get_function_name(func))
+                    raise XFail(func.func_name)
                 else:
                     raise Skipped("Timeout")
-            raise XPass(get_function_name(func))
+            raise XPass(func.func_name)
 
         wrapper = functools.update_wrapper(wrapper, func)
         return wrapper
 
     def skip(str):
         raise Skipped(str)
+else:
+    from time import time as now
 
-    def SKIP(reason):
-        """Similar to :func:`skip`, but this is a decorator. """
-        def wrapper(func):
-            def func_wrapper():
-                raise Skipped(reason)
+    __all__ = ['XFAIL']
 
-            func_wrapper = functools.update_wrapper(func_wrapper, func)
-            return func_wrapper
+    class XFail(Outcome):
+        pass
 
-        return wrapper
+    class XPass(Outcome):
+        pass
 
-    def slow(func):
-        func._slow = True
+    TerminalSession.typemap[XFail] = 'f'
+    TerminalSession.typemap[XPass] = 'X'
 
+    TerminalSession.namemap[XFail] = 'XFAIL'
+    TerminalSession.namemap[XPass] = '*** XPASS ***'
+
+
+    def footer(self, colitems):
+        super(TerminalSession, self).footer(colitems)
+        self.endtime = now()
+        self.out.line()
+        self.skippedreasons()
+        self.failures()
+        self.xpasses()
+        self.summaryline()
+
+
+    def xpasses(self):
+        """report unexpectedly passed tests"""
+        texts = {}
+        for colitem, outcome in self.getitemoutcomepairs(XPass):
+            raisingtb = self.getlastvisible(outcome.excinfo.traceback)
+            fn = raisingtb.frame.code.path
+            lineno = raisingtb.lineno
+            #d = texts.setdefault(outcome.excinfo.exconly(), {})
+            d = texts.setdefault(outcome.msg, {})
+            d[(fn,lineno)] = outcome
+
+        if texts:
+            self.out.line()
+            self.out.sep('_', '*** XPASS ***')
+            for text, dict in texts.items():
+                #for (fn, lineno), outcome in dict.items():
+                #    self.out.line('Skipped in %s:%d' %(fn, lineno+1))
+                #self.out.line("reason: %s" % text)
+                self.out.line("%s" % text)
+                self.out.line()
+
+    def summaryline(self):
+        outlist = []
+        sum = 0
+        for typ in Passed, XPass, XFail, Failed, Skipped:
+            l = self.getitemoutcomepairs(typ)
+            if l:
+                outlist.append('%d %s' % (len(l), typ.__name__.lower()))
+            sum += len(l)
+        elapsed = self.endtime-self.starttime
+        status = "%s" % ", ".join(outlist)
+        self.out.sep('=', 'tests finished: %s in %4.2f seconds' %
+                         (status, elapsed))
+
+        # SymPy specific
+        if self.getitemoutcomepairs(Failed):
+            self.out.line('DO *NOT* COMMIT!')
+
+    TerminalSession.footer  = footer
+    TerminalSession.xpasses = xpasses
+    TerminalSession.summaryline = summaryline
+
+    def XFAIL(func):
+        """XFAIL decorator"""
         def func_wrapper():
-            func()
+            try:
+                func()
+            except Outcome:
+                raise   # pass-through test outcome
+            except XFail(Exception):
+                raise XFail(func.func_name)
+            else:
+                raise XPass(func.func_name)
 
         func_wrapper = functools.update_wrapper(func_wrapper, func)
         return func_wrapper
 
-else:
-    XFAIL = py.test.mark.xfail
-    slow = py.test.mark.slow
+def SKIP(reason):
+    """Similar to :func:`skip`, but this is a decorator. """
+    def wrapper(func):
+        def func_wrapper():
+            raise Skipped(reason)
 
-    def SKIP(reason):
-        def skipping(func):
-            @functools.wraps(func)
-            def inner(*args, **kwargs):
-                skip(reason)
-            return inner
+        func_wrapper = functools.update_wrapper(func_wrapper, func)
+        return func_wrapper
 
-        return skipping
+    return wrapper
+
+def slow(func):
+    func._slow = True
+    def func_wrapper():
+        func()
+
+    func_wrapper = functools.update_wrapper(func_wrapper, func)
+    return func_wrapper

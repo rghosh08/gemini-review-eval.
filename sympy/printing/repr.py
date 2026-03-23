@@ -5,14 +5,9 @@ The most important function here is srepr that returns a string so that the
 relation eval(srepr(expr))=expr holds in an appropriate environment.
 """
 
-from __future__ import print_function, division
-
-from sympy.core.function import AppliedUndef
-from .printer import Printer
-import mpmath.libmp as mlib
-from mpmath.libmp import prec_to_dps, repr_dps
-from sympy.core.compatibility import range
-
+from printer import Printer
+import sympy.mpmath.libmp as mlib
+from sympy.mpmath.libmp import prec_to_dps, repr_dps
 
 class ReprPrinter(Printer):
     printmethod = "_sympyrepr"
@@ -50,19 +45,17 @@ class ReprPrinter(Printer):
         args = map(self._print, args)
         return "Add(%s)" % ", ".join(args)
 
-    def _print_Cycle(self, expr):
-        return expr.__repr__()
-
     def _print_Function(self, expr):
         r = self._print(expr.func)
-        r += '(%s)' % ', '.join([self._print(a) for a in expr.args])
+        r+= '(%s)' % ', '.join([self._print(a) for a in expr.args])
         return r
 
     def _print_FunctionClass(self, expr):
-        if issubclass(expr, AppliedUndef):
-            return 'Function(%r)' % (expr.__name__)
-        else:
-            return expr.__name__
+        return 'Function(%r)'%(expr.__name__)
+
+    def _print_GeometryEntity(self, expr):
+        # GeometryEntity is special -- its base is tuple
+        return type(expr).__name__ + srepr(tuple(expr))
 
     def _print_Half(self, expr):
         return 'Rational(1, 2)'
@@ -82,38 +75,19 @@ class ReprPrinter(Printer):
     def _print_list(self, expr):
         return "[%s]" % self.reprify(expr, ", ")
 
-    def _print_MatrixBase(self, expr):
-        # special case for some empty matrices
-        if (expr.rows == 0) ^ (expr.cols == 0):
-            return '%s(%s, %s, %s)' % (expr.__class__.__name__,
-                                       self._print(expr.rows),
-                                       self._print(expr.cols),
-                                       self._print([]))
+    def _print_Matrix(self, expr):
         l = []
         for i in range(expr.rows):
             l.append([])
             for j in range(expr.cols):
-                l[-1].append(expr[i, j])
+                l[-1].append(expr[i,j])
         return '%s(%s)' % (expr.__class__.__name__, self._print(l))
-
-    _print_SparseMatrix = \
-        _print_MutableSparseMatrix = \
-        _print_ImmutableSparseMatrix = \
-        _print_Matrix = \
-        _print_DenseMatrix = \
-        _print_MutableDenseMatrix = \
-        _print_ImmutableMatrix = \
-        _print_ImmutableDenseMatrix = \
-        _print_MatrixBase
-
-    def _print_BooleanTrue(self, expr):
-        return "S.true"
-
-    def _print_BooleanFalse(self, expr):
-        return "S.false"
 
     def _print_NaN(self, expr):
         return "nan"
+
+    def _print_Rational(self, expr):
+        return 'Rational(%s, %s)' % (self._print(expr.p), self._print(expr.q))
 
     def _print_Mul(self, expr, order=None):
         terms = expr.args
@@ -125,31 +99,20 @@ class ReprPrinter(Printer):
         args = map(self._print, args)
         return "Mul(%s)" % ", ".join(args)
 
-    def _print_Rational(self, expr):
-        return 'Rational(%s, %s)' % (self._print(expr.p), self._print(expr.q))
-
-    def _print_PythonRational(self, expr):
-        return "%s(%d, %d)" % (expr.__class__.__name__, expr.p, expr.q)
-
     def _print_Fraction(self, expr):
         return 'Fraction(%s, %s)' % (self._print(expr.numerator), self._print(expr.denominator))
 
     def _print_Float(self, expr):
+        dps = prec_to_dps(expr._prec)
         r = mlib.to_str(expr._mpf_, repr_dps(expr._prec))
-        return "%s('%s', precision=%i)" % (expr.__class__.__name__, r, expr._prec)
+        return "%s('%s', prec=%i)" % (expr.__class__.__name__, r, dps)
 
     def _print_Sum2(self, expr):
         return "Sum2(%s, (%s, %s, %s))" % (self._print(expr.f), self._print(expr.i),
                                            self._print(expr.a), self._print(expr.b))
 
     def _print_Symbol(self, expr):
-        d = expr._assumptions.generator
-        if d == {}:
-            return "%s(%s)" % (expr.__class__.__name__, self._print(expr.name))
-        else:
-            attr = ['%s=%s' % (k, v) for k, v in d.items()]
-            return "%s(%s, %s)" % (expr.__class__.__name__,
-                                   self._print(expr.name), ', '.join(attr))
+        return "%s(%s)" % (expr.__class__.__name__, self._print(expr.name))
 
     def _print_Predicate(self, expr):
         return "%s(%s)" % (expr.__class__.__name__, self._print(expr.name))
@@ -161,7 +124,7 @@ class ReprPrinter(Printer):
         return repr(expr)
 
     def _print_tuple(self, expr):
-        if len(expr) == 1:
+        if len(expr)==1:
             return "(%s,)" % self._print(expr[0])
         else:
             return "(%s)" % self.reprify(expr, ", ")
@@ -170,30 +133,8 @@ class ReprPrinter(Printer):
         return "%s('%s')" % (expr.__class__.__name__, expr.name)
 
     def _print_AlgebraicNumber(self, expr):
-        return "%s(%s, %s)" % (expr.__class__.__name__,
-            self._print(expr.root), self._print(expr.coeffs()))
-
-    def _print_PolyRing(self, ring):
-        return "%s(%s, %s, %s)" % (ring.__class__.__name__,
-            self._print(ring.symbols), self._print(ring.domain), self._print(ring.order))
-
-    def _print_FracField(self, field):
-        return "%s(%s, %s, %s)" % (field.__class__.__name__,
-            self._print(field.symbols), self._print(field.domain), self._print(field.order))
-
-    def _print_PolyElement(self, poly):
-        terms = list(poly.terms())
-        terms.sort(key=poly.ring.order, reverse=True)
-        return "%s(%s, %s)" % (poly.__class__.__name__, self._print(poly.ring), self._print(terms))
-
-    def _print_FracElement(self, frac):
-        numer_terms = list(frac.numer.terms())
-        numer_terms.sort(key=frac.field.order, reverse=True)
-        denom_terms = list(frac.denom.terms())
-        denom_terms.sort(key=frac.field.order, reverse=True)
-        numer = self._print(numer_terms)
-        denom = self._print(denom_terms)
-        return "%s(%s, %s, %s)" % (frac.__class__.__name__, self._print(frac.field), numer, denom)
+        return "%s(%s, %s)" % (self.__class__.__name__,
+            self._print(self.coeffs()), self._print(expr.root))
 
 def srepr(expr, **settings):
     """return expr in repr form"""

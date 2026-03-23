@@ -12,51 +12,53 @@
 # serve to show the default value.
 
 import sys
-import sympy
 
 # If your extensions are in another directory, add it here.
-sys.path = ['../sympy', 'ext'] + sys.path
+sys.path.extend(['../sympy', 'ext'])
 
 # General configuration
 # ---------------------
 
 # Add any Sphinx extension module names here, as strings. They can be extensions
 # coming with Sphinx (named 'sphinx.addons.*') or your custom ones.
-extensions = ['sphinx.ext.autodoc', 'sphinx.ext.viewcode', 'sphinx.ext.mathjax',
-              'numpydoc', 'sympylive', 'sphinx.ext.graphviz', ]
+extensions = ['sphinx.ext.autodoc', 'sphinx.ext.viewcode', 'mathjax',
+              'numpydoc',]
 
 # Use this to use pngmath instead
 #extensions = ['sphinx.ext.autodoc', 'sphinx.ext.viewcode', 'sphinx.ext.pngmath', ]
 
-# MathJax file, which is free to use.  See http://www.mathjax.org/docs/2.0/start.html
+# MathJax file, which is free to use.  See https://bitbucket.org/kevindunn/sphinx-extension-mathjax/wiki/Home
 mathjax_path = 'http://cdn.mathjax.org/mathjax/latest/MathJax.js?config=TeX-AMS_HTML-full'
 
 # Add any paths that contain templates here, relative to this directory.
 templates_path = ['.templates']
 
 # The suffix of source filenames.
-source_suffix = '.rst'
+source_suffix = '.txt'
 
 # The master toctree document.
 master_doc = 'index'
 
 # General substitutions.
 project = 'SymPy'
-copyright = '2017 SymPy Development Team'
+copyright = '2008, 2009, 2010, 2011, 2012 SymPy Development Team'
 
 # The default replacements for |version| and |release|, also used in various
 # other places throughout the built documents.
 #
 # The short X.Y version.
-version = sympy.__version__
+version = '0.7.1'
 # The full version, including alpha/beta/rc tags.
-release = version
+release = '0.7.1-git'
 
 # There are two options for replacing |today|: either, you set today to some
 # non-false value, then it is used:
 #today = ''
 # Else, today_fmt is used as the format for a strftime call.
 today_fmt = '%B %d, %Y'
+
+# Translations:
+locale_dirs = ["i18n/"]
 
 # List of documents that shouldn't be included in the build.
 #unused_docs = []
@@ -93,12 +95,8 @@ html_static_path = ['_static']
 # using the given strftime format.
 html_last_updated_fmt = '%b %d, %Y'
 
-html_theme = 'classic'
-
 html_logo = '_static/sympylogo.png'
-html_favicon = '../_build/logo/sympy-notailtext-favicon.ico'
-# See http://sphinx-doc.org/theming.html#builtin-themes.
-
+html_favicon = '../logo/SymPy-Favicon.ico'
 
 # If true, SmartyPants will be used to convert quotes and dashes to
 # typographically correct entities.
@@ -116,7 +114,6 @@ html_favicon = '../_build/logo/sympy-notailtext-favicon.ico'
 
 # If false, no module index is generated.
 #html_use_modindex = True
-html_domain_indices = ['py-modindex']
 
 # If true, the reST sources are included in the HTML build as _sources/<name>.
 #html_copy_source = True
@@ -135,64 +132,25 @@ htmlhelp_basename = 'SymPydoc'
 #latex_font_size = '10pt'
 
 # Grouping the document tree into LaTeX files. List of tuples
-# (source start file, target name, title, author, document class [howto/manual], toctree_only).
-# toctree_only is set to True so that the start file document itself is not included in the
-# output, only the documents referenced by it via TOC trees.  The extra stuff in the master
-# document is intended to show up in the HTML, but doesn't really belong in the LaTeX output.
-latex_documents = [('index', 'sympy-%s.tex' % release, 'SymPy Documentation',
-                    'SymPy Development Team', 'manual', True)]
+# (source start file, target name, title, author, document class [howto/manual]).
+latex_documents = [('index', 'sympy.tex', 'SymPy Documentation',
+                        'SymPy Development Team', 'manual')]
 
 # Additional stuff for the LaTeX preamble.
-# Tweaked to work with XeTeX.
-latex_elements = {
-    'babel':     '',
-    'fontenc': r'''
-\usepackage{bm}
-\usepackage{amssymb}
-\usepackage{fontspec}
-\usepackage[english]{babel}
-\defaultfontfeatures{Mapping=tex-text}
-\setmainfont{DejaVu Serif}
-\setsansfont{DejaVu Sans}
-\setmonofont{DejaVu Sans Mono}
-''',
-    'fontpkg':   '',
-    'inputenc':  '',
-    'utf8extra': '',
-    'preamble':  r'''
-% redefine \LaTeX to be usable in math mode
-\expandafter\def\expandafter\LaTeX\expandafter{\expandafter\text\expandafter{\LaTeX}}
-'''
-}
-
-# SymPy logo on title page
-html_logo = '_static/sympylogo.png'
-latex_logo = '_static/sympylogo_big.png'
+#latex_preamble = ''
 
 # Documents to append as an appendix to all manuals.
 #latex_appendices = []
 
-# Show page numbers next to internal references
-latex_show_pagerefs = True
-
-# We use False otherwise the module index gets generated twice.
-latex_use_modindex = False
+# If false, no module index is generated.
+#latex_use_modindex = True
 
 default_role = 'math'
-pngmath_divpng_args = ['-gamma 1.5', '-D 110']
+pngmath_divpng_args = ['-gamma 1.5','-D 110']
 # Note, this is ignored by the mathjax extension
 # Any \newcommand should be defined in the file
-pngmath_latex_preamble = '\\usepackage{amsmath}\n' \
-    '\\usepackage{bm}\n' \
-    '\\usepackage{amsfonts}\n' \
-    '\\usepackage{amssymb}\n' \
-    '\\setlength{\\parindent}{0pt}\n'
-
-texinfo_documents = [
-    (master_doc, 'sympy', 'SymPy Documentation', 'SymPy Development Team',
-   'SymPy', 'Computer algebra system (CAS) in Python', 'Programming', 1),
-]
-
-# Use svg for graphviz
-
-graphviz_output_format = 'svg'
+pngmath_latex_preamble =  '\\usepackage{amsmath}\n'+\
+              '\\usepackage{bm}\n'+\
+              '\\usepackage{amsfonts}\n'+\
+              '\\usepackage{amssymb}\n'+\
+              '\\setlength{\\parindent}{0pt}\n'

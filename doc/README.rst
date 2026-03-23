@@ -1,12 +1,10 @@
 How to Build Documentation
 ==========================
 
-Debian/Ubuntu
--------------
+To make the html documentation, install the prerequisites, e.g. on
+Debian/Ubuntu (similarly for other distributions)::
 
-To make the html documentation, install the prerequisites::
-
-    apt-get install python-sphinx texlive-latex-recommended dvipng librsvg2-bin imagemagick docbook2x
+    apt-get install python-sphinx texlive-latex-recommended dvipng
 
 and do::
 
@@ -16,21 +14,40 @@ and to view it, do::
 
     epiphany _build/html/index.html
 
-Fedora
-------
+How to Build Translated Tutorial
+================================
 
-Fedora (and maybe other RPM based distributions), install the prerequisites::
+To build the translated tutorial, build the documentation
+using ``make html`` and then just run::
 
-    dnf install python3-sphinx librsvg2 ImageMagick docbook2X texlive-dvipng-bin texlive-scheme-medium librsvg2-tools 
+    make htmli18n
 
-After that, run::
+This will create ``tutorial.cs.html``, ``tutorial.ru.html`` (and so on for all
+languages) in the ``_build/html/`` directory. The input is the English tutorial
+``tutorial.txt`` and the .po files ``tutorial.cs.po``, ``tutorial.ru.po``, etc.
+You can freely change the English tutorial -- sentences that are not translated
+will remain in English in the translated verions.
 
-    make html
+Note: ``make htmli18n`` is currently quite slow, so it is not run by default.
+However, this can be trivially implemented by modifying the ``Makefile``.
 
-If you get **mpmath** error, install python3-mpmath package::
+How to Update Translations
+==========================
 
-    dnf install python3-mpmath
+In order to update translations, you first need to generate the
+``tutorial.pot`` template by::
 
-And view it at::
+    make gettext
 
-    _build/html/index.html
+Then you need to translate it if you are creating a new language
+translation. If you are just updating a translation, for example the
+``tutorial.cs.po``, just do::
+
+    msgmerge -U tutorial.cs.po tutorial.pot
+
+This will create a new ``tutorial.cs.po`` by using the template
+``tutorial.pot`` and reusing the old translations from old ``tutorial.cs.po``
+(if they still work) and leaving the rest untranslated.
+
+Then just build it using ``make htmli18n`` (see the
+previous section).

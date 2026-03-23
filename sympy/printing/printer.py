@@ -1,8 +1,8 @@
 """Printing subsystem driver
 
-SymPy's printing system works the following way: Any expression can be
-passed to a designated Printer who then is responsible to return an
-adequate representation of that expression.
+SymPy's printing system works the following way: Any expression can be passed to
+a designated Printer who then is responsible to return a adequate representation
+of that expression.
 
 The basic concept is the following:
   1. Let the object print itself if it knows how.
@@ -13,24 +13,22 @@ Some more information how the single concepts work and who should use which:
 
 1. The object prints itself
 
-    This was the original way of doing printing in sympy. Every class had
-    its own latex, mathml, str and repr methods, but it turned out that it
-    is hard to produce a high quality printer, if all the methods are spread
-    out that far. Therefore all printing code was combined into the different
-    printers, which works great for built-in sympy objects, but not that
-    good for user defined classes where it is inconvenient to patch the
-    printers.
+    This was the original way of doing printing in sympy. Every class had its
+    own latex, mathml, str and repr methods, but it turned out that it is hard
+    to produce a high quality printer, if all the methods are spread out that
+    far. Therefor all printing code was combined into the different printers,
+    which works great for built-in sympy objects, but not that good for user
+    defined classes where it is inconvenient to patch the printers.
+    To get nevertheless a fitting representation, the printers look for a
+    specific method in every object, that will be called if it's available and
+    is then responsible for the representation. The name of that method depends
+    on the specific printer and is defined under Printer.printmethodname.
 
-    Nevertheless, to get a fitting representation, the printers look for a
-    specific method in every object, that will be called if it's available
-    and is then responsible for the representation. The name of that method
-    depends on the specific printer and is defined under
-    Printer.printmethod.
 
 2. Take the best fitting method defined in the printer.
 
-    The printer loops through expr classes (class + its bases), and tries
-    to dispatch the work to _print_<EXPR_CLASS>
+    The printer loops through expr classes (class + its bases), and tries to dispatch the
+    work to _print_<EXPR_CLASS>
 
     e.g., suppose we have the following class hierarchy::
 
@@ -42,8 +40,8 @@ Some more information how the single concepts work and who should use which:
             |
         Rational
 
-    then, for expr=Rational(...), in order to dispatch, we will try
-    calling printer methods as shown in the figure below::
+    then, for expr=Rational(...), in order to dispatch, we will try calling printer methods
+    as shown in the figure below::
 
         p._print(expr)
         |
@@ -64,17 +62,14 @@ Some more information how the single concepts work and who should use which:
 3. As fall-back use the emptyPrinter method for the printer.
 
     As fall-back self.emptyPrinter will be called with the expression. If
-    not defined in the Printer subclass this will be the same as str(expr).
+    not defined in the Printer subclass this will be the same as str(expr)
 """
-
-from __future__ import print_function, division
 
 from sympy import Basic, Add
 
 from sympy.core.core import BasicMeta
 
-from functools import cmp_to_key
-
+from sympy.core.compatibility import cmp_to_key
 
 class Printer(object):
     """Generic printer
@@ -126,13 +121,13 @@ class Printer(object):
 
         class CustomStrPrinter(StrPrinter):
             \"\"\"
-            Examples of how to customize the StrPrinter for both a SymPy class and a
-            user defined class subclassed from the SymPy Basic class.
+            Examples of how to customize the StrPrinter for both a Sympy class and a
+            user defined class subclassed from the Sympy Basic class.
             \"\"\"
 
             def _print_Derivative(self, expr):
                 \"\"\"
-                Custom printing of the SymPy Derivative class.
+                Custom printing of the Sympy Derivative class.
 
                 Instead of:
 
@@ -198,7 +193,7 @@ class Printer(object):
 
         self._settings = self._default_settings.copy()
 
-        for key, val in self._global_settings.items():
+        for key, val in self._global_settings.iteritems():
             if key in self._default_settings:
                 self._settings[key] = val
 
@@ -217,7 +212,7 @@ class Printer(object):
     @classmethod
     def set_global_settings(cls, **settings):
         """Set system-wide printing settings. """
-        for key, val in settings.items():
+        for key, val in settings.iteritems():
             if val is not None:
                 cls._global_settings[key] = val
 
@@ -232,7 +227,7 @@ class Printer(object):
         """Returns printer's representation for expr (as a string)"""
         return self._str(self._print(expr))
 
-    def _print(self, expr, *args, **kwargs):
+    def _print(self, expr, *args):
         """Internal dispatcher
 
         Tries the following concepts to print an expression:
@@ -247,14 +242,15 @@ class Printer(object):
             # should be printed, use that method.
             if (self.printmethod and hasattr(expr, self.printmethod)
                     and not isinstance(expr, BasicMeta)):
-                return getattr(expr, self.printmethod)(self, *args, **kwargs)
+                return getattr(expr, self.printmethod)(self, *args)
 
             # See if the class of expr is known, or if one of its super
             # classes is known, and use that print function
             for cls in type(expr).__mro__:
                 printmethod = '_print_' + cls.__name__
                 if hasattr(self, printmethod):
-                    return getattr(self, printmethod)(expr, *args, **kwargs)
+                    return getattr(self, printmethod)(expr, *args)
+
             # Unknown object, fall back to the emptyPrinter.
             return self.emptyPrinter(expr)
         finally:

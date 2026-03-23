@@ -5,29 +5,21 @@ The purpose of this module is to expose decorators without any other
 dependencies, so that they can be easily imported anywhere in sympy/core.
 """
 
-from __future__ import print_function, division
-
 from functools import wraps
-from .sympify import SympifyError, sympify
-from sympy.core.compatibility import get_function_code
+from sympify import SympifyError, sympify
+from sympy.core.compatibility import SymPyDeprecationWarning
+import warnings
 
-
-def deprecated(**decorator_kwargs):
+def deprecated(func):
     """This is a decorator which can be used to mark functions
     as deprecated. It will result in a warning being emitted
     when the function is used."""
-
-    def deprecated_decorator(func):
-        @wraps(func)
-        def new_func(*args, **kwargs):
-            from sympy.utilities.exceptions import SymPyDeprecationWarning
-            decorator_kwargs.setdefault('feature', func.__name__)
-            SymPyDeprecationWarning(**decorator_kwargs).warn(stacklevel=3)
-            return func(*args, **kwargs)
-        new_func._sympy_deprecated_func = func
-        return new_func
-    return deprecated_decorator
-
+    @wraps(func)
+    def new_func(*args, **kwargs):
+        warnings.warn("Call to deprecated function %s." % func.__name__,
+                      category=SymPyDeprecationWarning)
+        return func(*args, **kwargs)
+    return new_func
 
 def _sympifyit(arg, retval=None):
     """decorator to smartly _sympify function arguments
@@ -50,7 +42,6 @@ def _sympifyit(arg, retval=None):
 
     return deco
 
-
 def __sympifyit(func, arg, retval=None):
     """decorator to _sympify `arg` argument for function `func`
 
@@ -58,10 +49,10 @@ def __sympifyit(func, arg, retval=None):
     """
 
     # we support f(a,b) only
-    if not get_function_code(func).co_argcount:
-        raise LookupError("func not found")
+    assert func.func_code.co_argcount
     # only b is _sympified
-    assert get_function_code(func).co_varnames[1] == arg
+    assert func.func_code.co_varnames[1] == arg
+
     if retval is None:
         @wraps(func)
         def __sympifyit_wrapper(a, b):
@@ -71,11 +62,7 @@ def __sympifyit(func, arg, retval=None):
         @wraps(func)
         def __sympifyit_wrapper(a, b):
             try:
-                # If an external class has _op_priority, it knows how to deal
-                # with sympy objects. Otherwise, it must be converted.
-                if not hasattr(b, '_op_priority'):
-                    b = sympify(b, strict=True)
-                return func(a, b)
+                return func(a, sympify(b, strict=True))
             except SympifyError:
                 return retval
 
@@ -106,7 +93,6 @@ def call_highest_priority(method_name):
         ...
     """
     def priority_decorator(func):
-        @wraps(func)
         def binary_op_wrapper(self, other):
             if hasattr(other, '_op_priority'):
                 if other._op_priority > self._op_priority:
@@ -119,3 +105,4 @@ def call_highest_priority(method_name):
             return func(self, other)
         return binary_op_wrapper
     return priority_decorator
+
