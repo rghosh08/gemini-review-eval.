@@ -1,8 +1,8 @@
 from __future__ import print_function, division
 
-from sympy.core.backend import (sympify, diff, sin, cos, Matrix, symbols,
-                                Function, S, Symbol)
-from sympy import integrate, trigsimp
+from sympy import (sympify, diff, sin, cos, Matrix, Symbol, integrate,
+                   trigsimp, Function, symbols)
+from sympy.core.basic import S
 from sympy.core.compatibility import reduce
 from .vector import Vector, _check_vector
 from .frame import CoordinateSym, _check_frame
@@ -188,15 +188,14 @@ def time_derivative(expr, frame, order=1):
         raise ValueError("Unsupported value of order entered")
 
     if isinstance(expr, Vector):
-        outlist = []
+        outvec = Vector(0)
         for i, v in enumerate(expr.args):
             if v[1] == frame:
-                outlist += [(express(v[0], frame,
-                                           variables=True).diff(t), frame)]
+                outvec += Vector([(express(v[0], frame,
+                                           variables=True).diff(t), frame)])
             else:
-                outlist += (time_derivative(Vector([v]), v[1]) + \
-                    (v[1].ang_vel_in(frame) ^ Vector([v]))).args
-        outvec = Vector(outlist)
+                outvec += time_derivative(Vector([v]), v[1]) + \
+                    (v[1].ang_vel_in(frame) ^ Vector([v]))
         return time_derivative(outvec, frame, order - 1)
 
     if isinstance(expr, Dyadic):
@@ -518,10 +517,12 @@ def get_motion_params(frame, **kwargs):
         return (acc, vel, kwargs['position'])
 
 
-def partial_velocity(vel_vecs, gen_speeds, frame):
-    """Returns a list of partial velocities with respect to the provided
-    generalized speeds in the given reference frame for each of the supplied
-    velocity vectors.
+def partial_velocity(vel_list, u_list, frame):
+    """Returns a list of partial velocities.
+
+    For a list of velocity or angular velocity vectors the partial derivatives
+    with respect to the supplied generalized speeds are computed, in the
+    specified ReferenceFrame.
 
     The output is a list of lists. The outer list has a number of elements
     equal to the number of supplied velocity vectors. The inner lists are, for
@@ -531,13 +532,12 @@ def partial_velocity(vel_vecs, gen_speeds, frame):
     Parameters
     ==========
 
-    vel_vecs : iterable
-        An iterable of velocity vectors (angular or linear).
-    gen_speeds : iterable
-        An iterable of generalized speeds.
+    vel_list : list
+        List of velocities of Point's and angular velocities of ReferenceFrame's
+    u_list : list
+        List of independent generalized speeds.
     frame : ReferenceFrame
-        The reference frame that the partial derivatives are going to be taken
-        in.
+        The ReferenceFrame the partial derivatives are going to be taken in.
 
     Examples
     ========
@@ -549,27 +549,24 @@ def partial_velocity(vel_vecs, gen_speeds, frame):
     >>> N = ReferenceFrame('N')
     >>> P = Point('P')
     >>> P.set_vel(N, u * N.x)
-    >>> vel_vecs = [P.vel(N)]
-    >>> gen_speeds = [u]
-    >>> partial_velocity(vel_vecs, gen_speeds, N)
+    >>> vel_list = [P.vel(N)]
+    >>> u_list = [u]
+    >>> partial_velocity(vel_list, u_list, N)
     [[N.x]]
 
     """
-
-    if not iterable(vel_vecs):
-        raise TypeError('Velocity vectors must be contained in an iterable.')
-
-    if not iterable(gen_speeds):
-        raise TypeError('Generalized speeds must be contained in an iterable')
-
-    vec_partials = []
-    for vec in vel_vecs:
-        partials = []
-        for speed in gen_speeds:
-            partials.append(vec.diff(speed, frame, var_in_dcm=False))
-        vec_partials.append(partials)
-
-    return vec_partials
+    if not iterable(vel_list):
+        raise TypeError('Provide velocities in an iterable')
+    if not iterable(u_list):
+        raise TypeError('Provide speeds in an iterable')
+    list_of_pvlists = []
+    for i in vel_list:
+        pvlist = []
+        for j in u_list:
+            vel = i.diff(j, frame)
+            pvlist += [vel]
+        list_of_pvlists += [pvlist]
+    return list_of_pvlists
 
 
 def dynamicsymbols(names, level=0):
@@ -600,6 +597,7 @@ def dynamicsymbols(names, level=0):
     Derivative(q1(t), t)
 
     """
+
     esses = symbols(names, cls=Function)
     t = dynamicsymbols._t
     if iterable(esses):

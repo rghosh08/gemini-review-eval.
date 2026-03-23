@@ -118,11 +118,12 @@ class floor(RoundFunction):
     @classmethod
     def _eval_number(cls, arg):
         if arg.is_Number:
-            return arg.floor()
-        elif isinstance(arg, ceiling):
-            return arg
-        elif isinstance(arg, floor):
-            return arg
+            if arg.is_Rational:
+                return Integer(arg.p // arg.q)
+            elif arg.is_Float:
+                return Integer(int(arg.floor()))
+            else:
+                return arg
         if arg.is_NumberSymbol:
             return arg.approximation_interval(Integer)[0]
 
@@ -188,11 +189,12 @@ class ceiling(RoundFunction):
     @classmethod
     def _eval_number(cls, arg):
         if arg.is_Number:
-            return arg.ceiling()
-        elif isinstance(arg, ceiling):
-            return arg
-        elif isinstance(arg, floor):
-            return arg
+            if arg.is_Rational:
+                return -Integer(-arg.p // arg.q)
+            elif arg.is_Float:
+                return Integer(int(arg.ceiling()))
+            else:
+                return arg
         if arg.is_NumberSymbol:
             return arg.approximation_interval(Integer)[1]
 

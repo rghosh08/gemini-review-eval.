@@ -2,8 +2,7 @@ from __future__ import print_function, division
 
 __all__ = ['Linearizer']
 
-from sympy.core.backend import Matrix, eye, zeros
-from sympy import Dummy
+from sympy import Matrix, eye, zeros, Dummy
 from sympy.utilities.iterables import flatten
 from sympy.physics.vector import dynamicsymbols
 from sympy.physics.mechanics.functions import msubs

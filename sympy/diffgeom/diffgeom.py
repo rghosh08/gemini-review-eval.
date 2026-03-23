@@ -3,7 +3,7 @@ from __future__ import print_function, division
 from itertools import permutations
 
 from sympy.matrices import Matrix
-from sympy.core import AtomicExpr, Basic, Expr, Dummy, Function, sympify, diff, Pow, Mul, Add, symbols, Tuple
+from sympy.core import Basic, Expr, Dummy, Function, sympify, diff, Pow, Mul, Add, symbols, Tuple
 from sympy.core.compatibility import range
 from sympy.core.numbers import Zero
 from sympy.solvers import solve
@@ -11,7 +11,6 @@ from sympy.functions import factorial
 from sympy.simplify import simplify
 from sympy.core.compatibility import reduce
 from sympy.combinatorics import Permutation
-
 
 # TODO you are a bit excessive in the use of Dummies
 # TODO dummy point, literal field
@@ -48,7 +47,7 @@ class Patch(Basic):
 
     On a manifold one can have many patches that do not always include the
     whole manifold. On these patches coordinate charts can be defined that
-    permit the parameterization of any point on the patch in terms of a tuple
+    permit the parametrization of any point on the patch in terms of a tuple
     of real numbers (the coordinates).
 
     This object serves as a container/parent for all coordinate system charts
@@ -411,7 +410,7 @@ class Point(Basic):
         return self._coords.free_symbols
 
 
-class BaseScalarField(AtomicExpr):
+class BaseScalarField(Expr):
     """Base Scalar Field over a Manifold for a given Coordinate System.
 
     A scalar field takes a point as an argument and returns a scalar.
@@ -467,7 +466,7 @@ class BaseScalarField(AtomicExpr):
     is_commutative = True
 
     def __new__(cls, coord_sys, index):
-        obj = AtomicExpr.__new__(cls, coord_sys, sympify(index))
+        obj = Expr.__new__(cls, coord_sys, sympify(index))
         obj._coord_sys = coord_sys
         obj._index = index
         return obj
@@ -495,7 +494,7 @@ class BaseScalarField(AtomicExpr):
         return self
 
 
-class BaseVectorField(AtomicExpr):
+class BaseVectorField(Expr):
     r"""Vector Field over a Manifold.
 
     A vector field is an operator taking a scalar field and returning a
@@ -559,7 +558,7 @@ class BaseVectorField(AtomicExpr):
 
     def __new__(cls, coord_sys, index):
         index = sympify(index)
-        obj = AtomicExpr.__new__(cls, coord_sys, index)
+        obj = Expr.__new__(cls, coord_sys, index)
         obj._coord_sys = coord_sys
         obj._index = index
         return obj
@@ -574,9 +573,6 @@ class BaseVectorField(AtomicExpr):
         """
         if covariant_order(scalar_field) or contravariant_order(scalar_field):
             raise ValueError('Only scalar fields can be supplied as arguments to vector fields.')
-
-        if scalar_field is None:
-            return self
 
         base_scalars = list(scalar_field.atoms(BaseScalarField))
 
@@ -634,7 +630,7 @@ class Commutator(Expr):
     Commutator(e_x, e_r)
 
     >>> simplify(c_xr(R2.y**2).doit())
-    -2*y**2*cos(theta)/(x**2 + y**2)
+    -2*cos(theta)*y**2/(x**2 + y**2)
 
     """
     def __new__(cls, v1, v2):
@@ -677,7 +673,7 @@ class Commutator(Expr):
 
 
 class Differential(Expr):
-    r"""Return the differential (exterior derivative) of a form field.
+    """Return the differential (exterior derivative) of a form field.
 
     The differential of a form (i.e. the exterior derivative) has a complicated
     definition in the general case.
@@ -793,18 +789,20 @@ class TensorProduct(Expr):
     """Tensor product of forms.
 
     The tensor product permits the creation of multilinear functionals (i.e.
-    higher order tensors) out of lower order fields (e.g. 1-forms and vector
-    fields). However, the higher tensors thus created lack the interesting
-    features provided by the other type of product, the wedge product, namely
-    they are not antisymmetric and hence are not form fields.
+    higher order tensors) out of lower order forms (e.g. 1-forms). However, the
+    higher tensors thus created lack the interesting features provided by the
+    other type of product, the wedge product, namely they are not antisymmetric
+    and hence are not form fields.
 
     Examples
     ========
 
     Use the predefined R2 manifold, setup some boilerplate.
 
+    >>> from sympy import Function
     >>> from sympy.diffgeom.rn import R2
     >>> from sympy.diffgeom import TensorProduct
+    >>> from sympy import pprint
 
     >>> TensorProduct(R2.dx, R2.dy)(R2.e_x, R2.e_y)
     1
@@ -812,11 +810,6 @@ class TensorProduct(Expr):
     0
     >>> TensorProduct(R2.dx, R2.x*R2.dy)(R2.x*R2.e_x, R2.e_y)
     x**2
-    >>> TensorProduct(R2.e_x, R2.e_y)(R2.x**2, R2.y**2)
-    4*x*y
-    >>> TensorProduct(R2.e_y, R2.dx)(R2.y)
-    dx
-
 
     You can nest tensor products.
 
@@ -840,12 +833,14 @@ class TensorProduct(Expr):
 
     """
     def __new__(cls, *args):
-        scalar = Mul(*[m for m in args if covariant_order(m) + contravariant_order(m) == 0])
-        multifields = [m for m in args if covariant_order(m) + contravariant_order(m)]
-        if multifields:
-            if len(multifields) == 1:
-                return scalar*multifields[0]
-            return scalar*super(TensorProduct, cls).__new__(cls, *multifields)
+        if any(contravariant_order(a) for a in args):
+            raise ValueError('A vector field was supplied as an argument to TensorProduct.')
+        scalar = Mul(*[m for m in args if covariant_order(m) == 0])
+        forms = [m for m in args if covariant_order(m)]
+        if forms:
+            if len(forms) == 1:
+                return scalar*forms[0]
+            return scalar*super(TensorProduct, cls).__new__(cls, *forms)
         else:
             return scalar
 
@@ -853,25 +848,25 @@ class TensorProduct(Expr):
         super(TensorProduct, self).__init__()
         self._args = args
 
-    def __call__(self, *fields):
-        """Apply on a list of fields.
+    def __call__(self, *v_fields):
+        """Apply on a list of vector_fields.
 
-        If the number of input fields supplied is not equal to the order of
-        the tensor product field, the list of arguments is padded with ``None``'s.
+        If the number of vector fields supplied is not equal to the order of
+        the form field the list of arguments is padded with ``None``'s.
 
         The list of arguments is divided in sublists depending on the order of
         the forms inside the tensor product. The sublists are provided as
         arguments to these forms and the resulting expressions are given to the
         constructor of ``TensorProduct``.
         """
-        tot_order = covariant_order(self) + contravariant_order(self)
-        tot_args = len(fields)
+        tot_order = covariant_order(self)
+        tot_args = len(v_fields)
         if tot_args != tot_order:
-            fields = list(fields) + [None]*(tot_order - tot_args)
-        orders = [covariant_order(f) + contravariant_order(f) for f in self._args]
+            v_fields = list(v_fields) + [None]*(tot_order - tot_args)
+        orders = [covariant_order(f) for f in self._args]
         indices = [sum(orders[:i + 1]) for i in range(len(orders) - 1)]
-        fields = [fields[i:j] for i, j in zip([0] + indices, indices + [None])]
-        multipliers = [t[0].rcall(*t[1]) for t in zip(self._args, fields)]
+        v_fields = [v_fields[i:j] for i, j in zip([0] + indices, indices + [None])]
+        multipliers = [t[0].rcall(*t[1]) for t in zip(self._args, v_fields)]
         return TensorProduct(*multipliers)
 
     def _latex(self, printer, *args):
@@ -890,8 +885,10 @@ class WedgeProduct(TensorProduct):
 
     Use the predefined R2 manifold, setup some boilerplate.
 
+    >>> from sympy import Function
     >>> from sympy.diffgeom.rn import R2
     >>> from sympy.diffgeom import WedgeProduct
+    >>> from sympy import pprint
 
     >>> WedgeProduct(R2.dx, R2.dy)(R2.e_x, R2.e_y)
     1
@@ -899,8 +896,6 @@ class WedgeProduct(TensorProduct):
     -1
     >>> WedgeProduct(R2.dx, R2.x*R2.dy)(R2.x*R2.e_x, R2.e_y)
     x**2
-    >>> WedgeProduct(R2.e_x,R2.e_y)(R2.y,None)
-    -e_x
 
     You can nest wedge products.
 
@@ -911,15 +906,15 @@ class WedgeProduct(TensorProduct):
     """
     # TODO the calculation of signatures is slow
     # TODO you do not need all these permutations (neither the prefactor)
-    def __call__(self, *fields):
+    def __call__(self, *vector_fields):
         """Apply on a list of vector_fields.
 
         The expression is rewritten internally in terms of tensor products and evaluated."""
-        orders = (covariant_order(e) + contravariant_order(e) for e in self.args)
+        orders = (covariant_order(e) for e in self.args)
         mul = 1/Mul(*(factorial(o) for o in orders))
-        perms = permutations(fields)
+        perms = permutations(vector_fields)
         perms_par = (Permutation(
-            p).signature() for p in permutations(list(range(len(fields)))))
+            p).signature() for p in permutations(list(range(len(vector_fields)))))
         tensor_prod = TensorProduct(*self.args)
         return mul*Add(*[tensor_prod(*p[0])*p[1] for p in zip(perms, perms_par)])
 
@@ -1345,8 +1340,6 @@ def contravariant_order(expr, _strict=False):
         return 0
     elif isinstance(expr, BaseVectorField):
         return 1
-    elif isinstance(expr, TensorProduct):
-        return sum(contravariant_order(a) for a in expr.args)
     elif not _strict or expr.atoms(BaseScalarField):
         return 0
     else:  # If it does not contain anything related to the diffgeom module and it is _strict
@@ -1413,7 +1406,7 @@ def vectors_in_basis(expr, to_sys):
     >>> from sympy.diffgeom import vectors_in_basis
     >>> from sympy.diffgeom.rn import R2_r, R2_p
     >>> vectors_in_basis(R2_r.e_x, R2_p)
-    x*e_r/sqrt(x**2 + y**2) - y*e_theta/(x**2 + y**2)
+    -y*e_theta/(x**2 + y**2) + x*e_r/sqrt(x**2 + y**2)
     >>> vectors_in_basis(R2_p.e_r, R2_r)
     sin(theta)*e_y + cos(theta)*e_x
     """
@@ -1554,7 +1547,7 @@ def metric_to_Riemann_components(expr):
     Examples
     ========
 
-    >>> from sympy import exp
+    >>> from sympy import pprint, exp
     >>> from sympy.diffgeom.rn import R2
     >>> from sympy.diffgeom import metric_to_Riemann_components, TensorProduct
     >>> TP = TensorProduct
@@ -1564,10 +1557,10 @@ def metric_to_Riemann_components(expr):
     >>> non_trivial_metric = exp(2*R2.r)*TP(R2.dr, R2.dr) + \
         R2.r**2*TP(R2.dtheta, R2.dtheta)
     >>> non_trivial_metric
-    r**2*TensorProduct(dtheta, dtheta) + exp(2*r)*TensorProduct(dr, dr)
+    exp(2*r)*TensorProduct(dr, dr) + r**2*TensorProduct(dtheta, dtheta)
     >>> riemann = metric_to_Riemann_components(non_trivial_metric)
     >>> riemann[0, :, :, :]
-    [[[0, 0], [0, 0]], [[0, r*exp(-2*r)], [-r*exp(-2*r), 0]]]
+    [[[0, 0], [0, 0]], [[0, exp(-2*r)*r], [-exp(-2*r)*r, 0]]]
     >>> riemann[1, :, :, :]
     [[[0, -1/r], [1/r, 0]], [[0, 0], [0, 0]]]
 
@@ -1608,7 +1601,7 @@ def metric_to_Ricci_components(expr):
     Examples
     ========
 
-    >>> from sympy import exp
+    >>> from sympy import pprint, exp
     >>> from sympy.diffgeom.rn import R2
     >>> from sympy.diffgeom import metric_to_Ricci_components, TensorProduct
     >>> TP = TensorProduct
@@ -1618,9 +1611,9 @@ def metric_to_Ricci_components(expr):
     >>> non_trivial_metric = exp(2*R2.r)*TP(R2.dr, R2.dr) + \
                              R2.r**2*TP(R2.dtheta, R2.dtheta)
     >>> non_trivial_metric
-    r**2*TensorProduct(dtheta, dtheta) + exp(2*r)*TensorProduct(dr, dr)
+    exp(2*r)*TensorProduct(dr, dr) + r**2*TensorProduct(dtheta, dtheta)
     >>> metric_to_Ricci_components(non_trivial_metric)
-    [[1/r, 0], [0, r*exp(-2*r)]]
+    [[1/r, 0], [0, exp(-2*r)*r]]
 
     """
     riemann = metric_to_Riemann_components(expr)

@@ -104,5 +104,4 @@ will be greatly improved.
 
 More information:
 
-.. autofunction:: cse
-   :noindex:
+.. autofunction:noindex: cse

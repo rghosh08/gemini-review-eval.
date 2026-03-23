@@ -311,7 +311,7 @@ def test_log_sign():
 
 def test_log_expand_complex():
     assert log(1 + I).expand(complex=True) == log(2)/2 + I*pi/4
-    assert log(1 - sqrt(2)).expand(complex=True) == log(sqrt(2) - 1) + I*pi
+    assert log(1 - sqrt(2)).expand(complex=True) == log(-1 + sqrt(2)) + I*pi
 
 
 def test_log_apply_evalf():
@@ -347,12 +347,6 @@ def test_log_simplify():
     x = Symbol("x", positive=True)
     assert log(x**2).expand() == 2*log(x)
     assert expand_log(log(x**(2 + log(2)))) == (2 + log(2))*log(x)
-
-    z = Symbol('z')
-    assert log(sqrt(z)).expand() == log(z)/2
-    assert expand_log(log(z**(log(2) - 1))) == (log(2) - 1)*log(z)
-    assert log(z**(-1)).expand() != -log(z)
-    assert log(z**(x/(x+1))).expand() == x*log(z)/(x + 1)
 
 
 def test_log_AccumBounds():

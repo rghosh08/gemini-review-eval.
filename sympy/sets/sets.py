@@ -2,22 +2,18 @@ from __future__ import print_function, division
 
 from itertools import product
 
-from sympy.core.sympify import (_sympify, sympify, converter,
-    SympifyError)
+from sympy.core.sympify import _sympify, sympify
 from sympy.core.basic import Basic
-from sympy.core.expr import Expr
 from sympy.core.singleton import Singleton, S
 from sympy.core.evalf import EvalfMixin
 from sympy.core.numbers import Float
-from sympy.core.compatibility import (iterable, with_metaclass,
-    ordered, range, PY3)
+from sympy.core.compatibility import iterable, with_metaclass, ordered, range
 from sympy.core.evaluate import global_evaluate
-from sympy.core.function import FunctionClass
+from sympy.core.decorators import deprecated
 from sympy.core.mul import Mul
 from sympy.core.relational import Eq
-from sympy.core.symbol import Symbol, Dummy
+from sympy.core.symbol import Symbol
 from sympy.sets.contains import Contains
-from sympy.utilities.misc import func_name, filldedent
 
 from mpmath import mpi, mpf
 from sympy.logic.boolalg import And, Or, Not, true, false
@@ -73,18 +69,18 @@ class Set(Basic):
 
         >>> from sympy import Interval, FiniteSet
         >>> Interval(0, 1).union(Interval(2, 3))
-        Union(Interval(0, 1), Interval(2, 3))
+        [0, 1] U [2, 3]
         >>> Interval(0, 1) + Interval(2, 3)
-        Union(Interval(0, 1), Interval(2, 3))
+        [0, 1] U [2, 3]
         >>> Interval(1, 2, True, True) + FiniteSet(2, 3)
-        Union(Interval.Lopen(1, 2), {3})
+        (1, 2] U {3}
 
         Similarly it is possible to use the '-' operator for set differences:
 
         >>> Interval(0, 2) - Interval(0, 1)
-        Interval.Lopen(1, 2)
+        (1, 2]
         >>> Interval(1, 3) - FiniteSet(2)
-        Union(Interval.Ropen(1, 2), Interval.Lopen(2, 3))
+        [1, 2) U (2, 3]
 
         """
         return Union(self, other)
@@ -96,7 +92,7 @@ class Set(Basic):
         >>> from sympy import Interval
 
         >>> Interval(1, 3).intersect(Interval(1, 2))
-        Interval(1, 2)
+        [1, 2]
 
         >>> from sympy import imageset, Lambda, symbols, S
         >>> n, m = symbols('n m')
@@ -168,7 +164,7 @@ class Set(Basic):
         return None
 
     def complement(self, universe):
-        r"""
+        """
         The complement of 'self' w.r.t the given the universe.
 
         Examples
@@ -176,10 +172,10 @@ class Set(Basic):
 
         >>> from sympy import Interval, S
         >>> Interval(0, 1).complement(S.Reals)
-        Union(Interval.open(-oo, 0), Interval.open(1, oo))
+        (-oo, 0) U (1, oo)
 
         >>> Interval(0, 1).complement(S.UniversalSet)
-        UniversalSet() \ Interval(0, 1)
+        UniversalSet() \ [0, 1]
 
         """
         return Complement(universe, self)
@@ -210,7 +206,7 @@ class Set(Basic):
             return Union(o - self for o in other.args)
 
         elif isinstance(other, Complement):
-            return Complement(other.args[0], Union(other.args[1], self), evaluate=False)
+            return Complement(other.args[0], Union(other.args[1], self))
 
         elif isinstance(other, EmptySet):
             return S.EmptySet
@@ -219,27 +215,6 @@ class Set(Basic):
             return FiniteSet(*[el for el in other if self.contains(el) != True])
 
     def symmetric_difference(self, other):
-        """
-        Returns symmetric difference of `self` and `other`.
-
-        Examples
-        ========
-
-        >>> from sympy import Interval, S
-        >>> Interval(1, 3).symmetric_difference(S.Reals)
-        Union(Interval.open(-oo, 1), Interval.open(3, oo))
-        >>> Interval(1, 10).symmetric_difference(S.Reals)
-        Union(Interval.open(-oo, 1), Interval.open(10, oo))
-
-        >>> from sympy import S, EmptySet
-        >>> S.Reals.symmetric_difference(EmptySet())
-        S.Reals
-
-        References
-        ==========
-        .. [1] https://en.wikipedia.org/wiki/Symmetric_difference
-
-        """
         return SymmetricDifference(self, other)
 
     def _symmetric_difference(self, other):
@@ -311,6 +286,13 @@ class Set(Basic):
 
     def _contains(self, other):
         raise NotImplementedError("(%s)._contains(%s)" % (self, other))
+
+    @deprecated(useinstead="is_subset", issue=7460, deprecated_since_version="0.7.6")
+    def subset(self, other):
+        """
+        Returns True if 'other' is a subset of 'self'.
+        """
+        return other.is_subset(self)
 
     def is_subset(self, other):
         """
@@ -476,17 +458,6 @@ class Set(Basic):
 
     @property
     def is_open(self):
-        """
-        Property method to check whether a set is open.
-        A set is open if and only if it has an empty intersection with its
-        boundary.
-
-        Examples
-        ========
-        >>> from sympy import S
-        >>> S.Reals.is_open
-        True
-        """
         if not Intersection(self, self.boundary):
             return True
         # We can't confidently claim that an intersection exists
@@ -494,50 +465,14 @@ class Set(Basic):
 
     @property
     def is_closed(self):
-        """
-        A property method to check whether a set is closed. A set is closed
-        if it's complement is an open set.
-
-        Examples
-        ========
-        >>> from sympy import Interval
-        >>> Interval(0, 1).is_closed
-        True
-        """
         return self.boundary.is_subset(self)
 
     @property
     def closure(self):
-        """
-        Property method which returns the closure of a set.
-        The closure is defined as the union of the set itself and its
-        boundary.
-
-        Examples
-        ========
-        >>> from sympy import S, Interval
-        >>> S.Reals.closure
-        S.Reals
-        >>> Interval(0, 1).closure
-        Interval(0, 1)
-        """
         return self + self.boundary
 
     @property
     def interior(self):
-        """
-        Property method which returns the interior of a set.
-        The interior of a set S consists all points of S that do not
-        belong to the boundary of S.
-
-        Examples
-        ========
-        >>> from sympy import Interval
-        >>> Interval(0, 1).interior
-        Interval.open(0, 1)
-        >>> Interval(0, 1).boundary.interior
-        EmptySet()
-        """
         return self - self.boundary
 
     @property
@@ -581,6 +516,11 @@ class Set(Basic):
             raise TypeError('contains did not evaluate to a bool: %r' % symb)
         return bool(symb)
 
+    @property
+    @deprecated(useinstead="is_subset(S.Reals)", issue=6212, deprecated_since_version="0.7.6")
+    def is_real(self):
+        return None
+
 
 class ProductSet(Set):
     """
@@ -597,17 +537,17 @@ class ProductSet(Set):
     >>> from sympy import Interval, FiniteSet, ProductSet
     >>> I = Interval(0, 5); S = FiniteSet(1, 2, 3)
     >>> ProductSet(I, S)
-    Interval(0, 5) x {1, 2, 3}
+    [0, 5] x {1, 2, 3}
 
     >>> (2, 2) in ProductSet(I, S)
     True
 
     >>> Interval(0, 1) * Interval(0, 1) # The unit square
-    Interval(0, 1) x Interval(0, 1)
+    [0, 1] x [0, 1]
 
     >>> coin = FiniteSet('H', 'T')
     >>> set(coin**2)
-    {(H, H), (H, T), (T, H), (T, T)}
+    set([(H, H), (H, T), (T, H), (T, T)])
 
 
     Notes
@@ -690,8 +630,6 @@ class ProductSet(Set):
                 for a, b in zip(self.sets, other.sets))
 
     def _union(self, other):
-        if other.is_subset(self):
-            return self
         if not other.is_ProductSet:
             return None
         if len(other.args) != len(self.args):
@@ -716,31 +654,15 @@ class ProductSet(Set):
 
 
     @property
+    @deprecated(useinstead="is_subset(S.Reals)", issue=6212, deprecated_since_version="0.7.6")
+    def is_real(self):
+        return all(set.is_real for set in self.sets)
+
+    @property
     def is_iterable(self):
-        """
-        A property method which tests whether a set is iterable or not.
-        Returns True if set is iterable, otherwise returns False.
-
-        Examples
-        ========
-
-        >>> from sympy import FiniteSet, Interval, ProductSet
-        >>> I = Interval(0, 1)
-        >>> A = FiniteSet(1, 2, 3, 4, 5)
-        >>> I.is_iterable
-        False
-        >>> A.is_iterable
-        True
-
-        """
         return all(set.is_iterable for set in self.sets)
 
     def __iter__(self):
-        """
-        A method which implements is_iterable property method.
-        If self.is_iterable returns True (both constituent sets are iterable),
-        then return the Cartesian Product. Otherwise, raise TypeError.
-        """
         if self.is_iterable:
             return product(*self.sets)
         else:
@@ -755,11 +677,6 @@ class ProductSet(Set):
 
     def __len__(self):
         return Mul(*[len(s) for s in self.args])
-
-    def __bool__(self):
-        return all([bool(s) for s in self.args])
-
-    __nonzero__ = __bool__
 
 
 class Interval(Set, EvalfMixin):
@@ -778,19 +695,19 @@ class Interval(Set, EvalfMixin):
 
     >>> from sympy import Symbol, Interval
     >>> Interval(0, 1)
-    Interval(0, 1)
+    [0, 1]
+    >>> Interval(0, 1, False, True)
+    [0, 1)
     >>> Interval.Ropen(0, 1)
-    Interval.Ropen(0, 1)
-    >>> Interval.Ropen(0, 1)
-    Interval.Ropen(0, 1)
+    [0, 1)
     >>> Interval.Lopen(0, 1)
-    Interval.Lopen(0, 1)
+    (0, 1]
     >>> Interval.open(0, 1)
-    Interval.open(0, 1)
+    (0, 1)
 
     >>> a = Symbol('a', real=True)
     >>> Interval(0, a)
-    Interval(0, a)
+    [0, a]
 
     Notes
     =====
@@ -805,6 +722,11 @@ class Interval(Set, EvalfMixin):
     .. [1] http://en.wikipedia.org/wiki/Interval_%28mathematics%29
     """
     is_Interval = True
+
+    @property
+    @deprecated(useinstead="is_subset(S.Reals)", issue=6212, deprecated_since_version="0.7.6")
+    def is_real(self):
+        return True
 
     def __new__(cls, start, end, left_open=False, right_open=False):
 
@@ -833,8 +755,6 @@ class Interval(Set, EvalfMixin):
         if end == start and (left_open or right_open):
             return S.EmptySet
         if end == start and not (left_open or right_open):
-            if start == S.Infinity or start == S.NegativeInfinity:
-                return S.EmptySet
             return FiniteSet(end)
 
         # Make sure infinite interval end points are open.
@@ -938,8 +858,6 @@ class Interval(Set, EvalfMixin):
 
         See Set._intersect for docstring
         """
-        if other.is_EmptySet:
-            return other
         # We only know how to intersect with other intervals
         if not other.is_Interval:
             return None
@@ -1011,8 +929,6 @@ class Interval(Set, EvalfMixin):
 
         See Set._union for docstring
         """
-        if other.is_UniversalSet:
-            return S.UniversalSet
         if other.is_Interval and self._is_comparable(other):
             from sympy.functions.elementary.miscellaneous import Min, Max
             # Non-overlapping intervals
@@ -1032,16 +948,9 @@ class Interval(Set, EvalfMixin):
 
                 return Interval(start, end, left_open, right_open)
 
-        # If I have open end points and these endpoints are contained in other.
-        # But only in case, when endpoints are finite. Because
-        # interval does not contain oo or -oo.
-        open_left_in_other_and_finite = (self.left_open and
-                                         sympify(other.contains(self.start)) is S.true and
-                                         self.start.is_finite)
-        open_right_in_other_and_finite = (self.right_open and
-                                          sympify(other.contains(self.end)) is S.true and
-                                          self.end.is_finite)
-        if open_left_in_other_and_finite or open_right_in_other_and_finite:
+        # If I have open end points and these endpoints are contained in other
+        if ((self.left_open and sympify(other.contains(self.start)) is S.true) or
+                (self.right_open and sympify(other.contains(self.end)) is S.true)):
             # Fill in my end points and return
             open_left = self.left_open and self.start not in other
             open_right = self.right_open and self.end not in other
@@ -1052,16 +961,10 @@ class Interval(Set, EvalfMixin):
 
     @property
     def _boundary(self):
-        finite_points = [p for p in (self.start, self.end)
-                         if abs(p) != S.Infinity]
-        return FiniteSet(*finite_points)
+        return FiniteSet(self.start, self.end)
 
     def _contains(self, other):
-        if not isinstance(other, Expr) or (
-                other is S.Infinity or
-                other is S.NegativeInfinity or
-                other is S.NaN or
-                other is S.ComplexInfinity) or other.is_real is False:
+        if other.is_real is False:
             return false
 
         if self.start is S.NegativeInfinity and self.end is S.Infinity:
@@ -1231,13 +1134,13 @@ class Union(Set, EvalfMixin):
 
     >>> from sympy import Union, Interval
     >>> Union(Interval(1, 2), Interval(3, 4))
-    Union(Interval(1, 2), Interval(3, 4))
+    [1, 2] U [3, 4]
 
     The Union constructor will always try to merge overlapping intervals,
     if possible. For example:
 
     >>> Union(Interval(1, 2), Interval(2, 3))
-    Interval(1, 3)
+    [1, 3]
 
     See Also
     ========
@@ -1427,10 +1330,7 @@ class Union(Set, EvalfMixin):
             "roundrobin('ABC', 'D', 'EF') --> A D E B F C"
             # Recipe credited to George Sakkis
             pending = len(iterables)
-            if PY3:
-                nexts = itertools.cycle(iter(it).__next__ for it in iterables)
-            else:
-                nexts = itertools.cycle(iter(it).next for it in iterables)
+            nexts = itertools.cycle(iter(it).next for it in iterables)
             while pending:
                 try:
                     for next in nexts:
@@ -1444,6 +1344,12 @@ class Union(Set, EvalfMixin):
         else:
             raise TypeError("Not all constituent sets are iterable")
 
+    @property
+    @deprecated(useinstead="is_subset(S.Reals)", issue=6212, deprecated_since_version="0.7.6")
+    def is_real(self):
+        return all(set.is_real for set in self.args)
+
+
 class Intersection(Set):
     """
     Represents an intersection of sets as a :class:`Set`.
@@ -1453,12 +1359,12 @@ class Intersection(Set):
 
     >>> from sympy import Intersection, Interval
     >>> Intersection(Interval(1, 3), Interval(2, 4))
-    Interval(2, 3)
+    [2, 3]
 
     We often use the .intersect method
 
     >>> Interval(1,3).intersect(Interval(2,4))
-    Interval(2, 3)
+    [2, 3]
 
     See Also
     ========
@@ -1490,7 +1396,7 @@ class Intersection(Set):
         args = flatten(args)
 
         if len(args) == 0:
-            return S.UniversalSet
+            return S.EmptySet
 
         # args can't be ordered for Partition see issue #9608
         if 'Partition' not in [type(a).__name__ for a in args]:
@@ -1543,21 +1449,23 @@ class Intersection(Set):
     def _handle_finite_sets(args):
         from sympy.core.logic import fuzzy_and, fuzzy_bool
         from sympy.core.compatibility import zip_longest
-        from sympy.utilities.iterables import sift
 
-        sifted = sift(args, lambda x: x.is_FiniteSet)
-        fs_args = sifted.pop(True, [])
+        new_args = []
+        fs_args = []
+        for s in args:
+            if s.is_FiniteSet:
+                fs_args.append(s)
+            else:
+                new_args.append(s)
         if not fs_args:
             return
         s = fs_args[0]
         fs_args = fs_args[1:]
-        other = sifted.pop(False, [])
-
         res = []
         unk = []
         for x in s:
             c = fuzzy_and(fuzzy_bool(o.contains(x))
-                for o in fs_args + other)
+                for o in fs_args + new_args)
             if c:
                 res.append(x)
             elif c is None:
@@ -1589,13 +1497,13 @@ class Intersection(Set):
                     contained = [x for x in symbolic_s_list
                         if sympify(v.contains(x)) is S.true]
                     if contained != symbolic_s_list:
-                        other.append(
+                        new_args.append(
                             v - FiniteSet(
                             *contained, evaluate=False))
                     else:
                         pass  # for coverage
 
-            other_sets = Intersection(*other)
+            other_sets = Intersection(*new_args)
             if not other_sets:
                 return S.EmptySet  # b/c we use evaluate=False below
             res += Intersection(
@@ -1606,15 +1514,14 @@ class Intersection(Set):
     @staticmethod
     def reduce(args):
         """
-        Return a simplified intersection by applying rules.
+        Simplify an intersection using known rules
 
         We first start with global rules like
-        'if any empty sets, return empty set' and 'distribute unions'.
+        'if any empty sets return empty set' and 'distribute any unions'
 
         Then we iterate through all pairs and ask the constituent sets if they
         can simplify themselves with any other constituent
         """
-        from sympy.simplify.simplify import clear_coefficients
 
         # ===== Global Rules =====
         # If any EmptySets return EmptySet
@@ -1638,8 +1545,8 @@ class Intersection(Set):
 
         for s in args:
             if s.is_Complement:
-                args.remove(s)
                 other_sets = args + [s.args[0]]
+                other_sets.remove(s)
                 return Complement(Intersection(*other_sets), s.args[1])
 
         # At this stage we are guaranteed not to have any
@@ -1674,7 +1581,7 @@ class Intersection(Set):
 
 
 class Complement(Set, EvalfMixin):
-    r"""Represents the set difference or relative complement of a set with
+    """Represents the set difference or relative complement of a set with
     another set.
 
     `A - B = \{x \in A| x \\notin B\}`
@@ -1712,7 +1619,7 @@ class Complement(Set, EvalfMixin):
         Simplify a :class:`Complement`.
 
         """
-        if B == S.UniversalSet or A.is_subset(B):
+        if B == S.UniversalSet:
             return EmptySet()
 
         if isinstance(B, Union):
@@ -1769,7 +1676,7 @@ class EmptySet(with_metaclass(Singleton, Set)):
         return false
 
     def as_relational(self, symbol):
-        return false
+        return False
 
     def __len__(self):
         return 0
@@ -1810,7 +1717,7 @@ class UniversalSet(with_metaclass(Singleton, Set)):
     UniversalSet()
 
     >>> Interval(1, 2).intersect(S.UniversalSet)
-    Interval(1, 2)
+    [1, 2]
 
     See Also
     ========
@@ -1842,7 +1749,7 @@ class UniversalSet(with_metaclass(Singleton, Set)):
         return true
 
     def as_relational(self, symbol):
-        return true
+        return True
 
     def _union(self, other):
         return self
@@ -1866,13 +1773,8 @@ class FiniteSet(Set, EvalfMixin):
     True
 
     >>> members = [1, 2, 3, 4]
-    >>> f = FiniteSet(*members)
-    >>> f
+    >>> FiniteSet(*members)
     {1, 2, 3, 4}
-    >>> f - FiniteSet(2)
-    {1, 3, 4}
-    >>> f + FiniteSet(2, 5)
-    {1, 2, 3, 4, 5}
 
     References
     ==========
@@ -2038,6 +1940,11 @@ class FiniteSet(Set, EvalfMixin):
         from sympy.core.relational import Eq
         return Or(*[Eq(symbol, elem) for elem in self])
 
+    @property
+    @deprecated(useinstead="is_subset(S.Reals)", issue=6212, deprecated_since_version="0.7.6")
+    def is_real(self):
+        return all(el.is_real for el in self)
+
     def compare(self, other):
         return (hash(self) - hash(other))
 
@@ -2055,28 +1962,16 @@ class FiniteSet(Set, EvalfMixin):
         return self.func(*[self.func(*s) for s in subsets(self.args)])
 
     def __ge__(self, other):
-        if not isinstance(other, Set):
-            raise TypeError("Invalid comparison of set with %s" % func_name(other))
         return other.is_subset(self)
 
     def __gt__(self, other):
-        if not isinstance(other, Set):
-            raise TypeError("Invalid comparison of set with %s" % func_name(other))
         return self.is_proper_superset(other)
 
     def __le__(self, other):
-        if not isinstance(other, Set):
-            raise TypeError("Invalid comparison of set with %s" % func_name(other))
         return self.is_subset(other)
 
     def __lt__(self, other):
-        if not isinstance(other, Set):
-            raise TypeError("Invalid comparison of set with %s" % func_name(other))
         return self.is_proper_subset(other)
-
-
-converter[set] = lambda x: FiniteSet(*x)
-converter[frozenset] = lambda x: FiniteSet(*x)
 
 
 class SymmetricDifference(Set):
@@ -2120,7 +2015,7 @@ class SymmetricDifference(Set):
 
 def imageset(*args):
     r"""
-    Return an image of the set under transformation ``f``.
+    Image of set under transformation ``f``.
 
     If this function can't compute the image, it returns an
     unevaluated ImageSet object.
@@ -2131,30 +2026,17 @@ def imageset(*args):
     Examples
     ========
 
-    >>> from sympy import S, Interval, Symbol, imageset, sin, Lambda
-    >>> from sympy.abc import x, y
+    >>> from sympy import Interval, Symbol, imageset, sin, Lambda
+    >>> x = Symbol('x')
 
     >>> imageset(x, 2*x, Interval(0, 2))
-    Interval(0, 4)
+    [0, 4]
 
     >>> imageset(lambda x: 2*x, Interval(0, 2))
-    Interval(0, 4)
+    [0, 4]
 
     >>> imageset(Lambda(x, sin(x)), Interval(-2, 1))
-    ImageSet(Lambda(x, sin(x)), Interval(-2, 1))
-
-    >>> imageset(sin, Interval(-2, 1))
-    ImageSet(Lambda(x, sin(x)), Interval(-2, 1))
-    >>> imageset(lambda y: x + y, Interval(-2, 1))
-    ImageSet(Lambda(_x, _x + x), Interval(-2, 1))
-
-    Expressions applied to the set of Integers are simplified
-    to show as few negatives as possible and linear expressions
-    are converted to a canonical form. If this is not desirable
-    then the unevaluated ImageSet should be used.
-
-    >>> imageset(x, -2*x + 5, S.Integers)
-    ImageSet(Lambda(x, 2*x + 1), S.Integers)
+    ImageSet(Lambda(x, sin(x)), [-2, 1])
 
     See Also
     ========
@@ -2162,36 +2044,19 @@ def imageset(*args):
     sympy.sets.fancysets.ImageSet
 
     """
-    from sympy.core import Lambda
+    from sympy.core import Dummy, Lambda
     from sympy.sets.fancysets import ImageSet
-    from sympy.geometry.util import _uniquely_named_symbol
-
-    if len(args) not in (2, 3):
-        raise ValueError('imageset expects 2 or 3 args, got: %s' % len(args))
-
-    set = args[-1]
-    if not isinstance(set, Set):
-        name = func_name(set)
-        raise ValueError(
-            'last argument should be a set, not %s' % name)
-
     if len(args) == 3:
         f = Lambda(*args[:2])
-    elif len(args) == 2:
+    else:
+        # var and expr are being defined this way to
+        # support Python lambda and not just sympy Lambda
         f = args[0]
-        if isinstance(f, Lambda):
-            pass
-        elif (
-                isinstance(f, FunctionClass) # like cos
-                or func_name(f) == '<lambda>'
-                ):
-            var = _uniquely_named_symbol(Symbol('x'), f(Dummy()))
-            expr = f(var)
+        if not isinstance(f, Lambda):
+            var = Dummy()
+            expr = args[0](var)
             f = Lambda(var, expr)
-        else:
-            raise TypeError(filldedent('''
-        expecting lambda, Lambda, or FunctionClass, not \'%s\'''' %
-        func_name(f)))
+    set = args[-1]
 
     r = set._eval_imageset(f)
     if isinstance(r, ImageSet):

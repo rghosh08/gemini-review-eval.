@@ -63,7 +63,7 @@ def sfield(exprs, *symbols, **options):
     >>> K
     Rational function field in x, exp(1/x), log(x), x**(1/3) over ZZ with lex order
     >>> f
-    (4*x**2*(exp(1/x)) + x*(exp(1/x))*(log(x)))/((x**(1/3))**5)
+    (4*x**2*exp(1/x) + x*exp(1/x)*log(x))/((x**(1/3))**5)
     """
     single = False
     if not is_sequence(exprs):
@@ -105,13 +105,12 @@ class FracField(DefaultPrinting):
         domain = ring.domain
         order = ring.order
 
-        _hash_tuple = (cls.__name__, symbols, ngens, domain, order)
-        obj = _field_cache.get(_hash_tuple)
+        _hash = hash((cls.__name__, symbols, ngens, domain, order))
+        obj = _field_cache.get(_hash)
 
         if obj is None:
             obj = object.__new__(cls)
-            obj._hash_tuple = _hash_tuple
-            obj._hash = hash(_hash_tuple)
+            obj._hash = _hash
             obj.ring = ring
             obj.dtype = type("FracElement", (FracElement,), {"field": obj})
             obj.symbols = symbols
@@ -131,7 +130,7 @@ class FracField(DefaultPrinting):
                     if not hasattr(obj, name):
                         setattr(obj, name, generator)
 
-            _field_cache[_hash_tuple] = obj
+            _field_cache[_hash] = obj
 
         return obj
 
@@ -146,12 +145,10 @@ class FracField(DefaultPrinting):
         return self._hash
 
     def __eq__(self, other):
-        return isinstance(other, FracField) and \
-            (self.symbols, self.ngens, self.domain, self.order) == \
-            (other.symbols, other.ngens, other.domain, other.order)
+        return self is other
 
     def __ne__(self, other):
-        return not self == other
+        return self is not other
 
     def raw_new(self, numer, denom=None):
         return self.dtype(numer, denom)
@@ -169,7 +166,7 @@ class FracField(DefaultPrinting):
         except CoercionFailed:
             domain = self.domain
 
-            if not domain.is_Field and domain.has_assoc_Field:
+            if not domain.has_Field and domain.has_assoc_Field:
                 ring = self.ring
                 ground_field = domain.get_field()
                 element = ground_field.convert(element)
@@ -220,7 +217,7 @@ class FracField(DefaultPrinting):
                 try:
                     return domain.convert(expr)
                 except CoercionFailed:
-                    if not domain.is_Field and domain.has_assoc_Field:
+                    if not domain.has_Field and domain.has_assoc_Field:
                         return domain.get_field().convert(expr)
                     else:
                         raise
@@ -296,13 +293,13 @@ class FracElement(DomainElement, DefaultPrinting, CantSympify):
         return self.numer.as_expr(*symbols)/self.denom.as_expr(*symbols)
 
     def __eq__(f, g):
-        if isinstance(g, FracElement) and f.field == g.field:
+        if isinstance(g, f.field.dtype):
             return f.numer == g.numer and f.denom == g.denom
         else:
             return f.numer == g and f.denom == f.field.ring.one
 
     def __ne__(f, g):
-        return not f == g
+        return not f.__eq__(g)
 
     def __nonzero__(f):
         return bool(f.numer)
@@ -341,7 +338,7 @@ class FracElement(DomainElement, DefaultPrinting, CantSympify):
         try:
             element = domain.convert(element)
         except CoercionFailed:
-            if not domain.is_Field and domain.has_assoc_Field:
+            if not domain.has_Field and domain.has_assoc_Field:
                 ground_field = domain.get_field()
 
                 try:

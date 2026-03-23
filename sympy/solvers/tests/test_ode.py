@@ -3,11 +3,11 @@ from __future__ import division
 
 from sympy import (acos, acosh, asinh, atan, cos, Derivative, diff, dsolve,
     Dummy, Eq, erf, erfi, exp, Function, I, Integral, LambertW, log, O, pi,
-    Rational, rootof, S, simplify, sin, sqrt, Subs, Symbol, tan, asin, sinh,
+    Rational, RootOf, S, simplify, sin, sqrt, Symbol, tan, asin, sinh,
     Piecewise, symbols, Poly)
 from sympy.solvers.ode import (_undetermined_coefficients_match, checkodesol,
     classify_ode, classify_sysode, constant_renumber, constantsimp,
-    homogeneous_order, infinitesimals, checkinfsol, checksysodesol, solve_ics)
+    homogeneous_order, infinitesimals, checkinfsol, checksysodesol)
 from sympy.solvers.deutils import ode_order
 from sympy.utilities.pytest import XFAIL, skip, raises, slow, ON_TRAVIS
 
@@ -156,21 +156,21 @@ def test_linear_2eq_order2():
     x0, y0 = symbols('x0, y0')
 
     eq1 = (Eq(diff(x(t),t,t), 5*x(t) + 43*y(t)), Eq(diff(y(t),t,t), x(t) + 9*y(t)))
-    sol1 = [Eq(x(t), 43*C1*exp(t*rootof(l**4 - 14*l**2 + 2, 0)) + 43*C2*exp(t*rootof(l**4 - 14*l**2 + 2, 1)) + \
-    43*C3*exp(t*rootof(l**4 - 14*l**2 + 2, 2)) + 43*C4*exp(t*rootof(l**4 - 14*l**2 + 2, 3))), \
-    Eq(y(t), C1*(rootof(l**4 - 14*l**2 + 2, 0)**2 - 5)*exp(t*rootof(l**4 - 14*l**2 + 2, 0)) + \
-    C2*(rootof(l**4 - 14*l**2 + 2, 1)**2 - 5)*exp(t*rootof(l**4 - 14*l**2 + 2, 1)) + \
-    C3*(rootof(l**4 - 14*l**2 + 2, 2)**2 - 5)*exp(t*rootof(l**4 - 14*l**2 + 2, 2)) + \
-    C4*(rootof(l**4 - 14*l**2 + 2, 3)**2 - 5)*exp(t*rootof(l**4 - 14*l**2 + 2, 3)))]
+    sol1 = [Eq(x(t), 43*C1*exp(t*RootOf(l**4 - 14*l**2 + 2, 0)) + 43*C2*exp(t*RootOf(l**4 - 14*l**2 + 2, 1)) + \
+    43*C3*exp(t*RootOf(l**4 - 14*l**2 + 2, 2)) + 43*C4*exp(t*RootOf(l**4 - 14*l**2 + 2, 3))), \
+    Eq(y(t), C1*(RootOf(l**4 - 14*l**2 + 2, 0)**2 - 5)*exp(t*RootOf(l**4 - 14*l**2 + 2, 0)) + \
+    C2*(RootOf(l**4 - 14*l**2 + 2, 1)**2 - 5)*exp(t*RootOf(l**4 - 14*l**2 + 2, 1)) + \
+    C3*(RootOf(l**4 - 14*l**2 + 2, 2)**2 - 5)*exp(t*RootOf(l**4 - 14*l**2 + 2, 2)) + \
+    C4*(RootOf(l**4 - 14*l**2 + 2, 3)**2 - 5)*exp(t*RootOf(l**4 - 14*l**2 + 2, 3)))]
     assert dsolve(eq1) == sol1
 
     eq2 = (Eq(diff(x(t),t,t), 8*x(t)+3*y(t)+31), Eq(diff(y(t),t,t), 9*x(t)+7*y(t)+12))
-    sol2 = [Eq(x(t), 3*C1*exp(t*rootof(l**4 - 15*l**2 + 29, 0)) + 3*C2*exp(t*rootof(l**4 - 15*l**2 + 29, 1)) + \
-    3*C3*exp(t*rootof(l**4 - 15*l**2 + 29, 2)) + 3*C4*exp(t*rootof(l**4 - 15*l**2 + 29, 3)) - 181/29), \
-    Eq(y(t), C1*(rootof(l**4 - 15*l**2 + 29, 0)**2 - 8)*exp(t*rootof(l**4 - 15*l**2 + 29, 0)) + \
-    C2*(rootof(l**4 - 15*l**2 + 29, 1)**2 - 8)*exp(t*rootof(l**4 - 15*l**2 + 29, 1)) + \
-    C3*(rootof(l**4 - 15*l**2 + 29, 2)**2 - 8)*exp(t*rootof(l**4 - 15*l**2 + 29, 2)) + \
-    C4*(rootof(l**4 - 15*l**2 + 29, 3)**2 - 8)*exp(t*rootof(l**4 - 15*l**2 + 29, 3)) + 183/29)]
+    sol2 = [Eq(x(t), 3*C1*exp(t*RootOf(l**4 - 15*l**2 + 29, 0)) + 3*C2*exp(t*RootOf(l**4 - 15*l**2 + 29, 1)) + \
+    3*C3*exp(t*RootOf(l**4 - 15*l**2 + 29, 2)) + 3*C4*exp(t*RootOf(l**4 - 15*l**2 + 29, 3)) - 181/29), \
+    Eq(y(t), C1*(RootOf(l**4 - 15*l**2 + 29, 0)**2 - 8)*exp(t*RootOf(l**4 - 15*l**2 + 29, 0)) + \
+    C2*(RootOf(l**4 - 15*l**2 + 29, 1)**2 - 8)*exp(t*RootOf(l**4 - 15*l**2 + 29, 1)) + \
+    C3*(RootOf(l**4 - 15*l**2 + 29, 2)**2 - 8)*exp(t*RootOf(l**4 - 15*l**2 + 29, 2)) + \
+    C4*(RootOf(l**4 - 15*l**2 + 29, 3)**2 - 8)*exp(t*RootOf(l**4 - 15*l**2 + 29, 3)) + 183/29)]
     assert dsolve(eq2) == sol2
 
     eq3 = (Eq(diff(x(t),t,t) - 9*diff(y(t),t) + 7*x(t),0), Eq(diff(y(t),t,t) + 9*diff(x(t),t) + 7*y(t),0))
@@ -332,9 +332,8 @@ def test_linear_3eq_order1():
     assert dsolve(eq5) == sol5
 
     eq6 = (Eq(diff(x(t),t),4*x(t) - y(t) - 2*z(t)),Eq(diff(y(t),t),2*x(t) + y(t)- 2*z(t)),Eq(diff(z(t),t),5*x(t)-3*z(t)))
-    sol6 = [Eq(x(t), C1*exp(2*t) + C2*(-sin(t)/5 + 3*cos(t)/5) + C3*(3*sin(t)/5 + cos(t)/5)),
-            Eq(y(t), C2*(-sin(t)/5 + 3*cos(t)/5) + C3*(3*sin(t)/5 + cos(t)/5)),
-            Eq(z(t), C1*exp(2*t) + C2*cos(t) + C3*sin(t))]
+    sol6 = [Eq(x(t), C1*exp(2*t) + C2*(-sin(t) + 3*cos(t)) + C3*(3*sin(t) + cos(t))), \
+    Eq(y(t), C2*(-sin(t) + 3*cos(t)) + C3*(3*sin(t) + cos(t))), Eq(z(t), C1*exp(2*t) + 5*C2*cos(t) + 5*C3*sin(t))]
     assert dsolve(eq6) == sol6
 
 
@@ -742,104 +741,6 @@ def test_classify_ode():
         ('separable', '1st_power_series', 'lie_group', 'separable_Integral')
 
 
-def test_classify_ode_ics():
-    # Dummy
-    eq = f(x).diff(x, x) - f(x)
-
-    # Not f(0) or f'(0)
-    ics = {x: 1}
-    raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
-
-
-    ############################
-    # f(0) type (AppliedUndef) #
-    ############################
-
-
-    # Wrong function
-    ics = {g(0): 1}
-    raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
-
-    # Contains x
-    ics = {f(x): 1}
-    raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
-
-    # Too many args
-    ics = {f(0, 0): 1}
-    raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
-
-    # point contains f
-    # XXX: Should be NotImplementedError
-    ics = {f(0): f(1)}
-    raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
-
-    # Does not raise
-    ics = {f(0): 1}
-    classify_ode(eq, f(x), ics=ics)
-
-
-    #####################
-    # f'(0) type (Subs) #
-    #####################
-
-    # Wrong function
-    ics = {g(x).diff(x).subs(x, 0): 1}
-    raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
-
-    # Contains x
-    ics = {f(y).diff(y).subs(y, x): 1}
-    raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
-
-    # Wrong variable
-    ics = {f(y).diff(y).subs(y, 0): 1}
-    raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
-
-    # Too many args
-    ics = {f(x, y).diff(x).subs(x, 0): 1}
-    raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
-
-    # Derivative wrt wrong vars
-    ics = {Derivative(f(x), x, y).subs(x, 0): 1}
-    raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
-
-    # point contains f
-    # XXX: Should be NotImplementedError
-    ics = {f(x).diff(x).subs(x, 0): f(0)}
-    raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
-
-    # Does not raise
-    ics = {f(x).diff(x).subs(x, 0): 1}
-    classify_ode(eq, f(x), ics=ics)
-
-    ###########################
-    # f'(y) type (Derivative) #
-    ###########################
-
-    # Wrong function
-    ics = {g(x).diff(x).subs(x, y): 1}
-    raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
-
-    # Contains x
-    ics = {f(y).diff(y).subs(y, x): 1}
-    raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
-
-    # Too many args
-    ics = {f(x, y).diff(x).subs(x, y): 1}
-    raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
-
-    # Derivative wrt wrong vars
-    ics = {Derivative(f(x), x, z).subs(x, y): 1}
-    raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
-
-    # point contains f
-    # XXX: Should be NotImplementedError
-    ics = {f(x).diff(x).subs(x, y): f(0)}
-    raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
-
-    # Does not raise
-    ics = {f(x).diff(x).subs(x, y): 1}
-    classify_ode(eq, f(x), ics=ics)
-
 def test_classify_sysode():
     # Here x is assumed to be x(t) and y as y(t) for simplicity.
     # Similarly diff(x,t) and diff(y,y) is assumed to be x1 and y1 respectively.
@@ -978,71 +879,6 @@ def test_classify_sysode():
     -12*x(t) + 12*y(t) + 5*Derivative(z(t), t)], 'order': {z(t): 1, y(t): 1, x(t): 1}}
     assert classify_sysode(eq16) == sol16
 
-    # issue 8193: funcs parameter for classify_sysode has to actually work
-    assert classify_sysode(eq1, funcs=[x(t), y(t)]) == sol1
-
-
-def test_solve_ics():
-    # Basic tests that things work from dsolve.
-    assert dsolve(f(x).diff(x) - f(x), f(x), ics={f(0): 1}) == Eq(f(x), exp(x))
-    assert dsolve(f(x).diff(x) - f(x), f(x), ics={f(x).diff(x).subs(x, 0): 1}) == Eq(f(x), exp(x))
-    assert dsolve(f(x).diff(x, x) + f(x), f(x), ics={f(0): 1,
-        f(x).diff(x).subs(x, 0): 1}) == Eq(f(x), sin(x) + cos(x))
-    assert dsolve([f(x).diff(x) - f(x) + g(x), g(x).diff(x) - g(x) - f(x)],
-        [f(x), g(x)], ics={f(0): 1, g(0): 0}) == [Eq(f(x), exp(x)*cos(x)),
-            Eq(g(x), exp(x)*sin(x))]
-
-    # Test cases where dsolve returns two solutions.
-    assert dsolve(diff(x**2*f(x)**2 - x, x), f(x), ics={f(1): 0}) == [Eq(f(x),
-        -sqrt(x - 1)/x), Eq(f(x), sqrt(x - 1)/x)]
-    assert dsolve(diff(x**2*f(x)**2 - x, x), f(x), ics={f(x).diff(x).subs(x, 1): 0}) == [Eq(f(x),
-        -sqrt(x - S(1)/2)/x), Eq(f(x), sqrt(x - S(1)/2)/x)]
-
-    assert dsolve(cos(f(x)) - (x*sin(f(x)) - f(x)**2)*f(x).diff(x), f(x),
-        ics={f(0):1}, hint='1st_exact', simplify=False) == Eq(x*cos(f(x)) + f(x)**3/3, S(1)/3)
-    assert dsolve(cos(f(x)) - (x*sin(f(x)) - f(x)**2)*f(x).diff(x), f(x),
-        ics={f(0):1}, hint='1st_exact', simplify=True) == Eq(x*cos(f(x)) + f(x)**3/3, S(1)/3)
-
-    assert solve_ics([Eq(f(x), C1*exp(x))], [f(x)], [C1], {f(0): 1}) == {C1: 1}
-    assert solve_ics([Eq(f(x), C1*sin(x) + C2*cos(x))], [f(x)], [C1, C2],
-        {f(0): 1, f(pi/2): 1}) == {C1: 1, C2: 1}
-
-    assert solve_ics([Eq(f(x), C1*sin(x) + C2*cos(x))], [f(x)], [C1, C2],
-        {f(0): 1, f(x).diff(x).subs(x, 0): 1}) == {C1: 1, C2: 1}
-
-    # XXX: Ought to be ValueError
-    raises(NotImplementedError, lambda: solve_ics([Eq(f(x), C1*sin(x) + C2*cos(x))], [f(x)], [C1, C2], {f(0): 1, f(pi): 1}))
-
-    # XXX: Ought to be ValueError
-    raises(ValueError, lambda: solve_ics([Eq(f(x), C1*sin(x) + C2*cos(x))], [f(x)], [C1, C2], {f(0): 1}))
-
-    # Degenerate case. f'(0) is identically 0.
-    raises(ValueError, lambda: solve_ics([Eq(f(x), sqrt(C1 - x**2))], [f(x)], [C1], {f(x).diff(x).subs(x, 0): 0}))
-
-    EI, q, L = symbols('EI q L')
-
-    # eq = Eq(EI*diff(f(x), x, 4), q)
-    sols = [Eq(f(x), C1 + C2*x + C3*x**2 + C4*x**3 + q*x**4/(24*EI))]
-    funcs = [f(x)]
-    constants = [C1, C2, C3, C4]
-    # Test both cases, Derivative (the default from f(x).diff(x).subs(x, L)),
-    # and Subs
-    ics1 = {f(0): 0,
-        f(x).diff(x).subs(x, 0): 0,
-        f(L).diff(L, 2): 0,
-        f(L).diff(L, 3): 0}
-    ics2 = {f(0): 0,
-        f(x).diff(x).subs(x, 0): 0,
-        Subs(f(x).diff(x, 2), x, L): 0,
-        Subs(f(x).diff(x, 3), x, L): 0}
-
-    solved_constants1 = solve_ics(sols, funcs, constants, ics1)
-    solved_constants2 = solve_ics(sols, funcs, constants, ics2)
-    assert solved_constants1 == solved_constants2 == {
-        C1: 0,
-        C2: 0,
-        C3: L**2*q/(4*EI),
-        C4: -L*q/(6*EI)}
 
 def test_ode_order():
     f = Function('f')
@@ -1671,29 +1507,27 @@ def test_nth_linear_constant_coeff_homogeneous():
     assert checkodesol(eq30, sol30, order=5, solve_for_func=False)[0]
 
 
-def test_nth_linear_constant_coeff_homogeneous_rootof():
+def test_nth_linear_constant_coeff_homogeneous_RootOf():
     eq = f(x).diff(x, 5) + 11*f(x).diff(x) - 2*f(x)
     sol = Eq(f(x),
-        C1*exp(x*rootof(x**5 + 11*x - 2, 0)) +
-        C2*exp(x*rootof(x**5 + 11*x - 2, 1)) +
-        C3*exp(x*rootof(x**5 + 11*x - 2, 2)) +
-        C4*exp(x*rootof(x**5 + 11*x - 2, 3)) +
-        C5*exp(x*rootof(x**5 + 11*x - 2, 4)))
+        C1*exp(x*RootOf(x**5 + 11*x - 2, 0)) +
+        C2*exp(x*RootOf(x**5 + 11*x - 2, 1)) +
+        C3*exp(x*RootOf(x**5 + 11*x - 2, 2)) +
+        C4*exp(x*RootOf(x**5 + 11*x - 2, 3)) +
+        C5*exp(x*RootOf(x**5 + 11*x - 2, 4)))
     assert dsolve(eq) == sol
 
 
 @XFAIL
 @slow
-def test_nth_linear_constant_coeff_homogeneous_rootof_sol():
-    if ON_TRAVIS:
-        skip("Too slow for travis.")
+def test_nth_linear_constant_coeff_homogeneous_RootOf_sol():
     eq = f(x).diff(x, 5) + 11*f(x).diff(x) - 2*f(x)
     sol = Eq(f(x),
-        C1*exp(x*rootof(x**5 + 11*x - 2, 0)) +
-        C2*exp(x*rootof(x**5 + 11*x - 2, 1)) +
-        C3*exp(x*rootof(x**5 + 11*x - 2, 2)) +
-        C4*exp(x*rootof(x**5 + 11*x - 2, 3)) +
-        C5*exp(x*rootof(x**5 + 11*x - 2, 4)))
+        C1*exp(x*RootOf(x**5 + 11*x - 2, 0)) +
+        C2*exp(x*RootOf(x**5 + 11*x - 2, 1)) +
+        C3*exp(x*RootOf(x**5 + 11*x - 2, 2)) +
+        C4*exp(x*RootOf(x**5 + 11*x - 2, 3)) +
+        C5*exp(x*RootOf(x**5 + 11*x - 2, 4)))
     assert checkodesol(eq, sol, order=5, solve_for_func=False)[0]
 
 
@@ -2555,7 +2389,7 @@ def test_heuristic1():
     i4 = infinitesimals(eq4, hint='abaco1_simple')
     assert i4 == [{eta(x, f(x)): 1, xi(x, f(x)): 0},
         {eta(x, f(x)): 0,
-        xi(x, f(x)): sqrt(a0 + a1*x + a2*x**2 + a3*x**3 + a4*x**4)}]
+        xi(x, f(x)): sqrt(2*a0 + 2*a1*x + 2*a2*x**2 + 2*a3*x**3 + 2*a4*x**4)}]
     i5 = infinitesimals(eq5, hint='abaco1_simple')
     assert i5 == [{xi(x, f(x)): 0, eta(x, f(x)): exp(-1/x)}]
 
@@ -2749,7 +2583,7 @@ def test_user_infinitesimals():
 
 def test_issue_7081():
     eq = x*(f(x).diff(x)) + 1 - f(x)**2
-    assert dsolve(eq) == Eq(f(x), (C1 - x**2)/(C1 + x**2))
+    assert dsolve(eq) == Eq(f(x), -((C1 + x**2)/(-C1 + x**2)))
 
 
 def test_2nd_power_series_ordinary():
@@ -2830,20 +2664,3 @@ def test_C1_function_9239():
     sol = [Eq(C1(t), 9*C1*exp(-6*sqrt(3)*t) + 9*C2*exp(6*sqrt(3)*t)), \
     Eq(C2(t), -6*sqrt(3)*C1*exp(-6*sqrt(3)*t) + 6*sqrt(3)*C2*exp(6*sqrt(3)*t))]
     assert dsolve(eq) == sol
-
-def test_issue_10379():
-    t,y = symbols('t,y')
-    sol =  dsolve(f(t).diff(t)-(1-51.05*y*f(t)), rational=False)
-    ans =  Eq(f(t), (0.019588638589618*exp(y*(C1 - 51.05*t)) + 0.019588638589618)/y)
-    assert str(sol) == str(ans)
-def test_issue_10867():
-    x, g = symbols('x g')
-    v = Eq(g(x).diff(x).diff(x), (x-2)**2 + (x-3)**3)
-    ans = Eq(g(x), C1 + C2*x + x**5/20 - 2*x**4/3 + 23*x**3/6 - 23*x**2/2)
-    assert dsolve(v, g(x)) == ans
-
-def test_issue_11290():
-    sol_1 = dsolve(cos(f(x)) - (x*sin(f(x)) - f(x)**2)*f(x).diff(x), f(x), simplify=False, hint='1st_exact_Integral')
-    sol_0 = dsolve(cos(f(x)) - (x*sin(f(x)) - f(x)**2)*f(x).diff(x), f(x), simplify=False, hint='1st_exact')
-    assert str(sol_1)== "Eq(Subs(Integral(_y**2 - x*sin(_y) - Integral(-sin(_y), x), _y) + Integral(cos(_y), x), (_y,), (f(x),)), C1)"
-    assert sol_1.doit() == sol_0

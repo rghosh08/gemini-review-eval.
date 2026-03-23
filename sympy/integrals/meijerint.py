@@ -94,7 +94,7 @@ def _create_lookup_table(table):
                 return arg <= 0
 
     # Section 8.4.2
-    from sympy import (gamma, pi, cos, exp, re, sin, sinc, sqrt, sinh, cosh,
+    from sympy import (gamma, pi, cos, exp, re, sin, sqrt, sinh, cosh,
                        factorial, log, erf, erfc, erfi, polar_lift)
     # TODO this needs more polar_lift (c/f entry for exp)
     add(Heaviside(t - b)*(t - b)**(a - 1), [a], [], [], [0], t/b,
@@ -108,7 +108,7 @@ def _create_lookup_table(table):
     add((b + t)**(-a), [1 - a], [], [0], [], t/b, b**(-a)/gamma(a),
         hint=Not(IsNonPositiveInteger(a)))
     add(abs(b - t)**(-a), [1 - a], [(1 - a)/2], [0], [(1 - a)/2], t/b,
-        2*sin(pi*a/2)*gamma(1 - a)*abs(b)**(-a), re(a) < 1)
+        pi/(gamma(a)*cos(pi*a/2))*abs(b)**(-a), re(a) < 1)
     add((t**a - b**a)/(t - b), [0, a], [], [0, a], [], t/b,
         b**(a - 1)*sin(a*pi)/pi)
 
@@ -150,9 +150,6 @@ def _create_lookup_table(table):
     # TODO can do t + a. but can also do by expansion... (XXX not really)
     add(sin(t), [], [], [S(1)/2], [0], t**2/4, sqrt(pi))
     add(cos(t), [], [], [0], [S(1)/2], t**2/4, sqrt(pi))
-
-    # Section 8.4.6 (sinc function)
-    add(sinc(t), [], [], [0], [S(-1)/2], t**2/4, sqrt(pi)/2)
 
     # Section 8.5.5
     def make_log1(subs):
@@ -343,13 +340,13 @@ def _exponents(expr, x):
     >>> from sympy.abc import x, y
     >>> from sympy import sin
     >>> _exponents(x, x)
-    {1}
+    set([1])
     >>> _exponents(x**2, x)
-    {2}
+    set([2])
     >>> _exponents(x**2 + x, x)
-    {1, 2}
+    set([1, 2])
     >>> _exponents(x**3*sin(x + x**y) + 1/x, x)
-    {-1, 1, 3, y}
+    set([-1, 1, 3, y])
     """
     def _exponents_(expr, x, res):
         if expr == x:
@@ -380,11 +377,11 @@ def _find_splitting_points(expr, x):
     >>> from sympy import sin
     >>> from sympy.abc import a, x
     >>> fsp(x, x)
-    {0}
+    set([0])
     >>> fsp((x-1)**3, x)
-    {1}
+    set([1])
     >>> fsp(sin(x+3)*x, x)
-    {-3, 0}
+    set([-3, 0])
     """
     p, q = [Wild(n, exclude=[x]) for n in 'pq']
 
@@ -587,7 +584,7 @@ def _condsimp(cond):
     >>> from sympy import Or, Eq, unbranched_argument as arg, And
     >>> from sympy.abc import x, y, z
     >>> simp(Or(x < y, z, Eq(x, y)))
-    z | (x <= y)
+    Or(x <= y, z)
     >>> simp(Or(x <= y, And(x < y, z)))
     x <= y
     """
@@ -717,7 +714,7 @@ def _rewrite_saxena_1(fac, po, g, x):
 
 
 def _check_antecedents_1(g, x, helper=False):
-    r"""
+    """
     Return a condition under which the mellin transform of g exists.
     Any power of x has already been absorbed into the G function,
     so this is just int_0^\infty g dx.
@@ -834,7 +831,7 @@ def _check_antecedents_1(g, x, helper=False):
 
 
 def _int0oo_1(g, x):
-    r"""
+    """
     Evaluate int_0^\infty g dx using G functions,
     assuming the necessary conditions are fulfilled.
 
@@ -1461,10 +1458,7 @@ def _rewrite_single(f, x, recursive=True):
                 for fac, g in terms:
                     r1 = _get_coeff_exp(unpolarify(fac.subs(subs).subs(z, x),
                                                    exponents_only=True), x)
-                    try:
-                        g = g.subs(subs).subs(z, x)
-                    except ValueError:
-                        continue
+                    g = g.subs(subs).subs(z, x)
                     # NOTE these substitutions can in principle introduce oo,
                     #      zoo and other absurdities. It shouldn't matter,
                     #      but better be safe.
@@ -1608,7 +1602,7 @@ def meijerint_indefinite(f, x):
     from sympy import hyper, meijerg
 
     results = []
-    for a in sorted(_find_splitting_points(f, x) | {S(0)}, key=default_sort_key):
+    for a in sorted(_find_splitting_points(f, x) | set([S(0)]), key=default_sort_key):
         res = _meijerint_indefinite_1(f.subs(x, x + a), x)
         if not res:
             continue
@@ -1631,7 +1625,7 @@ def meijerint_indefinite(f, x):
 
 def _meijerint_indefinite_1(f, x):
     """ Helper that does not attempt any substitution. """
-    from sympy import Integral, piecewise_fold, nan, zoo
+    from sympy import Integral, piecewise_fold
     _debug('Trying to compute the indefinite integral of', f, 'wrt', x)
 
     gs = _rewrite1(f, x)
@@ -1669,12 +1663,7 @@ def _meijerint_indefinite_1(f, x):
         else:
             r = meijerg(
                 tr(g.an) + [1], tr(g.aother), tr(g.bm), tr(g.bother) + [0], t)
-        # The antiderivative is most often expected to be defined
-        # in the neighborhood of  x = 0.
-        place = 0
-        if b < 0 or f.subs(x, 0).has(nan, zoo):
-            place = None
-        r = hyperexpand(r.subs(t, a*x**b), place=place)
+        r = hyperexpand(r.subs(t, a*x**b))
 
         # now substitute back
         # Note: we really do want the powers of x to combine.
@@ -1747,15 +1736,11 @@ def meijerint_definite(f, x, a, b):
     #
     # There are usually several ways of doing this, and we want to try all.
     # This function does (1), calls _meijerint_definite_2 for step (2).
-    from sympy import arg, exp, I, And, DiracDelta, SingularityFunction
+    from sympy import arg, exp, I, And, DiracDelta, count_ops
     _debug('Integrating', f, 'wrt %s from %s to %s.' % (x, a, b))
 
     if f.has(DiracDelta):
         _debug('Integrand has DiracDelta terms - giving up.')
-        return None
-
-    if f.has(SingularityFunction):
-        _debug('Integrand has Singularity Function terms - giving up.')
         return None
 
     f_, x_, a_, b_ = f, x, a, b
@@ -1862,7 +1847,7 @@ def _guess_expansion(f, x):
     res = [(f, 'original integrand')]
 
     orig = res[-1][0]
-    saw = {orig}
+    saw = set([orig])
     expanded = expand_mul(orig)
     if expanded not in saw:
         res += [(expanded, 'expand_mul')]
@@ -2010,7 +1995,7 @@ def _meijerint_definite_4(f, x, only_double=False):
 
 
 def meijerint_inversion(f, x, t):
-    r"""
+    """
     Compute the inverse laplace transform
     :math:\int_{c+i\infty}^{c-i\infty} f(x) e^{tx) dx,
     for real c larger than the real part of all singularities of f.

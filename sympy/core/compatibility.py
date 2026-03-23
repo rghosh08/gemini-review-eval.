@@ -69,12 +69,12 @@ if PY3:
     integer_types = (int,)
     string_types = (str,)
     long = int
-    int_info = sys.int_info
 
     # String / unicode compatibility
     unicode = str
     unichr = chr
-
+    def u(x):
+        return x
     def u_decode(x):
         return x
 
@@ -101,12 +101,12 @@ else:
     integer_types = (int, long)
     string_types = (str, unicode)
     long = long
-    int_info = sys.long_info
 
     # String / unicode compatibility
     unicode = unicode
     unichr = unichr
-
+    def u(x):
+        return codecs.unicode_escape_decode(x)[0]
     def u_decode(x):
         return x.decode('utf-8')
 
@@ -293,15 +293,78 @@ def is_sequence(i, include=None):
             isinstance(i, include))
 
 try:
+    from functools import cmp_to_key
+except ImportError: # <= Python 2.6
+    def cmp_to_key(mycmp):
+        """
+        Convert a cmp= function into a key= function
+        """
+        class K(object):
+            def __init__(self, obj, *args):
+                self.obj = obj
+
+            def __lt__(self, other):
+                return mycmp(self.obj, other.obj) < 0
+
+            def __gt__(self, other):
+                return mycmp(self.obj, other.obj) > 0
+
+            def __eq__(self, other):
+                return mycmp(self.obj, other.obj) == 0
+
+            def __le__(self, other):
+                return mycmp(self.obj, other.obj) <= 0
+
+            def __ge__(self, other):
+                return mycmp(self.obj, other.obj) >= 0
+
+            def __ne__(self, other):
+                return mycmp(self.obj, other.obj) != 0
+        return K
+
+try:
     from itertools import zip_longest
 except ImportError: # <= Python 2.7
     from itertools import izip_longest as zip_longest
 
-
 try:
-    from string import maketrans
-except ImportError:
-    maketrans = str.maketrans
+    from itertools import combinations_with_replacement
+except ImportError:  # <= Python 2.6
+    def combinations_with_replacement(iterable, r):
+        """Return r length subsequences of elements from the input iterable
+        allowing individual elements to be repeated more than once.
+
+        Combinations are emitted in lexicographic sort order. So, if the
+        input iterable is sorted, the combination tuples will be produced
+        in sorted order.
+
+        Elements are treated as unique based on their position, not on their
+        value. So if the input elements are unique, the generated combinations
+        will also be unique.
+
+        See also: combinations
+
+        Examples
+        ========
+
+        >>> from sympy.core.compatibility import combinations_with_replacement
+        >>> list(combinations_with_replacement('AB', 2))
+        [('A', 'A'), ('A', 'B'), ('B', 'B')]
+        """
+        pool = tuple(iterable)
+        n = len(pool)
+        if not n and r:
+            return
+        indices = [0] * r
+        yield tuple(pool[i] for i in indices)
+        while True:
+            for i in reversed(range(r)):
+                if indices[i] != n - 1:
+                    break
+            else:
+                return
+            indices[i:] = [indices[i] + 1] * (r - i)
+            yield tuple(pool[i] for i in indices)
 
 
 def as_int(n):
@@ -333,7 +396,7 @@ def as_int(n):
         if result != n:
             raise TypeError
     except TypeError:
-        raise ValueError('%s is not an integer' % (n,))
+        raise ValueError('%s is not an integer' % n)
     return result
 
 
@@ -452,10 +515,9 @@ def default_sort_key(item, order=None):
 
     """
 
-    from .singleton import S
-    from .basic import Basic
-    from .sympify import sympify, SympifyError
-    from .compatibility import iterable
+    from sympy.core import S, Basic
+    from sympy.core.sympify import sympify, SympifyError
+    from sympy.core.compatibility import iterable
 
     if isinstance(item, Basic):
         return item.sort_key(order=order)
@@ -683,6 +745,26 @@ SYMPY_INTS = integer_types
 if GROUND_TYPES == 'gmpy':
     SYMPY_INTS += (type(gmpy.mpz(0)),)
 
+# check_output() is new in Python 2.7
+import os
+
+try:
+    try:
+        from subprocess import check_output
+    except ImportError: # <= Python 2.6
+        from subprocess import CalledProcessError, check_call
+        def check_output(*args, **kwargs):
+            with open(os.devnull, 'w') as fh:
+                kwargs['stdout'] = fh
+                try:
+                    return check_call(*args, **kwargs)
+                except CalledProcessError as e:
+                    e.output = ("program output is not available for Python 2.6.x")
+                    raise e
+except ImportError:
+    # running on platform like App Engine, no subprocess at all
+    pass
+
 
 # lru_cache compatible with py2.6->py3.2 copied directly from
 #   http://code.activestate.com/
@@ -860,9 +942,3 @@ def lru_cache(maxsize=100, typed=False):
 if sys.version_info[:2] >= (3, 3):
     # 3.2 has an lru_cache with an incompatible API
     from functools import lru_cache
-
-try:
-    from itertools import filterfalse
-except ImportError:
-    def filterfalse(pred, itr):
-        return filter(lambda x: not pred(x), itr)

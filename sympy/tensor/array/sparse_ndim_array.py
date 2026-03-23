@@ -1,13 +1,11 @@
 from __future__ import print_function, division
 import functools
 
-import itertools
-
 from sympy.core.sympify import _sympify
 
-from sympy import S, Dict, Basic, Tuple
+from sympy import S, Dict, flatten, SparseMatrix, Basic, Tuple
 from sympy.tensor.array.mutable_ndim_array import MutableNDimArray
-from sympy.tensor.array.ndim_array import NDimArray, ImmutableNDimArray
+from sympy.tensor.array.ndim_array import NDimArray
 
 
 class SparseNDimArray(NDimArray):
@@ -22,7 +20,7 @@ class SparseNDimArray(NDimArray):
         Examples
         ========
 
-        >>> from sympy import MutableSparseNDimArray
+        >>> from sympy.tensor.array import MutableSparseNDimArray
         >>> a = MutableSparseNDimArray(range(4), (2, 2))
         >>> a
         [[0, 1], [2, 3]]
@@ -35,46 +33,13 @@ class SparseNDimArray(NDimArray):
         >>> a[2]
         2
 
-        Symbolic indexing:
-
-        >>> from sympy.abc import i, j
-        >>> a[i, j]
-        [[0, 1], [2, 3]][i, j]
-
-        Replace `i` and `j` to get element `(0, 0)`:
-
-        >>> a[i, j].subs({i: 0, j: 0})
-        0
-
         """
-        syindex = self._check_symbolic_index(index)
-        if syindex is not None:
-            return syindex
+        index = self._parse_index(index)
 
-        # `index` is a tuple with one or more slices:
-        if isinstance(index, tuple) and any([isinstance(i, slice) for i in index]):
-
-            def slice_expand(s, dim):
-                if not isinstance(s, slice):
-                        return (s,)
-                start, stop, step = s.indices(dim)
-                return [start + i*step for i in range((stop-start)//step)]
-
-            sl_factors = [slice_expand(i, dim) for (i, dim) in zip(index, self.shape)]
-            eindices = itertools.product(*sl_factors)
-            array = [self._sparse_array.get(self._parse_index(i), S.Zero) for i in eindices]
-            nshape = [len(el) for i, el in enumerate(sl_factors) if isinstance(index[i], slice)]
-            return type(self)(array, nshape)
+        if index in self._sparse_array:
+            return self._sparse_array[index]
         else:
-            # `index` is a single slice:
-            if isinstance(index, slice):
-                start, stop, step = index.indices(self._loop_size)
-                retvec = [self._sparse_array.get(ind, S.Zero) for ind in range(start, stop, step)]
-                return retvec
-            # `index` is a number or a tuple without any slice:
-            else:
-                index = self._parse_index(index)
-                return self._sparse_array.get(index, S.Zero)
+            return S.Zero
 
     @classmethod
     def zeros(cls, *shape):
@@ -90,7 +55,7 @@ class SparseNDimArray(NDimArray):
         Examples
         ========
 
-        >>> from sympy import MutableSparseNDimArray
+        >>> from sympy.tensor.array import MutableSparseNDimArray
         >>> a = MutableSparseNDimArray([1 for i in range(9)], (3, 3))
         >>> b = a.tomatrix()
         >>> b
@@ -99,7 +64,6 @@ class SparseNDimArray(NDimArray):
         [1, 1, 1],
         [1, 1, 1]])
         """
-        from sympy.matrices import SparseMatrix
         if self.rank() != 2:
             raise ValueError('Dimensions must be of size of 2')
 
@@ -123,12 +87,11 @@ class SparseNDimArray(NDimArray):
         return type(self)(*(newshape + (self._array,)))
 
 
-class ImmutableSparseNDimArray(SparseNDimArray, ImmutableNDimArray):
+class ImmutableSparseNDimArray(SparseNDimArray, Basic):
 
-    def __new__(cls, iterable=None, shape=None, **kwargs):
-        from sympy.utilities.iterables import flatten
+    def __new__(cls, *args, **kwargs):
 
-        shape, flat_list = cls._handle_ndarray_creation_inputs(iterable, shape, **kwargs)
+        shape, flat_list = cls._handle_ndarray_creation_inputs(*args, **kwargs)
         shape = Tuple(*map(_sympify, shape))
         loop_size = functools.reduce(lambda x,y: x*y, shape) if shape else 0
 
@@ -157,10 +120,9 @@ class ImmutableSparseNDimArray(SparseNDimArray, ImmutableNDimArray):
 
 class MutableSparseNDimArray(MutableNDimArray, SparseNDimArray):
 
-    def __new__(cls, iterable=None, shape=None, **kwargs):
-        from sympy.utilities.iterables import flatten
+    def __new__(cls, *args, **kwargs):
 
-        shape, flat_list = cls._handle_ndarray_creation_inputs(iterable, shape, **kwargs)
+        shape, flat_list = cls._handle_ndarray_creation_inputs(*args, **kwargs)
         self = object.__new__(cls)
         self._shape = shape
         self._rank = len(shape)
@@ -185,7 +147,7 @@ class MutableSparseNDimArray(MutableNDimArray, SparseNDimArray):
         Examples
         ========
 
-        >>> from sympy import MutableSparseNDimArray
+        >>> from sympy.tensor.array import MutableSparseNDimArray
         >>> a = MutableSparseNDimArray.zeros(2, 2)
         >>> a[0, 0] = 1
         >>> a[1, 1] = 1
