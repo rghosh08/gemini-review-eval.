@@ -1947,7 +1947,7 @@ class Lambda(Expr):
 
     It is also possible to unpack tuple arguments:
 
-    >>> f = Lambda( ((x, y), z) , x + y + z)
+    >>> f = Lambda(((x, y), z), x + y + z)
     >>> f((1, 2), 3)
     6
 
@@ -3147,6 +3147,10 @@ def count_ops(expr, visual=False):
         while args:
             a = args.pop()
 
+            # if the following fails because the object is
+            # not Basic type, then the object should be fixed
+            # since it is the intention that all args of Basic
+            # should themselves be Basic
             if a.is_Rational:
                 #-1/3 = NEG + DIV
                 if a is not S.One:
@@ -3217,7 +3221,10 @@ def count_ops(expr, visual=False):
                 # if it's not in the list above we don't
                 # consider a.func something to count, e.g.
                 # Tuple, MatrixSymbol, etc...
-                o = Symbol(a.func.__name__.upper())
+                if isinstance(a.func, UndefinedFunction):
+                    o = Symbol("FUNC_" + a.func.__name__.upper())
+                else:
+                    o = Symbol(a.func.__name__.upper())
                 ops.append(o)
 
             if not a.is_Symbol:
@@ -3272,7 +3279,7 @@ def count_ops(expr, visual=False):
 def nfloat(expr, n=15, exponent=False, dkeys=False):
     """Make all Rationals in expr Floats except those in exponents
     (unless the exponents flag is set to True). When processing
-    dictionaries, don't modify the keys unless ``dkeys=True``.
+    dictionaries, do not modify the keys unless ``dkeys=True``.
 
     Examples
     ========

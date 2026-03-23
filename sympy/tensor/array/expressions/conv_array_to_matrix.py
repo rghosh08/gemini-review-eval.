@@ -1,5 +1,5 @@
 import itertools
-from collections import defaultdict, Counter
+from collections import defaultdict
 from typing import Tuple, Union, FrozenSet, Dict, List, Optional
 from functools import singledispatch
 from itertools import accumulate
@@ -364,13 +364,20 @@ def _(expr: PermuteDims):
     p2 = [e - shift[e] for i, e in enumerate(p) if e not in subremoved]
     # TODO: check if subremoved should be permuted as well...
     newexpr = PermuteDims(subexpr, p2)
+    premoved = sorted(premoved)
     if newexpr != expr:
-        newexpr = _array2matrix(newexpr)
-    return newexpr, sorted(premoved)
+        newexpr, removed2 = _remove_trivial_dims(_array2matrix(newexpr))
+        premoved = _combine_removed(-1, premoved, removed2)
+    return newexpr, premoved
 
 
 @_remove_trivial_dims.register(ArrayContraction)
 def _(expr: ArrayContraction):
+    new_expr, removed0 = _array_contraction_to_diagonal_multiple_identity(expr)
+    if new_expr != expr:
+        new_expr2, removed1 = _remove_trivial_dims(_array2matrix(new_expr))
+        removed = _combine_removed(-1, removed0, removed1)
+        return new_expr2, removed
     rank1 = get_rank(expr)
     expr, removed1 = remove_identity_matrices(expr)
     if not isinstance(expr, ArrayContraction):
@@ -530,7 +537,10 @@ def _array_diag2contr_diagmatrix(expr: ArrayDiagonal):
             pos1_in2 = 1 - pos1_inner
             pos2_in2 = 1 - pos2_inner
             if arg1.shape[pos1_in2] == 1:
-                darg1 = DiagMatrix(arg1)
+                if arg1.shape[pos1_inner] != 1:
+                    darg1 = DiagMatrix(arg1)
+                else:
+                    darg1 = arg1
                 args.append(darg1)
                 contr_indices.append(((pos2_outer, pos2_inner), (len(args)-1, pos1_inner)))
                 total_rank += 1
@@ -538,7 +548,10 @@ def _array_diag2contr_diagmatrix(expr: ArrayDiagonal):
                 args[pos1_outer] = OneArray(arg1.shape[pos1_in2])
                 replaced[pos1_outer] = True
             elif arg2.shape[pos2_in2] == 1:
-                darg2 = DiagMatrix(arg2)
+                if arg2.shape[pos2_inner] != 1:
+                    darg2 = DiagMatrix(arg2)
+                else:
+                    darg2 = arg2
                 args.append(darg2)
                 contr_indices.append(((pos1_outer, pos1_inner), (len(args)-1, pos2_inner)))
                 total_rank += 1
@@ -611,27 +624,8 @@ def _a2m_transpose(arg):
 
 
 def identify_hadamard_products(expr: Union[ArrayContraction, ArrayDiagonal]):
-    mapping = _get_mapping_from_subranks(expr.subranks)
 
-    editor: _EditArrayContraction
-    if isinstance(expr, ArrayContraction):
-        editor = _EditArrayContraction(expr)
-    elif isinstance(expr, ArrayDiagonal):
-        if isinstance(expr.expr, ArrayContraction):
-            editor = _EditArrayContraction(expr.expr)
-            diagonalized = ArrayContraction._push_indices_down(expr.expr.contraction_indices, expr.diagonal_indices)
-        elif isinstance(expr.expr, ArrayTensorProduct):
-            editor = _EditArrayContraction(None)
-            editor.args_with_ind = [_ArgE(arg) for i, arg in enumerate(expr.expr.args)]
-            diagonalized = expr.diagonal_indices
-        else:
-            return expr
-
-        # Trick: add diagonalized indices as negative indices into the editor object:
-        for i, e in enumerate(diagonalized):
-            for j in e:
-                arg_pos, rel_pos = mapping[j]
-                editor.args_with_ind[arg_pos].indices[rel_pos] = -1 - i
+    editor: _EditArrayContraction = _EditArrayContraction(expr)
 
     map_contr_to_args: Dict[FrozenSet, List[_ArgE]] = defaultdict(list)
     map_ind_to_inds = defaultdict(int)
@@ -690,65 +684,7 @@ def identify_hadamard_products(expr: Union[ArrayContraction, ArrayDiagonal]):
         for i in v:
             editor.args_with_ind.remove(i)
 
-    # Count the ranks of the arguments:
-    counter = 0
-    # Create a collector for the new diagonal indices:
-    diag_indices = defaultdict(list)
-
-    count_index_freq = Counter()
-    for arg_with_ind in editor.args_with_ind:
-        count_index_freq.update(Counter(arg_with_ind.indices))
-
-    free_index_count = count_index_freq[None]
-
-    # Construct the inverse permutation:
-    inv_perm1 = []
-    inv_perm2 = []
-    # Keep track of which diagonal indices have already been processed:
-    done = set([])
-
-    # Counter for the diagonal indices:
-    counter4 = 0
-
-    for arg_with_ind in editor.args_with_ind:
-        # If some diagonalization axes have been removed, they should be
-        # permuted in order to keep the permutation.
-        # Add permutation here
-        counter2 = 0  # counter for the indices
-        for i in arg_with_ind.indices:
-            if i is None:
-                inv_perm1.append(counter4)
-                counter2 += 1
-                counter4 += 1
-                continue
-            if i >= 0:
-                continue
-            # Reconstruct the diagonal indices:
-            diag_indices[-1 - i].append(counter + counter2)
-            if count_index_freq[i] == 1 and i not in done:
-                inv_perm1.append(free_index_count - 1 - i)
-                done.add(i)
-            elif i not in done:
-                inv_perm2.append(free_index_count - 1 - i)
-                done.add(i)
-            counter2 += 1
-        # Remove negative indices to restore a proper editor object:
-        arg_with_ind.indices = [i if i is not None and i >= 0 else None for i in arg_with_ind.indices]
-        counter += len([i for i in arg_with_ind.indices if i is None or i < 0])
-
-    inverse_permutation = inv_perm1 + inv_perm2
-    permutation = _af_invert(inverse_permutation)
-
-    if isinstance(expr, ArrayContraction):
-        return editor.to_array_contraction()
-    else:
-        # Get the diagonal indices after the detection of HadamardProduct in the expression:
-        diag_indices_filtered = [tuple(v) for v in diag_indices.values() if len(v) > 1]
-
-        expr1 = editor.to_array_contraction()
-        expr2 = ArrayDiagonal(expr1, *diag_indices_filtered)
-        expr3 = PermuteDims(expr2, permutation)
-        return expr3
+    return editor.to_array_contraction()
 
 
 def identify_removable_identity_matrices(expr):
@@ -896,3 +832,54 @@ def _combine_removed(dim: int, removed1: List[int], removed2: List[int]) -> List
             removed.append(i + removed2[j])
             j += 1
     return removed
+
+
+def _array_contraction_to_diagonal_multiple_identity(expr: ArrayContraction):
+    editor = _EditArrayContraction(expr)
+    editor.track_permutation_start()
+    removed = []
+    diag_index_counter: int = 0
+    for i in range(editor.number_of_contraction_indices):
+        identities = []
+        args = []
+        for j, arg in enumerate(editor.args_with_ind):
+            if i not in arg.indices:
+                continue
+            if isinstance(arg.element, Identity):
+                identities.append(arg)
+            else:
+                args.append(arg)
+        if len(identities) == 0:
+            continue
+        if len(args) + len(identities) < 3:
+            continue
+        new_diag_ind = -1 - diag_index_counter
+        diag_index_counter += 1
+        # Variable "flag" to control whether to skip this contraction set:
+        flag: bool = True
+        for i1, id1 in enumerate(identities):
+            if None not in id1.indices:
+                flag = True
+                break
+            free_pos = list(range(*editor.get_absolute_free_range(id1)))[0]
+            editor._track_permutation[-1].append(free_pos)
+            id1.element = None
+            flag = False
+            break
+        if flag:
+            continue
+        for arg in identities[:i1] + identities[i1+1:]:
+            arg.element = None
+            removed.extend(range(*editor.get_absolute_free_range(arg)))
+        for arg in args:
+            arg.indices = [new_diag_ind if j == i else j for j in arg.indices]
+    for i, e in enumerate(editor.args_with_ind):
+        if e.element is None:
+            editor._track_permutation[i] = None
+    editor._track_permutation = [i for i in editor._track_permutation if i is not None]
+    # Renumber permutation array form in order to deal with deleted positions:
+    remap = {e: i for i, e in enumerate(sorted({k for j in editor._track_permutation for k in j}))}
+    editor._track_permutation = [[remap[j] for j in i] for i in editor._track_permutation]
+    editor.args_with_ind = [i for i in editor.args_with_ind if i.element is not None]
+    new_expr = editor.to_array_contraction()
+    return new_expr, removed
