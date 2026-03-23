@@ -1,6 +1,5 @@
 from sympy.utilities.exceptions import SymPyDeprecationWarning
 from sympy.core import Basic
-from sympy.vector.vector import Vector
 from sympy.vector.operators import gradient, divergence, curl
 
 
@@ -15,9 +14,10 @@ class Del(Basic):
             SymPyDeprecationWarning(
                 feature="delop operator inside coordinate system",
                 useinstead="it as instance Del class",
-                deprecated_since_version="1.1"
+                deprecated_since_version="1.1",
+                issue=12866,
             ).warn()
-        obj = super(Del, cls).__new__(cls)
+        obj = super().__new__(cls)
         obj._name = "delop"
         return obj
 
@@ -40,8 +40,8 @@ class Del(Basic):
         Examples
         ========
 
-        >>> from sympy.vector import CoordSysCartesian, Del
-        >>> C = CoordSysCartesian('C')
+        >>> from sympy.vector import CoordSys3D, Del
+        >>> C = CoordSys3D('C')
         >>> delop = Del()
         >>> delop.gradient(9)
         0
@@ -74,9 +74,9 @@ class Del(Basic):
         Examples
         ========
 
-        >>> from sympy.vector import CoordSysCartesian, Del
+        >>> from sympy.vector import CoordSys3D, Del
         >>> delop = Del()
-        >>> C = CoordSysCartesian('C')
+        >>> C = CoordSys3D('C')
         >>> delop.dot(C.x*C.i)
         Derivative(C.x, C.x)
         >>> v = C.x*C.y*C.z * (C.i + C.j + C.k)
@@ -108,8 +108,8 @@ class Del(Basic):
         Examples
         ========
 
-        >>> from sympy.vector import CoordSysCartesian, Del
-        >>> C = CoordSysCartesian('C')
+        >>> from sympy.vector import CoordSys3D, Del
+        >>> C = CoordSys3D('C')
         >>> delop = Del()
         >>> v = C.x*C.y*C.z * (C.i + C.j + C.k)
         >>> delop.cross(v, doit = True)
@@ -125,8 +125,5 @@ class Del(Basic):
     __xor__ = cross
     __xor__.__doc__ = cross.__doc__
 
-    def __str__(self, printer=None):
+    def _sympystr(self, printer):
         return self._name
-
-    __repr__ = __str__
-    _sympystr = __str__

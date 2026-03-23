@@ -23,8 +23,8 @@ and basic operations on ``Vector``.
 
 Define a coordinate system
 
-  >>> from sympy.vector import CoordSysCartesian
-  >>> Sys = CoordSysCartesian('Sys')
+  >>> from sympy.vector import CoordSys3D
+  >>> Sys = CoordSys3D('Sys')
 
 Define point O to be Sys' origin. We can do this without
 loss of generality
@@ -75,7 +75,7 @@ Third product rule for Del operator
 See
 ---
 
-.. [WikiDel] http://en.wikipedia.org/wiki/Del
+.. [WikiDel] https://en.wikipedia.org/wiki/Del
 
 The Problem
 -----------
@@ -88,17 +88,17 @@ Solution
 
 Start with a coordinate system
 
-  >>> from sympy.vector import CoordSysCartesian, Del
+  >>> from sympy.vector import CoordSys3D, Del
   >>> delop = Del()
-  >>> C = CoordSysCartesian('C')
+  >>> C = CoordSys3D('C')
 
 The scalar field :math:`f` and the measure numbers of the vector field
 :math:`\vec v` are all functions of the coordinate variables of the
 coordinate system in general.
 Hence, define SymPy functions that way.
 
-  >>> from sympy import symbols
-  >>> v1, v2, v3, f = symbols('v1 v2 v3 f', type="Function")
+  >>> from sympy import symbols, Function
+  >>> v1, v2, v3, f = symbols('v1 v2 v3 f', cls=Function)
 
 ``v1``, ``v2`` and ``v3`` are the :math:`X`, :math:`Y` and :math:`Z`
 components of the vector field respectively.
@@ -108,7 +108,7 @@ Define the vector field as ``vfield`` and the scalar field as ``sfield``.
   >>> vfield = v1(C.x, C.y, C.z)*C.i + v2(C.x, C.y, C.z)*C.j + v3(C.x, C.y, C.z)*C.k
   >>> ffield = f(C.x, C.y, C.z)
 
-Construct the expression for the LHS of the equation using ``C.delop``.
+Construct the expression for the LHS of the equation using ``Del()``.
 
   >>> lhs = (delop.dot(ffield * vfield)).doit()
 

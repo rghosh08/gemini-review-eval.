@@ -1,4 +1,5 @@
-from sympy.vector.coordsysrect import CoordSysCartesian
+from sympy.vector.coordsysrect import CoordSys3D
+from sympy.vector.deloperator import Del
 from sympy.vector.scalar import BaseScalar
 from sympy.vector.vector import Vector, BaseVector
 from sympy.vector.operators import gradient, curl, divergence
@@ -23,12 +24,12 @@ def express(expr, system, system2=None, variables=False):
     ==========
 
     expr : Vector/Dyadic/scalar(sympyfiable)
-        The expression to re-express in CoordSysCartesian 'system'
+        The expression to re-express in CoordSys3D 'system'
 
-    system: CoordSysCartesian
+    system: CoordSys3D
         The coordinate system the expr is to be expressed in
 
-    system2: CoordSysCartesian
+    system2: CoordSys3D
         The other coordinate system required for re-expression
         (only for a Dyadic Expr)
 
@@ -39,16 +40,16 @@ def express(expr, system, system2=None, variables=False):
     Examples
     ========
 
-    >>> from sympy.vector import CoordSysCartesian
+    >>> from sympy.vector import CoordSys3D
     >>> from sympy import Symbol, cos, sin
-    >>> N = CoordSysCartesian('N')
+    >>> N = CoordSys3D('N')
     >>> q = Symbol('q')
     >>> B = N.orient_new_axis('B', q, N.k)
     >>> from sympy.vector import express
     >>> express(B.i, N)
     (cos(q))*N.i + (sin(q))*N.j
     >>> express(N.x, B, variables=True)
-    -sin(q)*B.y + cos(q)*B.x
+    B.x*cos(q) - B.y*sin(q)
     >>> d = N.i.outer(N.i)
     >>> express(d, B, N) == (cos(q))*(B.i|N.i) + (-sin(q))*(B.j|N.i)
     True
@@ -58,8 +59,8 @@ def express(expr, system, system2=None, variables=False):
     if expr == 0 or expr == Vector.zero:
         return expr
 
-    if not isinstance(system, CoordSysCartesian):
-        raise TypeError("system should be a CoordSysCartesian \
+    if not isinstance(system, CoordSys3D):
+        raise TypeError("system should be a CoordSys3D \
                         instance")
 
     if isinstance(expr, Vector):
@@ -93,8 +94,8 @@ def express(expr, system, system2=None, variables=False):
     elif isinstance(expr, Dyadic):
         if system2 is None:
             system2 = system
-        if not isinstance(system2, CoordSysCartesian):
-            raise TypeError("system2 should be a CoordSysCartesian \
+        if not isinstance(system2, CoordSys3D):
+            raise TypeError("system2 should be a CoordSys3D \
                             instance")
         outdyad = Dyadic.zero
         var = variables
@@ -111,9 +112,9 @@ def express(expr, system, system2=None, variables=False):
                                 Vectors")
         if variables:
             # Given expr is a scalar field
-            system_set = set([])
+            system_set = set()
             expr = sympify(expr)
-            # Subsitute all the coordinate variables
+            # Substitute all the coordinate variables
             for x in expr.atoms(BaseScalar):
                 if x.system != system:
                     system_set.add(x.system)
@@ -124,28 +125,26 @@ def express(expr, system, system2=None, variables=False):
         return expr
 
 
-def directional_derivative(scalar, vect):
+def directional_derivative(field, direction_vector):
     """
-    Returns the directional derivative of a scalar field computed along a given vector
-    in given coordinate system.
+    Returns the directional derivative of a scalar or vector field computed
+    along a given vector in coordinate system which parameters are expressed.
 
     Parameters
     ==========
 
-    scalar : SymPy Expr
-        The scalar field to compute the gradient of
+    field : Vector or Scalar
+        The scalar or vector field to compute the directional derivative of
 
-    vect : Vector
-        The vector operand
+    direction_vector : Vector
+        The vector to calculated directional derivative along them.
 
-    coord_sys : CoordSysCartesian
-        The coordinate system to calculate the gradient in
 
     Examples
     ========
 
-    >>> from sympy.vector import CoordSysCartesian, directional_derivative
-    >>> R = CoordSysCartesian('R')
+    >>> from sympy.vector import CoordSys3D, directional_derivative
+    >>> R = CoordSys3D('R')
     >>> f1 = R.x*R.y*R.z
     >>> v1 = 3*R.i + 4*R.j + R.k
     >>> directional_derivative(f1, v1)
@@ -155,14 +154,62 @@ def directional_derivative(scalar, vect):
     5*R.x**2 + 30*R.x*R.z
 
     """
-    return gradient(scalar).dot(vect).doit()
+    from sympy.vector.operators import _get_coord_sys_from_expr
+    coord_sys = _get_coord_sys_from_expr(field)
+    if len(coord_sys) > 0:
+        # TODO: This gets a random coordinate system in case of multiple ones:
+        coord_sys = next(iter(coord_sys))
+        field = express(field, coord_sys, variables=True)
+        i, j, k = coord_sys.base_vectors()
+        x, y, z = coord_sys.base_scalars()
+        out = Vector.dot(direction_vector, i) * diff(field, x)
+        out += Vector.dot(direction_vector, j) * diff(field, y)
+        out += Vector.dot(direction_vector, k) * diff(field, z)
+        if out == 0 and isinstance(field, Vector):
+            out = Vector.zero
+        return out
+    elif isinstance(field, Vector):
+        return Vector.zero
+    else:
+        return S.Zero
+
+
+def laplacian(expr):
+    """
+    Return the laplacian of the given field computed in terms of
+    the base scalars of the given coordinate system.
+
+    Parameters
+    ==========
+
+    expr : SymPy Expr or Vector
+        expr denotes a scalar or vector field.
+
+    Examples
+    ========
+
+    >>> from sympy.vector import CoordSys3D, laplacian
+    >>> R = CoordSys3D('R')
+    >>> f = R.x**2*R.y**5*R.z
+    >>> laplacian(f)
+    20*R.x**2*R.y**3*R.z + 2*R.y**5*R.z
+    >>> f = R.x**2*R.i + R.y**3*R.j + R.z**4*R.k
+    >>> laplacian(f)
+    2*R.i + 6*R.y*R.j + 12*R.z**2*R.k
+
+    """
+
+    delop = Del()
+    if expr.is_Vector:
+        return (gradient(divergence(expr)) - curl(curl(expr))).doit()
+    return delop.dot(delop(expr)).doit()
 
 
 def is_conservative(field):
     """
     Checks if a field is conservative.
 
-    Paramaters
+    Parameters
     ==========
 
     field : Vector
@@ -171,9 +218,9 @@ def is_conservative(field):
     Examples
     ========
 
-    >>> from sympy.vector import CoordSysCartesian
+    >>> from sympy.vector import CoordSys3D
     >>> from sympy.vector import is_conservative
-    >>> R = CoordSysCartesian('R')
+    >>> R = CoordSys3D('R')
     >>> is_conservative(R.y*R.z*R.i + R.x*R.z*R.j + R.x*R.y*R.k)
     True
     >>> is_conservative(R.z*R.j)
@@ -195,7 +242,7 @@ def is_solenoidal(field):
     """
     Checks if a field is solenoidal.
 
-    Paramaters
+    Parameters
     ==========
 
     field : Vector
@@ -204,9 +251,9 @@ def is_solenoidal(field):
     Examples
     ========
 
-    >>> from sympy.vector import CoordSysCartesian
+    >>> from sympy.vector import CoordSys3D
     >>> from sympy.vector import is_solenoidal
-    >>> R = CoordSysCartesian('R')
+    >>> R = CoordSys3D('R')
     >>> is_solenoidal(R.y*R.z*R.i + R.x*R.z*R.j + R.x*R.y*R.k)
     True
     >>> is_solenoidal(R.y * R.j)
@@ -221,7 +268,7 @@ def is_solenoidal(field):
         raise TypeError("field should be a Vector")
     if field == Vector.zero:
         return True
-    return divergence(field).simplify() == S(0)
+    return divergence(field).simplify() is S.Zero
 
 
 def scalar_potential(field, coord_sys):
@@ -236,15 +283,15 @@ def scalar_potential(field, coord_sys):
         The vector field whose scalar potential function is to be
         calculated
 
-    coord_sys : CoordSysCartesian
+    coord_sys : CoordSys3D
         The coordinate system to do the calculation in
 
     Examples
     ========
 
-    >>> from sympy.vector import CoordSysCartesian
+    >>> from sympy.vector import CoordSys3D
     >>> from sympy.vector import scalar_potential, gradient
-    >>> R = CoordSysCartesian('R')
+    >>> R = CoordSys3D('R')
     >>> scalar_potential(R.k, R) == R.z
     True
     >>> scalar_field = 2*R.x**2*R.y*R.z
@@ -258,11 +305,11 @@ def scalar_potential(field, coord_sys):
     if not is_conservative(field):
         raise ValueError("Field is not conservative")
     if field == Vector.zero:
-        return S(0)
+        return S.Zero
     # Express the field exntirely in coord_sys
-    # Subsitute coordinate variables also
-    if not isinstance(coord_sys, CoordSysCartesian):
-        raise TypeError("coord_sys must be a CoordSysCartesian")
+    # Substitute coordinate variables also
+    if not isinstance(coord_sys, CoordSys3D):
+        raise TypeError("coord_sys must be a CoordSys3D")
     field = express(field, coord_sys, variables=True)
     dimensions = coord_sys.base_vectors()
     scalars = coord_sys.base_scalars()
@@ -295,7 +342,7 @@ def scalar_potential_difference(field, coord_sys, point1, point2):
     field : Vector/Expr
         The field to calculate wrt
 
-    coord_sys : CoordSysCartesian
+    coord_sys : CoordSys3D
         The coordinate system to do the calculations in
 
     point1 : Point
@@ -307,9 +354,9 @@ def scalar_potential_difference(field, coord_sys, point1, point2):
     Examples
     ========
 
-    >>> from sympy.vector import CoordSysCartesian, Point
+    >>> from sympy.vector import CoordSys3D
     >>> from sympy.vector import scalar_potential_difference
-    >>> R = CoordSysCartesian('R')
+    >>> R = CoordSys3D('R')
     >>> P = R.origin.locate_new('P', R.x*R.i + R.y*R.j + R.z*R.k)
     >>> vectfield = 4*R.x*R.y*R.i + 2*R.x**2*R.j
     >>> scalar_potential_difference(vectfield, R, R.origin, P)
@@ -320,8 +367,8 @@ def scalar_potential_difference(field, coord_sys, point1, point2):
 
     """
 
-    if not isinstance(coord_sys, CoordSysCartesian):
-        raise TypeError("coord_sys must be a CoordSysCartesian")
+    if not isinstance(coord_sys, CoordSys3D):
+        raise TypeError("coord_sys must be a CoordSys3D")
     if isinstance(field, Vector):
         # Get the scalar potential function
         scalar_fn = scalar_potential(field, coord_sys)
@@ -358,7 +405,7 @@ def matrix_to_vector(matrix, system):
     matrix : SymPy Matrix, Dimensions: (3, 1)
         The matrix to be converted to a vector
 
-    system : CoordSysCartesian
+    system : CoordSys3D
         The coordinate system the vector is to be defined in
 
     Examples
@@ -366,8 +413,8 @@ def matrix_to_vector(matrix, system):
 
     >>> from sympy import ImmutableMatrix as Matrix
     >>> m = Matrix([1, 2, 3])
-    >>> from sympy.vector import CoordSysCartesian, matrix_to_vector
-    >>> C = CoordSysCartesian('C')
+    >>> from sympy.vector import CoordSys3D, matrix_to_vector
+    >>> C = CoordSys3D('C')
     >>> v = matrix_to_vector(m, C)
     >>> v
     C.i + 2*C.j + 3*C.k
@@ -416,7 +463,7 @@ def _path(from_object, to_object):
     return index, from_path
 
 
-def orthogonalize(*vlist, **kwargs):
+def orthogonalize(*vlist, orthonormal=False):
     """
     Takes a sequence of independent vectors and orthogonalizes them
     using the Gram - Schmidt process. Returns a list of
@@ -428,17 +475,16 @@ def orthogonalize(*vlist, **kwargs):
     vlist : sequence of independent vectors to be made orthogonal.
 
     orthonormal : Optional parameter
-                  Set to True if the the vectors returned should be
+                  Set to True if the vectors returned should be
                   orthonormal.
                   Default: False
 
     Examples
     ========
 
-    >>> from sympy.vector.coordsysrect import CoordSysCartesian
-    >>> from sympy.vector.vector import Vector, BaseVector
+    >>> from sympy.vector.coordsysrect import CoordSys3D
     >>> from sympy.vector.functions import orthogonalize
-    >>> C = CoordSysCartesian('C')
+    >>> C = CoordSys3D('C')
     >>> i, j, k = C.base_vectors()
     >>> v1 = i + 2*j
     >>> v2 = 2*i + 3*j
@@ -451,7 +497,6 @@ def orthogonalize(*vlist, **kwargs):
     .. [1] https://en.wikipedia.org/wiki/Gram-Schmidt_process
 
     """
-    orthonormal = kwargs.get('orthonormal', False)
 
     if not all(isinstance(vec, Vector) for vec in vlist):
         raise TypeError('Each element must be of Type Vector')
