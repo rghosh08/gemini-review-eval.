@@ -771,7 +771,13 @@ class sech(ReciprocalHyperbolicFunction):
 ############################# HYPERBOLIC INVERSES #############################
 ###############################################################################
 
-class asinh(Function):
+class InverseHyperbolicFunction(Function):
+    """Base class for inverse hyperbolic functions."""
+
+    pass
+
+
+class asinh(InverseHyperbolicFunction):
     """
     The inverse hyperbolic sine function.
 
@@ -846,6 +852,9 @@ class asinh(Function):
         else:
             return self.func(arg)
 
+    def _eval_rewrite_as_log(self, x):
+        return log(x + sqrt(x**2 + 1))
+
     def inverse(self, argindex=1):
         """
         Returns the inverse of this function.
@@ -853,7 +862,7 @@ class asinh(Function):
         return sinh
 
 
-class acosh(Function):
+class acosh(InverseHyperbolicFunction):
     """
     The inverse hyperbolic cosine function.
 
@@ -873,7 +882,6 @@ class acosh(Function):
 
     @classmethod
     def eval(cls, arg):
-        from sympy import acos
         arg = sympify(arg)
 
         if arg.is_Number:
@@ -949,6 +957,9 @@ class acosh(Function):
         else:
             return self.func(arg)
 
+    def _eval_rewrite_as_log(self, x):
+        return log(x + sqrt(x + 1) * sqrt(x - 1))
+
     def inverse(self, argindex=1):
         """
         Returns the inverse of this function.
@@ -956,7 +967,7 @@ class acosh(Function):
         return cosh
 
 
-class atanh(Function):
+class atanh(InverseHyperbolicFunction):
     """
     The inverse hyperbolic tangent function.
 
@@ -1024,6 +1035,9 @@ class atanh(Function):
         else:
             return self.func(arg)
 
+    def _eval_rewrite_as_log(self, x):
+        return (log(1 + x) - log(1 - x)) / 2
+
     def inverse(self, argindex=1):
         """
         Returns the inverse of this function.
@@ -1031,7 +1045,7 @@ class atanh(Function):
         return tanh
 
 
-class acoth(Function):
+class acoth(InverseHyperbolicFunction):
     """
     The inverse hyperbolic cotangent function.
 
@@ -1096,6 +1110,9 @@ class acoth(Function):
         else:
             return self.func(arg)
 
+    def _eval_rewrite_as_log(self, x):
+        return (log(1 + 1/x) - log(1 - 1/x)) / 2
+
     def inverse(self, argindex=1):
         """
         Returns the inverse of this function.
@@ -1103,7 +1120,7 @@ class acoth(Function):
         return coth
 
 
-class asech(Function):
+class asech(InverseHyperbolicFunction):
     """
     The inverse hyperbolic secant function.
 
@@ -1150,7 +1167,6 @@ class asech(Function):
 
     @classmethod
     def eval(cls, arg):
-        from sympy import asec
         arg = sympify(arg)
 
         if arg.is_Number:
@@ -1203,10 +1219,123 @@ class asech(Function):
         if arg is S.ComplexInfinity:
             return S.NaN
 
-    # TODO def taylor_term(n, x, *previous_terms)
+    @staticmethod
+    @cacheit
+    def expansion_term(n, x, *previous_terms):
+        if n == 0:
+            return log(2 / x)
+        elif n < 0 or n % 2 == 1:
+            return S.Zero
+        else:
+            x = sympify(x)
+            if len(previous_terms) > 2 and n > 2:
+                p = previous_terms[-2]
+                return p * (n - 1)**2 // (n // 2)**2 * x**2 / 4
+            else:
+                k = n // 2
+                R = RisingFactorial(S.Half , k) *  n
+                F = factorial(k) * n // 2 * n // 2
+                return -1 * R / F * x**n / 4
 
     def inverse(self, argindex=1):
         """
         Returns the inverse of this function.
         """
         return sech
+
+    def _eval_rewrite_as_log(self, arg):
+        return log(1/arg + sqrt(1/arg - 1) * sqrt(1/arg + 1))
+
+
+class acsch(InverseHyperbolicFunction):
+    """
+    The inverse hyperbolic cosecant function.
+
+    * acsch(x) -> Returns the inverse hyperbolic cosecant of x
+
+    Examples
+    ========
+
+    >>> from sympy import acsch, sqrt, S
+    >>> from sympy.abc import x
+    >>> acsch(x).diff(x)
+    -1/(x**2*sqrt(1 + x**(-2)))
+    >>> acsch(1).diff(x)
+    0
+    >>> acsch(1)
+    log(1 + sqrt(2))
+    >>> acsch(S.ImaginaryUnit)
+    -I*pi/2
+    >>> acsch(-2*S.ImaginaryUnit)
+    I*pi/6
+    >>> acsch(S.ImaginaryUnit*(sqrt(6) - sqrt(2)))
+    -5*I*pi/12
+
+    References
+    ==========
+
+    .. [1] http://en.wikipedia.org/wiki/Hyperbolic_function
+    .. [2] http://dlmf.nist.gov/4.37
+    .. [3] http://functions.wolfram.com/ElementaryFunctions/ArcCsch/
+
+    """
+
+    def fdiff(self, argindex=1):
+        if argindex == 1:
+            z = self.args[0]
+            return -1/(z**2*sqrt(1 + 1/z**2))
+        else:
+            raise ArgumentIndexError(self, argindex)
+
+    @classmethod
+    def eval(cls, arg):
+        arg = sympify(arg)
+
+        if arg.is_Number:
+            if arg is S.NaN:
+                return S.NaN
+            elif arg is S.Infinity:
+                return S.Zero
+            elif arg is S.NegativeInfinity:
+                return S.Zero
+            elif arg is S.Zero:
+                return S.ComplexInfinity
+            elif arg is S.One:
+                return log(1 + sqrt(2))
+            elif arg is S.NegativeOne:
+                return - log(1 + sqrt(2))
+
+        if arg.is_number:
+            cst_table = {
+                S.ImaginaryUnit: -S.Pi / 2,
+                S.ImaginaryUnit*(sqrt(2) + sqrt(6)): -S.Pi / 12,
+                S.ImaginaryUnit*(1 + sqrt(5)): -S.Pi / 10,
+                S.ImaginaryUnit*2 / sqrt(2 - sqrt(2)): -S.Pi / 8,
+                S.ImaginaryUnit*2: -S.Pi / 6,
+                S.ImaginaryUnit*sqrt(2 + 2/sqrt(5)): -S.Pi / 5,
+                S.ImaginaryUnit*sqrt(2): -S.Pi / 4,
+                S.ImaginaryUnit*(sqrt(5)-1): -3*S.Pi / 10,
+                S.ImaginaryUnit*2 / sqrt(3): -S.Pi / 3,
+                S.ImaginaryUnit*2 / sqrt(2 + sqrt(2)): -3*S.Pi / 8,
+                S.ImaginaryUnit*sqrt(2 - 2/sqrt(5)): -2*S.Pi / 5,
+                S.ImaginaryUnit*(sqrt(6) - sqrt(2)): -5*S.Pi / 12,
+                S(2): -S.ImaginaryUnit*log((1+sqrt(5))/2),
+            }
+
+            if arg in cst_table:
+                return cst_table[arg]*S.ImaginaryUnit
+
+        if arg is S.ComplexInfinity:
+            return S.Zero
+
+        if _coeff_isneg(arg):
+            return -cls(-arg)
+
+    def inverse(self, argindex=1):
+        """
+        Returns the inverse of this function.
+        """
+        return csch
+
+    def _eval_rewrite_as_log(self, arg):
+        return log(1/arg + sqrt(1/arg**2 + 1))
