@@ -1,4 +1,4 @@
-"""The anti-commutator: {A,B} = A*B + B*A."""
+"""The anti-commutator: ``{A,B} = A*B + B*A``."""
 
 from sympy import S, Expr, Mul, Integer
 from sympy.printing.pretty.stringpict import prettyForm
@@ -18,12 +18,16 @@ __all__ = [
 class AntiCommutator(Expr):
     """The standard anticommutator, in an unevaluated state.
 
-    The commutator is defined [1] as: {A, B} = A*B + B*A, but in this class
-    the anticommutator is initially unevaluated. To expand the anticommutator
-    out, use the ``doit`` method.
+    Explanation
+    ===========
 
-    The arguments of the anticommutator are put into canonical order using
-    ``__cmp__``, so that {B,A} becomes {A,B}.
+    Evaluating an anticommutator is defined [1]_ as: ``{A, B} = A*B + B*A``.
+    This class returns the anticommutator in an unevaluated form.  To evaluate
+    the anticommutator, use the ``.doit()`` method.
+
+    Canonical ordering of an anticommutator is ``{A, B}`` for ``A < B``. The
+    arguments of the anticommutator are put into canonical order using
+    ``__cmp__``. If ``B < A``, then ``{A, B}`` is returned as ``{B, A}``.
 
     Parameters
     ==========
@@ -43,7 +47,7 @@ class AntiCommutator(Expr):
     >>> A = Operator('A')
     >>> B = Operator('B')
 
-    Create an anticommutator and use ``doit`` to multiply them out.
+    Create an anticommutator and use ``doit()`` to multiply them out.
 
     >>> ac = AntiCommutator(A,B); ac
     {A,B}
@@ -55,12 +59,13 @@ class AntiCommutator(Expr):
     >>> ac = AntiCommutator(B,A); ac
     {A,B}
 
-    Scalar constants are factored out:
+    Commutative constants are factored out:
 
     >>> AntiCommutator(3*x*A,x*y*B)
     3*x**2*y*{A,B}
 
-    Dagger is alto handled:
+    Adjoint operations applied to the anticommutator are properly applied to
+    the arguments:
 
     >>> Dagger(AntiCommutator(A,B))
     {Dagger(A),Dagger(B)}
@@ -68,27 +73,27 @@ class AntiCommutator(Expr):
     References
     ==========
 
-    [1] http://en.wikipedia.org/wiki/Commutator
+    .. [1] https://en.wikipedia.org/wiki/Commutator
     """
+    is_commutative = False
 
-    def __new__(cls, A, B, **old_assumptions):
+    def __new__(cls, A, B):
         r = cls.eval(A, B)
         if r is not None:
             return r
-        obj = Expr.__new__(cls, *(A, B), **{'commutative': False})
+        obj = Expr.__new__(cls, A, B)
         return obj
 
     @classmethod
     def eval(cls, a, b):
-        """The Commutator [A,B] is on canonical form if A < B.
-        """
-        if not (a and b): return S.Zero
-        if a == b: return Integer(2)*a**2
+        if not (a and b):
+            return S.Zero
+        if a == b:
+            return Integer(2)*a**2
         if a.is_commutative or b.is_commutative:
             return Integer(2)*a*b
 
         # [xA,yB]  ->  xy*[A,B]
-        # from sympy.physics.qmul import QMul
         ca, nca = a.args_cnc()
         cb, ncb = b.args_cnc()
         c_part = ca + cb
@@ -96,14 +101,12 @@ class AntiCommutator(Expr):
             return Mul(Mul(*c_part), cls(Mul._from_args(nca), Mul._from_args(ncb)))
 
         # Canonical ordering of arguments
+        #The Commutator [A,B] is on canonical form if A < B.
         if a.compare(b) == 1:
-            return cls(b,a)
-
-    def _eval_expand_anticommutator(self, **hints):
-        # No changes, so return self
-        return self
+            return cls(b, a)
 
     def doit(self, **hints):
+        """ Evaluate anticommutator """
         A = self.args[0]
         B = self.args[1]
         if isinstance(A, Operator) and isinstance(B, Operator):
@@ -118,24 +121,26 @@ class AntiCommutator(Expr):
                 return comm.doit(**hints)
         return (A*B + B*A).doit(**hints)
 
-    def _eval_dagger(self):
+    def _eval_adjoint(self):
         return AntiCommutator(Dagger(self.args[0]), Dagger(self.args[1]))
 
     def _sympyrepr(self, printer, *args):
-        return "%s(%s,%s)" % (self.__class__.__name__, self.args[0],\
-        self.args[1])
+        return "%s(%s,%s)" % (
+            self.__class__.__name__, printer._print(
+                self.args[0]), printer._print(self.args[1])
+        )
 
     def _sympystr(self, printer, *args):
-        return "{%s,%s}" % (self.args[0], self.args[1])
+        return "{%s,%s}" % (
+            printer._print(self.args[0]), printer._print(self.args[1]))
 
     def _pretty(self, printer, *args):
         pform = printer._print(self.args[0], *args)
-        pform = prettyForm(*pform.right((prettyForm(u','))))
-        pform = prettyForm(*pform.right((printer._print(self.args[1], *args))))
+        pform = prettyForm(*pform.right(prettyForm(',')))
+        pform = prettyForm(*pform.right(printer._print(self.args[1], *args)))
         pform = prettyForm(*pform.parens(left='{', right='}'))
         return pform
 
     def _latex(self, printer, *args):
-        return "\\left{}%s,%s\\right}" % tuple([
+        return "\\left\\{%s,%s\\right\\}" % tuple([
             printer._print(arg, *args) for arg in self.args])
-
