@@ -62,7 +62,7 @@ class UnevaluatedOnFree(BooleanFunction):
             obj.pred = arg
             obj.expr = None
             return obj
-        predicate_args = set([pred.args[0] for pred in applied_predicates])
+        predicate_args = {pred.args[0] for pred in applied_predicates}
         if len(predicate_args) > 1:
             raise ValueError("The AppliedPredicates in arg must be applied to a single expression.")
         obj = BooleanFunction.__new__(cls, arg)
@@ -96,9 +96,9 @@ class AllArgs(UnevaluatedOnFree):
     >>> x, y = symbols('x y')
     >>> a = AllArgs(Q.positive | Q.negative)
     >>> a
-    AllArgs(Or(Q.negative, Q.positive))
+    AllArgs(Q.negative | Q.positive)
     >>> a.rcall(x*y)
-    And(Or(Q.negative(x), Q.positive(x)), Or(Q.negative(y), Q.positive(y)))
+    (Q.negative(x) | Q.positive(x)) & (Q.negative(y) | Q.positive(y))
     """
 
     def apply(self):
@@ -123,9 +123,9 @@ class AnyArgs(UnevaluatedOnFree):
     >>> x, y = symbols('x y')
     >>> a = AnyArgs(Q.positive & Q.negative)
     >>> a
-    AnyArgs(And(Q.negative, Q.positive))
+    AnyArgs(Q.negative & Q.positive)
     >>> a.rcall(x*y)
-    Or(And(Q.negative(x), Q.positive(x)), And(Q.negative(y), Q.positive(y)))
+    (Q.negative(x) & Q.positive(x)) | (Q.negative(y) & Q.positive(y))
     """
 
     def apply(self):
@@ -153,7 +153,7 @@ class ExactlyOneArg(UnevaluatedOnFree):
     >>> a
     ExactlyOneArg(Q.positive)
     >>> a.rcall(x*y)
-    Or(And(Not(Q.positive(x)), Q.positive(y)), And(Not(Q.positive(y)), Q.positive(x)))
+    (Q.positive(x) & ~Q.positive(y)) | (Q.positive(y) & ~Q.positive(x))
     """
     def apply(self):
         expr = self.expr
@@ -192,7 +192,7 @@ def _old_assump_replacer(obj):
     if obj.func == Q.nonpositive:
         ret = fuzzy_and([e.is_finite, e.is_nonpositive])
     if obj.func == Q.nonzero:
-        ret = fuzzy_and([e.is_real, e.is_finite, e.is_nonzero])
+        ret = fuzzy_and([e.is_nonzero, e.is_finite])
     if obj.func == Q.nonnegative:
         ret = fuzzy_and([fuzzy_or([e.is_zero, e.is_finite]),
         e.is_nonnegative])
@@ -293,16 +293,23 @@ fact_registry = ClassFactRegistry()
 
 
 def register_fact(klass, fact, registry=fact_registry):
-    registry[klass] |= set([fact])
+    registry[klass] |= {fact}
 
 
 for klass, fact in [
     (Mul, Equivalent(Q.zero, AnyArgs(Q.zero))),
     (MatMul, Implies(AllArgs(Q.square), Equivalent(Q.invertible, AllArgs(Q.invertible)))),
     (Add, Implies(AllArgs(Q.positive), Q.positive)),
+    (Add, Implies(AllArgs(Q.negative), Q.negative)),
     (Mul, Implies(AllArgs(Q.positive), Q.positive)),
     (Mul, Implies(AllArgs(Q.commutative), Q.commutative)),
     (Mul, Implies(AllArgs(Q.real), Q.commutative)),
+
+    (Pow, CustomLambda(lambda power: Implies(Q.real(power.base) &
+    Q.even(power.exp) & Q.nonnegative(power.exp), Q.nonnegative(power)))),
+    (Pow, CustomLambda(lambda power: Implies(Q.nonnegative(power.base) & Q.odd(power.exp) & Q.nonnegative(power.exp), Q.nonnegative(power)))),
+    (Pow, CustomLambda(lambda power: Implies(Q.nonpositive(power.base) & Q.odd(power.exp) & Q.nonnegative(power.exp), Q.nonpositive(power)))),
+
     # This one can still be made easier to read. I think we need basic pattern
     # matching, so that we can just write Equivalent(Q.zero(x**y), Q.zero(x) & Q.positive(y))
     (Pow, CustomLambda(lambda power: Equivalent(Q.zero(power), Q.zero(power.base) & Q.positive(power.exp)))),
@@ -315,7 +322,7 @@ for klass, fact in [
     (Mul, Implies(AllArgs(Q.imaginary | Q.real), Implies(ExactlyOneArg(Q.imaginary), Q.imaginary))),
     (Mul, Implies(AllArgs(Q.real), Q.real)),
     (Add, Implies(AllArgs(Q.real), Q.real)),
-    #General Case: Odd number of imaginary args implies mul is imaginary(To be implemented)
+    # General Case: Odd number of imaginary args implies mul is imaginary(To be implemented)
     (Mul, Implies(AllArgs(Q.real), Implies(ExactlyOneArg(Q.irrational),
         Q.irrational))),
     (Add, Implies(AllArgs(Q.real), Implies(ExactlyOneArg(Q.irrational),
