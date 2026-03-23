@@ -1,5 +1,7 @@
+from __future__ import print_function, division
+
 import sys
-sys._running_pytest = True  # type: ignore
+sys._running_pytest = True
 from distutils.version import LooseVersion as V
 
 import pytest
@@ -30,7 +32,7 @@ def pytest_report_header(config):
     s = "architecture: %s\n" % ARCH
     from sympy.core.cache import USE_CACHE
     s += "cache:        %s\n" % USE_CACHE
-    from sympy.external.gmpy import GROUND_TYPES, HAS_GMPY
+    from sympy.core.compatibility import GROUND_TYPES, HAS_GMPY
     version = ''
     if GROUND_TYPES =='gmpy':
         if HAS_GMPY == 1:

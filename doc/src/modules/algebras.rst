@@ -1,6 +1,6 @@
-========
-Algebras
-========
+===============
+Algebras Module
+===============
 
 Introduction
 ------------

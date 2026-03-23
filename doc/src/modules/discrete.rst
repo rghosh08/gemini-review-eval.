@@ -1,6 +1,5 @@
-========
-Discrete
-========
+Discrete Module
+===============
 
 The ``discrete`` module in SymPy implements methods to compute discrete
 transforms and convolutions of finite sequences.

@@ -2,8 +2,7 @@
 Adaptive numerical evaluation of SymPy expressions, using mpmath
 for mathematical functions.
 """
-
-from typing import Tuple
+from __future__ import print_function, division
 
 import math
 
@@ -22,7 +21,7 @@ from mpmath.libmp.libmpc import _infs_nan
 from mpmath.libmp.libmpf import dps_to_prec, prec_to_dps
 from mpmath.libmp.gammazeta import mpf_bernoulli
 
-from .compatibility import SYMPY_INTS
+from .compatibility import SYMPY_INTS, range
 from .sympify import sympify
 from .singleton import S
 
@@ -62,9 +61,6 @@ representing a floating-point number: [1, -1][sign]*man*2**exp where
 sign is 0 or 1 and bc should correspond to the number of bits used to
 represent the mantissa (man) in binary notation, e.g.
 
-Explanation
-===========
-
 >>> from sympy.core.evalf import bitcount
 >>> sign, man, exp, bc = 0, 5, 1, 3
 >>> n = [1, -1][sign]*man*2**exp
@@ -85,10 +81,7 @@ if the corresponding complex part is None.
 def fastlog(x):
     """Fast approximation of log2(x) for an mpf value tuple x.
 
-    Explanation
-    ===========
-
-    Calculated as exponent + width of mantissa. This is an
+    Notes: Calculated as exponent + width of mantissa. This is an
     approximation for two reasons: 1) it gives the ceil(log2(abs(x)))
     value and 2) it is too high by 1 in the case that x is an exact
     power of 2. Although this is easy to remedy by testing to see if
@@ -122,9 +115,6 @@ def pure_complex(v, or_real=False):
     """Return a and b if v matches a + I*b where b is not zero and
     a and b are Numbers, else None. If `or_real` is True then 0 will
     be returned for `b` if `v` is a real number.
-
-    Examples
-    ========
 
     >>> from sympy.core.evalf import pure_complex
     >>> from sympy import sqrt, I, S
@@ -334,10 +324,7 @@ def get_integer_part(expr, no, options, return_ints=False):
         gap = fastlog(iim) - iim_acc
     else:
         # ... or maybe the expression was exactly zero
-        if return_ints:
-            return 0, 0
-        else:
-            return None, None, None, None
+        return None, None, None, None
 
     margin = 10
 
@@ -353,8 +340,8 @@ def get_integer_part(expr, no, options, return_ints=False):
     # positive or negative (which may fail if very close).
     def calc_part(re_im, nexpr):
         from sympy.core.add import Add
-        _, _, exponent, _ = nexpr
-        is_int = exponent == 0
+        n, c, p, b = nexpr
+        is_int = (p == 0)
         nint = int(to_int(nexpr, rnd))
         if is_int:
             # make sure that we had enough precision to distinguish
@@ -369,9 +356,9 @@ def get_integer_part(expr, no, options, return_ints=False):
                     re_im, size, options)
                 assert not iim
                 nexpr = ire
-            nint = int(to_int(nexpr, rnd))
-            _, _, new_exp, _ = ire
-            is_int = new_exp == 0
+                n, c, p, b = nexpr
+                is_int = (p == 0)
+                nint = int(to_int(nexpr, rnd))
         if not is_int:
             # if there are subs and they all contain integer re/im parts
             # then we can (hopefully) safely substitute them into the
@@ -438,7 +425,7 @@ def add_terms(terms, prec, target_prec):
     Helper for evalf_add. Adds a list of (mpfval, accuracy) terms.
 
     Returns
-    =======
+    -------
 
     - None, None if there are no non-zero terms;
     - terms[0] if there is only 1 term;
@@ -848,17 +835,6 @@ def evalf_log(expr, prec, options):
     workprec = prec + 10
     xre, xim, xacc, _ = evalf(arg, workprec, options)
 
-    # evalf can return NoneTypes if chop=True
-    # issue 18516, 19623
-    if xre is xim is None:
-        # Dear reviewer, I do not know what -inf is;
-        # it looks to be (1, 0, -789, -3)
-        # but I'm not sure in general,
-        # so we just let mpmath figure
-        # it out by taking log of 0 directly.
-        # It would be better to return -inf instead.
-        xre = fzero
-
     if xim:
         # XXX: use get_abs etc instead
         re = evalf_log(
@@ -1080,10 +1056,7 @@ def evalf_integral(expr, prec, options):
 
 def check_convergence(numer, denom, n):
     """
-    Returns
-    =======
-
-    (h, g, p) where
+    Returns (h, g, p) where
     -- h is:
         > 0 for convergence of rate 1/factorial(n)**h
         < 0 for divergence of rate factorial(n)**(-h)
@@ -1212,7 +1185,7 @@ def evalf_sum(expr, prec, options):
     limits = expr.limits
     if len(limits) != 1 or len(limits[0]) != 3:
         raise NotImplementedError
-    if func.is_zero:
+    if func is S.Zero:
         return None, None, prec, None
     prec2 = prec + 10
     try:
@@ -1302,7 +1275,7 @@ def _create_evalf_table():
         NaN: lambda x, prec, options: (fnan, None, prec, None),
 
         exp: lambda x, prec, options: evalf_pow(
-            Pow(S.Exp1, x.exp, evaluate=False), prec, options),
+            Pow(S.Exp1, x.args[0], evaluate=False), prec, options),
 
         cos: evalf_trig,
         sin: evalf_trig,
@@ -1330,36 +1303,6 @@ def _create_evalf_table():
 
 
 def evalf(x, prec, options):
-    """
-    Evaluate the ``Basic`` instance, ``x``
-    to a binary precision of ``prec``. This
-    function is supposed to be used internally.
-
-    Parameters
-    ==========
-
-    x : Basic
-        The formula to evaluate to a float.
-    prec : int
-        The binary precision that the output should have.
-    options : dict
-        A dictionary with the same entries as
-        ``EvalfMixin.evalf`` and in addition,
-        ``maxprec`` which is the maximum working precision.
-
-    Returns
-    =======
-
-    An optional tuple, ``(re, im, re_acc, im_acc)``
-    which are the real, imaginary, real accuracy
-    and imaginary accuracy respectively. ``re`` is
-    an mpf value tuple and so is ``im``. ``re_acc``
-    and ``im_acc`` are ints.
-
-    NB: all these return values can be ``None``.
-    If all values are ``None``, then that represents 0.
-    Note that 0 is also represented as ``fzero = (0, 0, 0, 0)``.
-    """
     from sympy import re as re_, im as im_
     try:
         rf = evalf_table[x.func]
@@ -1417,63 +1360,48 @@ def evalf(x, prec, options):
     return r
 
 
-class EvalfMixin:
+class EvalfMixin(object):
     """Mixin class adding evalf capabililty."""
 
-    __slots__ = ()  # type: Tuple[str, ...]
+    __slots__ = []
 
     def evalf(self, n=15, subs=None, maxn=100, chop=False, strict=False, quad=None, verbose=False):
         """
-        Evaluate the given formula to an accuracy of *n* digits.
+        Evaluate the given formula to an accuracy of n digits.
+        Optional keyword arguments:
 
-        Parameters
-        ==========
+            subs=<dict>
+                Substitute numerical values for symbols, e.g.
+                subs={x:3, y:1+pi}. The substitutions must be given as a
+                dictionary.
 
-        subs : dict, optional
-            Substitute numerical values for symbols, e.g.
-            ``subs={x:3, y:1+pi}``. The substitutions must be given as a
-            dictionary.
+            maxn=<integer>
+                Allow a maximum temporary working precision of maxn digits
+                (default=100)
 
-        maxn : int, optional
-            Allow a maximum temporary working precision of maxn digits.
+            chop=<bool>
+                Replace tiny real or imaginary parts in subresults
+                by exact zeros (default=False)
 
-        chop : bool or number, optional
-            Specifies how to replace tiny real or imaginary parts in
-            subresults by exact zeros.
+            strict=<bool>
+                Raise PrecisionExhausted if any subresult fails to evaluate
+                to full accuracy, given the available maxprec
+                (default=False)
 
-            When ``True`` the chop value defaults to standard precision.
+            quad=<str>
+                Choose algorithm for numerical quadrature. By default,
+                tanh-sinh quadrature is used. For oscillatory
+                integrals on an infinite interval, try quad='osc'.
 
-            Otherwise the chop value is used to determine the
-            magnitude of "small" for purposes of chopping.
-
-            >>> from sympy import N
-            >>> x = 1e-4
-            >>> N(x, chop=True)
-            0.000100000000000000
-            >>> N(x, chop=1e-5)
-            0.000100000000000000
-            >>> N(x, chop=1e-4)
-            0
-
-        strict : bool, optional
-            Raise ``PrecisionExhausted`` if any subresult fails to
-            evaluate to full accuracy, given the available maxprec.
-
-        quad : str, optional
-            Choose algorithm for numerical quadrature. By default,
-            tanh-sinh quadrature is used. For oscillatory
-            integrals on an infinite interval, try ``quad='osc'``.
-
-        verbose : bool, optional
-            Print debug information.
+            verbose=<bool>
+                Print debug information (default=False)
 
         Notes
         =====
 
-        When Floats are naively substituted into an expression,
-        precision errors may adversely affect the result. For example,
-        adding 1e16 (a Float) to 1 will truncate to 1e16; if 1e16 is
-        then subtracted, the result will be 0.
+        When Floats are naively substituted into an expression, precision errors
+        may adversely affect the result. For example, adding 1e16 (a Float) to 1
+        will truncate to 1e16; if 1e16 is then subtracted, the result will be 0.
         That is exactly what happens in the following:
 
         >>> from sympy.abc import x, y, z
@@ -1481,8 +1409,8 @@ class EvalfMixin:
         >>> (x + y - z).subs(values)
         0
 
-        Using the subs argument for evalf is the accurate way to
-        evaluate such an expression:
+        Using the subs argument for evalf is the accurate way to evaluate such an
+        expression:
 
         >>> (x + y - z).evalf(subs=values)
         1.00000000000000
@@ -1514,10 +1442,7 @@ class EvalfMixin:
             result = evalf(self, prec + 4, options)
         except NotImplementedError:
             # Fall back to the ordinary evalf
-            if hasattr(self, 'subs') and subs is not None:  # issue 20291
-                v = self.subs(subs)._eval_evalf(prec)
-            else:
-                v = self._eval_evalf(prec)
+            v = self._eval_evalf(prec)
             if v is None:
                 return self
             elif not v.is_number:
@@ -1597,9 +1522,6 @@ def N(x, n=15, **options):
     r"""
     Calls x.evalf(n, \*\*options).
 
-    Explanations
-    ============
-
     Both .n() and N() are equivalent to .evalf(); use the one that you like better.
     See also the docstring of .evalf() for information on the options.
 
@@ -1614,6 +1536,4 @@ def N(x, n=15, **options):
     1.291
 
     """
-    # by using rational=True, any evaluation of a string
-    # will be done using exact values for the Floats
-    return sympify(x, rational=True).evalf(n, **options)
+    return sympify(x).evalf(n, **options)

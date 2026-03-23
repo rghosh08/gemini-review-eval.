@@ -1,6 +1,8 @@
 """Euclidean algorithms, GCDs, LCMs and polynomial remainder sequences. """
 
+from __future__ import print_function, division
 
+from sympy.core.compatibility import range
 from sympy.ntheory import nextprime
 from sympy.polys.densearith import (
     dup_sub_mul,
@@ -992,7 +994,8 @@ def dup_rr_prs_gcd(f, g, K):
     h = dup_subresultants(F, G, K)[-1]
     _, h = dup_primitive(h, K)
 
-    c *= K.canonical_unit(dup_LC(h, K))
+    if K.is_negative(dup_LC(h, K)):
+        c = -c
 
     h = dup_mul_ground(h, c, K)
 

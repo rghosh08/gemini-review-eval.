@@ -1,5 +1,8 @@
+from __future__ import print_function, division
+
 from sympy.core.backend import zeros, Matrix, diff, eye
 from sympy import solve_linear_system_LU
+from sympy.core.compatibility import range
 from sympy.utilities import default_sort_key
 from sympy.physics.vector import (ReferenceFrame, dynamicsymbols,
                                   partial_velocity)
@@ -8,16 +11,14 @@ from sympy.physics.mechanics.rigidbody import RigidBody
 from sympy.physics.mechanics.functions import (msubs, find_dynamicsymbols,
                                                _f_list_parser)
 from sympy.physics.mechanics.linearize import Linearizer
+from sympy.utilities.exceptions import SymPyDeprecationWarning
 from sympy.utilities.iterables import iterable
 
 __all__ = ['KanesMethod']
 
 
-class KanesMethod:
+class KanesMethod(object):
     """Kane's method object.
-
-    Explanation
-    ===========
 
     This object is used to do the "book-keeping" as you go through and form
     equations of motion in the way Kane presents in:
@@ -125,7 +126,7 @@ class KanesMethod:
             kd_eqs = [dynamicsymbols('dummy_kd')]
 
         if not isinstance(frame, ReferenceFrame):
-            raise TypeError('An inertial ReferenceFrame must be supplied')
+            raise TypeError('An intertial ReferenceFrame must be supplied')
         self._inertial = frame
 
         self._fr = None
@@ -194,8 +195,8 @@ class KanesMethod:
             raise ValueError('There must be an equal number of dependent '
                              'speeds and acceleration constraints.')
         if vel:
-            u_zero = {i: 0 for i in self.u}
-            udot_zero = {i: 0 for i in self._udot}
+            u_zero = dict((i, 0) for i in self.u)
+            udot_zero = dict((i, 0) for i in self._udot)
 
             # When calling kanes_equations, another class instance will be
             # created if auxiliary u's are present. In this case, the
@@ -209,11 +210,8 @@ class KanesMethod:
             self._k_nh = (vel - self._f_nh).jacobian(self.u)
             # If no acceleration constraints given, calculate them.
             if not acc:
-                _f_dnh = (self._k_nh.diff(dynamicsymbols._t) * self.u +
-                          self._f_nh.diff(dynamicsymbols._t))
-                if self._qdot_u_map is not None:
-                    _f_dnh = msubs(_f_dnh, self._qdot_u_map)
-                self._f_dnh = _f_dnh
+                self._f_dnh = (self._k_nh.diff(dynamicsymbols._t) * self.u +
+                               self._f_nh.diff(dynamicsymbols._t))
                 self._k_dnh = self._k_nh
             else:
                 if self._qdot_u_map is not None:
@@ -247,9 +245,9 @@ class KanesMethod:
             u = self.u
             qdot = self._qdot
             # Dictionaries setting things to zero
-            u_zero = {i: 0 for i in u}
-            uaux_zero = {i: 0 for i in self._uaux}
-            qdot_zero = {i: 0 for i in qdot}
+            u_zero = dict((i, 0) for i in u)
+            uaux_zero = dict((i, 0) for i in self._uaux)
+            qdot_zero = dict((i, 0) for i in qdot)
 
             f_k = msubs(kdeqs, u_zero, qdot_zero)
             k_ku = (msubs(kdeqs, qdot_zero) - f_k).jacobian(u)
@@ -281,7 +279,6 @@ class KanesMethod:
         # pull out relevant velocities for constructing partial velocities
         vel_list, f_list = _f_list_parser(fl, N)
         vel_list = [msubs(i, self._qdot_u_map) for i in vel_list]
-        f_list = [msubs(i, self._qdot_u_map) for i in f_list]
 
         # Fill Fr with dot product of partial velocities and forces
         o = len(self.u)
@@ -312,13 +309,13 @@ class KanesMethod:
         t = dynamicsymbols._t
         N = self._inertial
         # Dicts setting things to zero
-        udot_zero = {i: 0 for i in self._udot}
-        uaux_zero = {i: 0 for i in self._uaux}
+        udot_zero = dict((i, 0) for i in self._udot)
+        uaux_zero = dict((i, 0) for i in self._uaux)
         uauxdot = [diff(i, t) for i in self._uaux]
-        uauxdot_zero = {i: 0 for i in uauxdot}
+        uauxdot_zero = dict((i, 0) for i in uauxdot)
         # Dictionary of q' and q'' to u and u'
-        q_ddot_u_map = {k.diff(t): v.diff(t) for (k, v) in
-                self._qdot_u_map.items()}
+        q_ddot_u_map = dict((k.diff(t), v.diff(t)) for (k, v) in
+                self._qdot_u_map.items())
         q_ddot_u_map.update(self._qdot_u_map)
 
         # Fill up the list of partials: format is a list with num elements
@@ -421,10 +418,10 @@ class KanesMethod:
         else:
             f_a = Matrix()
         # Dicts to sub to zero, for splitting up expressions
-        u_zero = {i: 0 for i in self.u}
-        ud_zero = {i: 0 for i in self._udot}
-        qd_zero = {i: 0 for i in self._qdot}
-        qd_u_zero = {i: 0 for i in Matrix([self._qdot, self.u])}
+        u_zero = dict((i, 0) for i in self.u)
+        ud_zero = dict((i, 0) for i in self._udot)
+        qd_zero = dict((i, 0) for i in self._qdot)
+        qd_u_zero = dict((i, 0) for i in Matrix([self._qdot, self.u]))
         # Break the kinematic differential eqs apart into f_0 and f_1
         f_0 = msubs(self._f_k, u_zero) + self._k_kqdot*Matrix(self._qdot)
         f_1 = msubs(self._f_k, qd_zero) + self._k_ku*Matrix(self.u)
@@ -450,7 +447,7 @@ class KanesMethod:
         # Form dictionary to set auxiliary speeds & their derivatives to 0.
         uaux = self._uaux
         uauxdot = uaux.diff(dynamicsymbols._t)
-        uaux_zero = {i: 0 for i in Matrix([uaux, uauxdot])}
+        uaux_zero = dict((i, 0) for i in Matrix([uaux, uauxdot]))
 
         # Checking for dynamic symbols outside the dynamic differential
         # equations; throws error if there is.
@@ -473,12 +470,8 @@ class KanesMethod:
         return Linearizer(f_0, f_1, f_2, f_3, f_4, f_c, f_v, f_a, q, u, q_i,
                 q_d, u_i, u_d, r)
 
-    # TODO : Remove `new_method` after 1.1 has been released.
-    def linearize(self, *, new_method=None, **kwargs):
+    def linearize(self, **kwargs):
         """ Linearize the equations of motion about a symbolic operating point.
-
-        Explanation
-        ===========
 
         If kwarg A_and_B is False (default), returns M, A, B, r for the
         linearized form, M*[q', u']^T = A*[q_ind, u_ind]^T + B*r.
@@ -501,15 +494,16 @@ class KanesMethod:
         you can specify beforehand, the faster this computation will run.
 
         For more documentation, please see the ``Linearizer`` class."""
+
+        # TODO : Remove this after 1.1 has been released.
+        _ = kwargs.pop('new_method', None)
+
         linearizer = self.to_linearizer()
         result = linearizer.linearize(**kwargs)
         return result + (linearizer.r,)
 
     def kanes_equations(self, bodies, loads=None):
         """ Method to form Kane's equations, Fr + Fr* = 0.
-
-        Explanation
-        ===========
 
         Returns (Fr, Fr*). In the case where auxiliary generalized speeds are
         present (say, s auxiliary speeds, o generalized speeds, and m motion
@@ -530,6 +524,17 @@ class KanesMethod:
             Must be either a non-empty iterable of tuples or None which corresponds
             to a system with no constraints.
         """
+        if (bodies is None and loads is not None) or isinstance(bodies[0], tuple):
+            # This switches the order if they use the old way.
+            bodies, loads = loads, bodies
+            SymPyDeprecationWarning(value='The API for kanes_equations() has changed such '
+                    'that the loads (forces and torques) are now the second argument '
+                    'and is optional with None being the default.',
+                    feature='The kanes_equation() argument order',
+                    useinstead='switched argument order to update your code, For example: '
+                    'kanes_equations(loads, bodies) > kanes_equations(bodies, loads).',
+                    issue=10945, deprecated_since_version="1.1").warn()
+
         if not self._k_kqdot:
             raise AttributeError('Create an instance of KanesMethod with '
                     'kinematic differential equations to use this method.')
@@ -565,7 +570,6 @@ class KanesMethod:
 
         Parameters
         ==========
-
         inv_method : str
             The specific sympy inverse matrix calculation method to use. For a
             list of valid methods, see

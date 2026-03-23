@@ -1,3 +1,7 @@
+# -*- coding: utf-8 -*-
+
+from __future__ import print_function, division
+
 import keyword as kw
 import sympy
 from .repr import ReprPrinter
@@ -12,7 +16,7 @@ class PythonPrinter(ReprPrinter, StrPrinter):
     """A printer which converts an expression into its Python interpretation."""
 
     def __init__(self, settings=None):
-        super().__init__(settings)
+        super(PythonPrinter, self).__init__(settings)
         self.symbols = []
         self.functions = []
 

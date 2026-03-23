@@ -1,4 +1,4 @@
-from typing import Any, Dict, Tuple
+from __future__ import print_function, division
 
 from itertools import product
 import re
@@ -6,20 +6,13 @@ from sympy import sympify
 
 
 def mathematica(s, additional_translations=None):
-    '''
-    Users can add their own translation dictionary.
-    variable-length argument needs '*' character.
-
-    Examples
-    ========
-
-    >>> from sympy.parsing.mathematica import mathematica
-    >>> mathematica('Log3[9]', {'Log3[x]':'log(x,3)'})
-    2
-    >>> mathematica('F[7,5,3]', {'F[*x]':'Max(*x)*Min(*x)'})
-    21
-
-    '''
+    '''Users can add their own translation dictionary
+    # Example
+    In [1]: mathematica('Log3[9]', {'Log3[x]':'log(x,3)'})
+    Out[1]: 2
+    In [2]: mathematica('F[7,5,3]', {'F[*x]':'Max(*x)*Min(*x)'})
+    Out[2]: 21
+    variable-length argument needs '*' character '''
 
     parser = MathematicaParser(additional_translations)
     return sympify(parser.parse(s))
@@ -31,7 +24,7 @@ def _deco(cls):
 
 
 @_deco
-class MathematicaParser:
+class MathematicaParser(object):
     '''An instance of this class converts a string of a basic Mathematica
     expression to SymPy style. Output is string type.'''
 
@@ -46,19 +39,6 @@ class MathematicaParser:
         'Mod[x,y]': 'Mod(x,y)',
         'Max[*x]': 'Max(*x)',
         'Min[*x]': 'Min(*x)',
-        'Pochhammer[x,y]':'rf(x,y)',
-        'ArcTan[x,y]':'atan2(y,x)',
-        'ExpIntegralEi[x]': 'Ei(x)',
-        'SinIntegral[x]': 'Si(x)',
-        'CosIntegral[x]': 'Ci(x)',
-        'AiryAi[x]': 'airyai(x)',
-        'AiryAiPrime[x]': 'airyaiprime(x)',
-        'AiryBi[x]' :'airybi(x)',
-        'AiryBiPrime[x]' :'airybiprime(x)',
-        'LogIntegral[x]':' li(x)',
-        'PrimePi[x]': 'primepi(x)',
-        'Prime[x]': 'prime(x)',
-        'PrimeQ[x]': 'isprime(x)'
     }
 
     # trigonometric, e.t.c.
@@ -142,13 +122,13 @@ class MathematicaParser:
                 '''
 
     # will contain transformed CORRESPONDENCES dictionary
-    TRANSLATIONS = {}  # type: Dict[Tuple[str, int], Dict[str, Any]]
+    TRANSLATIONS = {}
 
     # cache for a raw users' translation dictionary
-    cache_original = {}  # type: Dict[Tuple[str, int], Dict[str, Any]]
+    cache_original = {}
 
     # cache for a compiled users' translation dictionary
-    cache_compiled = {}  # type: Dict[Tuple[str, int], Dict[str, Any]]
+    cache_compiled = {}
 
     @classmethod
     def _initialize_class(cls):
@@ -406,7 +386,7 @@ class MathematicaParser:
                 raise ValueError(err)
 
         if '{' in s:
-            err = "Currently list is not supported."
+            err = "Currently list is not supported.".format(f=s)
             raise ValueError(err)
 
     def parse(self, s):

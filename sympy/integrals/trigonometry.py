@@ -1,3 +1,6 @@
+from __future__ import print_function, division
+
+from sympy.core.compatibility import range
 from sympy.core import cacheit, Dummy, Ne, Integer, Rational, S, Wild
 from sympy.functions import binomial, sin, cos, Piecewise
 
@@ -26,32 +29,25 @@ _u = Dummy('u')
 
 
 def trigintegrate(f, x, conds='piecewise'):
-    """
-    Integrate f = Mul(trig) over x.
+    """Integrate f = Mul(trig) over x
 
-    Examples
-    ========
+       >>> from sympy import Symbol, sin, cos, tan, sec, csc, cot
+       >>> from sympy.integrals.trigonometry import trigintegrate
+       >>> from sympy.abc import x
 
-    >>> from sympy import sin, cos, tan, sec
-    >>> from sympy.integrals.trigonometry import trigintegrate
-    >>> from sympy.abc import x
+       >>> trigintegrate(sin(x)*cos(x), x)
+       sin(x)**2/2
 
-    >>> trigintegrate(sin(x)*cos(x), x)
-    sin(x)**2/2
+       >>> trigintegrate(sin(x)**2, x)
+       x/2 - sin(x)*cos(x)/2
 
-    >>> trigintegrate(sin(x)**2, x)
-    x/2 - sin(x)*cos(x)/2
+       >>> trigintegrate(tan(x)*sec(x), x)
+       1/cos(x)
 
-    >>> trigintegrate(tan(x)*sec(x), x)
-    1/cos(x)
+       >>> trigintegrate(sin(x)*tan(x), x)
+       -log(sin(x) - 1)/2 + log(sin(x) + 1)/2 - sin(x)
 
-    >>> trigintegrate(sin(x)*tan(x), x)
-    -log(sin(x) - 1)/2 + log(sin(x) + 1)/2 - sin(x)
-
-    References
-    ==========
-
-    .. [1] http://en.wikibooks.org/wiki/Calculus/Integration_techniques
+       http://en.wikibooks.org/wiki/Calculus/Integration_techniques
 
     See Also
     ========
@@ -69,9 +65,9 @@ def trigintegrate(f, x, conds='piecewise'):
         return
 
     n, m = M[n], M[m]
-    if n.is_zero and m.is_zero:
+    if n is S.Zero and m is S.Zero:
         return x
-    zz = x if n.is_zero else S.Zero
+    zz = x if n is S.Zero else S.Zero
 
     a = M[a]
 
@@ -229,7 +225,7 @@ def trigintegrate(f, x, conds='piecewise'):
     else:
         if m == n:
             ##Substitute sin(2x)/2 for sin(x)cos(x) and then Integrate.
-            res = integrate((sin(2*x)*S.Half)**m, x)
+            res = integrate((Rational(1, 2)*sin(2*x))**m, x)
         elif (m == -n):
             if n < 0:
                 # Same as the scheme described above.

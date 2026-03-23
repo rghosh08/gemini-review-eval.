@@ -1,47 +1,62 @@
 """
 Several methods to simplify expressions involving unit objects.
 """
-from functools import reduce
-from collections.abc import Iterable
+
+from __future__ import division
+
+from sympy.utilities.exceptions import SymPyDeprecationWarning
 
 from sympy import Add, Mul, Pow, Tuple, sympify
-from sympy.core.compatibility import ordered
-from sympy.matrices.common import NonInvertibleMatrixError
-from sympy.physics.units.dimensions import Dimension
+from sympy.core.compatibility import reduce, Iterable, ordered
+from sympy.physics.units.dimensions import Dimension, dimsys_default
 from sympy.physics.units.prefixes import Prefix
 from sympy.physics.units.quantities import Quantity
 from sympy.utilities.iterables import sift
 
 
-def _get_conversion_matrix_for_expr(expr, target_units, unit_system):
+def dim_simplify(expr):
+    """
+    NOTE: this function could be deprecated in the future.
+
+    Simplify expression by recursively evaluating the dimension arguments.
+
+    This function proceeds to a very rough dimensional analysis. It tries to
+    simplify expression with dimensions, and it deletes all what multiplies a
+    dimension without being a dimension. This is necessary to avoid strange
+    behavior when Add(L, L) be transformed into Mul(2, L).
+    """
+    SymPyDeprecationWarning(
+        deprecated_since_version="1.2",
+        feature="dimensional simplification function",
+        issue=13336,
+        useinstead="don't use",
+    ).warn()
+    _, expr = Quantity._collect_factor_and_dimension(expr)
+    return expr
+
+
+def _get_conversion_matrix_for_expr(expr, target_units):
     from sympy import Matrix
 
-    dimension_system = unit_system.get_dimension_system()
-
-    expr_dim = Dimension(unit_system.get_dimensional_expr(expr))
-    dim_dependencies = dimension_system.get_dimensional_dependencies(expr_dim, mark_dimensionless=True)
-    target_dims = [Dimension(unit_system.get_dimensional_expr(x)) for x in target_units]
-    canon_dim_units = [i for x in target_dims for i in dimension_system.get_dimensional_dependencies(x, mark_dimensionless=True)]
+    expr_dim = Dimension(Quantity.get_dimensional_expr(expr))
+    dim_dependencies = dimsys_default.get_dimensional_dependencies(expr_dim, mark_dimensionless=True)
+    target_dims = [Dimension(Quantity.get_dimensional_expr(x)) for x in target_units]
+    canon_dim_units = {i for x in target_dims for i in dimsys_default.get_dimensional_dependencies(x, mark_dimensionless=True)}
     canon_expr_units = {i for i in dim_dependencies}
 
-    if not canon_expr_units.issubset(set(canon_dim_units)):
+    if not canon_expr_units.issubset(canon_dim_units):
         return None
 
-    seen = set()
-    canon_dim_units = [i for i in canon_dim_units if not (i in seen or seen.add(i))]
+    canon_dim_units = sorted(canon_dim_units)
 
-    camat = Matrix([[dimension_system.get_dimensional_dependencies(i, mark_dimensionless=True).get(j, 0) for i in target_dims] for j in canon_dim_units])
+    camat = Matrix([[dimsys_default.get_dimensional_dependencies(i, mark_dimensionless=True).get(j, 0)  for i in target_dims] for j in canon_dim_units])
     exprmat = Matrix([dim_dependencies.get(k, 0) for k in canon_dim_units])
 
-    try:
-        res_exponents = camat.solve(exprmat)
-    except NonInvertibleMatrixError:
-        return None
-
+    res_exponents = camat.solve_least_squares(exprmat, method=None)
     return res_exponents
 
 
-def convert_to(expr, target_units, unit_system="SI"):
+def convert_to(expr, target_units):
     """
     Convert ``expr`` to the same expression with all of its units and quantities
     represented as factors of ``target_units``, whenever the dimension is compatible.
@@ -55,7 +70,6 @@ def convert_to(expr, target_units, unit_system="SI"):
     >>> from sympy.physics.units import speed_of_light, meter, gram, second, day
     >>> from sympy.physics.units import mile, newton, kilogram, atomic_mass_constant
     >>> from sympy.physics.units import kilometer, centimeter
-    >>> from sympy.physics.units import gravitational_constant, hbar
     >>> from sympy.physics.units import convert_to
     >>> convert_to(mile, kilometer)
     25146*kilometer/15625
@@ -70,7 +84,7 @@ def convert_to(expr, target_units, unit_system="SI"):
     >>> convert_to(3*newton, kilogram*meter/second**2)
     3*kilogram*meter/second**2
     >>> convert_to(atomic_mass_constant, gram)
-    1.660539060e-24*gram
+    1.66053904e-24*gram
 
     Conversion to multiple units:
 
@@ -81,23 +95,21 @@ def convert_to(expr, target_units, unit_system="SI"):
 
     Conversion to Planck units:
 
+    >>> from sympy.physics.units import gravitational_constant, hbar
     >>> convert_to(atomic_mass_constant, [gravitational_constant, speed_of_light, hbar]).n()
-    7.62963087839509e-20*hbar**0.5*speed_of_light**0.5/gravitational_constant**0.5
+    7.62950196312651e-20*gravitational_constant**(-0.5)*hbar**0.5*speed_of_light**0.5
 
     """
-    from sympy.physics.units import UnitSystem
-    unit_system = UnitSystem.get_unit_system(unit_system)
-
     if not isinstance(target_units, (Iterable, Tuple)):
         target_units = [target_units]
 
     if isinstance(expr, Add):
-        return Add.fromiter(convert_to(i, target_units, unit_system) for i in expr.args)
+        return Add.fromiter(convert_to(i, target_units) for i in expr.args)
 
     expr = sympify(expr)
 
     if not isinstance(expr, Quantity) and expr.has(Quantity):
-        expr = expr.replace(lambda x: isinstance(x, Quantity), lambda x: x.convert_to(target_units, unit_system))
+        expr = expr.replace(lambda x: isinstance(x, Quantity), lambda x: x.convert_to(target_units))
 
     def get_total_scale_factor(expr):
         if isinstance(expr, Mul):
@@ -105,10 +117,10 @@ def convert_to(expr, target_units, unit_system="SI"):
         elif isinstance(expr, Pow):
             return get_total_scale_factor(expr.base) ** expr.exp
         elif isinstance(expr, Quantity):
-            return unit_system.get_quantity_scale_factor(expr)
+            return expr.scale_factor
         return expr
 
-    depmat = _get_conversion_matrix_for_expr(expr, target_units, unit_system)
+    depmat = _get_conversion_matrix_for_expr(expr, target_units)
     if depmat is None:
         return expr
 
@@ -153,30 +165,18 @@ def quantity_simplify(expr):
     return expr
 
 
-def check_dimensions(expr, unit_system="SI"):
-    """Return expr if units in addends have the same
-    base dimensions, else raise a ValueError."""
+def check_dimensions(expr):
+    """Return expr if there are not unitless values added to
+    dimensional quantities, else raise a ValueError."""
+    from sympy.solvers.solveset import _term_factors
     # the case of adding a number to a dimensional quantity
     # is ignored for the sake of SymPy core routines, so this
     # function will raise an error now if such an addend is
     # found.
     # Also, when doing substitutions, multiplicative constants
     # might be introduced, so remove those now
-
-    from sympy.physics.units import UnitSystem
-    unit_system = UnitSystem.get_unit_system(unit_system)
-
-    def addDict(dict1, dict2):
-        """Merge dictionaries by adding values of common keys and
-        removing keys with value of 0."""
-        dict3 = {**dict1, **dict2}
-        for key, value in dict3.items():
-            if key in dict1 and key in dict2:
-                   dict3[key] = value + dict1[key]
-        return {key:val for key, val in dict3.items() if val != 0}
-
     adds = expr.atoms(Add)
-    DIM_OF = unit_system.get_dimension_system().get_dimensional_dependencies
+    DIM_OF = dimsys_default.get_dimensional_dependencies
     for a in adds:
         deset = set()
         for ai in a.args:
@@ -185,21 +185,19 @@ def check_dimensions(expr, unit_system="SI"):
                 continue
             dims = []
             skip = False
-            dimdict = {}
             for i in Mul.make_args(ai):
                 if i.has(Quantity):
-                    i = Dimension(unit_system.get_dimensional_expr(i))
+                    i = Dimension(Quantity.get_dimensional_expr(i))
                 if i.has(Dimension):
-                    dimdict = addDict(dimdict, DIM_OF(i))
+                    dims.extend(DIM_OF(i).items())
                 elif i.free_symbols:
                     skip = True
                     break
-            dims.extend(dimdict.items())
             if not skip:
                 deset.add(tuple(sorted(dims)))
                 if len(deset) > 1:
                     raise ValueError(
-                        "addends have incompatible dimensions: {}".format(deset))
+                        "addends have incompatible dimensions")
 
     # clear multiplicative constants on Dimensions which may be
     # left after substitution

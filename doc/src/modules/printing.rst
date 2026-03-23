@@ -1,8 +1,7 @@
-========
-Printing
-========
+Printing System
+===============
 
-See the :ref:`tutorial-printing` section in tutorial for introduction into
+See the :ref:`tutorial-printing` section in Tutorial for introduction into
 printing.
 
 This guide documents the printing system in SymPy and how it works
@@ -14,12 +13,13 @@ Printer Class
 .. automodule:: sympy.printing.printer
 
 The main class responsible for printing is ``Printer`` (see also its
-`source code <https://github.com/sympy/sympy/blob/master/sympy/printing/printer.py>`_):
+`source code
+<https://github.com/sympy/sympy/blob/master/sympy/printing/printer.py>`_):
 
 .. autoclass:: Printer
-   :members: doprint, _print, set_global_settings, order
+    :members: doprint, _print, set_global_settings, order
 
-   .. autoattribute:: Printer.printmethod
+    .. autoattribute:: Printer.printmethod
 
 
 PrettyPrinter Class
@@ -39,8 +39,6 @@ The module ``pretty_symbology`` provides primitives to construct 2D shapes
 (hline, vline, etc) together with a technique to use unicode automatically
 when possible.
 
-.. module:: sympy.printing.pretty
-
 .. module:: sympy.printing.pretty.pretty
 
 .. autoclass:: PrettyPrinter
@@ -54,7 +52,7 @@ when possible.
 C code printers
 ---------------
 
-.. module:: sympy.printing.c
+.. module:: sympy.printing.ccode
 
 This class implements C code printing, i.e. it converts Python expressions
 to strings of C code (see also ``C89CodePrinter``).
@@ -73,53 +71,53 @@ Usage::
     >>> print_ccode(gamma(x**2), standard='C99')
     tgamma(pow(x, 2))
 
-.. autodata:: sympy.printing.c::known_functions_C89
-.. autodata:: sympy.printing.c::known_functions_C99
+.. autodata:: sympy.printing.ccode.known_functions_C89
+.. autodata:: sympy.printing.ccode.known_functions_C99
 
-.. autoclass:: sympy.printing.c::C89CodePrinter
+.. autoclass:: sympy.printing.ccode.C89CodePrinter
    :members:
 
    .. autoattribute:: C89CodePrinter.printmethod
 
-.. autoclass:: sympy.printing.c::C99CodePrinter
+.. autoclass:: sympy.printing.ccode.C99CodePrinter
    :members:
 
    .. autoattribute:: C99CodePrinter.printmethod
 
 
-.. autofunction:: sympy.printing.c::ccode
+.. autofunction:: sympy.printing.ccode.ccode
 
-.. autofunction:: sympy.printing.c::print_ccode
+.. autofunction:: sympy.printing.ccode.print_ccode
 
 C++ code printers
 -----------------
 
-.. module:: sympy.printing.cxx
+.. module:: sympy.printing.cxxcode
 
 This module contains printers for C++ code, i.e. functions to convert
 SymPy expressions to strings of C++ code.
 
 Usage::
 
-    >>> from sympy.printing import cxxcode
+    >>> from sympy.printing.cxxcode import cxxcode
     >>> from sympy.functions import Min, gamma
     >>> from sympy.abc import x
     >>> print(cxxcode(Min(gamma(x) - 1, x), standard='C++11'))
     std::min(x, std::tgamma(x) - 1)
 
-.. autoclass:: sympy.printing.cxx::CXX98CodePrinter
+.. autoclass:: sympy.printing.cxxcode.CXX98CodePrinter
    :members:
 
    .. autoattribute:: CXX98CodePrinter.printmethod
 
 
-.. autoclass:: sympy.printing.cxx::CXX11CodePrinter
+.. autoclass:: sympy.printing.cxxcode.CXX11CodePrinter
    :members:
 
    .. autoattribute:: CXX11CodePrinter.printmethod
 
 
-.. autofunction:: sympy.printing.codeprinter::cxxcode
+.. autofunction:: sympy.printing.cxxcode.cxxcode
 
 
 
@@ -143,17 +141,17 @@ Usage::
     >>> print_rcode(Abs(x**2))
     abs(x^2)
 
-.. autodata:: sympy.printing.rcode::known_functions
+.. autodata:: sympy.printing.rcode.known_functions
 
-.. autoclass:: sympy.printing.rcode::RCodePrinter
+.. autoclass:: sympy.printing.rcode.RCodePrinter
    :members:
 
    .. autoattribute:: RCodePrinter.printmethod
 
 
-.. autofunction:: sympy.printing.rcode::rcode
+.. autofunction:: sympy.printing.rcode.rcode
 
-.. autofunction:: sympy.printing.rcode::print_rcode
+.. autofunction:: sympy.printing.rcode.print_rcode
 
 Fortran Printing
 ----------------
@@ -165,7 +163,7 @@ very little) manual tweaking to make it compilable. The optional arguments
 of ``fcode`` can be used to fine-tune the behavior of ``fcode`` in such a way
 that manual changes in the result are no longer needed.
 
-.. module:: sympy.printing.fortran
+.. module:: sympy.printing.fcode
 .. autofunction:: fcode
 .. autofunction:: print_fcode
 .. autoclass:: FCodePrinter
@@ -187,10 +185,10 @@ An example where line wrapping is required:
 
     >>> expr = sqrt(1-x**2).series(x,n=20).removeO()
     >>> print(fcode(expr))
-        -715.0d0/65536.0d0*x**18 - 429.0d0/32768.0d0*x**16 - 33.0d0/
-        @ 2048.0d0*x**14 - 21.0d0/1024.0d0*x**12 - 7.0d0/256.0d0*x**10 -
-        @ 5.0d0/128.0d0*x**8 - 1.0d0/16.0d0*x**6 - 1.0d0/8.0d0*x**4 - 1.0d0
-        @ /2.0d0*x**2 + 1
+          -715.0d0/65536.0d0*x**18 - 429.0d0/32768.0d0*x**16 - 33.0d0/
+         @ 2048.0d0*x**14 - 21.0d0/1024.0d0*x**12 - 7.0d0/256.0d0*x**10 -
+         @ 5.0d0/128.0d0*x**8 - 1.0d0/16.0d0*x**6 - 1.0d0/8.0d0*x**4 - 1.0d0
+         @ /2.0d0*x**2 + 1
 
 In case of line wrapping, it is handy to include the assignment so that lines
 are wrapped properly when the assignment part is added.
@@ -303,33 +301,19 @@ Mathematica code printing
 
 .. autofunction:: sympy.printing.mathematica.mathematica_code
 
-Maple code printing
--------------------
-
-.. module:: sympy.printing.maple
-
-.. autoclass:: sympy.printing.maple.MapleCodePrinter
-   :members:
-
-   .. autoattribute:: MapleCodePrinter.printmethod
-
-.. autofunction:: sympy.printing.maple.maple_code
-
-.. autofunction:: sympy.printing.maple.print_maple_code
-
 Javascript Code printing
 ------------------------
 
 .. module:: sympy.printing.jscode
 
-.. autodata:: sympy.printing.jscode::known_functions
+.. autodata:: sympy.printing.jscode.known_functions
 
-.. autoclass:: sympy.printing.jscode::JavascriptCodePrinter
+.. autoclass:: sympy.printing.jscode.JavascriptCodePrinter
    :members:
 
    .. autoattribute:: JavascriptCodePrinter.printmethod
 
-.. autofunction:: sympy.printing.jscode::jscode
+.. autofunction:: sympy.printing.jscode.jscode
 
 Julia code printing
 ---------------------------------
@@ -377,21 +361,19 @@ Rust code printing
 
 .. autofunction:: sympy.printing.rust.rust_code
 
-Aesara Code printing
+Theano Code printing
 --------------------
 
-.. module:: sympy.printing.aesaracode
+.. module:: sympy.printing.theanocode
 
-.. autoclass:: sympy.printing.aesaracode.AesaraPrinter
+.. autoclass:: sympy.printing.theanocode.TheanoPrinter
    :members:
 
-   .. autoattribute:: AesaraPrinter.printmethod
+   .. autoattribute:: TheanoPrinter.printmethod
 
-.. autofunction:: sympy.printing.aesaracode.aesara_code
+.. autofunction:: sympy.printing.theanocode.theano_code
 
-.. autofunction:: sympy.printing.aesaracode.aesara_function
-
-.. autofunction:: sympy.printing.aesaracode.dim_handling
+.. autofunction:: sympy.printing.theanocode.theano_function
 
 Gtk
 ---
@@ -421,7 +403,6 @@ This classes implements printing to strings that can be used by the
 :py:func:`sympy.utilities.lambdify.lambdify` function.
 
 .. autoclass:: LambdaPrinter
-   :members:
 
    .. autoattribute:: LambdaPrinter.printmethod
 
@@ -456,7 +437,6 @@ This class is responsible for MathML printing. See ``sympy.printing.mathml``.
 More info on mathml : http://www.w3.org/TR/MathML2
 
 .. autoclass:: MathMLPrinterBase
-   :members:
 
 .. autoclass:: MathMLContentPrinter
    :members:
@@ -537,8 +517,6 @@ This module generates readable representations of SymPy expressions.
 
    .. autoattribute:: StrPrinter.printmethod
 
-.. autofunction:: sstr
-
 .. autofunction:: sstrrepr
 
 Tree Printing
@@ -582,8 +560,9 @@ This class is a base class for other classes that implement code-printing
 functionality, and additionally lists a number of functions that cannot be
 easily translated to C or Fortran.
 
+.. autoclass:: sympy.printing.codeprinter.Assignment
+
 .. autoclass:: sympy.printing.codeprinter.CodePrinter
-   :members:
 
    .. autoattribute:: CodePrinter.printmethod
 

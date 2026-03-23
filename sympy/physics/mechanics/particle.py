@@ -1,16 +1,14 @@
-from sympy.core.backend import sympify
-from sympy.physics.vector import Point
+from __future__ import print_function, division
 
-from sympy.utilities.exceptions import SymPyDeprecationWarning
+from sympy.core.backend import sympify
+from sympy.core.compatibility import string_types
+from sympy.physics.vector import Point
 
 __all__ = ['Particle']
 
 
-class Particle:
+class Particle(object):
     """A particle.
-
-    Explanation
-    ===========
 
     Particles have a non-zero mass and lack spatial extension; they take up no
     space.
@@ -19,7 +17,6 @@ class Particle:
 
     Parameters
     ==========
-
     name : str
         Name of particle
     point : Point
@@ -43,7 +40,7 @@ class Particle:
     """
 
     def __init__(self, name, point, mass):
-        if not isinstance(name, str):
+        if not isinstance(name, string_types):
             raise TypeError('Supply a valid name.')
         self._name = name
         self.mass = mass
@@ -53,8 +50,7 @@ class Particle:
     def __str__(self):
         return self._name
 
-    def __repr__(self):
-        return self.__str__()
+    __repr__ = __str__
 
     @property
     def mass(self):
@@ -79,9 +75,6 @@ class Particle:
     def linear_momentum(self, frame):
         """Linear momentum of the particle.
 
-        Explanation
-        ===========
-
         The linear momentum L, of a particle P, with respect to frame N is
         given by
 
@@ -101,8 +94,6 @@ class Particle:
 
         >>> from sympy.physics.mechanics import Particle, Point, ReferenceFrame
         >>> from sympy.physics.mechanics import dynamicsymbols
-        >>> from sympy.physics.vector import init_vprinting
-        >>> init_vprinting(pretty_print=False)
         >>> m, v = dynamicsymbols('m v')
         >>> N = ReferenceFrame('N')
         >>> P = Point('P')
@@ -117,9 +108,6 @@ class Particle:
 
     def angular_momentum(self, point, frame):
         """Angular momentum of the particle about the point.
-
-        Explanation
-        ===========
 
         The angular momentum H, about some point O of a particle, P, is given
         by:
@@ -144,8 +132,6 @@ class Particle:
 
         >>> from sympy.physics.mechanics import Particle, Point, ReferenceFrame
         >>> from sympy.physics.mechanics import dynamicsymbols
-        >>> from sympy.physics.vector import init_vprinting
-        >>> init_vprinting(pretty_print=False)
         >>> m, v, r = dynamicsymbols('m v r')
         >>> N = ReferenceFrame('N')
         >>> O = Point('O')
@@ -160,10 +146,7 @@ class Particle:
         return self.point.pos_from(point) ^ (self.mass * self.point.vel(frame))
 
     def kinetic_energy(self, frame):
-        """Kinetic energy of the particle.
-
-        Explanation
-        ===========
+        """Kinetic energy of the particle
 
         The kinetic energy, T, of a particle, P, is given by
 
@@ -241,37 +224,3 @@ class Particle:
         """
 
         self._pe = sympify(scalar)
-
-    def set_potential_energy(self, scalar):
-        SymPyDeprecationWarning(
-                feature="Method sympy.physics.mechanics." +
-                    "Particle.set_potential_energy(self, scalar)",
-                useinstead="property sympy.physics.mechanics." +
-                    "Particle.potential_energy",
-                deprecated_since_version="1.5", issue=9800).warn()
-        self.potential_energy = scalar
-
-    def parallel_axis(self, point, frame):
-        """Returns an inertia dyadic of the particle with respect to another
-        point and frame.
-
-        Parameters
-        ==========
-
-        point : sympy.physics.vector.Point
-            The point to express the inertia dyadic about.
-        frame : sympy.physics.vector.ReferenceFrame
-            The reference frame used to construct the dyadic.
-
-        Returns
-        =======
-
-        inertia : sympy.physics.vector.Dyadic
-            The inertia dyadic of the particle expressed about the provided
-            point and frame.
-
-        """
-        # circular import issue
-        from sympy.physics.mechanics import inertia_of_point_mass
-        return inertia_of_point_mass(self.mass, self.point.pos_from(point),
-                                     frame)

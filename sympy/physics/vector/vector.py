@@ -1,14 +1,13 @@
 from sympy.core.backend import (S, sympify, expand, sqrt, Add, zeros,
     ImmutableMatrix as Matrix)
 from sympy import trigsimp
-from sympy.printing.defaults import Printable
+from sympy.core.compatibility import unicode
 from sympy.utilities.misc import filldedent
-from sympy.core.evalf import EvalfMixin, prec_to_dps
 
 __all__ = ['Vector']
 
 
-class Vector(Printable, EvalfMixin):
+class Vector(object):
     """The class used to define vectors.
 
     It along with ReferenceFrame are the building blocks of describing a
@@ -23,7 +22,6 @@ class Vector(Printable, EvalfMixin):
     """
 
     simp = False
-    is_number = False
 
     def __init__(self, inlist):
         """This is the constructor for the Vector class.  You shouldn't be
@@ -53,11 +51,6 @@ class Vector(Printable, EvalfMixin):
         for k, v in d.items():
             if v != Matrix([0, 0, 0]):
                 self.args.append((v, k))
-
-    @property
-    def func(self):
-        """Returns the class Vector. """
-        return Vector
 
     def __hash__(self):
         return hash(tuple(self.args))
@@ -101,7 +94,7 @@ class Vector(Printable, EvalfMixin):
         if isinstance(other, Dyadic):
             return NotImplemented
         other = _check_vector(other)
-        out = S.Zero
+        out = S(0)
         for i, v1 in enumerate(self.args):
             for j, v2 in enumerate(other.args):
                 out += ((v2[0].T)
@@ -112,9 +105,11 @@ class Vector(Printable, EvalfMixin):
         else:
             return sympify(out)
 
-    def __truediv__(self, other):
+    def __div__(self, other):
         """This uses mul and inputs self and 1 divided by other. """
         return self.__mul__(sympify(1) / other)
+
+    __truediv__ = __div__
 
     def __eq__(self, other):
         """Tests for equality.
@@ -218,8 +213,10 @@ class Vector(Printable, EvalfMixin):
                 ol += Dyadic([(v[0][2] * v2[0][2], v[1].z, v2[1].z)])
         return ol
 
-    def _latex(self, printer):
+    def _latex(self, printer=None):
         """Latex Printing method. """
+
+        from sympy.physics.vector.printing import VectorLatexPrinter
 
         ar = self.args  # just to shorten things
         if len(ar) == 0:
@@ -236,7 +233,7 @@ class Vector(Printable, EvalfMixin):
                 elif ar[i][0][j] != 0:
                     # If the coefficient of the basis vector is not 1 or -1;
                     # also, we might wrap it in parentheses, for readability.
-                    arg_str = printer._print(ar[i][0][j])
+                    arg_str = VectorLatexPrinter().doprint(ar[i][0][j])
                     if isinstance(ar[i][0][j], Add):
                         arg_str = "(%s)" % arg_str
                     if arg_str[0] == '-':
@@ -252,33 +249,36 @@ class Vector(Printable, EvalfMixin):
             outstr = outstr[1:]
         return outstr
 
-    def _pretty(self, printer):
+    def _pretty(self, printer=None):
         """Pretty Printing method. """
+        from sympy.physics.vector.printing import VectorPrettyPrinter
         from sympy.printing.pretty.stringpict import prettyForm
         e = self
 
-        class Fake:
+        class Fake(object):
 
             def render(self, *args, **kwargs):
                 ar = e.args  # just to shorten things
                 if len(ar) == 0:
-                    return str(0)
+                    return unicode(0)
+                settings = printer._settings if printer else {}
+                vp = printer if printer else VectorPrettyPrinter(settings)
                 pforms = []  # output list, to be concatenated to a string
                 for i, v in enumerate(ar):
                     for j in 0, 1, 2:
                         # if the coef of the basis vector is 1, we skip the 1
                         if ar[i][0][j] == 1:
-                            pform = printer._print(ar[i][1].pretty_vecs[j])
+                            pform = vp._print(ar[i][1].pretty_vecs[j])
                         # if the coef of the basis vector is -1, we skip the 1
                         elif ar[i][0][j] == -1:
-                            pform = printer._print(ar[i][1].pretty_vecs[j])
+                            pform = vp._print(ar[i][1].pretty_vecs[j])
                             pform = prettyForm(*pform.left(" - "))
                             bin = prettyForm.NEG
                             pform = prettyForm(binding=bin, *pform)
                         elif ar[i][0][j] != 0:
                             # If the basis vector coeff is not 1 or -1,
                             # we might wrap it in parentheses, for readability.
-                            pform = printer._print(ar[i][0][j])
+                            pform = vp._print(ar[i][0][j])
 
                             if isinstance(ar[i][0][j], Add):
                                 tmp = pform.parens()
@@ -342,12 +342,14 @@ class Vector(Printable, EvalfMixin):
     def __rsub__(self, other):
         return (-1 * self) + other
 
-    def _sympystr(self, printer, order=True):
+    def __str__(self, printer=None, order=True):
         """Printing method. """
+        from sympy.physics.vector.printing import VectorStrPrinter
+
         if not order or len(self.args) == 1:
             ar = list(self.args)
         elif len(self.args) == 0:
-            return printer._print(0)
+            return str(0)
         else:
             d = {v[1]: v[0] for v in self.args}
             keys = sorted(d.keys(), key=lambda x: x.index)
@@ -366,7 +368,7 @@ class Vector(Printable, EvalfMixin):
                 elif ar[i][0][j] != 0:
                     # If the coefficient of the basis vector is not 1 or -1;
                     # also, we might wrap it in parentheses, for readability.
-                    arg_str = printer._print(ar[i][0][j])
+                    arg_str = VectorStrPrinter().doprint(ar[i][0][j])
                     if isinstance(ar[i][0][j], Add):
                         arg_str = "(%s)" % arg_str
                     if arg_str[0] == '-':
@@ -383,7 +385,7 @@ class Vector(Printable, EvalfMixin):
         return outstr
 
     def __sub__(self, other):
-        """The subtraction operator. """
+        """The subraction operator. """
         return self.__add__(other * -1)
 
     def __xor__(self, other):
@@ -400,7 +402,7 @@ class Vector(Printable, EvalfMixin):
         Examples
         ========
 
-        >>> from sympy.physics.vector import ReferenceFrame
+        >>> from sympy.physics.vector import ReferenceFrame, Vector
         >>> from sympy import symbols
         >>> q1 = symbols('q1')
         >>> N = ReferenceFrame('N')
@@ -446,6 +448,29 @@ class Vector(Printable, EvalfMixin):
             outlist += _det(tempm).args
         return Vector(outlist)
 
+
+    # We don't define _repr_png_ here because it would add a large amount of
+    # data to any notebook containing SymPy expressions, without adding
+    # anything useful to the notebook. It can still enabled manually, e.g.,
+    # for the qtconsole, with init_printing().
+    def _repr_latex_(self):
+        """
+        IPython/Jupyter LaTeX printing
+
+        To change the behavior of this (e.g., pass in some settings to LaTeX),
+        use init_printing(). init_printing() will also enable LaTeX printing
+        for built in numeric types like ints and container types that contain
+        SymPy objects, like lists and dictionaries of expressions.
+        """
+        from sympy.printing.latex import latex
+        s = latex(self, mode='plain')
+        return "$\\displaystyle %s$" % s
+
+    _repr_latex_orig = _repr_latex_
+
+    _sympystr = __str__
+    _sympyrepr = _sympystr
+    __repr__ = __str__
     __radd__ = __add__
     __rand__ = __and__
     __rmul__ = __mul__
@@ -511,8 +536,6 @@ class Vector(Printable, EvalfMixin):
         >>> from sympy import Symbol
         >>> from sympy.physics.vector import dynamicsymbols, ReferenceFrame
         >>> from sympy.physics.vector import Vector
-        >>> from sympy.physics.vector import init_vprinting
-        >>> init_vprinting(pretty_print=False)
         >>> Vector.simp = True
         >>> t = Symbol('t')
         >>> q1 = dynamicsymbols('q1')
@@ -572,9 +595,7 @@ class Vector(Printable, EvalfMixin):
         Examples
         ========
 
-        >>> from sympy.physics.vector import ReferenceFrame, dynamicsymbols
-        >>> from sympy.physics.vector import init_vprinting
-        >>> init_vprinting(pretty_print=False)
+        >>> from sympy.physics.vector import ReferenceFrame, Vector, dynamicsymbols
         >>> q1 = dynamicsymbols('q1')
         >>> N = ReferenceFrame('N')
         >>> A = N.orientnew('A', 'Axis', [q1, N.y])
@@ -604,6 +625,7 @@ class Vector(Printable, EvalfMixin):
 
         >>> from sympy import symbols
         >>> from sympy.physics.vector import ReferenceFrame
+        >>> from sympy.physics.mechanics.functions import inertia
         >>> a, b, c = symbols('a, b, c')
         >>> N = ReferenceFrame('N')
         >>> vector = a * N.x + b * N.y + c * N.z
@@ -711,64 +733,13 @@ class Vector(Printable, EvalfMixin):
 
         return self.to_matrix(reference_frame).free_symbols
 
-    def _eval_evalf(self, prec):
-        if not self.args:
-            return self
-        new_args = []
-        for mat, frame in self.args:
-            new_args.append([mat.evalf(n=prec_to_dps(prec)), frame])
-        return Vector(new_args)
-
-    def xreplace(self, rule):
-        """
-        Replace occurrences of objects within the measure numbers of the vector.
-
-        Parameters
-        ==========
-
-        rule : dict-like
-            Expresses a replacement rule.
-
-        Returns
-        =======
-
-        Vector
-            Result of the replacement.
-
-        Examples
-        ========
-
-        >>> from sympy import symbols, pi
-        >>> from sympy.physics.vector import ReferenceFrame
-        >>> A = ReferenceFrame('A')
-        >>> x, y, z = symbols('x y z')
-        >>> ((1 + x*y) * A.x).xreplace({x: pi})
-        (pi*y + 1)*A.x
-        >>> ((1 + x*y) * A.x).xreplace({x: pi, y: 2})
-        (1 + 2*pi)*A.x
-
-        Replacements occur only if an entire node in the expression tree is
-        matched:
-
-        >>> ((x*y + z) * A.x).xreplace({x*y: pi})
-        (z + pi)*A.x
-        >>> ((x*y*z) * A.x).xreplace({x*y: pi})
-        x*y*z*A.x
-
-        """
-
-        new_args = []
-        for mat, frame in self.args:
-            mat = mat.xreplace(rule)
-            new_args.append([mat, frame])
-        return Vector(new_args)
 
 class VectorTypeError(TypeError):
 
     def __init__(self, other, want):
         msg = filldedent("Expected an instance of %s, but received object "
                          "'%s' of %s." % (type(want), other, type(other)))
-        super().__init__(msg)
+        super(VectorTypeError, self).__init__(msg)
 
 
 def _check_vector(other):

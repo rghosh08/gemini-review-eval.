@@ -1,14 +1,12 @@
-from collections.abc import Callable
-
 from sympy.utilities.exceptions import SymPyDeprecationWarning
 from sympy.core.basic import Basic
+from sympy.core.compatibility import string_types, range, Callable
 from sympy.core.cache import cacheit
 from sympy.core import S, Dummy, Lambda
-from sympy.core.symbol import Str
 from sympy import symbols, MatrixBase, ImmutableDenseMatrix
 from sympy.solvers import solve
 from sympy.vector.scalar import BaseScalar
-from sympy import eye, trigsimp, ImmutableMatrix as Matrix, sin, cos,\
+from sympy import eye, trigsimp, ImmutableMatrix as Matrix, Symbol, sin, cos,\
     sqrt, diff, Tuple, acos, atan2, simplify
 import sympy.vector
 from sympy.vector.orienters import (Orienter, AxisOrienter, BodyOrienter,
@@ -68,9 +66,10 @@ class CoordSys3D(Basic):
 
         name = str(name)
         Vector = sympy.vector.Vector
+        BaseVector = sympy.vector.BaseVector
         Point = sympy.vector.Point
 
-        if not isinstance(name, str):
+        if not isinstance(name, string_types):
             raise TypeError("name should be a string")
 
         if transformation is not None:
@@ -88,13 +87,13 @@ class CoordSys3D(Basic):
                 x1, x2, x3 = symbols('x1 x2 x3', cls=Dummy)
                 transformation = Lambda((x1, x2, x3),
                                         transformation(x1, x2, x3))
-            elif isinstance(transformation, str):
-                transformation = Str(transformation)
-            elif isinstance(transformation, (Str, Lambda)):
+            elif isinstance(transformation, string_types):
+                transformation = Symbol(transformation)
+            elif isinstance(transformation, (Symbol, Lambda)):
                 pass
             else:
                 raise TypeError("transformation: "
-                                "wrong type {}".format(type(transformation)))
+                                "wrong type {0}".format(type(transformation)))
 
         # If orientation information has been provided, store
         # the rotation matrix accordingly
@@ -143,11 +142,11 @@ class CoordSys3D(Basic):
             lambda_lame = CoordSys3D._get_lame_coeff('cartesian')
             lambda_inverse = lambda x, y, z: r.inv()*Matrix(
                 [x-l[0], y-l[1], z-l[2]])
-        elif isinstance(transformation, Str):
+        elif isinstance(transformation, Symbol):
             trname = transformation.name
             lambda_transformation = CoordSys3D._get_transformation_lambdas(trname)
             if parent is not None:
-                if parent.lame_coefficients() != (S.One, S.One, S.One):
+                if parent.lame_coefficients() != (S(1), S(1), S(1)):
                     raise ValueError('Parent for pre-defined coordinate '
                                  'system should be Cartesian.')
             lambda_lame = CoordSys3D._get_lame_coeff(trname)
@@ -167,10 +166,10 @@ class CoordSys3D(Basic):
         if variable_names is None:
             if isinstance(transformation, Lambda):
                 variable_names = ["x1", "x2", "x3"]
-            elif isinstance(transformation, Str):
-                if transformation.name == 'spherical':
+            elif isinstance(transformation, Symbol):
+                if transformation.name is 'spherical':
                     variable_names = ["r", "theta", "phi"]
-                elif transformation.name == 'cylindrical':
+                elif transformation.name is 'cylindrical':
                     variable_names = ["r", "theta", "z"]
                 else:
                     variable_names = ["x", "y", "z"]
@@ -189,11 +188,11 @@ class CoordSys3D(Basic):
         # positioned/oriented wrt different parents, even though
         # they may actually be 'coincident' wrt the root system.
         if parent is not None:
-            obj = super().__new__(
-                cls, Str(name), transformation, parent)
+            obj = super(CoordSys3D, cls).__new__(
+                cls, Symbol(name), transformation, parent)
         else:
-            obj = super().__new__(
-                cls, Str(name), transformation)
+            obj = super(CoordSys3D, cls).__new__(
+                cls, Symbol(name), transformation)
         obj._name = name
         # Initialize the base vectors
 
@@ -254,8 +253,11 @@ class CoordSys3D(Basic):
         # Return the instance
         return obj
 
-    def _sympystr(self, printer):
+    def __str__(self, printer=None):
         return self._name
+
+    __repr__ = __str__
+    _sympystr = __str__
 
     def __iter__(self):
         return iter(self.base_vectors())
@@ -337,12 +339,15 @@ class CoordSys3D(Basic):
 
         equations = self._transformation(x1, x2, x3)
 
-        solved = solve([equations[0] - x,
-                        equations[1] - y,
-                        equations[2] - z], (x1, x2, x3), dict=True)[0]
-        solved = solved[x1], solved[x2], solved[x3]
-        self._transformation_from_parent_lambda = \
-            lambda x1, x2, x3: tuple(i.subs(list(zip((x, y, z), (x1, x2, x3)))) for i in solved)
+        try:
+            solved = solve([equations[0] - x,
+                            equations[1] - y,
+                            equations[2] - z], (x1, x2, x3), dict=True)[0]
+            solved = solved[x1], solved[x2], solved[x3]
+            self._transformation_from_parent_lambda = \
+                lambda x1, x2, x3: tuple(i.subs(list(zip((x, y, z), (x1, x2, x3)))) for i in solved)
+        except:
+            raise ValueError('Wrong set of parameters.')
 
     @staticmethod
     def _get_lame_coeff(curv_coord_name):
@@ -357,7 +362,7 @@ class CoordSys3D(Basic):
             Name of coordinate system
 
         """
-        if isinstance(curv_coord_name, str):
+        if isinstance(curv_coord_name, string_types):
             if curv_coord_name == 'cartesian':
                 return lambda x, y, z: (S.One, S.One, S.One)
             if curv_coord_name == 'spherical':
@@ -412,7 +417,7 @@ class CoordSys3D(Basic):
             Name of coordinate system
 
         """
-        if isinstance(curv_coord_name, str):
+        if isinstance(curv_coord_name, string_types):
             if curv_coord_name == 'cartesian':
                 return lambda x, y, z: (x, y, z)
             if curv_coord_name == 'spherical':
@@ -1043,9 +1048,5 @@ def _check_strings(arg_name, arg):
     if len(arg) != 3:
         raise ValueError(errorstr)
     for s in arg:
-        if not isinstance(s, str):
+        if not isinstance(s, string_types):
             raise TypeError(errorstr)
-
-
-# Delayed import to avoid cyclic import problems:
-from sympy.vector.vector import BaseVector

@@ -1,7 +1,10 @@
 """Tools for setting up interactive sessions. """
 
+from __future__ import print_function, division
+
 from distutils.version import LooseVersion as V
 
+from sympy.external import import_module
 from sympy.interactive.printing import init_printing
 
 preexec_source = """\
@@ -29,7 +32,7 @@ just install the 'ipython' package and start isympy again.
 def _make_message(ipython=True, quiet=False, source=None):
     """Create a banner for an interactive session. """
     from sympy import __version__ as sympy_version
-    from sympy.external.gmpy import GROUND_TYPES
+    from sympy.polys.domains import GROUND_TYPES
     from sympy.utilities.misc import ARCH
     from sympy import SYMPY_DEBUG
 
@@ -90,13 +93,12 @@ def int_to_Integer(s):
     http://docs.python.org/library/tokenize.html.
 
     Only integer literals are converted.  Float literals are left alone.
-
     Examples
     ========
 
     >>> from __future__ import division
-    >>> from sympy import Integer # noqa: F401
     >>> from sympy.interactive.session import int_to_Integer
+    >>> from sympy import Integer
     >>> s = '1.2 + 1/2 - 0x12 + a1'
     >>> int_to_Integer(s)
     '1.2 +Integer (1 )/Integer (2 )-Integer (0x12 )+a1 '
@@ -109,7 +111,7 @@ def int_to_Integer(s):
     1/2
     """
     from tokenize import generate_tokens, untokenize, NUMBER, NAME, OP
-    from io import StringIO
+    from sympy.core.compatibility import StringIO
 
     def _is_int(num):
         """
@@ -160,7 +162,7 @@ def enable_automatic_int_sympification(shell):
 
 
 def enable_automatic_symbols(shell):
-    """Allow IPython to automatically create symbols (``isympy -a``). """
+    """Allow IPython to automatially create symbols (``isympy -a``). """
     # XXX: This should perhaps use tokenize, like int_to_Integer() above.
     # This would avoid re-executing the code, which can lead to subtle
     # issues.  For example:
@@ -288,7 +290,7 @@ def init_python_session():
 
                     try:
                         readline.read_history_file(history)
-                    except OSError:
+                    except IOError:
                         pass
 
                     atexit.register(readline.write_history_file, history)

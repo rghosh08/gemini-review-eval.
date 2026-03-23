@@ -2,12 +2,13 @@
 A few practical conventions common to all printers.
 """
 
+from __future__ import print_function, division
+
 import re
 
-from collections.abc import Iterable
-from sympy import Derivative
+from sympy.core.compatibility import Iterable
 
-_name_with_digits_p = re.compile(r'^([^\W\d_]+)(\d+)$', re.U)
+_name_with_digits_p = re.compile(r'^([a-zA-Z]+)([0-9]+)$')
 
 
 def split_super_sub(text):
@@ -60,7 +61,7 @@ def split_super_sub(text):
         else:
             raise RuntimeError("This should never happen.")
 
-    # Make a little exception when a name ends with digits, i.e. treat them
+    # make a little exception when a name ends with digits, i.e. treat them
     # as a subscript too.
     m = _name_with_digits_p.match(name)
     if m:
@@ -78,9 +79,6 @@ def requires_partial(expr):
     free variables. In that case, check its variable list explicitly to
     get the context of the expression.
     """
-
-    if isinstance(expr, Derivative):
-        return requires_partial(expr.expr)
 
     if not isinstance(expr.free_symbols, Iterable):
         return len(set(expr.variables)) > 1

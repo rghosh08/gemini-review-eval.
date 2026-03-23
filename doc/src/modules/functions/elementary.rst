@@ -76,42 +76,49 @@ sin
 ---
 
 .. autoclass:: sympy.functions.elementary.trigonometric.sin
+
    :members:
 
 cos
 ---
 
 .. autoclass:: sympy.functions.elementary.trigonometric.cos
+
    :members:
 
 tan
 ---
 
 .. autoclass:: sympy.functions.elementary.trigonometric.tan
+
    :members:
 
 cot
 ---
 
 .. autoclass:: sympy.functions.elementary.trigonometric.cot
+
    :members:
 
 sec
 ---
 
 .. autoclass:: sympy.functions.elementary.trigonometric.sec
+
    :members:
 
 csc
 ---
 
 .. autoclass:: sympy.functions.elementary.trigonometric.csc
+
    :members:
 
 sinc
 ----
 
 .. autoclass:: sympy.functions.elementary.trigonometric.sinc
+
    :members:
 
 
@@ -122,42 +129,49 @@ asin
 ----
 
 .. autoclass:: sympy.functions.elementary.trigonometric.asin
+
    :members:
 
 acos
 ----
 
 .. autoclass:: sympy.functions.elementary.trigonometric.acos
+
    :members:
 
 atan
 ----
 
 .. autoclass:: sympy.functions.elementary.trigonometric.atan
+
    :members:
 
 acot
 ----
 
 .. autoclass:: sympy.functions.elementary.trigonometric.acot
+
    :members:
 
 asec
 ----
 
 .. autoclass:: sympy.functions.elementary.trigonometric.asec
+
    :members:
 
 acsc
 ----
 
 .. autoclass:: sympy.functions.elementary.trigonometric.acsc
+
    :members:
 
 atan2
 -----
 
 .. autoclass:: sympy.functions.elementary.trigonometric.atan2
+
    :members:
 
 
@@ -172,42 +186,49 @@ HyperbolicFunction
 ------------------
 
 .. autoclass:: sympy.functions.elementary.hyperbolic.HyperbolicFunction
+
    :members:
 
 sinh
 ----
 
 .. autoclass:: sympy.functions.elementary.hyperbolic.sinh
+
    :members:
 
 cosh
 ----
 
 .. autoclass:: sympy.functions.elementary.hyperbolic.cosh
+
    :members:
 
 tanh
 ----
 
 .. autoclass:: sympy.functions.elementary.hyperbolic.tanh
+
    :members:
 
 coth
 ----
 
 .. autoclass:: sympy.functions.elementary.hyperbolic.coth
+
    :members:
 
 sech
 ----
 
 .. autoclass:: sympy.functions.elementary.hyperbolic.sech
+
    :members:
 
 csch
 ----
 
 .. autoclass:: sympy.functions.elementary.hyperbolic.csch
+
    :members:
 
 
@@ -218,36 +239,42 @@ asinh
 -----
 
 .. autoclass:: sympy.functions.elementary.hyperbolic.asinh
+
    :members:
 
 acosh
 -----
 
 .. autoclass:: sympy.functions.elementary.hyperbolic.acosh
+
    :members:
 
 atanh
 -----
 
 .. autoclass:: sympy.functions.elementary.hyperbolic.atanh
+
    :members:
 
 acoth
 -----
 
 .. autoclass:: sympy.functions.elementary.hyperbolic.acoth
+
    :members:
 
 asech
 -----
 
 .. autoclass:: sympy.functions.elementary.hyperbolic.asech
+
    :members:
 
 acsch
 -----
 
 .. autoclass:: sympy.functions.elementary.hyperbolic.acsch
+
    :members:
 
 sympy.functions.elementary.integers
@@ -257,6 +284,7 @@ ceiling
 -------
 
 .. autoclass:: sympy.functions.elementary.integers.ceiling
+
    :members:
 
 
@@ -264,6 +292,7 @@ floor
 -----
 
 .. autoclass:: sympy.functions.elementary.integers.floor
+
    :members:
 
 
@@ -271,14 +300,12 @@ RoundFunction
 -------------
 
 .. autoclass:: sympy.functions.elementary.integers.RoundFunction
-   :members:
 
 
 frac
 ----
 
 .. autoclass:: sympy.functions.elementary.integers.frac
-   :members:
 
 sympy.functions.elementary.exponential
 ======================================
@@ -287,25 +314,21 @@ exp
 ---
 
 .. autoclass:: sympy.functions.elementary.exponential.exp
+
    :members:
 
 LambertW
 --------
 
 .. autoclass:: sympy.functions.elementary.exponential.LambertW
+
    :members:
 
 log
 ---
 
 .. autoclass:: sympy.functions.elementary.exponential.log
-   :members:
 
-
-exp_polar
----------
-
-.. autoclass:: sympy.functions.elementary.exponential.exp_polar
    :members:
 
 
@@ -316,6 +339,7 @@ ExprCondPair
 ------------
 
 .. autoclass:: sympy.functions.elementary.piecewise.ExprCondPair
+
    :members:
 
 
@@ -323,9 +347,8 @@ Piecewise
 ---------
 
 .. autoclass:: sympy.functions.elementary.piecewise.Piecewise
-   :members:
 
-   .. automethod:: sympy.functions.elementary.piecewise.Piecewise._eval_integral
+   :members:
 
 .. autofunction:: sympy.functions.elementary.piecewise.piecewise_fold
 
@@ -337,12 +360,14 @@ IdentityFunction
 ----------------
 
 .. autoclass:: sympy.functions.elementary.miscellaneous.IdentityFunction
+
    :members:
 
 Min
 ---
 
 .. autoclass:: sympy.functions.elementary.miscellaneous.Min
+
    :members:
 
 
@@ -350,6 +375,7 @@ Max
 ---
 
 .. autoclass:: sympy.functions.elementary.miscellaneous.Max
+
    :members:
 
 root

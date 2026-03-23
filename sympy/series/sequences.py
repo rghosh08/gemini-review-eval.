@@ -1,10 +1,13 @@
+from __future__ import print_function, division
+
 from sympy.core.basic import Basic
 from sympy.core.cache import cacheit
-from sympy.core.compatibility import is_sequence, iterable, ordered
+from sympy.core.compatibility import (range, integer_types, with_metaclass,
+                                      is_sequence, iterable, ordered)
 from sympy.core.containers import Tuple
 from sympy.core.decorators import call_highest_priority
-from sympy.core.parameters import global_parameters
-from sympy.core.function import AppliedUndef
+from sympy.core.evaluate import global_evaluate
+from sympy.core.function import UndefinedFunction
 from sympy.core.mul import Mul
 from sympy.core.numbers import Integer
 from sympy.core.relational import Eq
@@ -95,8 +98,8 @@ class SeqBase(Basic):
         >>> SeqFormula(m*n**2, (n, 0, 5)).free_symbols
         {m}
         """
-        return ({j for i in self.args for j in i.free_symbols
-                   .difference(self.variables)})
+        return (set(j for i in self.args for j in i.free_symbols
+                   .difference(self.variables)))
 
     @cacheit
     def coeff(self, pt):
@@ -113,9 +116,6 @@ class SeqBase(Basic):
 
     def _ith_point(self, i):
         """Returns the i'th point of a sequence.
-
-        Explanation
-        ===========
 
         If start point is negative infinity, point is returned from the end.
         Assumes the first point to be indexed zero.
@@ -159,9 +159,6 @@ class SeqBase(Basic):
         """
         Should only be used internally.
 
-        Explanation
-        ===========
-
         self._add(other) returns a new, term-wise added sequence if self
         knows how to add with other, otherwise it returns ``None``.
 
@@ -174,9 +171,6 @@ class SeqBase(Basic):
     def _mul(self, other):
         """
         Should only be used internally.
-
-        Explanation
-        ===========
 
         self._mul(other) returns a new, term-wise multiplied sequence if self
         knows how to multiply with other, otherwise it returns ``None``.
@@ -195,7 +189,7 @@ class SeqBase(Basic):
         Examples
         ========
 
-        >>> from sympy import SeqFormula
+        >>> from sympy import S, oo, SeqFormula
         >>> from sympy.abc import n
         >>> SeqFormula(n**2).coeff_mul(2)
         SeqFormula(2*n**2, (n, 0, oo))
@@ -215,7 +209,7 @@ class SeqBase(Basic):
         Examples
         ========
 
-        >>> from sympy import SeqFormula
+        >>> from sympy import S, oo, SeqFormula
         >>> from sympy.abc import n
         >>> SeqFormula(n**2) + SeqFormula(n**3)
         SeqFormula(n**3 + n**2, (n, 0, oo))
@@ -229,14 +223,14 @@ class SeqBase(Basic):
         return self + other
 
     def __sub__(self, other):
-        """Returns the term-wise subtraction of ``self`` and ``other``.
+        """Returns the term-wise subtraction of 'self' and 'other'.
 
         ``other`` should be a sequence.
 
         Examples
         ========
 
-        >>> from sympy import SeqFormula
+        >>> from sympy import S, oo, SeqFormula
         >>> from sympy.abc import n
         >>> SeqFormula(n**2) - (SeqFormula(n))
         SeqFormula(n**2 - n, (n, 0, oo))
@@ -255,7 +249,7 @@ class SeqBase(Basic):
         Examples
         ========
 
-        >>> from sympy import SeqFormula
+        >>> from sympy import S, oo, SeqFormula
         >>> from sympy.abc import n
         >>> -SeqFormula(n**2)
         SeqFormula(-n**2, (n, 0, oo))
@@ -271,7 +265,7 @@ class SeqBase(Basic):
         Examples
         ========
 
-        >>> from sympy import SeqFormula
+        >>> from sympy import S, oo, SeqFormula
         >>> from sympy.abc import n
         >>> SeqFormula(n**2) * (SeqFormula(n))
         SeqFormula(n**3, (n, 0, oo))
@@ -290,7 +284,7 @@ class SeqBase(Basic):
             yield self.coeff(pt)
 
     def __getitem__(self, index):
-        if isinstance(index, int):
+        if isinstance(index, integer_types):
             index = self._ith_point(index)
             return self.coeff(index)
         elif isinstance(index, slice):
@@ -305,8 +299,8 @@ class SeqBase(Basic):
     def find_linear_recurrence(self,n,d=None,gfvar=None):
         r"""
         Finds the shortest linear recurrence that satisfies the first n
-        terms of sequence of order `\leq` ``n/2`` if possible.
-        If ``d`` is specified, find shortest linear recurrence of order
+        terms of sequence of order `\leq` n/2 if possible.
+        If d is specified, find shortest linear recurrence of order
         `\leq` min(d, n/2) if possible.
         Returns list of coefficients ``[b(1), b(2), ...]`` corresponding to the
         recurrence relation ``x(n) = b(1)*x(n-1) + b(2)*x(n-2) + ...``
@@ -377,25 +371,25 @@ class SeqBase(Basic):
                     d -= coeffs[i]*gfvar**(i+1)
                 return coeffs, simplify(factor(n)/factor(d))
 
-class EmptySequence(SeqBase, metaclass=Singleton):
+class EmptySequence(with_metaclass(Singleton, SeqBase)):
     """Represents an empty sequence.
 
-    The empty sequence is also available as a singleton as
-    ``S.EmptySequence``.
+    The empty sequence is available as a
+    singleton as ``S.EmptySequence``.
 
     Examples
     ========
 
-    >>> from sympy import EmptySequence, SeqPer
+    >>> from sympy import S, SeqPer, oo
     >>> from sympy.abc import x
-    >>> EmptySequence
-    EmptySequence
-    >>> SeqPer((1, 2), (x, 0, 10)) + EmptySequence
+    >>> S.EmptySequence
+    EmptySequence()
+    >>> SeqPer((1, 2), (x, 0, 10)) + S.EmptySequence
     SeqPer((1, 2), (x, 0, 10))
-    >>> SeqPer((1, 2)) * EmptySequence
-    EmptySequence
-    >>> EmptySequence.coeff_mul(-1)
-    EmptySequence
+    >>> SeqPer((1, 2)) * S.EmptySequence
+    EmptySequence()
+    >>> S.EmptySequence.coeff_mul(-1)
+    EmptySequence()
     """
 
     @property
@@ -465,8 +459,7 @@ class SeqExpr(SeqBase):
 
 
 class SeqPer(SeqExpr):
-    """
-    Represents a periodic sequence.
+    """Represents a periodic sequence.
 
     The elements are repeated after a given period.
 
@@ -610,8 +603,7 @@ class SeqPer(SeqExpr):
 
 
 class SeqFormula(SeqExpr):
-    """
-    Represents sequence based on a formula.
+    """Represents sequence based on a formula.
 
     Elements are generated using a formula.
 
@@ -725,11 +717,7 @@ class SeqFormula(SeqExpr):
         return SeqFormula(expand(self.formula, *args, **kwargs), self.args[1])
 
 class RecursiveSeq(SeqBase):
-    """
-    A finite degree recursive sequence.
-
-    Explanation
-    ===========
+    """A finite degree recursive sequence.
 
     That is, a sequence a(n) that depends on a fixed, finite number of its
     previous values. The general form is
@@ -747,9 +735,9 @@ class RecursiveSeq(SeqBase):
         equal to. For example, if :code:`a(n) = f(a(n - 1), ..., a(n - d))`,
         then the expression should be :code:`f(a(n - 1), ..., a(n - d))`.
 
-    yn : applied undefined function
-        Represents the nth term of the sequence as e.g. :code:`y(n)` where
-        :code:`y` is an undefined function and `n` is the sequence index.
+    y : function
+        The name of the recursively defined sequence without argument, e.g.,
+        :code:`y` if the recurrence function is :code:`y(n)`.
 
     n : symbolic argument
         The name of the variable that the recurrence is in, e.g., :code:`n` if
@@ -767,7 +755,7 @@ class RecursiveSeq(SeqBase):
     >>> from sympy.series.sequences import RecursiveSeq
     >>> y = Function("y")
     >>> n = symbols("n")
-    >>> fib = RecursiveSeq(y(n - 1) + y(n - 2), y(n), n, [0, 1])
+    >>> fib = RecursiveSeq(y(n - 1) + y(n - 2), y, n, [0, 1])
 
     >>> fib.coeff(3) # Value at a particular point
     2
@@ -801,19 +789,14 @@ class RecursiveSeq(SeqBase):
 
     """
 
-    def __new__(cls, recurrence, yn, n, initial=None, start=0):
-        if not isinstance(yn, AppliedUndef):
-            raise TypeError("recurrence sequence must be an applied undefined function"
-                            ", found `{}`".format(yn))
+    def __new__(cls, recurrence, y, n, initial=None, start=0):
+        if not isinstance(y, UndefinedFunction):
+            raise TypeError("recurrence sequence must be an undefined function"
+                            ", found `{}`".format(y))
 
         if not isinstance(n, Basic) or not n.is_symbol:
             raise TypeError("recurrence variable must be a symbol"
                             ", found `{}`".format(n))
-
-        if yn.args != (n,):
-            raise TypeError("recurrence sequence does not match symbol")
-
-        y = yn.func
 
         k = Wild("k", exclude=(n,))
         degree = 0
@@ -847,47 +830,21 @@ class RecursiveSeq(SeqBase):
 
         initial = Tuple(*(sympify(x) for x in initial))
 
-        seq = Basic.__new__(cls, recurrence, yn, n, initial, start)
+        seq = Basic.__new__(cls, recurrence, y(n), initial, start)
 
         seq.cache = {y(start + k): init for k, init in enumerate(initial)}
+        seq._start = start
         seq.degree = degree
+        seq.y = y
+        seq.n = n
+        seq._recurrence = recurrence
 
         return seq
 
     @property
-    def _recurrence(self):
-        """Equation defining recurrence."""
-        return self.args[0]
-
-    @property
-    def recurrence(self):
-        """Equation defining recurrence."""
-        return Eq(self.yn, self.args[0])
-
-    @property
-    def yn(self):
-        """Applied function representing the nth term"""
-        return self.args[1]
-
-    @property
-    def y(self):
-        """Undefined function for the nth term of the sequence"""
-        return self.yn.func
-
-    @property
-    def n(self):
-        """Sequence index symbol"""
-        return self.args[2]
-
-    @property
-    def initial(self):
-        """The initial values of the sequence"""
-        return self.args[3]
-
-    @property
     def start(self):
         """The starting point of the sequence. This point is included"""
-        return self.args[4]
+        return self._start
 
     @property
     def stop(self):
@@ -897,36 +854,37 @@ class RecursiveSeq(SeqBase):
     @property
     def interval(self):
         """Interval on which sequence is defined."""
-        return (self.start, S.Infinity)
+        return (self._start, S.Infinity)
 
     def _eval_coeff(self, index):
-        if index - self.start < len(self.cache):
+        if index - self._start < len(self.cache):
             return self.cache[self.y(index)]
 
         for current in range(len(self.cache), index + 1):
             # Use xreplace over subs for performance.
             # See issue #10697.
-            seq_index = self.start + current
+            seq_index = self._start + current
             current_recurrence = self._recurrence.xreplace({self.n: seq_index})
             new_term = current_recurrence.xreplace(self.cache)
 
             self.cache[self.y(seq_index)] = new_term
 
-        return self.cache[self.y(self.start + current)]
+        return self.cache[self.y(self._start + current)]
 
     def __iter__(self):
-        index = self.start
+        index = self._start
         while True:
             yield self._eval_coeff(index)
             index += 1
 
+    @property
+    def recurrence(self):
+        """Equation defining recurrence."""
+        return Eq(self.y(self.n), self._recurrence)
+
 
 def sequence(seq, limits=None):
-    """
-    Returns appropriate sequence object.
-
-    Explanation
-    ===========
+    """Returns appropriate sequence object.
 
     If ``seq`` is a sympy sequence, returns :class:`SeqPer` object
     otherwise returns :class:`SeqFormula` object.
@@ -934,7 +892,7 @@ def sequence(seq, limits=None):
     Examples
     ========
 
-    >>> from sympy import sequence
+    >>> from sympy import sequence, SeqPer, SeqFormula
     >>> from sympy.abc import n
     >>> sequence(n**2, (n, 0, 5))
     SeqFormula(n**2, (n, 0, 5))
@@ -961,8 +919,7 @@ def sequence(seq, limits=None):
 
 
 class SeqExprOp(SeqBase):
-    """
-    Base class for operations on sequences.
+    """Base class for operations on sequences.
 
     Examples
     ========
@@ -1030,12 +987,12 @@ class SeqAdd(SeqExprOp):
     Examples
     ========
 
-    >>> from sympy import EmptySequence, oo, SeqAdd, SeqPer, SeqFormula
+    >>> from sympy import S, oo, SeqAdd, SeqPer, SeqFormula
     >>> from sympy.abc import n
-    >>> SeqAdd(SeqPer((1, 2), (n, 0, oo)), EmptySequence)
+    >>> SeqAdd(SeqPer((1, 2), (n, 0, oo)), S.EmptySequence)
     SeqPer((1, 2), (n, 0, oo))
     >>> SeqAdd(SeqPer((1, 2), (n, 0, 5)), SeqPer((1, 2), (n, 6, 10)))
-    EmptySequence
+    EmptySequence()
     >>> SeqAdd(SeqPer((1, 2), (n, 0, oo)), SeqFormula(n**2, (n, 0, oo)))
     SeqAdd(SeqFormula(n**2, (n, 0, oo)), SeqPer((1, 2), (n, 0, oo)))
     >>> SeqAdd(SeqFormula(n**3), SeqFormula(n**2))
@@ -1048,7 +1005,7 @@ class SeqAdd(SeqExprOp):
     """
 
     def __new__(cls, *args, **kwargs):
-        evaluate = kwargs.get('evaluate', global_parameters.evaluate)
+        evaluate = kwargs.get('evaluate', global_evaluate[0])
 
         # flatten inputs
         args = list(args)
@@ -1127,9 +1084,6 @@ class SeqAdd(SeqExprOp):
 class SeqMul(SeqExprOp):
     r"""Represents term-wise multiplication of sequences.
 
-    Explanation
-    ===========
-
     Handles multiplication of sequences only. For multiplication
     with other objects see :func:`SeqBase.coeff_mul`.
 
@@ -1142,12 +1096,12 @@ class SeqMul(SeqExprOp):
     Examples
     ========
 
-    >>> from sympy import EmptySequence, oo, SeqMul, SeqPer, SeqFormula
+    >>> from sympy import S, oo, SeqMul, SeqPer, SeqFormula
     >>> from sympy.abc import n
-    >>> SeqMul(SeqPer((1, 2), (n, 0, oo)), EmptySequence)
-    EmptySequence
+    >>> SeqMul(SeqPer((1, 2), (n, 0, oo)), S.EmptySequence)
+    EmptySequence()
     >>> SeqMul(SeqPer((1, 2), (n, 0, 5)), SeqPer((1, 2), (n, 6, 10)))
-    EmptySequence
+    EmptySequence()
     >>> SeqMul(SeqPer((1, 2), (n, 0, oo)), SeqFormula(n**2))
     SeqMul(SeqFormula(n**2, (n, 0, oo)), SeqPer((1, 2), (n, 0, oo)))
     >>> SeqMul(SeqFormula(n**3), SeqFormula(n**2))
@@ -1160,7 +1114,7 @@ class SeqMul(SeqExprOp):
     """
 
     def __new__(cls, *args, **kwargs):
-        evaluate = kwargs.get('evaluate', global_parameters.evaluate)
+        evaluate = kwargs.get('evaluate', global_evaluate[0])
 
         # flatten inputs
         args = list(args)
@@ -1196,9 +1150,6 @@ class SeqMul(SeqExprOp):
     @staticmethod
     def reduce(args):
         """Simplify a :class:`SeqMul` using known rules.
-
-        Explanation
-        ===========
 
         Iterates through all pairs and ask the constituent
         sequences if they can simplify themselves with any other constituent.

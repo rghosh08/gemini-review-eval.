@@ -1,5 +1,6 @@
 """Finitely Presented Groups and its algorithms. """
 
+from __future__ import print_function, division
 from sympy import S
 from sympy.combinatorics.free_groups import (FreeGroup, FreeGroupElement,
                                                 free_group)
@@ -10,8 +11,7 @@ from sympy.combinatorics.coset_table import (CosetTable,
 from sympy.combinatorics import PermutationGroup
 from sympy.printing.defaults import DefaultPrinting
 from sympy.utilities import public
-from sympy.utilities.magic import pollute
-from sympy import symbols
+from sympy.core.compatibility import string_types
 
 from itertools import product
 
@@ -127,7 +127,7 @@ class FpGroup(DefaultPrinting):
         Examples
         ========
 
-        >>> from sympy.combinatorics.fp_groups import FpGroup
+        >>> from sympy.combinatorics.fp_groups import (FpGroup, FpSubgroup)
         >>> from sympy.combinatorics.free_groups import free_group
         >>> F, x, y = free_group("x, y")
         >>> f = FpGroup(F, [x**3, y**5, (x*y)**2])
@@ -263,11 +263,13 @@ class FpGroup(DefaultPrinting):
             return True
         # Abelianisation test: check is the abelianisation is infinite
         abelian_rels = []
+        from sympy.polys.solvers import RawMatrix as Matrix
+        from sympy.polys.domains import ZZ
         from sympy.matrices.normalforms import invariant_factors
-        from sympy.matrices import Matrix
         for rel in self.relators:
             abelian_rels.append([rel.exponent_sum(g) for g in self.generators])
-        m = Matrix(Matrix(abelian_rels))
+        m = Matrix(abelian_rels)
+        setattr(m, "ring", ZZ)
         if 0 in invariant_factors(m):
             return True
         else:
@@ -381,7 +383,7 @@ class FpGroup(DefaultPrinting):
         '''
         from sympy.combinatorics import Permutation, PermutationGroup
         from sympy.combinatorics.homomorphisms import homomorphism
-        if self.order() is S.Infinity:
+        if self.order() == S.Infinity:
             raise NotImplementedError("Permutation presentation of infinite "
                                                   "groups is not implemented")
         if self._perm_isomorphism:
@@ -525,28 +527,6 @@ class FpGroup(DefaultPrinting):
                                       "is not implemented")
         return P.is_cyclic
 
-    def abelian_invariants(self):
-        """
-        Return Abelian Invariants of a group.
-        """
-        try:
-            P, T = self._to_perm_group()
-        except NotImplementedError:
-            raise NotImplementedError("abelian invariants is not implemented"
-                                      "for infinite group")
-        return P.abelian_invariants()
-
-    def composition_series(self):
-        """
-        Return subnormal series of maximum length for a group.
-        """
-        try:
-            P, T = self._to_perm_group()
-        except NotImplementedError:
-            raise NotImplementedError("composition series is not implemented"
-                                      "for infinite group")
-        return P.composition_series()
-
 
 class FpSubgroup(DefaultPrinting):
     '''
@@ -557,9 +537,9 @@ class FpSubgroup(DefaultPrinting):
 
     '''
     def __init__(self, G, gens, normal=False):
-        super().__init__()
+        super(FpSubgroup,self).__init__()
         self.parent = G
-        self.generators = list({g for g in gens if g != G.identity})
+        self.generators = list(set([g for g in gens if g != G.identity]))
         self._min_words = None #for use in __contains__
         self.C = None
         self.normal = normal
@@ -765,10 +745,10 @@ def low_index_subgroups(G, N, Y=[]):
     len_short_rel = 5
     # elements of R2 only checked at the last step for complete
     # coset tables
-    R2 = {rel for rel in R if len(rel) > len_short_rel}
+    R2 = set([rel for rel in R if len(rel) > len_short_rel])
     # elements of R1 are used in inner parts of the process to prune
     # branches of the search tree,
-    R1 = {rel.identity_cyclic_reduction() for rel in set(R) - R2}
+    R1 = set([rel.identity_cyclic_reduction() for rel in set(R) - R2])
     R1_c_list = C.conjugates(R1)
     S = []
     descendant_subgroups(S, C, R1_c_list, C.A[0], R2, N, Y)
@@ -945,7 +925,7 @@ def first_in_class(C, Y=[]):
 #                    Simplifying Presentation
 #========================================================================
 
-def simplify_presentation(*args, change_gens=False):
+def simplify_presentation(*args, **kwargs):
     '''
     For an instance of `FpGroup`, return a simplified isomorphic copy of
     the group (e.g. remove redundant generators or relators). Alternatively,
@@ -957,6 +937,8 @@ def simplify_presentation(*args, change_gens=False):
     `change_gens = True`.
 
     '''
+    change_gens = kwargs.get("change_gens", False)
+
     if len(args) == 1:
         if not isinstance(args[0], FpGroup):
             raise TypeError("The argument must be an instance of FpGroup")
@@ -1169,7 +1151,7 @@ def define_schreier_generators(C, homomorphism=False):
         # if equals "<identity>", replace by identity element
         if C.P[i][j] == "<identity>":
             C.P[i][j] = C._schreier_free_group.identity
-        elif isinstance(C.P[i][j], str):
+        elif isinstance(C.P[i][j], string_types):
             r = C._schreier_generators[y.index(C.P[i][j])]
             C.P[i][j] = r
             beta = C.table[i][j]
@@ -1178,7 +1160,7 @@ def define_schreier_generators(C, homomorphism=False):
 def reidemeister_relators(C):
     R = C.fp_group.relators
     rels = [rewrite(C, coset, word) for word in R for coset in range(C.n)]
-    order_1_gens = {i for i in rels if len(i) == 1}
+    order_1_gens = set([i for i in rels if len(i) == 1])
 
     # remove all the order 1 generators from relators
     rels = list(filter(lambda rel: rel not in order_1_gens, rels))

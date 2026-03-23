@@ -8,24 +8,24 @@ from sympy.sets import Interval, FiniteSet, Union, ImageSet
 _x, _y = symbols("x y")
 
 
-@dispatch(Basic, Basic)  # type: ignore # noqa:F811
-def _set_pow(x, y): # noqa:F811
+@dispatch(Basic, Basic)
+def _set_pow(x, y):
     return None
 
-@dispatch(Set, Set)  # type: ignore # noqa:F811
-def _set_pow(x, y): # noqa:F811
+@dispatch(Set, Set)
+def _set_pow(x, y):
     return ImageSet(Lambda((_x, _y), (_x ** _y)), x, y)
 
-@dispatch(Expr, Expr)  # type: ignore # noqa:F811
-def _set_pow(x, y): # noqa:F811
+@dispatch(Expr, Expr)
+def _set_pow(x, y):
     return x**y
 
-@dispatch(Interval, Zero)  # type: ignore # noqa:F811
-def _set_pow(x, z): # noqa:F811
+@dispatch(Interval, Zero)
+def _set_pow(x, z):
     return FiniteSet(S.One)
 
-@dispatch(Interval, Integer)  # type: ignore # noqa:F811
-def _set_pow(x, exponent): # noqa:F811
+@dispatch(Interval, Integer)
+def _set_pow(x, exponent):
     """
     Powers in interval arithmetic
     https://en.wikipedia.org/wiki/Interval_arithmetic
@@ -72,8 +72,8 @@ def _set_pow(x, exponent): # noqa:F811
         else:
             return Interval(S.Zero, sleft, S.Zero not in x, left_open)
 
-@dispatch(Interval, Infinity)  # type: ignore # noqa:F811
-def _set_pow(b, e): # noqa:F811
+@dispatch(Interval, Infinity)
+def _set_pow(b, e):
     # TODO: add logic for open intervals?
     if b.start.is_nonnegative:
         if b.end < 1:
@@ -94,7 +94,7 @@ def _set_pow(b, e): # noqa:F811
             return Interval(0, oo)
         return Interval(-oo, oo)
 
-@dispatch(Interval, NegativeInfinity)  # type: ignore # noqa:F811
-def _set_pow(b, e): # noqa:F811
+@dispatch(Interval, NegativeInfinity)
+def _set_pow(b, e):
     from sympy.sets.setexpr import set_div
     return _set_pow(set_div(S.One, b), oo)

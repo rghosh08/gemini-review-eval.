@@ -6,7 +6,9 @@ their modules. Instead of instantiating the classes directly, you should use
 the function ``homomorphism(from, to, matrix)`` to create homomorphism objects.
 """
 
+from __future__ import print_function, division
 
+from sympy.core.compatibility import range
 from sympy.polys.agca.modules import (Module, FreeModule, QuotientModule,
     SubModule, SubQuotientModule)
 from sympy.polys.polyerrors import CoercionFailed
@@ -15,7 +17,7 @@ from sympy.polys.polyerrors import CoercionFailed
 # For this reason, the concrete classes are organised by domain module type.
 
 
-class ModuleHomomorphism:
+class ModuleHomomorphism(object):
     """
     Abstract base class for module homomoprhisms. Do not instantiate.
 
@@ -320,11 +322,13 @@ class ModuleHomomorphism:
     # NOTE: _compose will never be called from rmul
     __rmul__ = __mul__
 
-    def __truediv__(self, oth):
+    def __div__(self, oth):
         try:
             return self._mul_scalar(1/self.ring.convert(oth))
         except CoercionFailed:
             return NotImplemented
+
+    __truediv__ = __div__
 
     def __add__(self, oth):
         if self._check_hom(oth):

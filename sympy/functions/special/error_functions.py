@@ -1,10 +1,13 @@
 """ This module contains various functions that are special cases
     of incomplete gamma functions. It should probably be renamed. """
 
-from sympy.core import Add, S, sympify, cacheit, pi, I, Rational
+from __future__ import print_function, division
+
+from sympy.core import Add, S, sympify, cacheit, pi, I
+from sympy.core.compatibility import range
 from sympy.core.function import Function, ArgumentIndexError
 from sympy.core.symbol import Symbol
-from sympy.functions.combinatorial.factorials import factorial, factorial2, RisingFactorial
+from sympy.functions.combinatorial.factorials import factorial
 from sympy.functions.elementary.integers import floor
 from sympy.functions.elementary.miscellaneous import sqrt, root
 from sympy.functions.elementary.exponential import exp, log
@@ -16,23 +19,6 @@ from sympy.functions.special.hyper import hyper, meijerg
 # TODO series expansions
 # TODO see the "Note:" in Ei
 
-# Helper function
-def real_to_real_as_real_imag(self, deep=True, **hints):
-    if self.args[0].is_extended_real:
-        if deep:
-            hints['complex'] = False
-            return (self.expand(deep, **hints), S.Zero)
-        else:
-            return (self, S.Zero)
-    if deep:
-        x, y = self.args[0].expand(deep, **hints).as_real_imag()
-    else:
-        x, y = self.args[0].as_real_imag()
-    re = (self.func(x + I*y) + self.func(x - I*y))/2
-    im = (self.func(x + I*y) - self.func(x - I*y))/(2*I)
-    return (re, im)
-
-
 ###############################################################################
 ################################ ERROR FUNCTION ###############################
 ###############################################################################
@@ -40,12 +26,7 @@ def real_to_real_as_real_imag(self, deep=True, **hints):
 
 class erf(Function):
     r"""
-    The Gauss error function.
-
-    Explanation
-    ===========
-
-    This function is defined as:
+    The Gauss error function. This function is defined as:
 
     .. math ::
         \mathrm{erf}(x) = \frac{2}{\sqrt{\pi}} \int_0^x e^{-t^2} \mathrm{d}t.
@@ -69,7 +50,7 @@ class erf(Function):
     >>> erf(-I*oo)
     -oo*I
 
-    In general one can pull out factors of -1 and $I$ from the argument:
+    In general one can pull out factors of -1 and I from the argument:
 
     >>> erf(-z)
     -erf(z)
@@ -80,7 +61,7 @@ class erf(Function):
     >>> conjugate(erf(z))
     erf(conjugate(z))
 
-    Differentiation with respect to $z$ is supported:
+    Differentiation with respect to z is supported:
 
     >>> from sympy import diff
     >>> diff(erf(z), z)
@@ -112,7 +93,6 @@ class erf(Function):
     .. [2] http://dlmf.nist.gov/7
     .. [3] http://mathworld.wolfram.com/Erf.html
     .. [4] http://functions.wolfram.com/GammaBetaErf/Erf
-
     """
 
     unbranched = True
@@ -127,7 +107,6 @@ class erf(Function):
     def inverse(self, argindex=1):
         """
         Returns the inverse of this function.
-
         """
         return erfinv
 
@@ -140,7 +119,7 @@ class erf(Function):
                 return S.One
             elif arg is S.NegativeInfinity:
                 return S.NegativeOne
-            elif arg.is_zero:
+            elif arg is S.Zero:
                 return S.Zero
 
         if isinstance(arg, erfinv):
@@ -149,11 +128,7 @@ class erf(Function):
         if isinstance(arg, erfcinv):
             return S.One - arg.args[0]
 
-        if arg.is_zero:
-            return S.Zero
-
-        # Only happens with unevaluated erf2inv
-        if isinstance(arg, erf2inv) and arg.args[0].is_zero:
+        if isinstance(arg, erf2inv) and arg.args[0] is S.Zero:
             return arg.args[1]
 
         # Try to pull out factors of I
@@ -182,17 +157,7 @@ class erf(Function):
         return self.func(self.args[0].conjugate())
 
     def _eval_is_real(self):
-        return self.args[0].is_extended_real
-
-    def _eval_is_finite(self):
-        if self.args[0].is_finite:
-            return True
-        else:
-            return self.args[0].is_extended_real
-
-    def _eval_is_zero(self):
-        if self.args[0].is_zero:
-            return True
+        return self.args[0].is_real
 
     def _eval_rewrite_as_uppergamma(self, z, **kwargs):
         from sympy import uppergamma
@@ -207,7 +172,7 @@ class erf(Function):
         return (S.One + S.ImaginaryUnit)*(fresnelc(arg) - I*fresnels(arg))
 
     def _eval_rewrite_as_meijerg(self, z, **kwargs):
-        return z/sqrt(pi)*meijerg([S.Half], [], [0], [Rational(-1, 2)], z**2)
+        return z/sqrt(pi)*meijerg([S.Half], [], [0], [-S.Half], z**2)
 
     def _eval_rewrite_as_hyper(self, z, **kwargs):
         return 2*z/sqrt(pi)*hyper([S.Half], [3*S.Half], -z**2)
@@ -215,12 +180,7 @@ class erf(Function):
     def _eval_rewrite_as_expint(self, z, **kwargs):
         return sqrt(z**2)/z - z*expint(S.Half, z**2)/sqrt(S.Pi)
 
-    def _eval_rewrite_as_tractable(self, z, limitvar=None, **kwargs):
-        from sympy.series.limits import limit
-        if limitvar:
-            lim = limit(z, limitvar, S.Infinity)
-            if lim is S.NegativeInfinity:
-                return S.NegativeOne + _erfs(-z)*exp(-z**2)
+    def _eval_rewrite_as_tractable(self, z, **kwargs):
         return S.One - _erfs(z)*exp(-z**2)
 
     def _eval_rewrite_as_erfc(self, z, **kwargs):
@@ -229,39 +189,37 @@ class erf(Function):
     def _eval_rewrite_as_erfi(self, z, **kwargs):
         return -I*erfi(I*z)
 
-    def _eval_as_leading_term(self, x, cdir=0):
+    def _eval_as_leading_term(self, x):
         from sympy import Order
         arg = self.args[0].as_leading_term(x)
 
         if x in arg.free_symbols and Order(1, x).contains(arg):
-            return 2*arg/sqrt(pi)
+            return 2*x/sqrt(pi)
         else:
             return self.func(arg)
 
-    def _eval_aseries(self, n, args0, x, logx):
-        from sympy.series.order import Order
-        point = args0[0]
+    def as_real_imag(self, deep=True, **hints):
+        if self.args[0].is_real:
+            if deep:
+                hints['complex'] = False
+                return (self.expand(deep, **hints), S.Zero)
+            else:
+                return (self, S.Zero)
+        if deep:
+            x, y = self.args[0].expand(deep, **hints).as_real_imag()
+        else:
+            x, y = self.args[0].as_real_imag()
 
-        if point in [S.Infinity, S.NegativeInfinity]:
-            z = self.args[0]
-
-            s = [(-1)**k * factorial2(2*k - 1) / (z**(2*k + 1) * 2**k)
-                    for k in range(0, n)] + [Order(1/z**n, x)]
-            return S.One - (exp(-z**2)/sqrt(pi)) * Add(*s)
-
-        return super(erf, self)._eval_aseries(n, args0, x, logx)
-
-    as_real_imag = real_to_real_as_real_imag
+        sq = -y**2/x**2
+        re = S.Half*(self.func(x + x*sqrt(sq)) + self.func(x - x*sqrt(sq)))
+        im = x/(2*y) * sqrt(sq) * (self.func(x - x*sqrt(sq)) -
+                    self.func(x + x*sqrt(sq)))
+        return (re, im)
 
 
 class erfc(Function):
     r"""
-    Complementary Error Function.
-
-    Explanation
-    ===========
-
-    The function is defined as:
+    Complementary Error Function. The function is defined as:
 
     .. math ::
         \mathrm{erfc}(x) = \frac{2}{\sqrt{\pi}} \int_x^\infty e^{-t^2} \mathrm{d}t
@@ -291,7 +249,7 @@ class erfc(Function):
     >>> conjugate(erfc(z))
     erfc(conjugate(z))
 
-    Differentiation with respect to $z$ is supported:
+    Differentiation with respect to z is supported:
 
     >>> from sympy import diff
     >>> diff(erfc(z), z)
@@ -302,8 +260,8 @@ class erfc(Function):
     >>> erfc(-z)
     2 - erfc(z)
 
-    We can numerically evaluate the complementary error function to arbitrary
-    precision on the whole complex plane:
+    We can numerically evaluate the complementary error function to arbitrary precision
+    on the whole complex plane:
 
     >>> erfc(4).evalf(30)
     0.0000000154172579002800188521596734869
@@ -328,7 +286,6 @@ class erfc(Function):
     .. [2] http://dlmf.nist.gov/7
     .. [3] http://mathworld.wolfram.com/Erfc.html
     .. [4] http://functions.wolfram.com/GammaBetaErf/Erfc
-
     """
 
     unbranched = True
@@ -342,7 +299,6 @@ class erfc(Function):
     def inverse(self, argindex=1):
         """
         Returns the inverse of this function.
-
         """
         return erfcinv
 
@@ -353,7 +309,7 @@ class erfc(Function):
                 return S.NaN
             elif arg is S.Infinity:
                 return S.Zero
-            elif arg.is_zero:
+            elif arg is S.Zero:
                 return S.One
 
         if isinstance(arg, erfinv):
@@ -361,9 +317,6 @@ class erfc(Function):
 
         if isinstance(arg, erfcinv):
             return arg.args[0]
-
-        if arg.is_zero:
-            return S.One
 
         # Try to pull out factors of I
         t = arg.extract_multiplicatively(S.ImaginaryUnit)
@@ -393,10 +346,10 @@ class erfc(Function):
         return self.func(self.args[0].conjugate())
 
     def _eval_is_real(self):
-        return self.args[0].is_extended_real
+        return self.args[0].is_real
 
-    def _eval_rewrite_as_tractable(self, z, limitvar=None, **kwargs):
-        return self.rewrite(erf).rewrite("tractable", deep=True, limitvar=limitvar)
+    def _eval_rewrite_as_tractable(self, z, **kwargs):
+        return self.rewrite(erf).rewrite("tractable", deep=True)
 
     def _eval_rewrite_as_erf(self, z, **kwargs):
         return S.One - erf(z)
@@ -413,7 +366,7 @@ class erfc(Function):
         return S.One - (S.One + S.ImaginaryUnit)*(fresnelc(arg) - I*fresnels(arg))
 
     def _eval_rewrite_as_meijerg(self, z, **kwargs):
-        return S.One - z/sqrt(pi)*meijerg([S.Half], [], [0], [Rational(-1, 2)], z**2)
+        return S.One - z/sqrt(pi)*meijerg([S.Half], [], [0], [-S.Half], z**2)
 
     def _eval_rewrite_as_hyper(self, z, **kwargs):
         return S.One - 2*z/sqrt(pi)*hyper([S.Half], [3*S.Half], -z**2)
@@ -428,7 +381,7 @@ class erfc(Function):
     def _eval_expand_func(self, **hints):
         return self.rewrite(erf)
 
-    def _eval_as_leading_term(self, x, cdir=0):
+    def _eval_as_leading_term(self, x):
         from sympy import Order
         arg = self.args[0].as_leading_term(x)
 
@@ -437,20 +390,27 @@ class erfc(Function):
         else:
             return self.func(arg)
 
-    as_real_imag = real_to_real_as_real_imag
+    def as_real_imag(self, deep=True, **hints):
+        if self.args[0].is_real:
+            if deep:
+                hints['complex'] = False
+                return (self.expand(deep, **hints), S.Zero)
+            else:
+                return (self, S.Zero)
+        if deep:
+            x, y = self.args[0].expand(deep, **hints).as_real_imag()
+        else:
+            x, y = self.args[0].as_real_imag()
 
-    def _eval_aseries(self, n, args0, x, logx):
-        return S.One - erf(*self.args)._eval_aseries(n, args0, x, logx)
-
+        sq = -y**2/x**2
+        re = S.Half*(self.func(x + x*sqrt(sq)) + self.func(x - x*sqrt(sq)))
+        im = x/(2*y) * sqrt(sq) * (self.func(x - x*sqrt(sq)) -
+                    self.func(x + x*sqrt(sq)))
+        return (re, im)
 
 class erfi(Function):
     r"""
-    Imaginary error function.
-
-    Explanation
-    ===========
-
-    The function erfi is defined as:
+    Imaginary error function. The function erfi is defined as:
 
     .. math ::
         \mathrm{erfi}(x) = \frac{2}{\sqrt{\pi}} \int_0^x e^{t^2} \mathrm{d}t
@@ -474,7 +434,7 @@ class erfi(Function):
     >>> erfi(-I*oo)
     -I
 
-    In general one can pull out factors of -1 and $I$ from the argument:
+    In general one can pull out factors of -1 and I from the argument:
 
     >>> erfi(-z)
     -erfi(z)
@@ -483,14 +443,14 @@ class erfi(Function):
     >>> conjugate(erfi(z))
     erfi(conjugate(z))
 
-    Differentiation with respect to $z$ is supported:
+    Differentiation with respect to z is supported:
 
     >>> from sympy import diff
     >>> diff(erfi(z), z)
     2*exp(z**2)/sqrt(pi)
 
-    We can numerically evaluate the imaginary error function to arbitrary
-    precision on the whole complex plane:
+    We can numerically evaluate the imaginary error function to arbitrary precision
+    on the whole complex plane:
 
     >>> erfi(2).evalf(30)
     18.5648024145755525987042919132
@@ -514,7 +474,6 @@ class erfi(Function):
     .. [1] https://en.wikipedia.org/wiki/Error_function
     .. [2] http://mathworld.wolfram.com/Erfi.html
     .. [3] http://functions.wolfram.com/GammaBetaErf/Erfi
-
     """
 
     unbranched = True
@@ -530,13 +489,10 @@ class erfi(Function):
         if z.is_Number:
             if z is S.NaN:
                 return S.NaN
-            elif z.is_zero:
+            elif z is S.Zero:
                 return S.Zero
             elif z is S.Infinity:
                 return S.Infinity
-
-        if z.is_zero:
-            return S.Zero
 
         # Try to pull out factors of -1
         if z.could_extract_minus_sign():
@@ -551,8 +507,7 @@ class erfi(Function):
                 return I*nz.args[0]
             if isinstance(nz, erfcinv):
                 return I*(S.One - nz.args[0])
-            # Only happens with unevaluated erf2inv
-            if isinstance(nz, erf2inv) and nz.args[0].is_zero:
+            if isinstance(nz, erf2inv) and nz.args[0] is S.Zero:
                 return I*nz.args[1]
 
     @staticmethod
@@ -571,15 +526,11 @@ class erfi(Function):
     def _eval_conjugate(self):
         return self.func(self.args[0].conjugate())
 
-    def _eval_is_extended_real(self):
-        return self.args[0].is_extended_real
+    def _eval_is_real(self):
+        return self.args[0].is_real
 
-    def _eval_is_zero(self):
-        if self.args[0].is_zero:
-            return True
-
-    def _eval_rewrite_as_tractable(self, z, limitvar=None, **kwargs):
-        return self.rewrite(erf).rewrite("tractable", deep=True, limitvar=limitvar)
+    def _eval_rewrite_as_tractable(self, z, **kwargs):
+        return self.rewrite(erf).rewrite("tractable", deep=True)
 
     def _eval_rewrite_as_erf(self, z, **kwargs):
         return -I*erf(I*z)
@@ -596,7 +547,7 @@ class erfi(Function):
         return (S.One - S.ImaginaryUnit)*(fresnelc(arg) - I*fresnels(arg))
 
     def _eval_rewrite_as_meijerg(self, z, **kwargs):
-        return z/sqrt(pi)*meijerg([S.Half], [], [0], [Rational(-1, 2)], -z**2)
+        return z/sqrt(pi)*meijerg([S.Half], [], [0], [-S.Half], -z**2)
 
     def _eval_rewrite_as_hyper(self, z, **kwargs):
         return 2*z/sqrt(pi)*hyper([S.Half], [3*S.Half], z**2)
@@ -611,29 +562,27 @@ class erfi(Function):
     def _eval_expand_func(self, **hints):
         return self.rewrite(erf)
 
-    as_real_imag = real_to_real_as_real_imag
+    def as_real_imag(self, deep=True, **hints):
+        if self.args[0].is_real:
+            if deep:
+                hints['complex'] = False
+                return (self.expand(deep, **hints), S.Zero)
+            else:
+                return (self, S.Zero)
+        if deep:
+            x, y = self.args[0].expand(deep, **hints).as_real_imag()
+        else:
+            x, y = self.args[0].as_real_imag()
 
-    def _eval_aseries(self, n, args0, x, logx):
-        from sympy.series.order import Order
-        point = args0[0]
-
-        if point is S.Infinity:
-            z = self.args[0]
-            s = [factorial2(2*k - 1) / (2**k * z**(2*k + 1))
-                    for k in range(0, n)] + [Order(1/z**n, x)]
-            return -S.ImaginaryUnit + (exp(z**2)/sqrt(pi)) * Add(*s)
-
-        return super(erfi, self)._eval_aseries(n, args0, x, logx)
-
+        sq = -y**2/x**2
+        re = S.Half*(self.func(x + x*sqrt(sq)) + self.func(x - x*sqrt(sq)))
+        im = x/(2*y) * sqrt(sq) * (self.func(x - x*sqrt(sq)) -
+                    self.func(x + x*sqrt(sq)))
+        return (re, im)
 
 class erf2(Function):
     r"""
-    Two-argument error function.
-
-    Explanation
-    ===========
-
-    This function is defined as:
+    Two-argument error function. This function is defined as:
 
     .. math ::
         \mathrm{erf2}(x, y) = \frac{2}{\sqrt{\pi}} \int_x^y e^{-t^2} \mathrm{d}t
@@ -641,7 +590,7 @@ class erf2(Function):
     Examples
     ========
 
-    >>> from sympy import oo, erf2
+    >>> from sympy import I, oo, erf2
     >>> from sympy.abc import x, y
 
     Several special values are known:
@@ -670,7 +619,7 @@ class erf2(Function):
     >>> conjugate(erf2(x, y))
     erf2(conjugate(x), conjugate(y))
 
-    Differentiation with respect to $x$, $y$ is supported:
+    Differentiation with respect to x, y is supported:
 
     >>> from sympy import diff
     >>> diff(erf2(x, y), x)
@@ -692,7 +641,6 @@ class erf2(Function):
     ==========
 
     .. [1] http://functions.wolfram.com/GammaBetaErf/Erf2/
-
     """
 
 
@@ -720,10 +668,6 @@ class erf2(Function):
         if isinstance(y, erf2inv) and y.args[0] == x:
             return y.args[1]
 
-        if x.is_zero or y.is_zero or x.is_extended_real and x.is_infinite or \
-                y.is_extended_real and y.is_infinite:
-            return erf(y) - erf(x)
-
         #Try to pull out -1 factor
         sign_x = x.could_extract_minus_sign()
         sign_y = y.could_extract_minus_sign()
@@ -735,8 +679,8 @@ class erf2(Function):
     def _eval_conjugate(self):
         return self.func(self.args[0].conjugate(), self.args[1].conjugate())
 
-    def _eval_is_extended_real(self):
-        return self.args[0].is_extended_real and self.args[1].is_extended_real
+    def _eval_is_real(self):
+        return self.args[0].is_real and self.args[1].is_real
 
     def _eval_rewrite_as_erf(self, x, y, **kwargs):
         return erf(y) - erf(x)
@@ -781,7 +725,7 @@ class erfinv(Function):
     Examples
     ========
 
-    >>> from sympy import erfinv
+    >>> from sympy import I, oo, erfinv
     >>> from sympy.abc import x
 
     Several special values are known:
@@ -791,14 +735,14 @@ class erfinv(Function):
     >>> erfinv(1)
     oo
 
-    Differentiation with respect to $x$ is supported:
+    Differentiation with respect to x is supported:
 
     >>> from sympy import diff
     >>> diff(erfinv(x), x)
     sqrt(pi)*exp(erfinv(x)**2)/2
 
-    We can numerically evaluate the inverse error function to arbitrary
-    precision on [-1, 1]:
+    We can numerically evaluate the inverse error function to arbitrary precision
+    on [-1, 1]:
 
     >>> erfinv(0.2).evalf(30)
     0.179143454621291692285822705344
@@ -818,7 +762,6 @@ class erfinv(Function):
 
     .. [1] https://en.wikipedia.org/wiki/Error_function#Inverse_functions
     .. [2] http://functions.wolfram.com/GammaBetaErf/InverseErf/
-
     """
 
 
@@ -831,7 +774,6 @@ class erfinv(Function):
     def inverse(self, argindex=1):
         """
         Returns the inverse of this function.
-
         """
         return erf
 
@@ -841,28 +783,21 @@ class erfinv(Function):
             return S.NaN
         elif z is S.NegativeOne:
             return S.NegativeInfinity
-        elif z.is_zero:
+        elif z is S.Zero:
             return S.Zero
         elif z is S.One:
             return S.Infinity
 
-        if isinstance(z, erf) and z.args[0].is_extended_real:
+        if isinstance(z, erf) and z.args[0].is_real:
             return z.args[0]
-
-        if z.is_zero:
-            return S.Zero
 
         # Try to pull out factors of -1
         nz = z.extract_multiplicatively(-1)
-        if nz is not None and (isinstance(nz, erf) and (nz.args[0]).is_extended_real):
+        if nz is not None and (isinstance(nz, erf) and (nz.args[0]).is_real):
             return -nz.args[0]
 
     def _eval_rewrite_as_erfcinv(self, z, **kwargs):
        return erfcinv(1-z)
-
-    def _eval_is_zero(self):
-        if self.args[0].is_zero:
-            return True
 
 
 class erfcinv (Function):
@@ -875,7 +810,7 @@ class erfcinv (Function):
     Examples
     ========
 
-    >>> from sympy import erfcinv
+    >>> from sympy import I, oo, erfcinv
     >>> from sympy.abc import x
 
     Several special values are known:
@@ -885,7 +820,7 @@ class erfcinv (Function):
     >>> erfcinv(0)
     oo
 
-    Differentiation with respect to $x$ is supported:
+    Differentiation with respect to x is supported:
 
     >>> from sympy import diff
     >>> diff(erfcinv(x), x)
@@ -906,7 +841,6 @@ class erfcinv (Function):
 
     .. [1] https://en.wikipedia.org/wiki/Error_function#Inverse_functions
     .. [2] http://functions.wolfram.com/GammaBetaErf/InverseErfc/
-
     """
 
 
@@ -919,7 +853,6 @@ class erfcinv (Function):
     def inverse(self, argindex=1):
         """
         Returns the inverse of this function.
-
         """
         return erfc
 
@@ -927,15 +860,12 @@ class erfcinv (Function):
     def eval(cls, z):
         if z is S.NaN:
             return S.NaN
-        elif z.is_zero:
+        elif z is S.Zero:
             return S.Infinity
         elif z is S.One:
             return S.Zero
         elif z == 2:
             return S.NegativeInfinity
-
-        if z.is_zero:
-            return S.Infinity
 
     def _eval_rewrite_as_erfinv(self, z, **kwargs):
         return erfinv(1-z)
@@ -951,7 +881,7 @@ class erf2inv(Function):
     Examples
     ========
 
-    >>> from sympy import erf2inv, oo
+    >>> from sympy import I, oo, erf2inv, erfinv, erfcinv
     >>> from sympy.abc import x, y
 
     Several special values are known:
@@ -967,7 +897,7 @@ class erf2inv(Function):
     >>> erf2inv(oo, y)
     erfcinv(-y)
 
-    Differentiation with respect to $x$ and $y$ is supported:
+    Differentiation with respect to x and y is supported:
 
     >>> from sympy import diff
     >>> diff(erf2inv(x, y), x)
@@ -989,7 +919,6 @@ class erf2inv(Function):
     ==========
 
     .. [1] http://functions.wolfram.com/GammaBetaErf/InverseErf2/
-
     """
 
 
@@ -1006,33 +935,21 @@ class erf2inv(Function):
     def eval(cls, x, y):
         if x is S.NaN or y is S.NaN:
             return S.NaN
-        elif x.is_zero and y.is_zero:
+        elif x is S.Zero and y is S.Zero:
             return S.Zero
-        elif x.is_zero and y is S.One:
+        elif x is S.Zero and y is S.One:
             return S.Infinity
-        elif x is S.One and y.is_zero:
+        elif x is S.One and y is S.Zero:
             return S.One
-        elif x.is_zero:
+        elif x is S.Zero:
             return erfinv(y)
         elif x is S.Infinity:
             return erfcinv(-y)
-        elif y.is_zero:
+        elif y is S.Zero:
             return x
         elif y is S.Infinity:
             return erfinv(x)
 
-        if x.is_zero:
-            if y.is_zero:
-                return S.Zero
-            else:
-                return erfinv(y)
-        if y.is_zero:
-            return x
-
-    def _eval_is_zero(self):
-        x, y = self.args
-        if x.is_zero and y.is_zero:
-            return True
 
 ###############################################################################
 #################### EXPONENTIAL INTEGRALS ####################################
@@ -1042,28 +959,25 @@ class Ei(Function):
     r"""
     The classical exponential integral.
 
-    Explanation
-    ===========
-
     For use in SymPy, this function is defined as
 
     .. math:: \operatorname{Ei}(x) = \sum_{n=1}^\infty \frac{x^n}{n\, n!}
                                      + \log(x) + \gamma,
 
-    where $\gamma$ is the Euler-Mascheroni constant.
+    where `\gamma` is the Euler-Mascheroni constant.
 
-    If $x$ is a polar number, this defines an analytic function on the
+    If `x` is a polar number, this defines an analytic function on the
     Riemann surface of the logarithm. Otherwise this defines an analytic
-    function in the cut plane $\mathbb{C} \setminus (-\infty, 0]$.
+    function in the cut plane `\mathbb{C} \setminus (-\infty, 0]`.
 
     **Background**
 
-    The name exponential integral comes from the following statement:
+    The name *exponential integral* comes from the following statement:
 
     .. math:: \operatorname{Ei}(x) = \int_{-\infty}^x \frac{e^t}{t} \mathrm{d}t
 
     If the integral is interpreted as a Cauchy principal value, this statement
-    holds for $x > 0$ and $\operatorname{Ei}(x)$ as defined above.
+    holds for `x > 0` and `\operatorname{Ei}(x)` as defined above.
 
     Examples
     ========
@@ -1097,7 +1011,7 @@ class Ei(Function):
     The exponential integral is related to many other special functions.
     For example:
 
-    >>> from sympy import expint, Shi
+    >>> from sympy import uppergamma, expint, Shi
     >>> Ei(x).rewrite(expint)
     -expint(1, x*exp_polar(I*pi)) - I*pi
     >>> Ei(x).rewrite(Shi)
@@ -1114,7 +1028,7 @@ class Ei(Function):
     Ci: Cosine integral.
     Shi: Hyperbolic sine integral.
     Chi: Hyperbolic cosine integral.
-    uppergamma: Upper incomplete gamma function.
+    sympy.functions.special.gamma_functions.uppergamma: Upper incomplete gamma function.
 
     References
     ==========
@@ -1128,15 +1042,12 @@ class Ei(Function):
 
     @classmethod
     def eval(cls, z):
-        if z.is_zero:
+        if z is S.Zero:
             return S.NegativeInfinity
         elif z is S.Infinity:
             return S.Infinity
         elif z is S.NegativeInfinity:
             return S.Zero
-
-        if z.is_zero:
-            return S.NegativeInfinity
 
         nz, n = z.extract_branch_factor()
         if n:
@@ -1174,62 +1085,44 @@ class Ei(Function):
         return li(exp(z))
 
     def _eval_rewrite_as_Si(self, z, **kwargs):
-        if z.is_negative:
-            return Shi(z) + Chi(z) - I*pi
-        else:
-            return Shi(z) + Chi(z)
+        return Shi(z) + Chi(z)
     _eval_rewrite_as_Ci = _eval_rewrite_as_Si
     _eval_rewrite_as_Chi = _eval_rewrite_as_Si
     _eval_rewrite_as_Shi = _eval_rewrite_as_Si
 
-    def _eval_rewrite_as_tractable(self, z, limitvar=None, **kwargs):
+    def _eval_rewrite_as_tractable(self, z, **kwargs):
         return exp(z) * _eis(z)
 
-    def _eval_nseries(self, x, n, logx, cdir=0):
+    def _eval_nseries(self, x, n, logx):
         x0 = self.args[0].limit(x, 0)
-        if x0.is_zero:
+        if x0 is S.Zero:
             f = self._eval_rewrite_as_Si(*self.args)
             return f._eval_nseries(x, n, logx)
-        return super()._eval_nseries(x, n, logx)
-
-    def _eval_aseries(self, n, args0, x, logx):
-        from sympy.series.order import Order
-        point = args0[0]
-
-        if point is S.Infinity:
-            z = self.args[0]
-            s = [factorial(k) / (z)**k for k in range(0, n)] + \
-                    [Order(1/z**n, x)]
-            return (exp(z)/z) * Add(*s)
-
-        return super(Ei, self)._eval_aseries(n, args0, x, logx)
+        return super(Ei, self)._eval_nseries(x, n, logx)
 
 
 class expint(Function):
     r"""
     Generalized exponential integral.
 
-    Explanation
-    ===========
-
     This function is defined as
 
     .. math:: \operatorname{E}_\nu(z) = z^{\nu - 1} \Gamma(1 - \nu, z),
 
-    where $\Gamma(1 - \nu, z)$ is the upper incomplete gamma function
+    where `\Gamma(1 - \nu, z)` is the upper incomplete gamma function
     (``uppergamma``).
 
-    Hence for $z$ with positive real part we have
+    Hence for :math:`z` with positive real part we have
 
     .. math:: \operatorname{E}_\nu(z)
-              =   \int_1^\infty \frac{e^{-zt}}{t^\nu} \mathrm{d}t,
+              =   \int_1^\infty \frac{e^{-zt}}{z^\nu} \mathrm{d}t,
 
     which explains the name.
 
     The representation as an incomplete gamma function provides an analytic
-    continuation for $\operatorname{E}_\nu(z)$. If $\nu$ is a
-    non-positive integer, the exponential integral is thus an unbranched
-    function of $z$, otherwise there is a branch point at the origin.
+    continuation for :math:`\operatorname{E}_\nu(z)`. If :math:`\nu` is a
+    non-positive integer the exponential integral is thus an unbranched
+    function of :math:`z`, otherwise there is a branch point at the origin.
     Refer to the incomplete gamma function documentation for details of the
     branching behavior.
 
@@ -1239,14 +1132,14 @@ class expint(Function):
     >>> from sympy import expint, S
     >>> from sympy.abc import nu, z
 
-    Differentiation is supported. Differentiation with respect to $z$ further
-    explains the name: for integral orders, the exponential integral is an
+    Differentiation is supported. Differentiation with respect to z explains
+    further the name: for integral orders, the exponential integral is an
     iterated integral of the exponential function.
 
     >>> expint(nu, z).diff(z)
     -expint(nu - 1, z)
 
-    Differentiation with respect to $\nu$ has no classical expression:
+    Differentiation with respect to nu has no classical expression:
 
     >>> expint(nu, z).diff(nu)
     -z**(nu - 1)*meijerg(((), (1, 1)), ((0, 0, 1 - nu), ()), z)
@@ -1265,7 +1158,7 @@ class expint(Function):
     sqrt(pi)*erfc(sqrt(z))/sqrt(z)
 
     At positive integer orders it can be rewritten in terms of exponentials
-    and ``expint(1, z)``. Use ``expand_func()`` to do this:
+    and expint(1, z). Use expand_func() to do this:
 
     >>> from sympy import expand_func
     >>> expand_func(expint(5, z))
@@ -1297,7 +1190,7 @@ class expint(Function):
     Ci: Cosine integral.
     Shi: Hyperbolic sine integral.
     Chi: Hyperbolic cosine integral.
-    uppergamma
+    sympy.functions.special.gamma_functions.uppergamma
 
     References
     ==========
@@ -1322,7 +1215,7 @@ class expint(Function):
         # Extract branching information. This can be deduced from what is
         # explained in lowergamma.eval().
         z, n = z.extract_branch_factor()
-        if n is S.Zero:
+        if n == 0:
             return
         if nu.is_integer:
             if not nu > 0:
@@ -1370,7 +1263,7 @@ class expint(Function):
     _eval_rewrite_as_Chi = _eval_rewrite_as_Si
     _eval_rewrite_as_Shi = _eval_rewrite_as_Si
 
-    def _eval_nseries(self, x, n, logx, cdir=0):
+    def _eval_nseries(self, x, n, logx):
         if not self.args[0].has(x):
             nu = self.args[0]
             if nu == 1:
@@ -1379,19 +1272,7 @@ class expint(Function):
             elif nu.is_Integer and nu > 1:
                 f = self._eval_rewrite_as_Ei(*self.args)
                 return f._eval_nseries(x, n, logx)
-        return super()._eval_nseries(x, n, logx)
-
-    def _eval_aseries(self, n, args0, x, logx):
-        from sympy.series.order import Order
-        point = args0[1]
-        nu = self.args[0]
-
-        if point is S.Infinity:
-            z = self.args[1]
-            s = [(-1)**k * RisingFactorial(nu, k) / z**k for k in range(0, n)] + [Order(1/z**n, x)]
-            return (exp(-z)/z) * Add(*s)
-
-        return super(expint, self)._eval_aseries(n, args0, x, logx)
+        return super(expint, self)._eval_nseries(x, n, logx)
 
     def _sage_(self):
         import sage.all as sage
@@ -1402,20 +1283,7 @@ def E1(z):
     """
     Classical case of the generalized exponential integral.
 
-    Explanation
-    ===========
-
     This is equivalent to ``expint(1, z)``.
-
-    Examples
-    ========
-
-    >>> from sympy import E1
-    >>> E1(0)
-    expint(1, 0)
-
-    >>> E1(5)
-    expint(1, 5)
 
     See Also
     ========
@@ -1428,7 +1296,6 @@ def E1(z):
     Ci: Cosine integral.
     Shi: Hyperbolic sine integral.
     Chi: Hyperbolic cosine integral.
-
     """
     return expint(1, z)
 
@@ -1437,10 +1304,7 @@ class li(Function):
     r"""
     The classical logarithmic integral.
 
-    Explanation
-    ===========
-
-    For use in SymPy, this function is defined as
+    For the use in SymPy, this function is defined as
 
     .. math:: \operatorname{li}(x) = \int_0^x \frac{1}{\log(t)} \mathrm{d}t \,.
 
@@ -1459,22 +1323,16 @@ class li(Function):
     >>> li(oo)
     oo
 
-    Differentiation with respect to $z$ is supported:
+    Differentiation with respect to z is supported:
 
     >>> from sympy import diff
     >>> diff(li(z), z)
     1/log(z)
 
-    Defining the ``li`` function via an integral:
-    >>> from sympy import integrate
-    >>> integrate(li(z))
-    z*li(z) - Ei(2*log(z))
-
-    >>> integrate(li(z),z)
-    z*li(z) - Ei(2*log(z))
+    Defining the `li` function via an integral:
 
 
-    The logarithmic integral can also be defined in terms of ``Ei``:
+    The logarithmic integral can also be defined in terms of Ei:
 
     >>> from sympy import Ei
     >>> li(z).rewrite(Ei)
@@ -1497,8 +1355,8 @@ class li(Function):
     >>> findroot(li, 2)
     1.45136923488338
 
-    Further transformations include rewriting ``li`` in terms of
-    the trigonometric integrals ``Si``, ``Ci``, ``Shi`` and ``Chi``:
+    Further transformations include rewriting `li` in terms of
+    the trigonometric integrals `Si`, `Ci`, `Shi` and `Chi`:
 
     >>> from sympy import Si, Ci, Shi, Chi
     >>> li(z).rewrite(Si)
@@ -1529,20 +1387,17 @@ class li(Function):
     .. [2] http://mathworld.wolfram.com/LogarithmicIntegral.html
     .. [3] http://dlmf.nist.gov/6
     .. [4] http://mathworld.wolfram.com/SoldnersConstant.html
-
     """
 
 
     @classmethod
     def eval(cls, z):
-        if z.is_zero:
+        if z is S.Zero:
             return S.Zero
         elif z is S.One:
             return S.NegativeInfinity
         elif z is S.Infinity:
             return S.Infinity
-        if z.is_zero:
-            return S.Zero
 
     def fdiff(self, argindex=1):
         arg = self.args[0]
@@ -1554,7 +1409,7 @@ class li(Function):
     def _eval_conjugate(self):
         z = self.args[0]
         # Exclude values on the branch cut (-oo, 0)
-        if not z.is_extended_negative:
+        if not (z.is_real and z.is_negative):
             return self.func(z.conjugate())
 
     def _eval_rewrite_as_Li(self, z, **kwargs):
@@ -1587,34 +1442,22 @@ class li(Function):
         return (-log(-log(z)) - S.Half*(log(S.One/log(z)) - log(log(z)))
                 - meijerg(((), (1,)), ((0, 0), ()), -log(z)))
 
-    def _eval_rewrite_as_tractable(self, z, limitvar=None, **kwargs):
+    def _eval_rewrite_as_tractable(self, z, **kwargs):
         return z * _eis(log(z))
 
-    def _eval_nseries(self, x, n, logx, cdir=0):
-        z = self.args[0]
-        s = [(log(z))**k / (factorial(k) * k) for k in range(1, n)]
-        return S.EulerGamma + log(log(z)) + Add(*s)
-
-    def _eval_is_zero(self):
-        z = self.args[0]
-        if z.is_zero:
-            return True
 
 class Li(Function):
     r"""
     The offset logarithmic integral.
 
-    Explanation
-    ===========
-
-    For use in SymPy, this function is defined as
+    For the use in SymPy, this function is defined as
 
     .. math:: \operatorname{Li}(x) = \operatorname{li}(x) - \operatorname{li}(2)
 
     Examples
     ========
 
-    >>> from sympy import Li
+    >>> from sympy import I, oo, Li
     >>> from sympy.abc import z
 
     The following special value is known:
@@ -1622,13 +1465,13 @@ class Li(Function):
     >>> Li(2)
     0
 
-    Differentiation with respect to $z$ is supported:
+    Differentiation with respect to z is supported:
 
     >>> from sympy import diff
     >>> diff(Li(z), z)
     1/log(z)
 
-    The shifted logarithmic integral can be written in terms of $li(z)$:
+    The shifted logarithmic integral can be written in terms of `li(z)`:
 
     >>> from sympy import li
     >>> Li(z).rewrite(li)
@@ -1661,7 +1504,6 @@ class Li(Function):
     .. [1] https://en.wikipedia.org/wiki/Logarithmic_integral
     .. [2] http://mathworld.wolfram.com/LogarithmicIntegral.html
     .. [3] http://dlmf.nist.gov/6
-
     """
 
 
@@ -1669,7 +1511,7 @@ class Li(Function):
     def eval(cls, z):
         if z is S.Infinity:
             return S.Infinity
-        elif z == S(2):
+        elif z is 2*S.One:
             return S.Zero
 
     def fdiff(self, argindex=1):
@@ -1685,12 +1527,8 @@ class Li(Function):
     def _eval_rewrite_as_li(self, z, **kwargs):
         return li(z) - li(2)
 
-    def _eval_rewrite_as_tractable(self, z, limitvar=None, **kwargs):
+    def _eval_rewrite_as_tractable(self, z, **kwargs):
         return self.rewrite(li).rewrite("tractable", deep=True)
-
-    def _eval_nseries(self, x, n, logx, cdir=0):
-        f = self._eval_rewrite_as_li(*self.args)
-        return f._eval_nseries(x, n, logx)
 
 ###############################################################################
 #################### TRIGONOMETRIC INTEGRALS ##################################
@@ -1702,15 +1540,12 @@ class TrigonometricIntegral(Function):
 
     @classmethod
     def eval(cls, z):
-        if z is S.Zero:
+        if z == 0:
             return cls._atzero
         elif z is S.Infinity:
             return cls._atinf()
         elif z is S.NegativeInfinity:
             return cls._atneginf()
-
-        if z.is_zero:
-            return cls._atzero
 
         nz = z.extract_multiplicatively(polar_lift(I))
         if nz is None and cls._trigfunc(0) == 0:
@@ -1737,8 +1572,6 @@ class TrigonometricIntegral(Function):
         arg = unpolarify(self.args[0])
         if argindex == 1:
             return self._trigfunc(arg)/arg
-        else:
-            raise ArgumentIndexError(self, argindex)
 
     def _eval_rewrite_as_Ei(self, z, **kwargs):
         return self._eval_rewrite_as_expint(z).rewrite(Ei)
@@ -1747,12 +1580,12 @@ class TrigonometricIntegral(Function):
         from sympy import uppergamma
         return self._eval_rewrite_as_expint(z).rewrite(uppergamma)
 
-    def _eval_nseries(self, x, n, logx, cdir=0):
+    def _eval_nseries(self, x, n, logx):
         # NOTE this is fairly inefficient
         from sympy import log, EulerGamma, Pow
         n += 1
         if self.args[0].subs(x, 0) != 0:
-            return super()._eval_nseries(x, n, logx)
+            return super(TrigonometricIntegral, self)._eval_nseries(x, n, logx)
         baseseries = self._trigfunc(x)._eval_nseries(x, n, logx)
         if self._trigfunc(0) != 0:
             baseseries -= 1
@@ -1766,9 +1599,6 @@ class Si(TrigonometricIntegral):
     r"""
     Sine integral.
 
-    Explanation
-    ===========
-
     This function is defined by
 
     .. math:: \operatorname{Si}(z) = \int_0^z \frac{\sin{t}}{t} \mathrm{d}t.
@@ -1781,7 +1611,7 @@ class Si(TrigonometricIntegral):
     >>> from sympy import Si
     >>> from sympy.abc import z
 
-    The sine integral is an antiderivative of $sin(z)/z$:
+    The sine integral is an antiderivative of sin(z)/z:
 
     >>> Si(z).diff(z)
     sin(z)/z
@@ -1807,7 +1637,7 @@ class Si(TrigonometricIntegral):
     -I*(-expint(1, z*exp_polar(-I*pi/2))/2 +
          expint(1, z*exp_polar(I*pi/2))/2) + pi/2
 
-    It can be rewritten in the form of sinc function (by definition):
+    It can be rewritten in the form of sinc function (By definition)
 
     >>> from sympy import sinc
     >>> Si(z).rewrite(sinc)
@@ -1834,7 +1664,7 @@ class Si(TrigonometricIntegral):
     """
 
     _trigfunc = sin
-    _atzero = S.Zero
+    _atzero = S(0)
 
     @classmethod
     def _atinf(cls):
@@ -1861,46 +1691,21 @@ class Si(TrigonometricIntegral):
         t = Symbol('t', Dummy=True)
         return Integral(sinc(t), (t, 0, z))
 
-    def _eval_aseries(self, n, args0, x, logx):
-        from sympy.series.order import Order
-        point = args0[0]
-
-        # Expansion at oo
-        if point is S.Infinity:
-            z = self.args[0]
-            p = [(-1)**k * factorial(2*k) / z**(2*k)
-                    for k in range(0, int((n - 1)/2))] + [Order(1/z**n, x)]
-            q = [(-1)**k * factorial(2*k + 1) / z**(2*k + 1)
-                    for k in range(0, int(n/2) - 1)] + [Order(1/z**n, x)]
-            return pi/2 - (cos(z)/z)*Add(*p) - (sin(z)/z)*Add(*q)
-
-        # All other points are not handled
-        return super(Si, self)._eval_aseries(n, args0, x, logx)
-
-    def _eval_is_zero(self):
-        z = self.args[0]
-        if z.is_zero:
-            return True
-
     def _sage_(self):
         import sage.all as sage
         return sage.sin_integral(self.args[0]._sage_())
-
 
 class Ci(TrigonometricIntegral):
     r"""
     Cosine integral.
 
-    Explanation
-    ===========
-
-    This function is defined for positive $x$ by
+    This function is defined for positive `x` by
 
     .. math:: \operatorname{Ci}(x) = \gamma + \log{x}
                          + \int_0^x \frac{\cos{t} - 1}{t} \mathrm{d}t
            = -\int_x^\infty \frac{\cos{t}}{t} \mathrm{d}t,
 
-    where $\gamma$ is the Euler-Mascheroni constant.
+    where `\gamma` is the Euler-Mascheroni constant.
 
     We have
 
@@ -1908,12 +1713,12 @@ class Ci(TrigonometricIntegral):
         -\frac{\operatorname{E}_1\left(e^{i\pi/2} z\right)
                + \operatorname{E}_1\left(e^{-i \pi/2} z\right)}{2}
 
-    which holds for all polar $z$ and thus provides an analytic
+    which holds for all polar `z` and thus provides an analytic
     continuation to the Riemann surface of the logarithm.
 
     The formula also holds as stated
-    for $z \in \mathbb{C}$ with $\Re(z) > 0$.
-    By lifting to the principal branch, we obtain an analytic function on the
+    for `z \in \mathbb{C}` with `\Re(z) > 0`.
+    By lifting to the principal branch we obtain an analytic function on the
     cut complex plane.
 
     Examples
@@ -1922,7 +1727,7 @@ class Ci(TrigonometricIntegral):
     >>> from sympy import Ci
     >>> from sympy.abc import z
 
-    The cosine integral is a primitive of $\cos(z)/z$:
+    The cosine integral is a primitive of `\cos(z)/z`:
 
     >>> Ci(z).diff(z)
     cos(z)/z
@@ -1933,8 +1738,7 @@ class Ci(TrigonometricIntegral):
     >>> Ci(z*exp_polar(2*I*pi))
     Ci(z) + 2*I*pi
 
-    The cosine integral behaves somewhat like ordinary $\cos$ under
-    multiplication by $i$:
+    The cosine integral behaves somewhat like ordinary `\cos` under multiplication by `i`:
 
     >>> from sympy import polar_lift
     >>> Ci(polar_lift(I)*z)
@@ -1989,22 +1793,6 @@ class Ci(TrigonometricIntegral):
     def _eval_rewrite_as_expint(self, z, **kwargs):
         return -(E1(polar_lift(I)*z) + E1(polar_lift(-I)*z))/2
 
-    def _eval_aseries(self, n, args0, x, logx):
-        from sympy.series.order import Order
-        point = args0[0]
-
-        # Expansion at oo
-        if point is S.Infinity:
-            z = self.args[0]
-            p = [(-1)**k * factorial(2*k) / z**(2*k)
-                    for k in range(0, int((n - 1)/2))] + [Order(1/z**n, x)]
-            q = [(-1)**k * factorial(2*k + 1) / z**(2*k + 1)
-                    for k in range(0, int(n/2) - 1)] + [Order(1/z**n, x)]
-            return (sin(z)/z)*Add(*p) - (cos(z)/z)*Add(*q)
-
-        # All other points are not handled
-        return super(Ci, self)._eval_aseries(n, args0, x, logx)
-
     def _sage_(self):
         import sage.all as sage
         return sage.cos_integral(self.args[0]._sage_())
@@ -2013,9 +1801,6 @@ class Ci(TrigonometricIntegral):
 class Shi(TrigonometricIntegral):
     r"""
     Sinh integral.
-
-    Explanation
-    ===========
 
     This function is defined by
 
@@ -2029,7 +1814,7 @@ class Shi(TrigonometricIntegral):
     >>> from sympy import Shi
     >>> from sympy.abc import z
 
-    The Sinh integral is a primitive of $\sinh(z)/z$:
+    The Sinh integral is a primitive of `\sinh(z)/z`:
 
     >>> Shi(z).diff(z)
     sinh(z)/z
@@ -2040,8 +1825,7 @@ class Shi(TrigonometricIntegral):
     >>> Shi(z*exp_polar(2*I*pi))
     Shi(z)
 
-    The $\sinh$ integral behaves much like ordinary $\sinh$ under
-    multiplication by $i$:
+    The `\sinh` integral behaves much like ordinary `\sinh` under multiplication by `i`:
 
     >>> Shi(I*z)
     I*Si(z)
@@ -2075,7 +1859,7 @@ class Shi(TrigonometricIntegral):
     """
 
     _trigfunc = sinh
-    _atzero = S.Zero
+    _atzero = S(0)
 
     @classmethod
     def _atinf(cls):
@@ -2098,11 +1882,6 @@ class Shi(TrigonometricIntegral):
         # XXX should we polarify z?
         return (E1(z) - E1(exp_polar(I*pi)*z))/2 - I*pi/2
 
-    def _eval_is_zero(self):
-        z = self.args[0]
-        if z.is_zero:
-            return True
-
     def _sage_(self):
         import sage.all as sage
         return sage.sinh_integral(self.args[0]._sage_())
@@ -2112,22 +1891,19 @@ class Chi(TrigonometricIntegral):
     r"""
     Cosh integral.
 
-    Explanation
-    ===========
-
-    This function is defined for positive $x$ by
+    This function is defined for positive :math:`x` by
 
     .. math:: \operatorname{Chi}(x) = \gamma + \log{x}
                          + \int_0^x \frac{\cosh{t} - 1}{t} \mathrm{d}t,
 
-    where $\gamma$ is the Euler-Mascheroni constant.
+    where :math:`\gamma` is the Euler-Mascheroni constant.
 
     We have
 
     .. math:: \operatorname{Chi}(z) = \operatorname{Ci}\left(e^{i \pi/2}z\right)
                          - i\frac{\pi}{2},
 
-    which holds for all polar $z$ and thus provides an analytic
+    which holds for all polar :math:`z` and thus provides an analytic
     continuation to the Riemann surface of the logarithm.
     By lifting to the principal branch we obtain an analytic function on the
     cut complex plane.
@@ -2138,7 +1914,7 @@ class Chi(TrigonometricIntegral):
     >>> from sympy import Chi
     >>> from sympy.abc import z
 
-    The $\cosh$ integral is a primitive of $\cosh(z)/z$:
+    The `\cosh` integral is a primitive of `\cosh(z)/z`:
 
     >>> Chi(z).diff(z)
     cosh(z)/z
@@ -2149,8 +1925,7 @@ class Chi(TrigonometricIntegral):
     >>> Chi(z*exp_polar(2*I*pi))
     Chi(z) + 2*I*pi
 
-    The $\cosh$ integral behaves somewhat like ordinary $\cosh$ under
-    multiplication by $i$:
+    The `\cosh` integral behaves somewhat like ordinary `\cosh` under multiplication by `i`:
 
     >>> from sympy import polar_lift
     >>> Chi(polar_lift(I)*z)
@@ -2222,14 +1997,9 @@ class FresnelIntegral(Function):
 
     @classmethod
     def eval(cls, z):
-        # Values at positive infinities signs
-        # if any were extracted automatically
-        if z is S.Infinity:
-            return S.Half
-
         # Value at zero
-        if z.is_zero:
-            return S.Zero
+        if z is S.Zero:
+            return S(0)
 
         # Try to pull out factors of -1 and I
         prefact = S.One
@@ -2251,34 +2021,56 @@ class FresnelIntegral(Function):
         if changed:
             return prefact*cls(newarg)
 
+        # Values at positive infinities signs
+        # if any were extracted automatically
+        if z is S.Infinity:
+            return S.Half
+        elif z is I*S.Infinity:
+            return cls._sign*I*S.Half
+
     def fdiff(self, argindex=1):
         if argindex == 1:
             return self._trigfunc(S.Half*pi*self.args[0]**2)
         else:
             raise ArgumentIndexError(self, argindex)
 
-    def _eval_is_extended_real(self):
-        return self.args[0].is_extended_real
-
-    _eval_is_finite = _eval_is_extended_real
-
-    def _eval_is_zero(self):
-        z = self.args[0]
-        if z.is_zero:
-            return True
+    def _eval_is_real(self):
+        return self.args[0].is_real
 
     def _eval_conjugate(self):
         return self.func(self.args[0].conjugate())
 
-    as_real_imag = real_to_real_as_real_imag
+    def _as_real_imag(self, deep=True, **hints):
+        if self.args[0].is_real:
+            if deep:
+                hints['complex'] = False
+                return (self.expand(deep, **hints), S.Zero)
+            else:
+                return (self, S.Zero)
+        if deep:
+            re, im = self.args[0].expand(deep, **hints).as_real_imag()
+        else:
+            re, im = self.args[0].as_real_imag()
+        return (re, im)
+
+    def as_real_imag(self, deep=True, **hints):
+        # Fresnel S
+        # http://functions.wolfram.com/06.32.19.0003.01
+        # http://functions.wolfram.com/06.32.19.0006.01
+        # Fresnel C
+        # http://functions.wolfram.com/06.33.19.0003.01
+        # http://functions.wolfram.com/06.33.19.0006.01
+        x, y = self._as_real_imag(deep=deep, **hints)
+        sq = -y**2/x**2
+        re = S.Half*(self.func(x + x*sqrt(sq)) + self.func(x - x*sqrt(sq)))
+        im = x/(2*y) * sqrt(sq) * (self.func(x - x*sqrt(sq)) -
+                self.func(x + x*sqrt(sq)))
+        return (re, im)
 
 
 class fresnels(FresnelIntegral):
     r"""
     Fresnel integral S.
-
-    Explanation
-    ===========
 
     This function is defined by
 
@@ -2305,7 +2097,7 @@ class fresnels(FresnelIntegral):
     >>> fresnels(-I*oo)
     I/2
 
-    In general one can pull out factors of -1 and $i$ from the argument:
+    In general one can pull out factors of -1 and `i` from the argument:
 
     >>> fresnels(-z)
     -fresnels(z)
@@ -2313,21 +2105,21 @@ class fresnels(FresnelIntegral):
     -I*fresnels(z)
 
     The Fresnel S integral obeys the mirror symmetry
-    $\overline{S(z)} = S(\bar{z})$:
+    `\overline{S(z)} = S(\bar{z})`:
 
     >>> from sympy import conjugate
     >>> conjugate(fresnels(z))
     fresnels(conjugate(z))
 
-    Differentiation with respect to $z$ is supported:
+    Differentiation with respect to `z` is supported:
 
     >>> from sympy import diff
     >>> diff(fresnels(z), z)
     sin(pi*z**2/2)
 
-    Defining the Fresnel functions via an integral:
+    Defining the Fresnel functions via an integral
 
-    >>> from sympy import integrate, pi, sin, expand_func
+    >>> from sympy import integrate, pi, sin, gamma, expand_func
     >>> integrate(sin(pi*z**2/2), z)
     3*fresnels(z)*gamma(3/4)/(4*gamma(7/4))
     >>> expand_func(integrate(sin(pi*z**2/2), z))
@@ -2378,11 +2170,11 @@ class fresnels(FresnelIntegral):
         return (S.One + I)/4 * (erf((S.One + I)/2*sqrt(pi)*z) - I*erf((S.One - I)/2*sqrt(pi)*z))
 
     def _eval_rewrite_as_hyper(self, z, **kwargs):
-        return pi*z**3/6 * hyper([Rational(3, 4)], [Rational(3, 2), Rational(7, 4)], -pi**2*z**4/16)
+        return pi*z**3/6 * hyper([S(3)/4], [S(3)/2, S(7)/4], -pi**2*z**4/16)
 
     def _eval_rewrite_as_meijerg(self, z, **kwargs):
-        return (pi*z**Rational(9, 4) / (sqrt(2)*(z**2)**Rational(3, 4)*(-z)**Rational(3, 4))
-                * meijerg([], [1], [Rational(3, 4)], [Rational(1, 4), 0], -pi**2*z**4/16))
+        return (pi*z**(S(9)/4) / (sqrt(2)*(z**2)**(S(3)/4)*(-z)**(S(3)/4))
+                * meijerg([], [1], [S(3)/4], [S(1)/4, 0], -pi**2*z**4/16))
 
     def _eval_aseries(self, n, args0, x, logx):
         from sympy import Order
@@ -2411,15 +2203,12 @@ class fresnels(FresnelIntegral):
                 ).subs(x, sqrt(2/pi)*x) + Order(1/z**n, x)
 
         # All other points are not handled
-        return super()._eval_aseries(n, args0, x, logx)
+        return super(fresnels, self)._eval_aseries(n, args0, x, logx)
 
 
 class fresnelc(FresnelIntegral):
     r"""
     Fresnel integral C.
-
-    Explanation
-    ===========
 
     This function is defined by
 
@@ -2446,7 +2235,7 @@ class fresnelc(FresnelIntegral):
     >>> fresnelc(-I*oo)
     -I/2
 
-    In general one can pull out factors of -1 and $i$ from the argument:
+    In general one can pull out factors of -1 and `i` from the argument:
 
     >>> fresnelc(-z)
     -fresnelc(z)
@@ -2454,21 +2243,21 @@ class fresnelc(FresnelIntegral):
     I*fresnelc(z)
 
     The Fresnel C integral obeys the mirror symmetry
-    $\overline{C(z)} = C(\bar{z})$:
+    `\overline{C(z)} = C(\bar{z})`:
 
     >>> from sympy import conjugate
     >>> conjugate(fresnelc(z))
     fresnelc(conjugate(z))
 
-    Differentiation with respect to $z$ is supported:
+    Differentiation with respect to `z` is supported:
 
     >>> from sympy import diff
     >>> diff(fresnelc(z), z)
     cos(pi*z**2/2)
 
-    Defining the Fresnel functions via an integral:
+    Defining the Fresnel functions via an integral
 
-    >>> from sympy import integrate, pi, cos, expand_func
+    >>> from sympy import integrate, pi, cos, gamma, expand_func
     >>> integrate(cos(pi*z**2/2), z)
     fresnelc(z)*gamma(1/4)/(4*gamma(5/4))
     >>> expand_func(integrate(cos(pi*z**2/2), z))
@@ -2497,7 +2286,6 @@ class fresnelc(FresnelIntegral):
     .. [4] http://functions.wolfram.com/GammaBetaErf/FresnelC
     .. [5] The converging factors for the fresnel integrals
             by John W. Wrench Jr. and Vicki Alley
-
     """
     _trigfunc = cos
     _sign = S.One
@@ -2519,11 +2307,11 @@ class fresnelc(FresnelIntegral):
         return (S.One - I)/4 * (erf((S.One + I)/2*sqrt(pi)*z) + I*erf((S.One - I)/2*sqrt(pi)*z))
 
     def _eval_rewrite_as_hyper(self, z, **kwargs):
-        return z * hyper([Rational(1, 4)], [S.Half, Rational(5, 4)], -pi**2*z**4/16)
+        return z * hyper([S.One/4], [S.One/2, S(5)/4], -pi**2*z**4/16)
 
     def _eval_rewrite_as_meijerg(self, z, **kwargs):
-        return (pi*z**Rational(3, 4) / (sqrt(2)*root(z**2, 4)*root(-z, 4))
-                * meijerg([], [1], [Rational(1, 4)], [Rational(3, 4), 0], -pi**2*z**4/16))
+        return (pi*z**(S(3)/4) / (sqrt(2)*root(z**2, 4)*root(-z, 4))
+                * meijerg([], [1], [S(1)/4], [S(3)/4, 0], -pi**2*z**4/16))
 
     def _eval_aseries(self, n, args0, x, logx):
         from sympy import Order
@@ -2552,7 +2340,7 @@ class fresnelc(FresnelIntegral):
                 ).subs(x, sqrt(2/pi)*x) + Order(1/z**n, x)
 
         # All other points are not handled
-        return super()._eval_aseries(n, args0, x, logx)
+        return super(fresnelc, self)._eval_aseries(n, args0, x, logx)
 
 
 ###############################################################################
@@ -2562,14 +2350,10 @@ class fresnelc(FresnelIntegral):
 
 class _erfs(Function):
     """
-    Helper function to make the $\\mathrm{erf}(z)$ function
+    Helper function to make the `\\mathrm{erf}(z)` function
     tractable for the Gruntz algorithm.
-
     """
-    @classmethod
-    def eval(cls, arg):
-        if arg.is_zero:
-            return S.One
+
 
     def _eval_aseries(self, n, args0, x, logx):
         from sympy import Order
@@ -2596,7 +2380,7 @@ class _erfs(Function):
             return (Add(*l))._eval_nseries(x, n, logx) + o
 
         # All other points are not handled
-        return super()._eval_aseries(n, args0, x, logx)
+        return super(_erfs, self)._eval_aseries(n, args0, x, logx)
 
     def fdiff(self, argindex=1):
         if argindex == 1:
@@ -2611,9 +2395,8 @@ class _erfs(Function):
 
 class _eis(Function):
     """
-    Helper function to make the $\\mathrm{Ei}(z)$ and $\\mathrm{li}(z)$
-    functions tractable for the Gruntz algorithm.
-
+    Helper function to make the `\\mathrm{Ei}(z)` and `\\mathrm{li}(z)` functions
+    tractable for the Gruntz algorithm.
     """
 
 
@@ -2639,9 +2422,9 @@ class _eis(Function):
     def _eval_rewrite_as_intractable(self, z, **kwargs):
         return exp(-z)*Ei(z)
 
-    def _eval_nseries(self, x, n, logx, cdir=0):
+    def _eval_nseries(self, x, n, logx):
         x0 = self.args[0].limit(x, 0)
-        if x0.is_zero:
+        if x0 is S.Zero:
             f = self._eval_rewrite_as_intractable(*self.args)
             return f._eval_nseries(x, n, logx)
-        return super()._eval_nseries(x, n, logx)
+        return super(_eis, self)._eval_nseries(x, n, logx)

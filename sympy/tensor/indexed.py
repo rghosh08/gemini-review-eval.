@@ -103,17 +103,14 @@ See the appropriate docstrings for a detailed explanation of the output.
 #      - Idx with range smaller than dimension of Indexed
 #      - Idx with stepsize != 1
 #      - Idx with step determined by function call
-from collections.abc import Iterable
 
-from sympy import Number
-from sympy.core.assumptions import StdFactKB
-from sympy.core import Expr, Tuple, sympify, S
-from sympy.core.symbol import _filter_assumptions, Symbol
-from sympy.core.compatibility import (is_sequence, NotIterable)
-from sympy.core.logic import fuzzy_bool, fuzzy_not
+from __future__ import print_function, division
+
+from sympy.core import Expr, Tuple, Symbol, sympify, S
+from sympy.core.compatibility import (is_sequence, string_types, NotIterable,
+                                      Iterable)
 from sympy.core.sympify import _sympify
 from sympy.functions.special.tensor_functions import KroneckerDelta
-from sympy.multipledispatch import dispatch
 
 
 class IndexException(Exception):
@@ -128,13 +125,10 @@ class Indexed(Expr):
     >>> Indexed('A', i, j)
     A[i, j]
 
-    It is recommended that ``Indexed`` objects be created by indexing ``IndexedBase``:
-    ``IndexedBase('A')[i, j]`` instead of ``Indexed(IndexedBase('A'), i, j)``.
+    It is recommended that ``Indexed`` objects be created via ``IndexedBase``:
 
     >>> A = IndexedBase('A')
-    >>> a_ij = A[i, j]           # Prefer this,
-    >>> b_ij = Indexed(A, i, j)  # over this.
-    >>> a_ij == b_ij
+    >>> Indexed('A', i, j) == A[i, j]
     True
 
     """
@@ -150,14 +144,11 @@ class Indexed(Expr):
 
         if not args:
             raise IndexException("Indexed needs at least one index.")
-        if isinstance(base, (str, Symbol)):
+        if isinstance(base, (string_types, Symbol)):
             base = IndexedBase(base)
         elif not hasattr(base, '__getitem__') and not isinstance(base, IndexedBase):
             raise TypeError(filldedent("""
-                The base can only be replaced with a string, Symbol,
-                IndexedBase or an object with a method for getting
-                items (i.e. an object with a `__getitem__` method).
-                """))
+                Indexed expects string, Symbol, or IndexedBase as base."""))
         args = list(map(sympify, args))
         if isinstance(base, (NDimArray, Iterable, Tuple, MatrixBase)) and all([i.is_number for i in args]):
             if len(args) == 1:
@@ -165,16 +156,7 @@ class Indexed(Expr):
             else:
                 return base[args]
 
-        obj = Expr.__new__(cls, base, *args, **kw_args)
-
-        try:
-            IndexedBase._set_assumptions(obj, base.assumptions0)
-        except AttributeError:
-            IndexedBase._set_assumptions(obj, {})
-        return obj
-
-    def _hashable_content(self):
-        return super()._hashable_content() + tuple(sorted(self.assumptions0.items()))
+        return Expr.__new__(cls, base, *args, **kw_args)
 
     @property
     def name(self):
@@ -204,10 +186,6 @@ class Indexed(Expr):
             if Tuple(self.indices).has(wrt):
                 return S.NaN
             return S.Zero
-
-    @property
-    def assumptions0(self):
-        return {k: v for k, v in self._assumptions.items() if v is not None}
 
     @property
     def base(self):
@@ -403,43 +381,18 @@ class IndexedBase(Expr, NotIterable):
     >>> B[i, j].shape
     (o, p)
 
-    Assumptions can be specified with keyword arguments the same way as for Symbol:
-
-    >>> A_real = IndexedBase('A', real=True)
-    >>> A_real.is_real
-    True
-    >>> A != A_real
-    True
-
-    Assumptions can also be inherited if a Symbol is used to initialize the IndexedBase:
-
-    >>> I = symbols('I', integer=True)
-    >>> C_inherit = IndexedBase(I)
-    >>> C_explicit = IndexedBase('I', integer=True)
-    >>> C_inherit == C_explicit
-    True
     """
     is_commutative = True
     is_symbol = True
     is_Atom = True
 
-    @staticmethod
-    def _set_assumptions(obj, assumptions):
-        """Set assumptions on obj, making sure to apply consistent values."""
-        tmp_asm_copy = assumptions.copy()
-        is_commutative = fuzzy_bool(assumptions.get('commutative', True))
-        assumptions['commutative'] = is_commutative
-        obj._assumptions = StdFactKB(assumptions)
-        obj._assumptions._generator = tmp_asm_copy  # Issue #8873
-
-    def __new__(cls, label, shape=None, *, offset=S.Zero, strides=None, **kw_args):
+    def __new__(cls, label, shape=None, **kw_args):
         from sympy import MatrixBase, NDimArray
 
-        assumptions, kw_args = _filter_assumptions(kw_args)
-        if isinstance(label, str):
-            label = Symbol(label, **assumptions)
+        if isinstance(label, string_types):
+            label = Symbol(label)
         elif isinstance(label, Symbol):
-            assumptions = label._merge(assumptions)
+            pass
         elif isinstance(label, (MatrixBase, NDimArray)):
             return label
         elif isinstance(label, Iterable):
@@ -452,6 +405,9 @@ class IndexedBase(Expr, NotIterable):
         elif shape is not None:
             shape = Tuple(shape)
 
+        offset = kw_args.pop('offset', S.Zero)
+        strides = kw_args.pop('strides', None)
+
         if shape is not None:
             obj = Expr.__new__(cls, label, shape)
         else:
@@ -460,20 +416,11 @@ class IndexedBase(Expr, NotIterable):
         obj._offset = offset
         obj._strides = strides
         obj._name = str(label)
-
-        IndexedBase._set_assumptions(obj, assumptions)
         return obj
 
     @property
     def name(self):
         return self._name
-
-    def _hashable_content(self):
-        return super()._hashable_content() + tuple(sorted(self.assumptions0.items()))
-
-    @property
-    def assumptions0(self):
-        return {k: v for k, v in self._assumptions.items() if v is not None}
 
     def __getitem__(self, indices, **kw_args):
         if is_sequence(indices):
@@ -493,7 +440,7 @@ class IndexedBase(Expr, NotIterable):
         Examples
         ========
 
-        >>> from sympy import IndexedBase, Idx
+        >>> from sympy import IndexedBase, Idx, Symbol
         >>> from sympy.abc import x, y
         >>> IndexedBase('A', shape=(x, y)).shape
         (x, y)
@@ -598,7 +545,7 @@ class Idx(Expr):
     Examples
     ========
 
-    >>> from sympy import Idx, symbols, oo
+    >>> from sympy import IndexedBase, Idx, symbols, oo
     >>> n, i, L, U = symbols('n i L U', integer=True)
 
     If a string is given for the label an integer ``Symbol`` is created and the
@@ -638,7 +585,7 @@ class Idx(Expr):
     def __new__(cls, label, range=None, **kw_args):
         from sympy.utilities.misc import filldedent
 
-        if isinstance(label, str):
+        if isinstance(label, string_types):
             label = Symbol(label, integer=True)
         label, range = list(map(sympify, (label, range)))
 
@@ -660,7 +607,7 @@ class Idx(Expr):
                     raise TypeError("Idx object requires integer bounds.")
             args = label, Tuple(*range)
         elif isinstance(range, Expr):
-            if range is not S.Infinity and fuzzy_not(range.is_integer):
+            if not (range.is_integer or range is S.Infinity):
                 raise TypeError("Idx object requires an integer dimension.")
             args = label, Tuple(0, range - 1)
         elif range:
@@ -748,41 +695,58 @@ class Idx(Expr):
     def free_symbols(self):
         return {self}
 
+    def __le__(self, other):
+        if isinstance(other, Idx):
+            other_upper = other if other.upper is None else other.upper
+            other_lower = other if other.lower is None else other.lower
+        else:
+            other_upper = other
+            other_lower = other
 
-@dispatch(Idx, Idx)
-def _eval_is_ge(lhs, rhs): # noqa:F811
+        if self.upper is not None and (self.upper <= other_lower) == True:
+            return True
+        if self.lower is not None and (self.lower > other_upper) == True:
+            return False
+        return super(Idx, self).__le__(other)
 
-    other_upper = rhs if rhs.upper is None else rhs.upper
-    other_lower = rhs if rhs.lower is None else rhs.lower
+    def __ge__(self, other):
+        if isinstance(other, Idx):
+            other_upper = other if other.upper is None else other.upper
+            other_lower = other if other.lower is None else other.lower
+        else:
+            other_upper = other
+            other_lower = other
 
-    if lhs.lower is not None and (lhs.lower >= other_upper) == True:
-        return True
-    if lhs.upper is not None and (lhs.upper < other_lower) == True:
-        return False
-    return None
+        if self.lower is not None and (self.lower >= other_upper) == True:
+            return True
+        if self.upper is not None and (self.upper < other_lower) == True:
+            return False
+        return super(Idx, self).__ge__(other)
 
+    def __lt__(self, other):
+        if isinstance(other, Idx):
+            other_upper = other if other.upper is None else other.upper
+            other_lower = other if other.lower is None else other.lower
+        else:
+            other_upper = other
+            other_lower = other
 
-@dispatch(Idx, Number)  # type:ignore
-def _eval_is_ge(lhs, rhs): # noqa:F811
+        if self.upper is not None and (self.upper < other_lower) == True:
+            return True
+        if self.lower is not None and (self.lower >= other_upper) == True:
+            return False
+        return super(Idx, self).__lt__(other)
 
-    other_upper = rhs
-    other_lower = rhs
+    def __gt__(self, other):
+        if isinstance(other, Idx):
+            other_upper = other if other.upper is None else other.upper
+            other_lower = other if other.lower is None else other.lower
+        else:
+            other_upper = other
+            other_lower = other
 
-    if lhs.lower is not None and (lhs.lower >= other_upper) == True:
-        return True
-    if lhs.upper is not None and (lhs.upper < other_lower) == True:
-        return False
-    return None
-
-
-@dispatch(Number, Idx)  # type:ignore
-def _eval_is_ge(lhs, rhs): # noqa:F811
-
-    other_upper = lhs
-    other_lower = lhs
-
-    if rhs.upper is not None and (rhs.upper <= other_lower) == True:
-        return True
-    if rhs.lower is not None and (rhs.lower > other_upper) == True:
-        return False
-    return None
+        if self.lower is not None and (self.lower > other_upper) == True:
+            return True
+        if self.upper is not None and (self.upper <= other_lower) == True:
+            return False
+        return super(Idx, self).__gt__(other)

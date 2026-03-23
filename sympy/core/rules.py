@@ -2,16 +2,17 @@
 Replacement rules.
 """
 
-class Transform:
+from __future__ import print_function, division
+
+
+class Transform(object):
     """
     Immutable mapping that can be used as a generic transformation rule.
 
     Parameters
-    ==========
-
+    ----------
     transform : callable
         Computes the value corresponding to any key.
-
     filter : callable, optional
         If supplied, specifies which objects are in the mapping.
 

@@ -1,6 +1,8 @@
+from __future__ import print_function, division
+
 from sympy.combinatorics.rewritingsystem_fsm import StateMachine
 
-class RewritingSystem:
+class RewritingSystem(object):
     '''
     A class implementing rewriting systems for `FpGroup`s.
 
@@ -396,7 +398,7 @@ class RewritingSystem:
                     else:
                         self.reduction_automaton.states[state].add_transition(letter, current_state_name)
             elif current_state_type == 'a':
-                # Check if the transition to any new state in possible.
+                # Check if the transition to any new state in posible.
                 for letter in automaton_alphabet:
                     _next = current_state_name*letter
                     while len(_next) and _next not in self.reduction_automaton.states:

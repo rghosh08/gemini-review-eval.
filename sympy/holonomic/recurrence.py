@@ -1,7 +1,10 @@
 """Recurrence Operators"""
 
+from __future__ import print_function, division
+
 from sympy import symbols, Symbol, S
 from sympy.printing import sstr
+from sympy.core.compatibility import range, string_types
 from sympy.core.sympify import sympify
 
 
@@ -27,7 +30,7 @@ def RecurrenceOperators(base, generator):
     return (ring, ring.shift_operator)
 
 
-class RecurrenceOperatorAlgebra:
+class RecurrenceOperatorAlgebra(object):
     """
     A Recurrence Operator Algebra is a set of noncommutative polynomials
     in intermediate `Sn` and coefficients in a base ring A. It follows the
@@ -65,7 +68,7 @@ class RecurrenceOperatorAlgebra:
         if generator is None:
             self.gen_symbol = symbols('Sn', commutative=False)
         else:
-            if isinstance(generator, str):
+            if isinstance(generator, string_types):
                 self.gen_symbol = symbols(generator, commutative=False)
             elif isinstance(generator, Symbol):
                 self.gen_symbol = generator
@@ -94,13 +97,10 @@ def _add_lists(list1, list2):
     return sol
 
 
-class RecurrenceOperator:
+class RecurrenceOperator(object):
     """
     The Recurrence Operators are defined by a list of polynomials
     in the base ring and the parent ring of the Operator.
-
-    Explanation
-    ===========
 
     Takes a list of polynomials for each power of Sn and the
     parent ring which must be an instance of RecurrenceOperatorAlgebra.
@@ -112,7 +112,7 @@ class RecurrenceOperator:
     ========
 
     >>> from sympy.holonomic.recurrence import RecurrenceOperator, RecurrenceOperators
-    >>> from sympy.polys.domains import ZZ
+    >>> from sympy.polys.domains import ZZ, QQ
     >>> from sympy import symbols
     >>> n = symbols('n', integer=True)
     >>> R, Sn = RecurrenceOperators(ZZ.old_poly_ring(n),'Sn')
@@ -188,11 +188,11 @@ class RecurrenceOperator:
 
             if isinstance(b, list):
                 for i in b:
-                    j = base.to_sympy(i).subs(base.gens[0], base.gens[0] + S.One)
+                    j = base.to_sympy(i).subs(base.gens[0], base.gens[0] + S(1))
                     sol.append(base.from_sympy(j))
 
             else:
-                j = b.subs(base.gens[0], base.gens[0] + S.One)
+                j = b.subs(base.gens[0], base.gens[0] + S(1))
                 sol.append(base.from_sympy(j))
 
             return sol
@@ -312,7 +312,7 @@ class RecurrenceOperator:
                 return False
 
 
-class HolonomicSequence:
+class HolonomicSequence(object):
     """
     A Holonomic Sequence is a type of sequence satisfying a linear homogeneous
     recurrence relation with Polynomial coefficients. Alternatively, A sequence

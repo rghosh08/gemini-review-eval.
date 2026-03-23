@@ -1,5 +1,7 @@
 """Transform a string with Python-like source code into SymPy expression. """
 
+from __future__ import print_function, division
+
 from tokenize import (generate_tokens, untokenize, TokenError,
     NUMBER, STRING, NAME, OP, ENDMARKER, ERRORTOKEN, NEWLINE)
 
@@ -7,10 +9,8 @@ from keyword import iskeyword
 
 import ast
 import unicodedata
-from io import StringIO
 
-from sympy.assumptions.ask import AssumptionKeys
-from sympy.core.compatibility import iterable
+from sympy.core.compatibility import exec_, StringIO, iterable
 from sympy.core.basic import Basic
 from sympy.core import Symbol
 from sympy.core.function import arity
@@ -79,7 +79,7 @@ def _add_factorial_tokens(name, result):
     return result
 
 
-class AppliedFunction:
+class AppliedFunction(object):
     """
     A group of tokens representing a function and its arguments.
 
@@ -209,16 +209,8 @@ def _implicit_multiplication(tokens, local_dict, global_dict):
 
     """
     result = []
-    skip = False
     for tok, nextTok in zip(tokens, tokens[1:]):
         result.append(tok)
-        if skip:
-            skip = False
-            continue
-        if tok[0] == OP and tok[1] == '.' and nextTok[0] == NAME:
-            # Dotted name. Do not do implicit multiplication
-            skip = True
-            continue
         if (isinstance(tok, AppliedFunction) and
               isinstance(nextTok, AppliedFunction)):
             result.append((OP, '*'))
@@ -569,7 +561,7 @@ def auto_symbol(tokens, local_dict, global_dict):
                 continue
             elif name in global_dict:
                 obj = global_dict[name]
-                if isinstance(obj, (AssumptionKeys, Basic, type)) or callable(obj):
+                if isinstance(obj, (Basic, type)) or callable(obj):
                     result.append((NAME, name))
                     continue
 
@@ -877,7 +869,7 @@ def convert_equals_signs(result, local_dict, global_dict):
 
 
 #: Standard transformations for :func:`parse_expr`.
-#: Inserts calls to :class:`~.Symbol`, :class:`~.Integer`, and other SymPy
+#: Inserts calls to :class:`Symbol`, :class:`Integer`, and other SymPy
 #: datatypes and allows the use of standard factorial notation (e.g. ``x!``).
 standard_transformations = (lambda_notation, auto_symbol, repeated_decimals, auto_number,
     factorial_notation)
@@ -909,6 +901,7 @@ def eval_expr(code, local_dict, global_dict):
     """
     expr = eval(
         code, global_dict, local_dict)  # take local objects in preference
+
     return expr
 
 
@@ -989,7 +982,7 @@ def parse_expr(s, local_dict=None, transformations=standard_transformations,
 
     if global_dict is None:
         global_dict = {}
-        exec('from sympy import *', global_dict)
+        exec_('from sympy import *', global_dict)
     elif not isinstance(global_dict, dict):
         raise TypeError('expecting global_dict to be a dict')
 
@@ -1012,10 +1005,7 @@ def parse_expr(s, local_dict=None, transformations=standard_transformations,
     if not evaluate:
         code = compile(evaluateFalse(code), '<string>', 'eval')
 
-    try:
-        return eval_expr(code, local_dict, global_dict)
-    except Exception as e:
-        raise e from ValueError(f"Error from parse_expr with transformed code: {code!r}")
+    return eval_expr(code, local_dict, global_dict)
 
 
 def evaluateFalse(s):
@@ -1045,14 +1035,8 @@ class EvaluateFalseTransformer(ast.NodeTransformer):
     def flatten(self, args, func):
         result = []
         for arg in args:
-            if isinstance(arg, ast.Call):
-                arg_func = arg.func
-                if isinstance(arg_func, ast.Call):
-                    arg_func = arg_func.func
-                if arg_func.id == func:
-                    result.extend(self.flatten(arg.args, func))
-                else:
-                    result.append(arg)
+            if isinstance(arg, ast.Call) and arg.func.id == func:
+                result.extend(self.flatten(arg.args, func))
             else:
                 result.append(arg)
         return result
@@ -1062,24 +1046,24 @@ class EvaluateFalseTransformer(ast.NodeTransformer):
             sympy_class = self.operators[node.op.__class__]
             right = self.visit(node.right)
             left = self.visit(node.left)
-
-            rev = False
+            if isinstance(node.left, ast.UnaryOp) and (isinstance(node.right, ast.UnaryOp) == 0) and sympy_class in ('Mul',):
+                left, right = right, left
             if isinstance(node.op, ast.Sub):
                 right = ast.Call(
                     func=ast.Name(id='Mul', ctx=ast.Load()),
                     args=[ast.UnaryOp(op=ast.USub(), operand=ast.Num(1)), right],
-                    keywords=[ast.keyword(arg='evaluate', value=ast.NameConstant(value=False, ctx=ast.Load()))],
+                    keywords=[ast.keyword(arg='evaluate', value=ast.Name(id='False', ctx=ast.Load()))],
                     starargs=None,
                     kwargs=None
                 )
-            elif isinstance(node.op, ast.Div):
+            if isinstance(node.op, ast.Div):
                 if isinstance(node.left, ast.UnaryOp):
-                    left, right = right, left
-                    rev = True
+                    if isinstance(node.right,ast.UnaryOp):
+                        left, right = right, left
                     left = ast.Call(
                     func=ast.Name(id='Pow', ctx=ast.Load()),
                     args=[left, ast.UnaryOp(op=ast.USub(), operand=ast.Num(1))],
-                    keywords=[ast.keyword(arg='evaluate', value=ast.NameConstant(value=False, ctx=ast.Load()))],
+                    keywords=[ast.keyword(arg='evaluate', value=ast.Name(id='False', ctx=ast.Load()))],
                     starargs=None,
                     kwargs=None
                 )
@@ -1087,17 +1071,15 @@ class EvaluateFalseTransformer(ast.NodeTransformer):
                     right = ast.Call(
                     func=ast.Name(id='Pow', ctx=ast.Load()),
                     args=[right, ast.UnaryOp(op=ast.USub(), operand=ast.Num(1))],
-                    keywords=[ast.keyword(arg='evaluate', value=ast.NameConstant(value=False, ctx=ast.Load()))],
+                    keywords=[ast.keyword(arg='evaluate', value=ast.Name(id='False', ctx=ast.Load()))],
                     starargs=None,
                     kwargs=None
                 )
 
-            if rev:  # undo reversal
-                left, right = right, left
             new_node = ast.Call(
                 func=ast.Name(id=sympy_class, ctx=ast.Load()),
                 args=[left, right],
-                keywords=[ast.keyword(arg='evaluate', value=ast.NameConstant(value=False, ctx=ast.Load()))],
+                keywords=[ast.keyword(arg='evaluate', value=ast.Name(id='False', ctx=ast.Load()))],
                 starargs=None,
                 kwargs=None
             )

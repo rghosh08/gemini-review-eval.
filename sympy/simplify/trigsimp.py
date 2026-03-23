@@ -1,10 +1,11 @@
+from __future__ import print_function, division
+
 from collections import defaultdict
-from functools import reduce
 
 from sympy.core import (sympify, Basic, S, Expr, expand_mul, factor_terms,
     Mul, Dummy, igcd, FunctionClass, Add, symbols, Wild, expand)
 from sympy.core.cache import cacheit
-from sympy.core.compatibility import iterable, SYMPY_INTS
+from sympy.core.compatibility import reduce, iterable, SYMPY_INTS
 from sympy.core.function import count_ops, _mexpand
 from sympy.core.numbers import I, Integer
 from sympy.functions import sin, cos, exp, cosh, tanh, sinh, tan, cot, coth
@@ -25,9 +26,6 @@ def trigsimp_groebner(expr, hints=[], quick=False, order="grlex",
                       polynomial=False):
     """
     Simplify trigonometric expressions using a groebner basis algorithm.
-
-    Explanation
-    ===========
 
     This routine takes a fraction involving trigonometric or hyperbolic
     expressions, and tries to simplify it. The primary metric is the
@@ -222,7 +220,7 @@ def trigsimp_groebner(expr, hints=[], quick=False, order="grlex",
 
     def build_ideal(x, terms):
         """
-        Build generators for our ideal. ``Terms`` is an iterable with elements of
+        Build generators for our ideal. Terms is an iterable with elements of
         the form (fn, coeff), indicating that we have a generator fn(coeff*x).
 
         If any of the terms is trigonometric, sin(x) and cos(x) are guaranteed
@@ -325,7 +323,7 @@ def trigsimp_groebner(expr, hints=[], quick=False, order="grlex",
             x = gcd*Mul(*key)
             r = build_ideal(x, terms)
             res.extend(r)
-            newgens.extend({fn(v*x) for fn, v in terms})
+            newgens.extend(set(fn(v*x) for fn, v in terms))
 
         # Add generators for compound expressions from iterables
         for fn, args in iterables:
@@ -427,8 +425,8 @@ def trigsimp(expr, **opts):
     """
     reduces expression by using known trig identities
 
-    Explanation
-    ===========
+    Notes
+    =====
 
     method:
     - Determine the method to use. Valid choices are 'matching' (default),
@@ -446,7 +444,7 @@ def trigsimp(expr, **opts):
     ========
 
     >>> from sympy import trigsimp, sin, cos, log
-    >>> from sympy.abc import x
+    >>> from sympy.abc import x, y
     >>> e = 2*sin(x)**2 + 2*cos(x)**2
     >>> trigsimp(e)
     2
@@ -553,8 +551,8 @@ def exptrigsimp(expr):
         def signlog(expr, sign=1):
             if expr is S.Exp1:
                 return sign, 1
-            elif isinstance(expr, exp) or (expr.is_Pow and expr.base == S.Exp1):
-                return sign, expr.exp
+            elif isinstance(expr, exp):
+                return sign, expr.args[0]
             elif sign == 1:
                 return signlog(-expr, sign=-1)
             else:
@@ -606,9 +604,9 @@ def exptrigsimp(expr):
 
 #-------------------- the old trigsimp routines ---------------------
 
-def trigsimp_old(expr, *, first=True, **opts):
+def trigsimp_old(expr, **opts):
     """
-    Reduces expression by using known trig identities.
+    reduces expression by using known trig identities
 
     Notes
     =====
@@ -640,8 +638,8 @@ def trigsimp_old(expr, *, first=True, **opts):
     Examples
     ========
 
-    >>> from sympy import trigsimp, sin, cos, log, cot
-    >>> from sympy.abc import x
+    >>> from sympy import trigsimp, sin, cos, log, cosh, sinh, tan, cot
+    >>> from sympy.abc import x, y
     >>> e = 2*sin(x)**2 + 2*cos(x)**2
     >>> trigsimp(e, old=True)
     2
@@ -665,6 +663,7 @@ def trigsimp_old(expr, *, first=True, **opts):
 
     """
     old = expr
+    first = opts.pop('first', True)
     if first:
         if not expr.has(*_trigs):
             return expr
@@ -1067,7 +1066,7 @@ def __trigsimp(expr, deep=False):
 #------------------- end of old trigsimp routines --------------------
 
 
-def futrig(e, *, hyper=True, **kwargs):
+def futrig(e, **kwargs):
     """Return simplified ``e`` using Fu-like transformations.
     This is not the "Fu" algorithm. This is called by default
     from ``trigsimp``. By default, hyperbolics subexpressions
@@ -1099,11 +1098,11 @@ def futrig(e, *, hyper=True, **kwargs):
         return e
 
     old = e
-    e = bottom_up(e, _futrig)
+    e = bottom_up(e, lambda x: _futrig(x, **kwargs))
 
-    if hyper and e.has(HyperbolicFunction):
+    if kwargs.pop('hyper', True) and e.has(HyperbolicFunction):
         e, f = hyper_as_trig(e)
-        e = f(bottom_up(e, _futrig))
+        e = f(_futrig(e))
 
     if e != old and e.is_Mul and e.args[0].is_Rational:
         # redistribute leading coeff on 2-arg Add
@@ -1111,11 +1110,11 @@ def futrig(e, *, hyper=True, **kwargs):
     return e
 
 
-def _futrig(e):
+def _futrig(e, **kwargs):
     """Helper for futrig."""
     from sympy.simplify.fu import (
         TR1, TR2, TR3, TR2i, TR10, L, TR10i,
-        TR8, TR6, TR15, TR16, TR111, TR5, TRmorrie, TR11, _TR11, TR14, TR22,
+        TR8, TR6, TR15, TR16, TR111, TR5, TRmorrie, TR11, TR14, TR22,
         TR12)
     from sympy.core.compatibility import _nodes
 
@@ -1125,7 +1124,7 @@ def _futrig(e):
     if e.is_Mul:
         coeff, e = e.as_independent(TrigonometricFunction)
     else:
-        coeff = None
+        coeff = S.One
 
     Lops = lambda x: (L(x), x.count_ops(), _nodes(x), len(x.args), x.is_Add)
     trigs = lambda x: x.has(TrigonometricFunction)
@@ -1143,7 +1142,7 @@ def _futrig(e):
         TR14,  # factored identities
         TR5,  # sin-pow -> cos_pow
         TR10,  # sin-cos of sums -> sin-cos prod
-        TR11, _TR11, TR6, # reduce double angles and rewrite cos pows
+        TR11, TR6, # reduce double angles and rewrite cos pows
         lambda x: _eapply(factor, x, trigs),
         TR14,  # factored powers of identities
         [identity, lambda x: _eapply(_mexpand, x, trigs)],
@@ -1168,11 +1167,7 @@ def _futrig(e):
             factor_terms, TR12(x), trigs)],  # expand tan of sum
         )]
     e = greedy(tree, objective=Lops)(e)
-
-    if coeff is not None:
-        e = coeff * e
-
-    return e
+    return coeff*e
 
 
 def _is_Expr(e):

@@ -1,7 +1,6 @@
-from sympy.core.symbol import symbols, Dummy
 from sympy.matrices.expressions.applyfunc import ElementwiseApplyFunction
-from sympy import Matrix, Lambda, MatrixSymbol, exp, MatMul, sin, simplify
-from sympy.testing.pytest import raises
+from sympy import (Matrix, Lambda, MatrixBase, MatrixSymbol, exp, symbols, MatMul, sin)
+from sympy.utilities.pytest import raises
 from sympy.matrices.common import ShapeError
 
 
@@ -17,7 +16,6 @@ x, y, z, t = symbols("x y z t")
 
 
 def test_applyfunc_matrix():
-    x = Dummy('x')
     double = Lambda(x, x**2)
 
     expr = ElementwiseApplyFunction(double, Xd)
@@ -25,7 +23,6 @@ def test_applyfunc_matrix():
     assert expr.doit() == Xd.applyfunc(lambda x: x**2)
     assert expr.shape == (3, 3)
     assert expr.func(*expr.args) == expr
-    assert simplify(expr) == expr
     assert expr[0, 0] == double(Xd[0, 0])
 
     expr = ElementwiseApplyFunction(double, X)
@@ -36,8 +33,8 @@ def test_applyfunc_matrix():
 
     expr = ElementwiseApplyFunction(exp, X*Y)
     assert expr.expr == X*Y
-    assert expr.function.dummy_eq(Lambda(x, exp(x)))
-    assert expr.dummy_eq((X*Y).applyfunc(exp))
+    assert expr.function == exp
+    assert expr == (X*Y).applyfunc(exp)
     assert expr.func(*expr.args) == expr
 
     assert isinstance(X*expr, MatMul)
@@ -55,7 +52,7 @@ def test_applyfunc_matrix():
     M = Matrix([[x, y], [z, t]])
     expr = ElementwiseApplyFunction(sin, M)
     assert isinstance(expr, ElementwiseApplyFunction)
-    assert expr.function.dummy_eq(Lambda(x, sin(x)))
+    assert expr.function == sin
     assert expr.expr == M
     assert expr.doit() == M.applyfunc(sin)
     assert expr.doit() == Matrix([[sin(x), sin(y)], [sin(z), sin(t)]])
@@ -97,9 +94,3 @@ def test_applyfunc_as_explicit():
         [sin(X[1, 0]), sin(X[1, 1]), sin(X[1, 2])],
         [sin(X[2, 0]), sin(X[2, 1]), sin(X[2, 2])],
     ])
-
-
-def test_applyfunc_transpose():
-
-    af = Xk.applyfunc(sin)
-    assert af.T.dummy_eq(Xk.T.applyfunc(sin))

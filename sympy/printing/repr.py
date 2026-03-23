@@ -5,22 +5,20 @@ The most important function here is srepr that returns a string so that the
 relation eval(srepr(expr))=expr holds in an appropriate environment.
 """
 
-from typing import Any, Dict
+from __future__ import print_function, division
 
 from sympy.core.function import AppliedUndef
-from sympy.core.mul import Mul
+from .printer import Printer
 from mpmath.libmp import repr_dps, to_str as mlib_to_str
-
-from .printer import Printer, print_function
+from sympy.core.compatibility import range, string_types
 
 
 class ReprPrinter(Printer):
     printmethod = "_sympyrepr"
 
     _default_settings = {
-        "order": None,
-        "perm_cyclic" : True,
-    }  # type: Dict[str, Any]
+        "order": None
+    }
 
     def reprify(self, args, sep):
         """
@@ -32,7 +30,7 @@ class ReprPrinter(Printer):
         """
         The fallback printer.
         """
-        if isinstance(expr, str):
+        if isinstance(expr, string_types):
             return expr
         elif hasattr(expr, "__srepr__"):
             return expr.__srepr__()
@@ -57,43 +55,6 @@ class ReprPrinter(Printer):
 
     def _print_Cycle(self, expr):
         return expr.__repr__()
-
-    def _print_Permutation(self, expr):
-        from sympy.combinatorics.permutations import Permutation, Cycle
-        from sympy.utilities.exceptions import SymPyDeprecationWarning
-
-        perm_cyclic = Permutation.print_cyclic
-        if perm_cyclic is not None:
-            SymPyDeprecationWarning(
-                feature="Permutation.print_cyclic = {}".format(perm_cyclic),
-                useinstead="init_printing(perm_cyclic={})"
-                .format(perm_cyclic),
-                issue=15201,
-                deprecated_since_version="1.6").warn()
-        else:
-            perm_cyclic = self._settings.get("perm_cyclic", True)
-
-        if perm_cyclic:
-            if not expr.size:
-                return 'Permutation()'
-            # before taking Cycle notation, see if the last element is
-            # a singleton and move it to the head of the string
-            s = Cycle(expr)(expr.size - 1).__repr__()[len('Cycle'):]
-            last = s.rfind('(')
-            if not last == 0 and ',' not in s[last:]:
-                s = s[last:] + s[:last]
-            return 'Permutation%s' %s
-        else:
-            s = expr.support()
-            if not s:
-                if expr.size < 5:
-                    return 'Permutation(%s)' % str(expr.array_form)
-                return 'Permutation([], size=%s)' % expr.size
-            trim = str(expr.array_form[:s[-1] + 1]) + ', size=%s' % expr.size
-            use = full = str(expr.array_form)
-            if len(trim) < len(full):
-                use = trim
-            return 'Permutation(%s)' % use
 
     def _print_Function(self, expr):
         r = self._print(expr.func)
@@ -133,24 +94,8 @@ class ReprPrinter(Printer):
     def _print_Reals(self, expr):
         return 'Reals'
 
-    def _print_EmptySet(self, expr):
-        return 'EmptySet'
-
-    def _print_EmptySequence(self, expr):
-        return 'EmptySequence'
-
     def _print_list(self, expr):
         return "[%s]" % self.reprify(expr, ", ")
-
-    def _print_dict(self, expr):
-        sep = ", "
-        dict_kvs = ["%s: %s" % (self.doprint(key), self.doprint(value)) for key, value in expr.items()]
-        return "{%s}" % sep.join(dict_kvs)
-
-    def _print_set(self, expr):
-        if not expr:
-            return "set()"
-        return "{%s}" % self.reprify(expr, ", ")
 
     def _print_MatrixBase(self, expr):
         # special case for some empty matrices
@@ -166,6 +111,16 @@ class ReprPrinter(Printer):
                 l[-1].append(expr[i, j])
         return '%s(%s)' % (expr.__class__.__name__, self._print(l))
 
+    _print_SparseMatrix = \
+        _print_MutableSparseMatrix = \
+        _print_ImmutableSparseMatrix = \
+        _print_Matrix = \
+        _print_DenseMatrix = \
+        _print_MutableDenseMatrix = \
+        _print_ImmutableMatrix = \
+        _print_ImmutableDenseMatrix = \
+        _print_MatrixBase
+
     def _print_BooleanTrue(self, expr):
         return "true"
 
@@ -176,11 +131,11 @@ class ReprPrinter(Printer):
         return "nan"
 
     def _print_Mul(self, expr, order=None):
-        if self.order not in ('old', 'none'):
-            args = expr.as_ordered_factors()
+        terms = expr.args
+        if self.order != 'old':
+            args = expr._new_rawargs(*terms).as_ordered_factors()
         else:
-            # use make_args in case expr was something like -x -> x
-            args = Mul.make_args(expr)
+            args = terms
 
         nargs = len(args)
         args = map(self._print, args)
@@ -206,9 +161,6 @@ class ReprPrinter(Printer):
         return "Sum2(%s, (%s, %s, %s))" % (self._print(expr.f), self._print(expr.i),
                                            self._print(expr.a), self._print(expr.b))
 
-    def _print_Str(self, s):
-        return "%s(%s)" % (s.__class__.__name__, self._print(s.name))
-
     def _print_Symbol(self, expr):
         d = expr._assumptions.generator
         # print the dummy_index like it was an assumption
@@ -222,31 +174,11 @@ class ReprPrinter(Printer):
             return "%s(%s, %s)" % (expr.__class__.__name__,
                                    self._print(expr.name), ', '.join(attr))
 
-    def _print_CoordinateSymbol(self, expr):
-        d = expr._assumptions.generator
-
-        if d == {}:
-            return "%s(%s, %s)" % (
-                expr.__class__.__name__,
-                self._print(expr.coordinate_system),
-                self._print(expr.index)
-            )
-        else:
-            attr = ['%s=%s' % (k, v) for k, v in d.items()]
-            return "%s(%s, %s, %s)" % (
-                expr.__class__.__name__,
-                self._print(expr.coordinate_system),
-                self._print(expr.index),
-                ', '.join(attr)
-            )
-
     def _print_Predicate(self, expr):
-        return "Q.%s" % expr.name
+        return "%s(%s)" % (expr.__class__.__name__, self._print(expr.name))
 
     def _print_AppliedPredicate(self, expr):
-        # will be changed to just expr.args when args overriding is removed
-        args = expr._args
-        return "%s(%s)" % (expr.__class__.__name__, self.reprify(args, ", "))
+        return "%s(%s, %s)" % (expr.__class__.__name__, expr.func, expr.arg)
 
     def _print_str(self, expr):
         return repr(expr)
@@ -322,7 +254,7 @@ class ReprPrinter(Printer):
         ext = self._print(f.ext)
         return "ExtElem(%s, %s)" % (rep, ext)
 
-@print_function(ReprPrinter)
+
 def srepr(expr, **settings):
     """return expr in repr form"""
     return ReprPrinter(settings).doprint(expr)

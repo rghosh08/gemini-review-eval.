@@ -1,15 +1,11 @@
-from sympy.core.logic import FuzzyBool
+from __future__ import print_function, division
 
-from sympy.core import S, sympify, cacheit, pi, I, Rational
+from sympy.core import S, sympify, cacheit
 from sympy.core.add import Add
 from sympy.core.function import Function, ArgumentIndexError, _coeff_isneg
 from sympy.functions.combinatorial.factorials import factorial, RisingFactorial
-from sympy.functions.elementary.exponential import exp, log, match_real_imag
+from sympy.functions.elementary.exponential import exp, log
 from sympy.functions.elementary.miscellaneous import sqrt
-from sympy.functions.elementary.integers import floor
-
-from sympy.core.logic import fuzzy_or, fuzzy_and
-
 
 
 def _rewrite_hyperbolics_as_exp(expr):
@@ -71,17 +67,9 @@ def _peeloff_ipi(arg):
 
 class sinh(HyperbolicFunction):
     r"""
-    sinh(x) is the hyperbolic sine of x.
+    The hyperbolic sine function, `\frac{e^x - e^{-x}}{2}`.
 
-    The hyperbolic sine function is $\frac{e^x - e^{-x}}{2}$.
-
-    Examples
-    ========
-
-    >>> from sympy import sinh
-    >>> from sympy.abc import x
-    >>> sinh(x)
-    sinh(x)
+    * sinh(x) -> Returns the hyperbolic sine of x
 
     See Also
     ========
@@ -117,7 +105,7 @@ class sinh(HyperbolicFunction):
                 return S.Infinity
             elif arg is S.NegativeInfinity:
                 return S.NegativeInfinity
-            elif arg.is_zero:
+            elif arg is S.Zero:
                 return S.Zero
             elif arg.is_negative:
                 return -cls(-arg)
@@ -137,9 +125,6 @@ class sinh(HyperbolicFunction):
                 x, m = _peeloff_ipi(arg)
                 if m:
                     return sinh(m)*cosh(x) + cosh(m)*sinh(x)
-
-            if arg.is_zero:
-                return S.Zero
 
             if arg.func == asinh:
                 return arg.args[0]
@@ -181,7 +166,7 @@ class sinh(HyperbolicFunction):
         Returns this function as a complex coordinate.
         """
         from sympy import cos, sin
-        if self.args[0].is_extended_real:
+        if self.args[0].is_real:
             if deep:
                 hints['complex'] = False
                 return (self.expand(deep, **hints), S.Zero)
@@ -214,7 +199,7 @@ class sinh(HyperbolicFunction):
             return (sinh(x)*cosh(y) + sinh(y)*cosh(x)).expand(trig=True)
         return sinh(arg)
 
-    def _eval_rewrite_as_tractable(self, arg, limitvar=None, **kwargs):
+    def _eval_rewrite_as_tractable(self, arg, **kwargs):
         return (exp(arg) - exp(-arg)) / 2
 
     def _eval_rewrite_as_exp(self, arg, **kwargs):
@@ -231,7 +216,7 @@ class sinh(HyperbolicFunction):
         coth_half = coth(S.Half*arg)
         return 2*coth_half/(coth_half**2 - 1)
 
-    def _eval_as_leading_term(self, x, cdir=0):
+    def _eval_as_leading_term(self, x):
         from sympy import Order
         arg = self.args[0].as_leading_term(x)
 
@@ -241,50 +226,28 @@ class sinh(HyperbolicFunction):
             return self.func(arg)
 
     def _eval_is_real(self):
-        arg = self.args[0]
-        if arg.is_real:
-            return True
-
-        # if `im` is of the form n*pi
-        # else, check if it is a number
-        re, im = arg.as_real_imag()
-        return (im%pi).is_zero
-
-    def _eval_is_extended_real(self):
-        if self.args[0].is_extended_real:
+        if self.args[0].is_real:
             return True
 
     def _eval_is_positive(self):
-        if self.args[0].is_extended_real:
+        if self.args[0].is_real:
             return self.args[0].is_positive
 
     def _eval_is_negative(self):
-        if self.args[0].is_extended_real:
+        if self.args[0].is_real:
             return self.args[0].is_negative
 
     def _eval_is_finite(self):
         arg = self.args[0]
-        return arg.is_finite
-
-    def _eval_is_zero(self):
-        arg = self.args[0]
-        if arg.is_zero:
+        if arg.is_imaginary:
             return True
 
 
 class cosh(HyperbolicFunction):
     r"""
-    cosh(x) is the hyperbolic cosine of x.
+    The hyperbolic cosine function, `\frac{e^x + e^{-x}}{2}`.
 
-    The hyperbolic cosine function is $\frac{e^x + e^{-x}}{2}$.
-
-    Examples
-    ========
-
-    >>> from sympy import cosh
-    >>> from sympy.abc import x
-    >>> cosh(x)
-    cosh(x)
+    * cosh(x) -> Returns the hyperbolic cosine of x
 
     See Also
     ========
@@ -310,7 +273,7 @@ class cosh(HyperbolicFunction):
                 return S.Infinity
             elif arg is S.NegativeInfinity:
                 return S.Infinity
-            elif arg.is_zero:
+            elif arg is S.Zero:
                 return S.One
             elif arg.is_negative:
                 return cls(-arg)
@@ -330,9 +293,6 @@ class cosh(HyperbolicFunction):
                 x, m = _peeloff_ipi(arg)
                 if m:
                     return cosh(m)*cosh(x) + sinh(m)*sinh(x)
-
-            if arg.is_zero:
-                return S.One
 
             if arg.func == asinh:
                 return sqrt(1 + arg.args[0]**2)
@@ -366,7 +326,7 @@ class cosh(HyperbolicFunction):
 
     def as_real_imag(self, deep=True, **hints):
         from sympy import cos, sin
-        if self.args[0].is_extended_real:
+        if self.args[0].is_real:
             if deep:
                 hints['complex'] = False
                 return (self.expand(deep, **hints), S.Zero)
@@ -400,7 +360,7 @@ class cosh(HyperbolicFunction):
             return (cosh(x)*cosh(y) + sinh(x)*sinh(y)).expand(trig=True)
         return cosh(arg)
 
-    def _eval_rewrite_as_tractable(self, arg, limitvar=None, **kwargs):
+    def _eval_rewrite_as_tractable(self, arg, **kwargs):
         return (exp(arg) + exp(-arg)) / 2
 
     def _eval_rewrite_as_exp(self, arg, **kwargs):
@@ -417,7 +377,7 @@ class cosh(HyperbolicFunction):
         coth_half = coth(S.Half*arg)**2
         return (coth_half + 1)/(coth_half - 1)
 
-    def _eval_as_leading_term(self, x, cdir=0):
+    def _eval_as_leading_term(self, x):
         from sympy import Order
         arg = self.args[0].as_leading_term(x)
 
@@ -426,95 +386,21 @@ class cosh(HyperbolicFunction):
         else:
             return self.func(arg)
 
-    def _eval_is_real(self):
-        arg = self.args[0]
-
-        # `cosh(x)` is real for real OR purely imaginary `x`
-        if arg.is_real or arg.is_imaginary:
-            return True
-
-        # cosh(a+ib) = cos(b)*cosh(a) + i*sin(b)*sinh(a)
-        # the imaginary part can be an expression like n*pi
-        # if not, check if the imaginary part is a number
-        re, im = arg.as_real_imag()
-        return (im%pi).is_zero
-
     def _eval_is_positive(self):
-        # cosh(x+I*y) = cos(y)*cosh(x) + I*sin(y)*sinh(x)
-        # cosh(z) is positive iff it is real and the real part is positive.
-        # So we need sin(y)*sinh(x) = 0 which gives x=0 or y=n*pi
-        # Case 1 (y=n*pi): cosh(z) = (-1)**n * cosh(x) -> positive for n even
-        # Case 2 (x=0): cosh(z) = cos(y) -> positive when cos(y) is positive
-        z = self.args[0]
-
-        x, y = z.as_real_imag()
-        ymod = y % (2*pi)
-
-        yzero = ymod.is_zero
-        # shortcut if ymod is zero
-        if yzero:
+        if self.args[0].is_real:
             return True
-
-        xzero = x.is_zero
-        # shortcut x is not zero
-        if xzero is False:
-            return yzero
-
-        return fuzzy_or([
-                # Case 1:
-                yzero,
-                # Case 2:
-                fuzzy_and([
-                    xzero,
-                    fuzzy_or([ymod < pi/2, ymod > 3*pi/2])
-                ])
-            ])
-
-
-    def _eval_is_nonnegative(self):
-        z = self.args[0]
-
-        x, y = z.as_real_imag()
-        ymod = y % (2*pi)
-
-        yzero = ymod.is_zero
-        # shortcut if ymod is zero
-        if yzero:
-            return True
-
-        xzero = x.is_zero
-        # shortcut x is not zero
-        if xzero is False:
-            return yzero
-
-        return fuzzy_or([
-                # Case 1:
-                yzero,
-                # Case 2:
-                fuzzy_and([
-                    xzero,
-                    fuzzy_or([ymod <= pi/2, ymod >= 3*pi/2])
-                ])
-            ])
 
     def _eval_is_finite(self):
         arg = self.args[0]
-        return arg.is_finite
+        if arg.is_imaginary:
+            return True
 
 
 class tanh(HyperbolicFunction):
     r"""
-    tanh(x) is the hyperbolic tangent of x.
+    The hyperbolic tangent function, `\frac{\sinh(x)}{\cosh(x)}`.
 
-    The hyperbolic tangent function is $\frac{\sinh(x)}{\cosh(x)}$.
-
-    Examples
-    ========
-
-    >>> from sympy import tanh
-    >>> from sympy.abc import x
-    >>> tanh(x)
-    tanh(x)
+    * tanh(x) -> Returns the hyperbolic tangent of x
 
     See Also
     ========
@@ -546,7 +432,7 @@ class tanh(HyperbolicFunction):
                 return S.One
             elif arg is S.NegativeInfinity:
                 return S.NegativeOne
-            elif arg.is_zero:
+            elif arg is S.Zero:
                 return S.Zero
             elif arg.is_negative:
                 return -cls(-arg)
@@ -572,9 +458,6 @@ class tanh(HyperbolicFunction):
                         return coth(x)
                     else: # tanhm == 0
                         return tanh(x)
-
-            if arg.is_zero:
-                return S.Zero
 
             if arg.func == asinh:
                 x = arg.args[0]
@@ -611,7 +494,7 @@ class tanh(HyperbolicFunction):
 
     def as_real_imag(self, deep=True, **hints):
         from sympy import cos, sin
-        if self.args[0].is_extended_real:
+        if self.args[0].is_real:
             if deep:
                 hints['complex'] = False
                 return (self.expand(deep, **hints), S.Zero)
@@ -624,7 +507,7 @@ class tanh(HyperbolicFunction):
         denom = sinh(re)**2 + cos(im)**2
         return (sinh(re)*cosh(re)/denom, sin(im)*cos(im)/denom)
 
-    def _eval_rewrite_as_tractable(self, arg, limitvar=None, **kwargs):
+    def _eval_rewrite_as_tractable(self, arg, **kwargs):
         neg_exp, pos_exp = exp(-arg), exp(arg)
         return (pos_exp - neg_exp)/(pos_exp + neg_exp)
 
@@ -641,7 +524,7 @@ class tanh(HyperbolicFunction):
     def _eval_rewrite_as_coth(self, arg, **kwargs):
         return 1/coth(arg)
 
-    def _eval_as_leading_term(self, x, cdir=0):
+    def _eval_as_leading_term(self, x):
         from sympy import Order
         arg = self.args[0].as_leading_term(x)
 
@@ -651,69 +534,28 @@ class tanh(HyperbolicFunction):
             return self.func(arg)
 
     def _eval_is_real(self):
-        arg = self.args[0]
-        if arg.is_real:
-            return True
-
-        re, im = arg.as_real_imag()
-
-        # if denom = 0, tanh(arg) = zoo
-        if re == 0 and im % pi == pi/2:
-            return None
-
-        # check if im is of the form n*pi/2 to make sin(2*im) = 0
-        # if not, im could be a number, return False in that case
-        return (im % (pi/2)).is_zero
-
-    def _eval_is_extended_real(self):
-        if self.args[0].is_extended_real:
+        if self.args[0].is_real:
             return True
 
     def _eval_is_positive(self):
-        if self.args[0].is_extended_real:
+        if self.args[0].is_real:
             return self.args[0].is_positive
 
     def _eval_is_negative(self):
-        if self.args[0].is_extended_real:
+        if self.args[0].is_real:
             return self.args[0].is_negative
 
     def _eval_is_finite(self):
-        from sympy import sinh, cos
         arg = self.args[0]
-
-        re, im = arg.as_real_imag()
-        denom = cos(im)**2 + sinh(re)**2
-        if denom == 0:
-            return False
-        elif denom.is_number:
-            return True
-        if arg.is_extended_real:
-            return True
-
-    def _eval_is_zero(self):
-        arg = self.args[0]
-        if arg.is_zero:
+        if arg.is_real:
             return True
 
 
 class coth(HyperbolicFunction):
     r"""
-    coth(x) is the hyperbolic cotangent of x.
+    The hyperbolic cotangent function, `\frac{\cosh(x)}{\sinh(x)}`.
 
-    The hyperbolic cotangent function is $\frac{\cosh(x)}{\sinh(x)}$.
-
-    Examples
-    ========
-
-    >>> from sympy import coth
-    >>> from sympy.abc import x
-    >>> coth(x)
-    coth(x)
-
-    See Also
-    ========
-
-    sinh, cosh, acoth
+    * coth(x) -> Returns the hyperbolic cotangent of x
     """
 
     def fdiff(self, argindex=1):
@@ -740,7 +582,7 @@ class coth(HyperbolicFunction):
                 return S.One
             elif arg is S.NegativeInfinity:
                 return S.NegativeOne
-            elif arg.is_zero:
+            elif arg is S.Zero:
                 return S.ComplexInfinity
             elif arg.is_negative:
                 return -cls(-arg)
@@ -766,9 +608,6 @@ class coth(HyperbolicFunction):
                         return coth(x)
                     else: # cothm == 0
                         return tanh(x)
-
-            if arg.is_zero:
-                return S.ComplexInfinity
 
             if arg.func == asinh:
                 x = arg.args[0]
@@ -805,7 +644,7 @@ class coth(HyperbolicFunction):
 
     def as_real_imag(self, deep=True, **hints):
         from sympy import cos, sin
-        if self.args[0].is_extended_real:
+        if self.args[0].is_real:
             if deep:
                 hints['complex'] = False
                 return (self.expand(deep, **hints), S.Zero)
@@ -818,7 +657,7 @@ class coth(HyperbolicFunction):
         denom = sinh(re)**2 + sin(im)**2
         return (sinh(re)*cosh(re)/denom, -sin(im)*cos(im)/denom)
 
-    def _eval_rewrite_as_tractable(self, arg, limitvar=None, **kwargs):
+    def _eval_rewrite_as_tractable(self, arg, **kwargs):
         neg_exp, pos_exp = exp(-arg), exp(arg)
         return (pos_exp + neg_exp)/(pos_exp - neg_exp)
 
@@ -836,14 +675,14 @@ class coth(HyperbolicFunction):
         return 1/tanh(arg)
 
     def _eval_is_positive(self):
-        if self.args[0].is_extended_real:
+        if self.args[0].is_real:
             return self.args[0].is_positive
 
     def _eval_is_negative(self):
-        if self.args[0].is_extended_real:
+        if self.args[0].is_real:
             return self.args[0].is_negative
 
-    def _eval_as_leading_term(self, x, cdir=0):
+    def _eval_as_leading_term(self, x):
         from sympy import Order
         arg = self.args[0].as_leading_term(x)
 
@@ -858,8 +697,8 @@ class ReciprocalHyperbolicFunction(HyperbolicFunction):
 
     #To be defined in class
     _reciprocal_of = None
-    _is_even = None  # type: FuzzyBool
-    _is_odd = None  # type: FuzzyBool
+    _is_even = None
+    _is_odd = None
 
     @classmethod
     def eval(cls, arg):
@@ -895,7 +734,7 @@ class ReciprocalHyperbolicFunction(HyperbolicFunction):
     def _eval_rewrite_as_exp(self, arg, **kwargs):
         return self._rewrite_reciprocal("_eval_rewrite_as_exp", arg)
 
-    def _eval_rewrite_as_tractable(self, arg, limitvar=None, **kwargs):
+    def _eval_rewrite_as_tractable(self, arg, **kwargs):
         return self._rewrite_reciprocal("_eval_rewrite_as_tractable", arg)
 
     def _eval_rewrite_as_tanh(self, arg, **kwargs):
@@ -914,11 +753,11 @@ class ReciprocalHyperbolicFunction(HyperbolicFunction):
         re_part, im_part = self.as_real_imag(deep=True, **hints)
         return re_part + S.ImaginaryUnit*im_part
 
-    def _eval_as_leading_term(self, x, cdir=0):
+    def _eval_as_leading_term(self, x):
         return (1/self._reciprocal_of(self.args[0]))._eval_as_leading_term(x)
 
-    def _eval_is_extended_real(self):
-        return self._reciprocal_of(self.args[0]).is_extended_real
+    def _eval_is_real(self):
+        return self._reciprocal_of(self.args[0]).is_real
 
     def _eval_is_finite(self):
         return (1/self._reciprocal_of(self.args[0])).is_finite
@@ -926,17 +765,9 @@ class ReciprocalHyperbolicFunction(HyperbolicFunction):
 
 class csch(ReciprocalHyperbolicFunction):
     r"""
-    csch(x) is the hyperbolic cosecant of x.
+    The hyperbolic cosecant function, `\frac{2}{e^x - e^{-x}}`
 
-    The hyperbolic cosecant function is $\frac{2}{e^x - e^{-x}}$
-
-    Examples
-    ========
-
-    >>> from sympy import csch
-    >>> from sympy.abc import x
-    >>> csch(x)
-    csch(x)
+    * csch(x) -> Returns the hyperbolic cosecant of x
 
     See Also
     ========
@@ -979,11 +810,11 @@ class csch(ReciprocalHyperbolicFunction):
         return S.ImaginaryUnit / cosh(arg + S.ImaginaryUnit * S.Pi / 2)
 
     def _eval_is_positive(self):
-        if self.args[0].is_extended_real:
+        if self.args[0].is_real:
             return self.args[0].is_positive
 
     def _eval_is_negative(self):
-        if self.args[0].is_extended_real:
+        if self.args[0].is_real:
             return self.args[0].is_negative
 
     def _sage_(self):
@@ -993,17 +824,9 @@ class csch(ReciprocalHyperbolicFunction):
 
 class sech(ReciprocalHyperbolicFunction):
     r"""
-    sech(x) is the hyperbolic secant of x.
+    The hyperbolic secant function, `\frac{2}{e^x + e^{-x}}`
 
-    The hyperbolic secant function is $\frac{2}{e^x + e^{-x}}$
-
-    Examples
-    ========
-
-    >>> from sympy import sech
-    >>> from sympy.abc import x
-    >>> sech(x)
-    sech(x)
+    * sech(x) -> Returns the hyperbolic secant of x
 
     See Also
     ========
@@ -1034,7 +857,7 @@ class sech(ReciprocalHyperbolicFunction):
         return S.ImaginaryUnit / sinh(arg + S.ImaginaryUnit * S.Pi /2)
 
     def _eval_is_positive(self):
-        if self.args[0].is_extended_real:
+        if self.args[0].is_real:
             return True
 
     def _sage_(self):
@@ -1055,19 +878,9 @@ class InverseHyperbolicFunction(Function):
 
 class asinh(InverseHyperbolicFunction):
     """
-    asinh(x) is the inverse hyperbolic sine of x.
-
     The inverse hyperbolic sine function.
 
-    Examples
-    ========
-
-    >>> from sympy import asinh
-    >>> from sympy.abc import x
-    >>> asinh(x).diff(x)
-    1/sqrt(x**2 + 1)
-    >>> asinh(1)
-    log(1 + sqrt(2))
+    * asinh(x) -> Returns the inverse hyperbolic sine of x
 
     See Also
     ========
@@ -1093,7 +906,7 @@ class asinh(InverseHyperbolicFunction):
                 return S.Infinity
             elif arg is S.NegativeInfinity:
                 return S.NegativeInfinity
-            elif arg.is_zero:
+            elif arg is S.Zero:
                 return S.Zero
             elif arg is S.One:
                 return log(sqrt(2) + 1)
@@ -1105,9 +918,6 @@ class asinh(InverseHyperbolicFunction):
             if arg is S.ComplexInfinity:
                 return S.ComplexInfinity
 
-            if arg.is_zero:
-                return S.Zero
-
             i_coeff = arg.as_coefficient(S.ImaginaryUnit)
 
             if i_coeff is not None:
@@ -1115,20 +925,6 @@ class asinh(InverseHyperbolicFunction):
             else:
                 if _coeff_isneg(arg):
                     return -cls(-arg)
-
-        if isinstance(arg, sinh) and arg.args[0].is_number:
-            z = arg.args[0]
-            if z.is_real:
-                return z
-            r, i = match_real_imag(z)
-            if r is not None and i is not None:
-                f = floor((i + pi/2)/pi)
-                m = z - I*pi*f
-                even = f.is_even
-                if even is True:
-                    return m
-                elif even is False:
-                    return -m
 
     @staticmethod
     @cacheit
@@ -1146,7 +942,7 @@ class asinh(InverseHyperbolicFunction):
                 F = factorial(k)
                 return (-1)**k * R / F * x**n / n
 
-    def _eval_as_leading_term(self, x, cdir=0):
+    def _eval_as_leading_term(self, x):
         from sympy import Order
         arg = self.args[0].as_leading_term(x)
 
@@ -1164,27 +960,12 @@ class asinh(InverseHyperbolicFunction):
         """
         return sinh
 
-    def _eval_is_zero(self):
-        arg = self.args[0]
-        if arg.is_zero:
-            return True
-
 
 class acosh(InverseHyperbolicFunction):
     """
-    acosh(x) is the inverse hyperbolic cosine of x.
-
     The inverse hyperbolic cosine function.
 
-    Examples
-    ========
-
-    >>> from sympy import acosh
-    >>> from sympy.abc import x
-    >>> acosh(x).diff(x)
-    1/sqrt(x**2 - 1)
-    >>> acosh(1)
-    0
+    * acosh(x) -> Returns the inverse hyperbolic cosine of x
 
     See Also
     ========
@@ -1209,7 +990,7 @@ class acosh(InverseHyperbolicFunction):
                 return S.Infinity
             elif arg is S.NegativeInfinity:
                 return S.Infinity
-            elif arg.is_zero:
+            elif arg is S.Zero:
                 return S.Pi*S.ImaginaryUnit / 2
             elif arg is S.One:
                 return S.Zero
@@ -1221,27 +1002,27 @@ class acosh(InverseHyperbolicFunction):
                 S.ImaginaryUnit: log(S.ImaginaryUnit*(1 + sqrt(2))),
                 -S.ImaginaryUnit: log(-S.ImaginaryUnit*(1 + sqrt(2))),
                 S.Half: S.Pi/3,
-                Rational(-1, 2): S.Pi*Rational(2, 3),
+                -S.Half: 2*S.Pi/3,
                 sqrt(2)/2: S.Pi/4,
-                -sqrt(2)/2: S.Pi*Rational(3, 4),
+                -sqrt(2)/2: 3*S.Pi/4,
                 1/sqrt(2): S.Pi/4,
-                -1/sqrt(2): S.Pi*Rational(3, 4),
+                -1/sqrt(2): 3*S.Pi/4,
                 sqrt(3)/2: S.Pi/6,
-                -sqrt(3)/2: S.Pi*Rational(5, 6),
-                (sqrt(3) - 1)/sqrt(2**3): S.Pi*Rational(5, 12),
-                -(sqrt(3) - 1)/sqrt(2**3): S.Pi*Rational(7, 12),
+                -sqrt(3)/2: 5*S.Pi/6,
+                (sqrt(3) - 1)/sqrt(2**3): 5*S.Pi/12,
+                -(sqrt(3) - 1)/sqrt(2**3): 7*S.Pi/12,
                 sqrt(2 + sqrt(2))/2: S.Pi/8,
-                -sqrt(2 + sqrt(2))/2: S.Pi*Rational(7, 8),
-                sqrt(2 - sqrt(2))/2: S.Pi*Rational(3, 8),
-                -sqrt(2 - sqrt(2))/2: S.Pi*Rational(5, 8),
+                -sqrt(2 + sqrt(2))/2: 7*S.Pi/8,
+                sqrt(2 - sqrt(2))/2: 3*S.Pi/8,
+                -sqrt(2 - sqrt(2))/2: 5*S.Pi/8,
                 (1 + sqrt(3))/(2*sqrt(2)): S.Pi/12,
-                -(1 + sqrt(3))/(2*sqrt(2)): S.Pi*Rational(11, 12),
+                -(1 + sqrt(3))/(2*sqrt(2)): 11*S.Pi/12,
                 (sqrt(5) + 1)/4: S.Pi/5,
-                -(sqrt(5) + 1)/4: S.Pi*Rational(4, 5)
+                -(sqrt(5) + 1)/4: 4*S.Pi/5
             }
 
             if arg in cst_table:
-                if arg.is_extended_real:
+                if arg.is_real:
                     return cst_table[arg]*S.ImaginaryUnit
                 return cst_table[arg]
 
@@ -1251,31 +1032,6 @@ class acosh(InverseHyperbolicFunction):
             return S.Infinity + S.ImaginaryUnit*S.Pi/2
         if arg == -S.ImaginaryUnit*S.Infinity:
             return S.Infinity - S.ImaginaryUnit*S.Pi/2
-
-        if arg.is_zero:
-            return S.Pi*S.ImaginaryUnit*S.Half
-
-        if isinstance(arg, cosh) and arg.args[0].is_number:
-            z = arg.args[0]
-            if z.is_real:
-                from sympy.functions.elementary.complexes import Abs
-                return Abs(z)
-            r, i = match_real_imag(z)
-            if r is not None and i is not None:
-                f = floor(i/pi)
-                m = z - I*pi*f
-                even = f.is_even
-                if even is True:
-                    if r.is_nonnegative:
-                        return m
-                    elif r.is_negative:
-                        return -m
-                elif even is False:
-                    m -= I*pi
-                    if r.is_nonpositive:
-                        return -m
-                    elif r.is_positive:
-                        return m
 
     @staticmethod
     @cacheit
@@ -1295,7 +1051,7 @@ class acosh(InverseHyperbolicFunction):
                 F = factorial(k)
                 return -R / F * S.ImaginaryUnit * x**n / n
 
-    def _eval_as_leading_term(self, x, cdir=0):
+    def _eval_as_leading_term(self, x):
         from sympy import Order
         arg = self.args[0].as_leading_term(x)
 
@@ -1316,17 +1072,9 @@ class acosh(InverseHyperbolicFunction):
 
 class atanh(InverseHyperbolicFunction):
     """
-    atanh(x) is the inverse hyperbolic tangent of x.
-
     The inverse hyperbolic tangent function.
 
-    Examples
-    ========
-
-    >>> from sympy import atanh
-    >>> from sympy.abc import x
-    >>> atanh(x).diff(x)
-    1/(1 - x**2)
+    * atanh(x) -> Returns the inverse hyperbolic tangent of x
 
     See Also
     ========
@@ -1348,7 +1096,7 @@ class atanh(InverseHyperbolicFunction):
         if arg.is_Number:
             if arg is S.NaN:
                 return S.NaN
-            elif arg.is_zero:
+            elif arg is S.Zero:
                 return S.Zero
             elif arg is S.One:
                 return S.Infinity
@@ -1373,23 +1121,6 @@ class atanh(InverseHyperbolicFunction):
                 if _coeff_isneg(arg):
                     return -cls(-arg)
 
-        if arg.is_zero:
-            return S.Zero
-
-        if isinstance(arg, tanh) and arg.args[0].is_number:
-            z = arg.args[0]
-            if z.is_real:
-                return z
-            r, i = match_real_imag(z)
-            if r is not None and i is not None:
-                f = floor(2*i/pi)
-                even = f.is_even
-                m = z - I*f*pi/2
-                if even is True:
-                    return m
-                elif even is False:
-                    return m - I*pi/2
-
     @staticmethod
     @cacheit
     def taylor_term(n, x, *previous_terms):
@@ -1399,7 +1130,7 @@ class atanh(InverseHyperbolicFunction):
             x = sympify(x)
             return x**n / n
 
-    def _eval_as_leading_term(self, x, cdir=0):
+    def _eval_as_leading_term(self, x):
         from sympy import Order
         arg = self.args[0].as_leading_term(x)
 
@@ -1411,12 +1142,6 @@ class atanh(InverseHyperbolicFunction):
     def _eval_rewrite_as_log(self, x, **kwargs):
         return (log(1 + x) - log(1 - x)) / 2
 
-    def _eval_is_zero(self):
-        arg = self.args[0]
-        if arg.is_zero:
-            return True
-
-
     def inverse(self, argindex=1):
         """
         Returns the inverse of this function.
@@ -1426,22 +1151,9 @@ class atanh(InverseHyperbolicFunction):
 
 class acoth(InverseHyperbolicFunction):
     """
-    acoth(x) is the inverse hyperbolic cotangent of x.
-
     The inverse hyperbolic cotangent function.
 
-    Examples
-    ========
-
-    >>> from sympy import acoth
-    >>> from sympy.abc import x
-    >>> acoth(x).diff(x)
-    1/(1 - x**2)
-
-    See Also
-    ========
-
-    asinh, acosh, coth
+    * acoth(x) -> Returns the inverse hyperbolic cotangent of x
     """
 
     def fdiff(self, argindex=1):
@@ -1462,7 +1174,7 @@ class acoth(InverseHyperbolicFunction):
                 return S.Zero
             elif arg is S.NegativeInfinity:
                 return S.Zero
-            elif arg.is_zero:
+            elif arg is S.Zero:
                 return S.Pi*S.ImaginaryUnit / 2
             elif arg is S.One:
                 return S.Infinity
@@ -1482,9 +1194,6 @@ class acoth(InverseHyperbolicFunction):
                 if _coeff_isneg(arg):
                     return -cls(-arg)
 
-        if arg.is_zero:
-            return S.Pi*S.ImaginaryUnit*S.Half
-
     @staticmethod
     @cacheit
     def taylor_term(n, x, *previous_terms):
@@ -1496,7 +1205,7 @@ class acoth(InverseHyperbolicFunction):
             x = sympify(x)
             return x**n / n
 
-    def _eval_as_leading_term(self, x, cdir=0):
+    def _eval_as_leading_term(self, x):
         from sympy import Order
         arg = self.args[0].as_leading_term(x)
 
@@ -1517,9 +1226,9 @@ class acoth(InverseHyperbolicFunction):
 
 class asech(InverseHyperbolicFunction):
     """
-    asech(x) is the inverse hyperbolic secant of x.
-
     The inverse hyperbolic secant function.
+
+    * asech(x) -> Returns the inverse hyperbolic secant of x
 
     Examples
     ========
@@ -1571,7 +1280,7 @@ class asech(InverseHyperbolicFunction):
                 return S.Pi*S.ImaginaryUnit / 2
             elif arg is S.NegativeInfinity:
                 return S.Pi*S.ImaginaryUnit / 2
-            elif arg.is_zero:
+            elif arg is S.Zero:
                 return S.Infinity
             elif arg is S.One:
                 return S.Zero
@@ -1607,16 +1316,13 @@ class asech(InverseHyperbolicFunction):
             }
 
             if arg in cst_table:
-                if arg.is_extended_real:
+                if arg.is_real:
                     return cst_table[arg]*S.ImaginaryUnit
                 return cst_table[arg]
 
         if arg is S.ComplexInfinity:
             from sympy.calculus.util import AccumBounds
             return S.ImaginaryUnit*AccumBounds(-S.Pi/2, S.Pi/2)
-
-        if arg.is_zero:
-            return S.Infinity
 
     @staticmethod
     @cacheit
@@ -1648,9 +1354,9 @@ class asech(InverseHyperbolicFunction):
 
 class acsch(InverseHyperbolicFunction):
     """
-    acsch(x) is the inverse hyperbolic cosecant of x.
-
     The inverse hyperbolic cosecant function.
+
+    * acsch(x) -> Returns the inverse hyperbolic cosecant of x
 
     Examples
     ========
@@ -1669,11 +1375,6 @@ class acsch(InverseHyperbolicFunction):
     I*pi/6
     >>> acsch(S.ImaginaryUnit*(sqrt(6) - sqrt(2)))
     -5*I*pi/12
-
-    See Also
-    ========
-
-    asinh
 
     References
     ==========
@@ -1702,7 +1403,7 @@ class acsch(InverseHyperbolicFunction):
                 return S.Zero
             elif arg is S.NegativeInfinity:
                 return S.Zero
-            elif arg.is_zero:
+            elif arg is S.Zero:
                 return S.ComplexInfinity
             elif arg is S.One:
                 return log(1 + sqrt(2))
@@ -1731,9 +1432,6 @@ class acsch(InverseHyperbolicFunction):
 
         if arg is S.ComplexInfinity:
             return S.Zero
-
-        if arg.is_zero:
-            return S.ComplexInfinity
 
         if _coeff_isneg(arg):
             return -cls(-arg)

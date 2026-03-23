@@ -13,6 +13,8 @@
 * transverse_magnification
 """
 
+from __future__ import division
+
 __all__ = ['refraction_angle',
            'deviation',
            'fresnel_coefficients',
@@ -28,7 +30,7 @@ __all__ = ['refraction_angle',
 from sympy import Symbol, sympify, sqrt, Matrix, acos, oo, Limit, atan2, asin,\
 cos, sin, tan, I, cancel, pi, Float
 from sympy.core.compatibility import is_sequence
-from sympy.geometry.line import Ray3D
+from sympy.geometry.line import Ray3D, Point3D
 from sympy.geometry.util import intersection
 from sympy.geometry.plane import Plane
 from .medium import Medium
@@ -48,18 +50,18 @@ def refractive_index_of_medium(medium):
 def refraction_angle(incident, medium1, medium2, normal=None, plane=None):
     """
     This function calculates transmitted vector after refraction at planar
-    surface. ``medium1`` and ``medium2`` can be ``Medium`` or any sympifiable object.
-    If ``incident`` is a number then treated as angle of incidence (in radians)
+    surface. `medium1` and `medium2` can be `Medium` or any sympifiable object.
+    If `incident` is a number then treated as angle of incidence (in radians)
     in which case refraction angle is returned.
 
-    If ``incident`` is an object of `Ray3D`, `normal` also has to be an instance
+    If `incident` is an object of `Ray3D`, `normal` also has to be an instance
     of `Ray3D` in order to get the output as a `Ray3D`. Please note that if
     plane of separation is not provided and normal is an instance of `Ray3D`,
-    ``normal`` will be assumed to be intersecting incident ray at the plane of
+    normal will be assumed to be intersecting incident ray at the plane of
     separation. This will not be the case when `normal` is a `Matrix` or
     any other sequence.
-    If ``incident`` is an instance of `Ray3D` and `plane` has not been provided
-    and ``normal`` is not `Ray3D`, output will be a `Matrix`.
+    If `incident` is an instance of `Ray3D` and `plane` has not been provided
+    and `normal` is not `Ray3D`, output will be a `Matrix`.
 
     Parameters
     ==========
@@ -74,9 +76,6 @@ def refraction_angle(incident, medium1, medium2, normal=None, plane=None):
         Normal vector
     plane : Plane
         Plane of separation of the two media.
-
-    Returns
-    =======
 
     Returns an angle of refraction or a refracted ray depending on inputs.
 
@@ -118,12 +117,12 @@ def refraction_angle(incident, medium1, medium2, normal=None, plane=None):
     # check if an incidence angle was supplied instead of a ray
     try:
         angle_of_incidence = float(incident)
-    except TypeError:
+    except TypeError as e:
         angle_of_incidence = None
 
     try:
         critical_angle_ = critical_angle(medium1, medium2)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError) as e:
         critical_angle_ = None
 
     if angle_of_incidence is not None:
@@ -234,9 +233,6 @@ def fresnel_coefficients(angle_of_incidence, medium1, medium2):
     medium2 : Medium or sympifiable
         Medium 2 or its refractive index
 
-    Returns
-    =======
-
     Returns a list with four real Fresnel coefficients:
     [reflection p (TM), reflection s (TE),
     transmission p (TM), transmission s (TE)]
@@ -258,7 +254,7 @@ def fresnel_coefficients(angle_of_incidence, medium1, medium2):
     References
     ==========
 
-    .. [1] https://en.wikipedia.org/wiki/Fresnel_equations
+    https://en.wikipedia.org/wiki/Fresnel_equations
     """
     if not 0 <= 2*angle_of_incidence < pi:
         raise ValueError('Angle of incidence not in range [0:pi/2)')
@@ -343,7 +339,7 @@ def deviation(incident, medium1, medium2, normal=None, plane=None):
                                  plane=plane)
     try:
         angle_of_incidence = Float(incident)
-    except TypeError:
+    except TypeError as e:
         angle_of_incidence = None
 
     if angle_of_incidence is not None:
@@ -425,9 +421,9 @@ def critical_angle(medium1, medium2):
     ==========
 
     medium 1 : Medium or sympifiable
-        Refractive index of Medium 1.
+        Refractive index of Medium 1
     medium 2 : Medium or sympifiable
-        Refractive index of Medium 1.
+        Refractive index of Medium 1
 
     Examples
     ========
@@ -525,34 +521,34 @@ def mirror_formula(focal_length=None, u=None, v=None):
     focal_length = sympify(focal_length)
     u = sympify(u)
     v = sympify(v)
-    if u is oo:
+    if u == oo:
         _u = Symbol('u')
-    if v is oo:
+    if v == oo:
         _v = Symbol('v')
-    if focal_length is oo:
+    if focal_length == oo:
         _f = Symbol('f')
     if focal_length is None:
-        if u is oo and v is oo:
+        if u == oo and v == oo:
             return Limit(Limit(_v*_u/(_v + _u), _u, oo), _v, oo).doit()
-        if u is oo:
+        if u == oo:
             return Limit(v*_u/(v + _u), _u, oo).doit()
-        if v is oo:
+        if v == oo:
             return Limit(_v*u/(_v + u), _v, oo).doit()
         return v*u/(v + u)
     if u is None:
-        if v is oo and focal_length is oo:
+        if v == oo and focal_length == oo:
             return Limit(Limit(_v*_f/(_v - _f), _v, oo), _f, oo).doit()
-        if v is oo:
+        if v == oo:
             return Limit(_v*focal_length/(_v - focal_length), _v, oo).doit()
-        if focal_length is oo:
+        if focal_length == oo:
             return Limit(v*_f/(v - _f), _f, oo).doit()
         return v*focal_length/(v - focal_length)
     if v is None:
-        if u is oo and focal_length is oo:
+        if u == oo and focal_length == oo:
             return Limit(Limit(_u*_f/(_u - _f), _u, oo), _f, oo).doit()
-        if u is oo:
+        if u == oo:
             return Limit(_u*focal_length/(_u - focal_length), _u, oo).doit()
-        if focal_length is oo:
+        if focal_length == oo:
             return Limit(u*_f/(u - _f), _f, oo).doit()
         return u*focal_length/(u - focal_length)
 
@@ -594,34 +590,34 @@ def lens_formula(focal_length=None, u=None, v=None):
     focal_length = sympify(focal_length)
     u = sympify(u)
     v = sympify(v)
-    if u is oo:
+    if u == oo:
         _u = Symbol('u')
-    if v is oo:
+    if v == oo:
         _v = Symbol('v')
-    if focal_length is oo:
+    if focal_length == oo:
         _f = Symbol('f')
     if focal_length is None:
-        if u is oo and v is oo:
+        if u == oo and v == oo:
             return Limit(Limit(_v*_u/(_u - _v), _u, oo), _v, oo).doit()
-        if u is oo:
+        if u == oo:
             return Limit(v*_u/(_u - v), _u, oo).doit()
-        if v is oo:
+        if v == oo:
             return Limit(_v*u/(u - _v), _v, oo).doit()
         return v*u/(u - v)
     if u is None:
-        if v is oo and focal_length is oo:
+        if v == oo and focal_length == oo:
             return Limit(Limit(_v*_f/(_f - _v), _v, oo), _f, oo).doit()
-        if v is oo:
+        if v == oo:
             return Limit(_v*focal_length/(focal_length - _v), _v, oo).doit()
-        if focal_length is oo:
+        if focal_length == oo:
             return Limit(v*_f/(_f - v), _f, oo).doit()
         return v*focal_length/(focal_length - v)
     if v is None:
-        if u is oo and focal_length is oo:
+        if u == oo and focal_length == oo:
             return Limit(Limit(_u*_f/(_u + _f), _u, oo), _f, oo).doit()
-        if u is oo:
+        if u == oo:
             return Limit(_u*focal_length/(_u + focal_length), _u, oo).doit()
-        if focal_length is oo:
+        if focal_length == oo:
             return Limit(u*_f/(u + _f), _f, oo).doit()
         return u*focal_length/(u + focal_length)
 
@@ -630,20 +626,19 @@ def hyperfocal_distance(f, N, c):
 
     Parameters
     ==========
-
     f: sympifiable
-        Focal length of a given lens.
+    Focal length of a given lens
 
     N: sympifiable
-        F-number of a given lens.
+    F-number of a given lens
 
     c: sympifiable
-        Circle of Confusion (CoC) of a given image format.
+    Circle of Confusion (CoC) of a given image format
 
     Example
     =======
-
     >>> from sympy.physics.optics import hyperfocal_distance
+    >>> from sympy.abc import f, N, c
     >>> round(hyperfocal_distance(f = 0.5, N = 8, c = 0.0033), 2)
     9.47
     """
@@ -662,16 +657,14 @@ def transverse_magnification(si, so):
 
     Parameters
     ==========
-
     so: sympifiable
-        Lens-object distance.
+    Lens-object distance
 
     si: sympifiable
-        Lens-image distance.
+    Lens-image distance
 
     Example
     =======
-
     >>> from sympy.physics.optics import transverse_magnification
     >>> transverse_magnification(30, 15)
     -2

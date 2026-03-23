@@ -1,4 +1,4 @@
-class State:
+class State(object):
     '''
     A representation of a state managed by a ``StateMachine``.
 
@@ -28,7 +28,7 @@ class State:
         '''
         self.transitions[letter] = state
 
-class StateMachine:
+class StateMachine(object):
     '''
     Representation of a finite state machine the manages the states and the transitions of the automaton.
 

@@ -17,6 +17,8 @@ False
 
 """
 
+from __future__ import division, print_function
+
 import warnings
 
 from sympy.core import S, sympify, Expr
@@ -28,7 +30,7 @@ from sympy.functions.elementary.miscellaneous import sqrt
 from sympy.functions.elementary.complexes import im
 from sympy.matrices import Matrix
 from sympy.core.numbers import Float
-from sympy.core.parameters import global_parameters
+from sympy.core.evaluate import global_evaluate
 from sympy.core.add import Add
 from sympy.utilities.iterables import uniq
 from sympy.utilities.misc import filldedent, func_name, Undecidable
@@ -104,7 +106,7 @@ class Point(GeometryEntity):
     is_Point = True
 
     def __new__(cls, *args, **kwargs):
-        evaluate = kwargs.get('evaluate', global_parameters.evaluate)
+        evaluate = kwargs.get('evaluate', global_evaluate[0])
         on_morph = kwargs.get('on_morph', 'ignore')
 
         # unpack into coords
@@ -160,9 +162,9 @@ class Point(GeometryEntity):
         # Turn any Floats into rationals and simplify
         # any expressions before we instantiate
         if evaluate:
-            coords = coords.xreplace({
-                f: simplify(nsimplify(f, rational=True))
-                 for f in coords.atoms(Float)})
+            coords = coords.xreplace(dict(
+                [(f, simplify(nsimplify(f, rational=True)))
+                 for f in coords.atoms(Float)]))
 
         # return 2D or 3D instances
         if len(coords) == 2:
@@ -222,7 +224,7 @@ class Point(GeometryEntity):
     def __contains__(self, item):
         return item in self.args
 
-    def __truediv__(self, divisor):
+    def __div__(self, divisor):
         """Divide point's coordinates by a factor."""
         divisor = sympify(divisor)
         coords = [simplify(x/divisor) for x in self.args]
@@ -276,10 +278,6 @@ class Point(GeometryEntity):
         coords = [simplify(x*factor) for x in self.args]
         return Point(coords, evaluate=False)
 
-    def __rmul__(self, factor):
-        """Multiply a factor by point's coordinates."""
-        return self.__mul__(factor)
-
     def __neg__(self):
         """Negate the point."""
         coords = [-x for x in self.args]
@@ -326,9 +324,7 @@ class Point(GeometryEntity):
         points = [i - origin for i in points[1:]]
 
         m = Matrix([i.args for i in points])
-        # XXX fragile -- what is a better way?
-        return m.rank(iszerofunc = lambda x:
-            abs(x.n(2)) < 1e-12 if x.is_number else x.is_zero)
+        return m.rank()
 
     @property
     def ambient_dimension(self):
@@ -483,7 +479,7 @@ class Point(GeometryEntity):
         Parameters
         ==========
 
-        other : GeometryEntity or sequence of coordinates
+        other : Point
 
         Returns
         =======
@@ -720,9 +716,9 @@ class Point(GeometryEntity):
         """
         dim = self.ambient_dimension
         # if a coordinate is zero, we can put a 1 there and zeros elsewhere
-        if self[0].is_zero:
+        if self[0] == S.Zero:
             return Point([1] + (dim - 1)*[0])
-        if self[1].is_zero:
+        if self[1] == S.Zero:
             return Point([0,1] + (dim - 2)*[0])
         # if the first two coordinates aren't zero, we can create a non-zero
         # orthogonal vector by swapping them, negating one, and padding with zeros
@@ -854,6 +850,8 @@ class Point(GeometryEntity):
 
     n = evalf
 
+    __truediv__ = __div__
+
 class Point2D(Point):
     """A point in a 2-dimensional Euclidean space.
 
@@ -906,8 +904,8 @@ class Point2D(Point):
 
     _ambient_dimension = 2
 
-    def __new__(cls, *args, _nocheck=False, **kwargs):
-        if not _nocheck:
+    def __new__(cls, *args, **kwargs):
+        if not kwargs.pop('_nocheck', False):
             kwargs['dim'] = 2
             args = Point(*args, **kwargs)
         return GeometryEntity.__new__(cls, *args)
@@ -930,7 +928,7 @@ class Point2D(Point):
         See Also
         ========
 
-        translate, scale
+        rotate, scale
 
         Examples
         ========
@@ -991,14 +989,15 @@ class Point2D(Point):
 
         See Also
         ========
-        sympy.geometry.point.Point2D.rotate
-        sympy.geometry.point.Point2D.scale
-        sympy.geometry.point.Point2D.translate
+        geometry.entity.rotate
+        geometry.entity.scale
+        geometry.entity.translate
         """
         if not (matrix.is_Matrix and matrix.shape == (3, 3)):
             raise ValueError("matrix must be a 3x3 matrix")
 
         col, row = matrix.shape
+        valid_matrix = matrix.is_square and col == 3
         x, y = self.args
         return Point(*(Matrix(1, 3, [x, y, 1])*matrix).tolist()[0][:2])
 
@@ -1008,7 +1007,7 @@ class Point2D(Point):
         See Also
         ========
 
-        sympy.geometry.point.Point2D.rotate, scale
+        rotate, scale
 
         Examples
         ========
@@ -1024,21 +1023,6 @@ class Point2D(Point):
 
         """
         return Point(self.x + x, self.y + y)
-
-    @property
-    def coordinates(self):
-        """
-        Returns the two coordinates of the Point.
-
-        Examples
-        ========
-
-        >>> from sympy import Point2D
-        >>> p = Point2D(0, 1)
-        >>> p.coordinates
-        (0, 1)
-        """
-        return self.args
 
     @property
     def x(self):
@@ -1117,8 +1101,8 @@ class Point3D(Point):
 
     _ambient_dimension = 3
 
-    def __new__(cls, *args, _nocheck=False, **kwargs):
-        if not _nocheck:
+    def __new__(cls, *args, **kwargs):
+        if not kwargs.pop('_nocheck', False):
             kwargs['dim'] = 3
             args = Point(*args, **kwargs)
         return GeometryEntity.__new__(cls, *args)
@@ -1151,7 +1135,7 @@ class Point3D(Point):
         Examples
         ========
 
-        >>> from sympy import Point3D
+        >>> from sympy import Point3D, Matrix
         >>> from sympy.abc import x
         >>> p1, p2 = Point3D(0, 0, 0), Point3D(1, 1, 1)
         >>> p3, p4, p5 = Point3D(2, 2, 2), Point3D(x, x, x), Point3D(1, 2, 6)
@@ -1214,12 +1198,12 @@ class Point3D(Point):
         return [(point.x - self.x),(point.y - self.y),(point.z - self.z)]
 
     def intersection(self, other):
-        """The intersection between this point and another GeometryEntity.
+        """The intersection between this point and another point.
 
         Parameters
         ==========
 
-        other : GeometryEntity or sequence of coordinates
+        other : Point
 
         Returns
         =======
@@ -1284,13 +1268,15 @@ class Point3D(Point):
 
         See Also
         ========
-        sympy.geometry.point.Point3D.scale
-        sympy.geometry.point.Point3D.translate
+        geometry.entity.rotate
+        geometry.entity.scale
+        geometry.entity.translate
         """
         if not (matrix.is_Matrix and matrix.shape == (4, 4)):
             raise ValueError("matrix must be a 4x4 matrix")
 
         col, row = matrix.shape
+        valid_matrix = matrix.is_square and col == 4
         from sympy.matrices.expressions import Transpose
         x, y, z = self.args
         m = Transpose(matrix)
@@ -1302,7 +1288,7 @@ class Point3D(Point):
         See Also
         ========
 
-        scale
+        rotate, scale
 
         Examples
         ========
@@ -1318,21 +1304,6 @@ class Point3D(Point):
 
         """
         return Point3D(self.x + x, self.y + y, self.z + z)
-
-    @property
-    def coordinates(self):
-        """
-        Returns the three coordinates of the Point.
-
-        Examples
-        ========
-
-        >>> from sympy import Point3D
-        >>> p = Point3D(0, 1, 2)
-        >>> p.coordinates
-        (0, 1, 2)
-        """
-        return self.args
 
     @property
     def x(self):

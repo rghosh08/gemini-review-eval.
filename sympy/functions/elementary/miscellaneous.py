@@ -1,7 +1,8 @@
+from __future__ import print_function, division
+
 from sympy.core import Function, S, sympify
 from sympy.core.add import Add
 from sympy.core.containers import Tuple
-from sympy.core.compatibility import ordered
 from sympy.core.operations import LatticeOp, ShortCircuit
 from sympy.core.function import (Application, Lambda,
     ArgumentIndexError)
@@ -14,6 +15,7 @@ from sympy.core.relational import Eq, Relational
 from sympy.core.singleton import Singleton
 from sympy.core.symbol import Dummy
 from sympy.core.rules import Transform
+from sympy.core.compatibility import with_metaclass, range
 from sympy.core.logic import fuzzy_and, fuzzy_or, _torf
 from sympy.logic.boolalg import And, Or
 
@@ -29,7 +31,7 @@ def _minmax_as_Piecewise(op, *args):
     return Piecewise(*ec)
 
 
-class IdentityFunction(Lambda, metaclass=Singleton):
+class IdentityFunction(with_metaclass(Singleton, Lambda)):
     """
     The identity function
 
@@ -43,16 +45,13 @@ class IdentityFunction(Lambda, metaclass=Singleton):
 
     """
 
-    _symbol = Dummy('x')
-
-    @property
-    def signature(self):
-        return Tuple(self._symbol)
-
-    @property
-    def expr(self):
-        return self._symbol
-
+    def __new__(cls):
+        from sympy.sets.sets import FiniteSet
+        x = Dummy('x')
+        #construct "by hand" to avoid infinite loop
+        obj = Expr.__new__(cls, Tuple(x), x)
+        obj.nargs = FiniteSet(1)
+        return obj
 
 Id = S.IdentityFunction
 
@@ -62,20 +61,17 @@ Id = S.IdentityFunction
 
 
 def sqrt(arg, evaluate=None):
-    """Returns the principal square root.
+    """The square root function
 
-    Parameters
-    ==========
+    sqrt(x) -> Returns the principal square root of x.
 
-    evaluate : bool, optional
-        The parameter determines if the expression should be evaluated.
-        If ``None``, its value is taken from
-        ``global_parameters.evaluate``.
+    The parameter evaluate determines if the expression should be evaluated.
+    If None, its value is taken from global_evaluate
 
     Examples
     ========
 
-    >>> from sympy import sqrt, Symbol, S
+    >>> from sympy import sqrt, Symbol
     >>> x = Symbol('x')
 
     >>> sqrt(x)
@@ -120,22 +116,6 @@ def sqrt(arg, evaluate=None):
     >>> [rootof(x**2-3,i) for i in (0,1)]
     [-sqrt(3), sqrt(3)]
 
-    Although ``sqrt`` is printed, there is no ``sqrt`` function so looking for
-    ``sqrt`` in an expression will fail:
-
-    >>> from sympy.utilities.misc import func_name
-    >>> func_name(sqrt(x))
-    'Pow'
-    >>> sqrt(x).has(sqrt)
-    Traceback (most recent call last):
-      ...
-    sympy.core.sympify.SympifyError: SympifyError: <function sqrt at 0x10e8900d0>
-
-    To find ``sqrt`` look for ``Pow`` with an exponent of ``1/2``:
-
-    >>> (x + 1/sqrt(x)).find(lambda i: i.is_Pow and abs(i.exp) is S.Half)
-    {1/sqrt(x)}
-
     See Also
     ========
 
@@ -152,15 +132,11 @@ def sqrt(arg, evaluate=None):
 
 
 def cbrt(arg, evaluate=None):
-    """Returns the principal cube root.
+    """This function computes the principal cube root of `arg`, so
+    it's just a shortcut for `arg**Rational(1, 3)`.
 
-    Parameters
-    ==========
-
-    evaluate : bool, optional
-        The parameter determines if the expression should be evaluated.
-        If ``None``, its value is taken from
-        ``global_parameters.evaluate``.
+    The parameter evaluate determines if the expression should be evaluated.
+    If None, its value is taken from global_evaluate.
 
     Examples
     ========
@@ -209,19 +185,11 @@ def cbrt(arg, evaluate=None):
 
 
 def root(arg, n, k=0, evaluate=None):
-    r"""Returns the *k*-th *n*-th root of ``arg``.
+    """root(x, n, k) -> Returns the k-th n-th root of x, defaulting to the
+    principal root (k=0).
 
-    Parameters
-    ==========
-
-    k : int, optional
-        Should be an integer in $\{0, 1, ..., n-1\}$.
-        Defaults to the principal root if $0$.
-
-    evaluate : bool, optional
-        The parameter determines if the expression should be evaluated.
-        If ``None``, its value is taken from
-        ``global_parameters.evaluate``.
+    The parameter evaluate determines if the expression should be evaluated.
+    If None, its value is taken from global_evaluate.
 
     Examples
     ========
@@ -250,7 +218,7 @@ def root(arg, n, k=0, evaluate=None):
     The following examples show the roots of unity for n
     equal 2, 3 and 4:
 
-    >>> from sympy import rootof
+    >>> from sympy import rootof, I
 
     >>> [rootof(x**2 - 1, i) for i in range(2)]
     [-1, 1]
@@ -309,27 +277,19 @@ def root(arg, n, k=0, evaluate=None):
 
 
 def real_root(arg, n=None, evaluate=None):
-    """Return the real *n*'th-root of *arg* if possible.
+    """Return the real nth-root of arg if possible. If n is omitted then
+    all instances of (-n)**(1/odd) will be changed to -n**(1/odd); this
+    will only create a real root of a principal root -- the presence of
+    other factors may cause the result to not be real.
 
-    Parameters
-    ==========
-
-    n : int or None, optional
-        If *n* is ``None``, then all instances of
-        ``(-n)**(1/odd)`` will be changed to ``-n**(1/odd)``.
-        This will only create a real root of a principal root.
-        The presence of other factors may cause the result to not be
-        real.
-
-    evaluate : bool, optional
-        The parameter determines if the expression should be evaluated.
-        If ``None``, its value is taken from
-        ``global_parameters.evaluate``.
+    The parameter evaluate determines if the expression should be evaluated.
+    If None, its value is taken from global_evaluate.
 
     Examples
     ========
 
-    >>> from sympy import root, real_root
+    >>> from sympy import root, real_root, Rational
+    >>> from sympy.abc import x, n
 
     >>> real_root(-8, 3)
     -2
@@ -345,6 +305,7 @@ def real_root(arg, n=None, evaluate=None):
     -2*(-1)**(2/3)
     >>> real_root(_)
     -2*(-1)**(2/3)
+
 
     See Also
     ========
@@ -405,7 +366,7 @@ class MinMaxBase(Expr, LatticeOp):
 
         # base creation
         _args = frozenset(args)
-        obj = Expr.__new__(cls, *ordered(_args), **assumptions)
+        obj = Expr.__new__(cls, _args, **assumptions)
         obj._argset = _args
         return obj
 
@@ -555,7 +516,7 @@ class MinMaxBase(Expr, LatticeOp):
         for arg in arg_sequence:
 
             # pre-filter, checking comparability of arguments
-            if not isinstance(arg, Expr) or arg.is_extended_real is False or (
+            if not isinstance(arg, Expr) or arg.is_real is False or (
                     arg.is_number and
                     not arg.is_comparable):
                 raise ValueError("The argument '%s' is not comparable." % arg)
@@ -565,7 +526,8 @@ class MinMaxBase(Expr, LatticeOp):
             elif arg == cls.identity:
                 continue
             elif arg.func == cls:
-                yield from arg.args
+                for x in arg.args:
+                    yield x
             else:
                 yield arg
 
@@ -634,7 +596,7 @@ class MinMaxBase(Expr, LatticeOp):
         for a in self.args:
             i += 1
             da = a.diff(s)
-            if da.is_zero:
+            if da is S.Zero:
                 continue
             try:
                 df = self.fdiff(i)
@@ -649,11 +611,9 @@ class MinMaxBase(Expr, LatticeOp):
         d = abs(args[0] - self.func(*args[1:]))/2
         return (s + d if isinstance(self, Max) else s - d).rewrite(Abs)
 
-    def evalf(self, n=15, **options):
-        return self.func(*[a.evalf(n, **options) for a in self.args])
-
-    def n(self, *args, **kwargs):
-        return self.evalf(*args, **kwargs)
+    def evalf(self, prec=None, **options):
+        return self.func(*[a.evalf(prec, **options) for a in self.args])
+    n = evalf
 
     _eval_is_algebraic = lambda s: _torf(i.is_algebraic for i in s.args)
     _eval_is_antihermitian = lambda s: _torf(i.is_antihermitian for i in s.args)
@@ -678,7 +638,6 @@ class MinMaxBase(Expr, LatticeOp):
     _eval_is_prime = lambda s: _torf(i.is_prime for i in s.args)
     _eval_is_rational = lambda s: _torf(i.is_rational for i in s.args)
     _eval_is_real = lambda s: _torf(i.is_real for i in s.args)
-    _eval_is_extended_real = lambda s: _torf(i.is_extended_real for i in s.args)
     _eval_is_transcendental = lambda s: _torf(i.is_transcendental for i in s.args)
     _eval_is_zero = lambda s: _torf(i.is_zero for i in s.args)
 
@@ -711,12 +670,12 @@ class Max(MinMaxBase, Application):
     ========
 
     >>> from sympy import Max, Symbol, oo
-    >>> from sympy.abc import x, y, z
+    >>> from sympy.abc import x, y
     >>> p = Symbol('p', positive=True)
     >>> n = Symbol('n', negative=True)
 
-    >>> Max(x, -2)
-    Max(-2, x)
+    >>> Max(x, -2)                  #doctest: +SKIP
+    Max(x, -2)
     >>> Max(x, -2).subs(x, 3)
     3
     >>> Max(p, -2)
@@ -725,9 +684,9 @@ class Max(MinMaxBase, Application):
     Max(x, y)
     >>> Max(x, y) == Max(y, x)
     True
-    >>> Max(x, Max(y, z))
+    >>> Max(x, Max(y, z))           #doctest: +SKIP
     Max(x, y, z)
-    >>> Max(n, 8, p, 7, -oo)
+    >>> Max(n, 8, p, 7, -oo)        #doctest: +SKIP
     Max(8, p)
     >>> Max (1, x, oo)
     oo
@@ -814,16 +773,16 @@ class Min(MinMaxBase, Application):
     >>> p = Symbol('p', positive=True)
     >>> n = Symbol('n', negative=True)
 
-    >>> Min(x, -2)
-    Min(-2, x)
+    >>> Min(x, -2)                  #doctest: +SKIP
+    Min(x, -2)
     >>> Min(x, -2).subs(x, 3)
     -2
     >>> Min(p, -3)
     -3
-    >>> Min(x, y)
+    >>> Min(x, y)                   #doctest: +SKIP
     Min(x, y)
-    >>> Min(n, 8, p, -7, p, oo)
-    Min(-7, n)
+    >>> Min(n, 8, p, -7, p, oo)     #doctest: +SKIP
+    Min(n, -7)
 
     See Also
     ========

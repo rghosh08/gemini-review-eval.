@@ -1,7 +1,7 @@
 Converting other representations to holonomic
 =============================================
 
-.. currentmodule:: sympy.holonomic.holonomic
+.. module:: sympy.holonomic.holonomic
 
 Converting hypergeometric functions
 -----------------------------------

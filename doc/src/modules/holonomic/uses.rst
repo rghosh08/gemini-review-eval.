@@ -1,4 +1,4 @@
-.. currentmodule:: sympy.holonomic.holonomic
+.. module:: sympy.holonomic.holonomic
 
 Uses and Current limitations
 ============================

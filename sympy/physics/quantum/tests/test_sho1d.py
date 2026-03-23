@@ -1,6 +1,7 @@
 """Tests for sho1d.py"""
 
 from sympy import Integer, Symbol, sqrt, I, S
+from sympy.core.compatibility import range
 from sympy.physics.quantum import Dagger
 from sympy.physics.quantum.constants import hbar
 from sympy.physics.quantum import Commutator
@@ -11,7 +12,7 @@ from sympy.functions.special.tensor_functions import KroneckerDelta
 from sympy.physics.quantum.hilbert import ComplexSpace
 from sympy.physics.quantum.represent import represent
 from sympy.external import import_module
-from sympy.testing.pytest import skip
+from sympy.utilities.pytest import skip
 
 from sympy.physics.quantum.sho1d import (RaisingOp, LoweringOp,
                                         SHOKet, SHOBra,
@@ -32,7 +33,7 @@ m = Symbol('m')
 ndim = Integer(4)
 
 np = import_module('numpy')
-scipy = import_module('scipy', import_kwargs={'fromlist': ['sparse']})
+scipy = import_module('scipy', __import__kwargs={'fromlist': ['sparse']})
 
 ad_rep_sympy = represent(ad, basis=N, ndim=4, format='sympy')
 a_rep = represent(a, basis=N, ndim=4, format='sympy')
@@ -65,6 +66,8 @@ def test_RaisingOp():
         skip("numpy not installed.")
     if not scipy:
         skip("scipy not installed.")
+    else:
+        sparse = scipy.sparse
 
     ad_rep_scipy = represent(ad, basis=N, ndim=4, format='scipy.sparse', spmatrix='lil')
     for i in range(ndim - 1):

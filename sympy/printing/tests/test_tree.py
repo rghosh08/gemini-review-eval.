@@ -1,11 +1,10 @@
+# coding=utf-8
+
 from sympy.printing.tree import tree
-from sympy.testing.pytest import XFAIL
 
 
-# Remove this flag after making _assumptions cache deterministic.
-@XFAIL
 def test_print_tree_MatAdd():
-    from sympy.matrices.expressions import MatrixSymbol
+    from sympy.matrices.expressions import MatrixSymbol, MatAdd
     A = MatrixSymbol('A', 3, 3)
     B = MatrixSymbol('B', 3, 3)
 
@@ -16,12 +15,6 @@ def test_print_tree_MatAdd():
         'complex: False\n',
         'composite: False\n',
         'even: False\n',
-        'extended_negative: False\n',
-        'extended_nonnegative: False\n',
-        'extended_nonpositive: False\n',
-        'extended_nonzero: False\n',
-        'extended_positive: False\n',
-        'extended_real: False\n',
         'imaginary: False\n',
         'integer: False\n',
         'irrational: False\n',
@@ -43,12 +36,6 @@ def test_print_tree_MatAdd():
         '| complex: False\n',
         '| composite: False\n',
         '| even: False\n',
-        '| extended_negative: False\n',
-        '| extended_nonnegative: False\n',
-        '| extended_nonpositive: False\n',
-        '| extended_nonzero: False\n',
-        '| extended_positive: False\n',
-        '| extended_real: False\n',
         '| imaginary: False\n',
         '| integer: False\n',
         '| irrational: False\n',
@@ -70,18 +57,13 @@ def test_print_tree_MatAdd():
         '| | algebraic: True\n',
         '| | commutative: True\n',
         '| | complex: True\n',
-        '| | extended_negative: False\n',
-        '| | extended_nonnegative: True\n',
-        '| | extended_real: True\n',
         '| | finite: True\n',
         '| | hermitian: True\n',
         '| | imaginary: False\n',
         '| | infinite: False\n',
         '| | integer: True\n',
         '| | irrational: False\n',
-        '| | negative: False\n',
         '| | noninteger: False\n',
-        '| | nonnegative: True\n',
         '| | rational: True\n',
         '| | real: True\n',
         '| | transcendental: False\n',
@@ -89,18 +71,13 @@ def test_print_tree_MatAdd():
         '|   algebraic: True\n',
         '|   commutative: True\n',
         '|   complex: True\n',
-        '|   extended_negative: False\n',
-        '|   extended_nonnegative: True\n',
-        '|   extended_real: True\n',
         '|   finite: True\n',
         '|   hermitian: True\n',
         '|   imaginary: False\n',
         '|   infinite: False\n',
         '|   integer: True\n',
         '|   irrational: False\n',
-        '|   negative: False\n',
         '|   noninteger: False\n',
-        '|   nonnegative: True\n',
         '|   rational: True\n',
         '|   real: True\n',
         '|   transcendental: False\n',
@@ -110,12 +87,6 @@ def test_print_tree_MatAdd():
         '  complex: False\n',
         '  composite: False\n',
         '  even: False\n',
-        '  extended_negative: False\n',
-        '  extended_nonnegative: False\n',
-        '  extended_nonpositive: False\n',
-        '  extended_nonzero: False\n',
-        '  extended_positive: False\n',
-        '  extended_real: False\n',
         '  imaginary: False\n',
         '  integer: False\n',
         '  irrational: False\n',
@@ -137,18 +108,13 @@ def test_print_tree_MatAdd():
         '  | algebraic: True\n',
         '  | commutative: True\n',
         '  | complex: True\n',
-        '  | extended_negative: False\n',
-        '  | extended_nonnegative: True\n',
-        '  | extended_real: True\n',
         '  | finite: True\n',
         '  | hermitian: True\n',
         '  | imaginary: False\n',
         '  | infinite: False\n',
         '  | integer: True\n',
         '  | irrational: False\n',
-        '  | negative: False\n',
         '  | noninteger: False\n',
-        '  | nonnegative: True\n',
         '  | rational: True\n',
         '  | real: True\n',
         '  | transcendental: False\n',
@@ -156,41 +122,16 @@ def test_print_tree_MatAdd():
         '    algebraic: True\n',
         '    commutative: True\n',
         '    complex: True\n',
-        '    extended_negative: False\n',
-        '    extended_nonnegative: True\n',
-        '    extended_real: True\n',
         '    finite: True\n',
         '    hermitian: True\n',
         '    imaginary: False\n',
         '    infinite: False\n',
         '    integer: True\n',
         '    irrational: False\n',
-        '    negative: False\n',
         '    noninteger: False\n',
-        '    nonnegative: True\n',
         '    rational: True\n',
         '    real: True\n',
         '    transcendental: False\n'
     ]
 
     assert tree(A + B) == "".join(test_str)
-
-
-def test_print_tree_MatAdd_noassumptions():
-    from sympy.matrices.expressions import MatrixSymbol
-    A = MatrixSymbol('A', 3, 3)
-    B = MatrixSymbol('B', 3, 3)
-
-    test_str = \
-"""MatAdd: A + B
-+-MatrixSymbol: A
-| +-Str: A
-| +-Integer: 3
-| +-Integer: 3
-+-MatrixSymbol: B
-  +-Str: B
-  +-Integer: 3
-  +-Integer: 3
-"""
-
-    assert tree(A + B, assumptions=False) == test_str

@@ -10,9 +10,11 @@ ever support anything else than sympy expressions (no Matrices, dictionaries
 and so on).
 """
 
+from __future__ import print_function, division
 
 import re
 from sympy import Symbol, NumberSymbol, I, zoo, oo
+from sympy.core.compatibility import exec_, string_types
 from sympy.utilities.iterables import numbered_symbols
 
 #  We parse the expression string into a tree that identifies functions. Then
@@ -77,13 +79,10 @@ import warnings
 #TODO debugging output
 
 
-class vectorized_lambdify:
+class vectorized_lambdify(object):
     """ Return a sufficiently smart, vectorized and lambdified function.
 
     Returns only reals.
-
-    Explanation
-    ===========
 
     This function uses experimental_lambdify to created a lambdified
     expression ready to be used with numpy. Many of the functions in sympy
@@ -108,48 +107,72 @@ class vectorized_lambdify:
     def __init__(self, args, expr):
         self.args = args
         self.expr = expr
-        self.np = import_module('numpy')
-
-        self.lambda_func_1 = experimental_lambdify(
-            args, expr, use_np=True)
-        self.vector_func_1 = self.lambda_func_1
-
-        self.lambda_func_2 = experimental_lambdify(
-            args, expr, use_python_cmath=True)
-        self.vector_func_2 = self.np.vectorize(
-            self.lambda_func_2, otypes=[complex])
-
-        self.vector_func = self.vector_func_1
+        self.lambda_func = experimental_lambdify(args, expr, use_np=True)
+        self.vector_func = self.lambda_func
         self.failure = False
 
     def __call__(self, *args):
-        np = self.np
-
+        np = import_module('numpy')
+        np_old_err = np.seterr(invalid='raise')
         try:
-            temp_args = (np.array(a, dtype=complex) for a in args)
+            temp_args = (np.array(a, dtype=np.complex) for a in args)
             results = self.vector_func(*temp_args)
             results = np.ma.masked_where(
-                np.abs(results.imag) > 1e-7 * np.abs(results),
-                results.real, copy=False)
-            return results
-        except ValueError:
-            if self.failure:
-                raise
+                                np.abs(results.imag) > 1e-7 * np.abs(results),
+                                results.real, copy=False)
+        except Exception as e:
+            #DEBUG: print 'Error', type(e), e
+            if ((isinstance(e, TypeError)
+                 and 'unhashable type: \'numpy.ndarray\'' in str(e))
+                or
+                (isinstance(e, ValueError)
+                 and ('Invalid limits given:' in str(e)
+                      or 'negative dimensions are not allowed' in str(e)  # XXX
+                      or 'sequence too large; must be smaller than 32' in str(e)))):  # XXX
+                # Almost all functions were translated to numpy, but some were
+                # left as sympy functions. They received an ndarray as an
+                # argument and failed.
+                #   sin(ndarray(...)) raises "unhashable type"
+                #   Integral(x, (x, 0, ndarray(...))) raises "Invalid limits"
+                #   other ugly exceptions that are not well understood (marked with XXX)
+                # TODO: Cleanup the ugly special cases marked with xxx above.
+                # Solution: use cmath and vectorize the final lambda.
+                self.lambda_func = experimental_lambdify(
+                    self.args, self.expr, use_python_cmath=True)
+                self.vector_func = np.vectorize(
+                    self.lambda_func, otypes=[np.complex])
+                results = self.vector_func(*args)
+                results = np.ma.masked_where(
+                                np.abs(results.imag) > 1e-7 * np.abs(results),
+                                results.real, copy=False)
+            else:
+                # Complete failure. One last try with no translations, only
+                # wrapping in complex((...).evalf()) and returning the real
+                # part.
+                if self.failure:
+                    raise e
+                else:
+                    self.failure = True
+                    self.lambda_func = experimental_lambdify(
+                        self.args, self.expr, use_evalf=True,
+                        complex_wrap_evalf=True)
+                    self.vector_func = np.vectorize(
+                        self.lambda_func, otypes=[np.complex])
+                    results = self.vector_func(*args)
+                    results = np.ma.masked_where(
+                            np.abs(results.imag) > 1e-7 * np.abs(results),
+                            results.real, copy=False)
+                    warnings.warn('The evaluation of the expression is'
+                            ' problematic. We are trying a failback method'
+                            ' that may still work. Please report this as a bug.')
+        finally:
+            np.seterr(**np_old_err)
 
-            self.failure = True
-            self.vector_func = self.vector_func_2
-            warnings.warn(
-                'The evaluation of the expression is problematic. '
-                'We are trying a failback method that may still work. '
-                'Please report this as a bug.')
-            return self.__call__(*args)
+        return results
 
 
-class lambdify:
+class lambdify(object):
     """Returns the lambdified function.
-
-    Explanation
-    ===========
 
     This function uses experimental_lambdify to create a lambdified
     expression. It uses cmath to lambdify the expression. If the function
@@ -160,40 +183,60 @@ class lambdify:
     def __init__(self, args, expr):
         self.args = args
         self.expr = expr
-        self.lambda_func_1 = experimental_lambdify(
-            args, expr, use_python_cmath=True, use_evalf=True)
-        self.lambda_func_2 = experimental_lambdify(
-            args, expr, use_python_math=True, use_evalf=True)
-        self.lambda_func_3 = experimental_lambdify(
-            args, expr, use_evalf=True, complex_wrap_evalf=True)
-        self.lambda_func = self.lambda_func_1
+        self.lambda_func = experimental_lambdify(args, expr, use_evalf=True,
+                                                 use_python_cmath=True)
         self.failure = False
 
-    def __call__(self, args):
+    def __call__(self, args, kwargs = {}):
+        if not self.lambda_func.use_python_math:
+            args = complex(args)
         try:
             #The result can be sympy.Float. Hence wrap it with complex type.
             result = complex(self.lambda_func(args))
             if abs(result.imag) > 1e-7 * abs(result):
                 return None
-            return result.real
-        except (ZeroDivisionError, OverflowError, TypeError) as e:
-            if isinstance(e, ZeroDivisionError) or isinstance(e, OverflowError):
+            else:
+                return result.real
+        except Exception as e:
+            # The exceptions raised by sympy, cmath are not consistent and
+            # hence it is not possible to specify all the exceptions that
+            # are to be caught. Presently there are no cases for which the code
+            # reaches this block other than ZeroDivisionError and complex
+            # comparison. Also the exception is caught only once. If the
+            # exception repeats itself,
+            # then it is not caught and the corresponding error is raised.
+            # XXX: Remove catching all exceptions once the plotting module
+            # is heavily tested.
+            if isinstance(e, ZeroDivisionError):
                 return None
-
-            if self.failure:
-                raise e
-
-            if self.lambda_func == self.lambda_func_1:
-                self.lambda_func = self.lambda_func_2
-                return self.__call__(args)
-
-            self.failure = True
-            self.lambda_func = self.lambda_func_3
-            warnings.warn(
-                'The evaluation of the expression is problematic. '
-                'We are trying a failback method that may still work. '
-                'Please report this as a bug.')
-            return self.__call__(args)
+            elif isinstance(e, TypeError) and ('no ordering relation is'
+                                               ' defined for complex numbers'
+                                               in str(e) or 'unorderable '
+                                               'types' in str(e) or "not "
+                                               "supported between instances of"
+                                               in str(e)):
+                self.lambda_func = experimental_lambdify(self.args, self.expr,
+                                                         use_evalf=True,
+                                                         use_python_math=True)
+                result = self.lambda_func(args.real)
+                return result
+            else:
+                if self.failure:
+                    raise e
+                #Failure
+                #Try wrapping it with complex(..).evalf()
+                self.failure = True
+                self.lambda_func = experimental_lambdify(self.args, self.expr,
+                                                    use_evalf=True,
+                                                    complex_wrap_evalf=True)
+                result = self.lambda_func(args)
+                warnings.warn('The evaluation of the expression is'
+                        ' problematic. We are trying a failback method'
+                        ' that may still work. Please report this as a bug.')
+                if abs(result.imag) > 1e-7 * abs(result):
+                    return None
+                else:
+                    return result.real
 
 
 def experimental_lambdify(*args, **kwargs):
@@ -201,7 +244,7 @@ def experimental_lambdify(*args, **kwargs):
     return l
 
 
-class Lambdifier:
+class Lambdifier(object):
     def __init__(self, args, expr, print_lambda=False, use_evalf=False,
                  float_wrap_evalf=False, complex_wrap_evalf=False,
                  use_np=False, use_python_math=False, use_python_cmath=False,
@@ -231,6 +274,9 @@ class Lambdifier:
         self.dict_str = self.get_dict_str()
         self.dict_fun = self.get_dict_fun()
         exprstr = str(expr)
+        # the & and | operators don't work on tuples, see discussion #12108
+        exprstr = exprstr.replace(" & "," and ").replace(" | "," or ")
+
         newexpr = self.tree2str_translate(self.str2tree(exprstr))
 
         # Constructing the namespaces
@@ -243,7 +289,6 @@ class Lambdifier:
         from sympy import sqrt
         namespace.update({'sqrt': sqrt})
         namespace.update({'Eq': lambda x, y: x == y})
-        namespace.update({'Ne': lambda x, y: x != y})
         # End workaround.
         if use_python_math:
             namespace.update({'math': __import__('math')})
@@ -265,7 +310,7 @@ class Lambdifier:
             print(newexpr)
         eval_str = 'lambda %s : ( %s )' % (argstr, newexpr)
         self.eval_str = eval_str
-        exec("from __future__ import division; MYNEWLAMBDA = %s" % eval_str, namespace)
+        exec_("from __future__ import division; MYNEWLAMBDA = %s" % eval_str, namespace)
         self.lambda_func = namespace['MYNEWLAMBDA']
 
     def __call__(self, *args, **kwargs):
@@ -451,9 +496,6 @@ class Lambdifier:
     def str2tree(self, exprstr):
         """Converts an expression string to a tree.
 
-        Explanation
-        ===========
-
         Functions are represented by ('func_name(', tree_of_arguments).
         Other expressions are (head_string, mid_tree, tail_str).
         Expressions that do not contain functions are directly returned.
@@ -505,7 +547,7 @@ class Lambdifier:
         ========
 
         >>> from sympy.abc import x, y, z
-        >>> from sympy import sin
+        >>> from sympy import Integral, sin
         >>> from sympy.plotting.experimental_lambdify import Lambdifier
         >>> str2tree = Lambdifier([x], x).str2tree
         >>> tree2str = Lambdifier([x], x).tree2str
@@ -513,7 +555,7 @@ class Lambdifier:
         >>> tree2str(str2tree(str(x+y*sin(z)+1)))
         'x + y*sin(z) + 1'
         """
-        if isinstance(tree, str):
+        if isinstance(tree, string_types):
             return tree
         else:
             return ''.join(map(cls.tree2str, tree))
@@ -521,13 +563,10 @@ class Lambdifier:
     def tree2str_translate(self, tree):
         """Converts a tree to string with translations.
 
-        Explanation
-        ===========
-
         Function names are translated by translate_func.
         Other strings are translated by translate_str.
         """
-        if isinstance(tree, str):
+        if isinstance(tree, string_types):
             return self.translate_str(tree)
         elif isinstance(tree, tuple) and len(tree) == 2:
             return self.translate_func(tree[0][:-1], tree[1])
@@ -544,9 +583,6 @@ class Lambdifier:
     def translate_func(self, func_name, argtree):
         """Translate function names and the tree of arguments.
 
-        Explanation
-        ===========
-
         If the function name is not in the dictionaries of dict_tuple_fun then the
         function is surrounded by a float((...).evalf()).
 
@@ -556,9 +592,6 @@ class Lambdifier:
             new_name = self.dict_fun[func_name]
             argstr = self.tree2str_translate(argtree)
             return new_name + '(' + argstr
-        elif func_name in ['Eq', 'Ne']:
-            op = {'Eq': '==', 'Ne': '!='}
-            return "(lambda x, y: x {} y)({}".format(op[func_name], self.tree2str_translate(argtree))
         else:
             template = '(%s(%s)).evalf(' if self.use_evalf else '%s(%s'
             if self.float_wrap_evalf:

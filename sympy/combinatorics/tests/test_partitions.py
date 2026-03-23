@@ -1,29 +1,17 @@
-from sympy.core.compatibility import ordered
+from sympy.core.compatibility import range, ordered
 from sympy.combinatorics.partitions import (Partition, IntegerPartition,
                                             RGS_enum, RGS_unrank, RGS_rank,
                                             random_integer_partition)
-from sympy.testing.pytest import raises
+from sympy.utilities.pytest import raises
 from sympy.utilities.iterables import default_sort_key, partitions
-from sympy.sets.sets import Set, FiniteSet
+from sympy.sets.sets import Set
 
-
-def test_partition_constructor():
-    raises(ValueError, lambda: Partition([1, 1, 2]))
-    raises(ValueError, lambda: Partition([1, 2, 3], [2, 3, 4]))
-    raises(ValueError, lambda: Partition(1, 2, 3))
-    raises(ValueError, lambda: Partition(*list(range(3))))
-
-    assert Partition([1, 2, 3], [4, 5]) == Partition([4, 5], [1, 2, 3])
-    assert Partition({1, 2, 3}, {4, 5}) == Partition([1, 2, 3], [4, 5])
-
-    a = FiniteSet(1, 2, 3)
-    b = FiniteSet(4, 5)
-    assert Partition(a, b) == Partition([1, 2, 3], [4, 5])
-    assert Partition({a, b}) == Partition(FiniteSet(a, b))
-    assert Partition({a, b}) != Partition(a, b)
 
 def test_partition():
     from sympy.abc import x
+
+    raises(ValueError, lambda: Partition(*list(range(3))))
+    raises(ValueError, lambda: Partition([1, 1, 2]))
 
     a = Partition([1, 2, 3], [4])
     b = Partition([1, 2], [3, 4])

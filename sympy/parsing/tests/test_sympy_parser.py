@@ -3,12 +3,13 @@
 
 import sys
 
-from sympy.assumptions import Q
+
 from sympy.core import Symbol, Function, Float, Rational, Integer, I, Mul, Pow, Eq
+from sympy.core.compatibility import PY3
 from sympy.functions import exp, factorial, factorial2, sin
 from sympy.logic import And
 from sympy.series import Limit
-from sympy.testing.pytest import raises, skip
+from sympy.utilities.pytest import raises, skip
 
 from sympy.parsing.sympy_parser import (
     parse_expr, standard_transformations, rationalize, TokenError,
@@ -49,7 +50,6 @@ def test_sympy_parser():
             Pow(3, 1, evaluate=False),
             evaluate=False),
         'Limit(sin(x), x, 0, dir="-")': Limit(sin(x), x, 0, dir='-'),
-        'Q.even(x)': Q.even(x),
 
 
     }
@@ -156,14 +156,12 @@ def test_issue_7663():
     x = Symbol('x')
     e = '2*(x+1)'
     assert parse_expr(e, evaluate=0) == parse_expr(e, evaluate=False)
-    assert parse_expr(e, evaluate=0).equals(2*(x+1))
 
-def test_recursive_evaluate_false_10560():
+
+def test_issue_10560():
     inputs = {
-        '4*-3' : '4*-3',
+        '4*-3' : '(-3)*4',
         '-4*3' : '(-4)*3',
-        "-2*x*y": '(-2)*x*y',
-        "x*-4*x": "x*(-4)*x"
     }
     for text, result in inputs.items():
         assert parse_expr(text, evaluate=False) == parse_expr(result, evaluate=False)
@@ -255,7 +253,11 @@ def test_split_symbols_numeric():
 
 
 def test_unicode_names():
-    assert parse_expr('α') == Symbol('α')
+    if not PY3:
+        skip("test_unicode_names can only pass in Python 3")
+
+
+    assert parse_expr(u'α') == Symbol(u'α')
 
 
 def test_python3_features():

@@ -1,13 +1,11 @@
-from typing import Any, Dict
+from __future__ import print_function, division
 
-from sympy.core.compatibility import is_sequence
+from sympy.core.compatibility import range, is_sequence
 from sympy.external import import_module
 from sympy.printing.printer import Printer
 import sympy
 from functools import partial
 
-from sympy.utilities.decorator import doctest_depends_on
-from sympy.utilities.exceptions import SymPyDeprecationWarning
 
 theano = import_module('theano')
 
@@ -56,7 +54,7 @@ if theano:
             sympy.Max: tt.maximum,  # Sympy accept >2 inputs, Theano only 2
             sympy.Min: tt.minimum,  # Sympy accept >2 inputs, Theano only 2
             sympy.conjugate: tt.conj,
-            sympy.core.numbers.ImaginaryUnit: lambda:tt.complex(0,1),
+            sympy.numbers.ImaginaryUnit: lambda:tt.complex(0,1),
             # Matrices
             sympy.MatAdd: tt.Elemwise(ts.add),
             sympy.HadamardProduct: tt.Elemwise(ts.mul),
@@ -72,9 +70,8 @@ class TheanoPrinter(Printer):
 
     Parameters
     ==========
-
     cache : dict
-        Cache dictionary to use. If None (default) will use
+        Cache dictionary to use (see :attr:`cache`). If None (default) will use
         the global cache. To create a printer which does not depend on or alter
         global state pass an empty dictionary. Note: the dictionary is not
         copied on initialization of the printer and will be updated in-place,
@@ -98,7 +95,7 @@ class TheanoPrinter(Printer):
 
     def __init__(self, *args, **kwargs):
         self.cache = kwargs.pop('cache', dict())
-        super().__init__(*args, **kwargs)
+        super(TheanoPrinter, self).__init__(*args, **kwargs)
 
     def _get_key(self, s, name=None, dtype=None, broadcastable=None):
         """ Get the cache key for a Sympy object.
@@ -261,7 +258,7 @@ class TheanoPrinter(Printer):
         data type, dimension, and broadcasting behavior of the Theano variables
         corresponding to the free symbols in ``expr``. Each is a mapping from
         Sympy symbols to the value of the corresponding argument to
-        ``theano.tensor.Tensor``.
+        :func:`theano.tensor.Tensor`.
 
         See the corresponding `documentation page`__ for more information on
         broadcasting in Theano.
@@ -277,12 +274,12 @@ class TheanoPrinter(Printer):
         dtypes : dict
             Mapping from Sympy symbols to Theano datatypes to use when creating
             new Theano variables for those symbols. Corresponds to the ``dtype``
-            argument to ``theano.tensor.Tensor``. Defaults to ``'floatX'``
+            argument to :func:`theano.tensor.Tensor`. Defaults to ``'floatX'``
             for symbols not included in the mapping.
 
         broadcastables : dict
             Mapping from Sympy symbols to the value of the ``broadcastable``
-            argument to ``theano.tensor.Tensor`` to use when creating Theano
+            argument to :func:`theano.tensor.Tensor` to use when creating Theano
             variables for those symbols. Defaults to the empty tuple for symbols
             not included in the mapping (resulting in a scalar).
 
@@ -293,6 +290,11 @@ class TheanoPrinter(Printer):
             A variable corresponding to the expression's value in a Theano
             symbolic expression graph.
 
+        See Also
+        ========
+
+        theano.tensor.Tensor
+
         """
         if dtypes is None:
             dtypes = {}
@@ -302,12 +304,11 @@ class TheanoPrinter(Printer):
         return self._print(expr, dtypes=dtypes, broadcastables=broadcastables)
 
 
-global_cache = {}  # type: Dict[Any, Any]
+global_cache = {}
 
 
 def theano_code(expr, cache=None, **kwargs):
-    """
-    Convert a Sympy expression into a Theano graph variable.
+    """ Convert a Sympy expression into a Theano graph variable.
 
     Parameters
     ==========
@@ -316,8 +317,8 @@ def theano_code(expr, cache=None, **kwargs):
         Sympy expression object to convert.
 
     cache : dict
-        Cached Theano variables (see :class:`TheanoPrinter.cache
-        <TheanoPrinter>`). Defaults to the module-level global cache.
+       Cached Theano variables (see :attr:`.TheanoPrinter.cache`). Defaults to
+       the module-level global cache.
 
     dtypes : dict
         Passed to :meth:`.TheanoPrinter.doprint`.
@@ -331,14 +332,7 @@ def theano_code(expr, cache=None, **kwargs):
     theano.gof.graph.Variable
         A variable corresponding to the expression's value in a Theano symbolic
         expression graph.
-
     """
-    SymPyDeprecationWarning(
-        feature="sympy.printing.theanocode",
-        useinstead="Theano is deprecated; use Aesara and sympy.printing.aesaracode",
-        issue=21150,
-        deprecated_since_version="1.8").warn()
-
     if not theano:
         raise ImportError("theano is required for theano_code")
 
@@ -349,7 +343,7 @@ def theano_code(expr, cache=None, **kwargs):
 
 
 def dim_handling(inputs, dim=None, dims=None, broadcastables=None):
-    r"""
+    """
     Get value of ``broadcastables`` argument to :func:`.theano_code` from
     keyword arguments to :func:`.theano_function`.
 
@@ -377,7 +371,7 @@ def dim_handling(inputs, dim=None, dims=None, broadcastables=None):
     =======
     dict
         Dictionary mapping elements of ``inputs`` to their "broadcastable"
-        values (tuple of ``bool``\ s).
+        values (tuple of ``bool``s).
     """
     if dim is not None:
         return {s: (False,) * dim for s in inputs}
@@ -395,14 +389,11 @@ def dim_handling(inputs, dim=None, dims=None, broadcastables=None):
     return {}
 
 
-@doctest_depends_on(modules=('theano',))
-def theano_function(inputs, outputs, scalar=False, *,
-        dim=None, dims=None, broadcastables=None, **kwargs):
-    """
-    Create a Theano function from SymPy expressions.
+def theano_function(inputs, outputs, scalar=False, **kwargs):
+    """ Create a Theano function from SymPy expressions.
 
     The inputs and outputs are converted to Theano variables using
-    :func:`.theano_code` and then passed to ``theano.function``.
+    :func:`.theano_code` and then passed to :func:`theano.function`.
 
     Parameters
     ==========
@@ -420,8 +411,8 @@ def theano_function(inputs, outputs, scalar=False, *,
         Python wrapper function around the Theano function object.
 
     cache : dict
-        Cached Theano variables (see :class:`TheanoPrinter.cache
-        <TheanoPrinter>`). Defaults to the module-level global cache.
+       Cached Theano variables (see :attr:`.TheanoPrinter.cache`). Defaults to
+       the module-level global cache.
 
     dtypes : dict
         Passed to :meth:`.TheanoPrinter.doprint`.
@@ -450,10 +441,10 @@ def theano_function(inputs, outputs, scalar=False, *,
         function will return a list of arrays. See description of the ``squeeze``
         argument above for the behavior when a single output is passed in a list.
         The returned object will either be an instance of
-        ``theano.compile.function_module.Function`` or a Python wrapper
+        :class:`theano.compile.function_module.Function` or a Python wrapper
         function around one. In both cases, the returned value will have a
         ``theano_function`` attribute which points to the return value of
-        ``theano.function``.
+        :func:`theano.function`.
 
     Examples
     ========
@@ -481,16 +472,9 @@ def theano_function(inputs, outputs, scalar=False, *,
 
     See also
     ========
-
+    theano.function
     dim_handling
-
     """
-    SymPyDeprecationWarning(
-        feature="sympy.printing.theanocode",
-        useinstead="Theano is deprecated; use Aesara and sympy.printing.aesaracode",
-        issue=21150,
-        deprecated_since_version="1.8").warn()
-
     if not theano:
         raise ImportError("theano is required for theano_function")
 
@@ -499,7 +483,10 @@ def theano_function(inputs, outputs, scalar=False, *,
     dtypes = kwargs.pop('dtypes', {})
 
     broadcastables = dim_handling(
-        inputs, dim=dim, dims=dims, broadcastables=broadcastables,
+        inputs,
+        dim=kwargs.pop('dim', None),
+        dims=kwargs.pop('dims', None),
+        broadcastables=kwargs.pop('broadcastables', None),
     )
 
     # Print inputs/outputs

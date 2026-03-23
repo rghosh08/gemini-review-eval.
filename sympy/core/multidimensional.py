@@ -3,8 +3,10 @@ Provides functionality for multidimensional usage of scalar-functions.
 
 Read the vectorize docstring for more details.
 """
+from __future__ import print_function, division
 
 from sympy.core.decorators import wraps
+from sympy.core.compatibility import range, string_types
 
 
 def apply_on_element(f, args, kwargs, n):
@@ -17,7 +19,7 @@ def apply_on_element(f, args, kwargs, n):
     if isinstance(n, int):
         structure = args[n]
         is_arg = True
-    elif isinstance(n, str):
+    elif isinstance(n, string_types):
         structure = kwargs[n]
         is_arg = False
 
@@ -63,8 +65,7 @@ class vectorize:
     """
     Generalizes a function taking scalars to accept multidimensional arguments.
 
-    Examples
-    ========
+    For example
 
     >>> from sympy import diff, sin, symbols, Function
     >>> from sympy.core.multidimensional import vectorize
@@ -93,7 +94,7 @@ class vectorize:
         If no argument is given, everything is treated multidimensional.
         """
         for a in mdargs:
-            if not isinstance(a, (int, str)):
+            if not isinstance(a, (int, string_types)):
                 raise TypeError("a is of invalid type")
         self.mdargs = mdargs
 
@@ -118,7 +119,7 @@ class vectorize:
                         continue
                     entry = args[n]
                     is_arg = True
-                elif isinstance(n, str):
+                elif isinstance(n, string_types):
                     try:
                         entry = kwargs[n]
                     except KeyError:

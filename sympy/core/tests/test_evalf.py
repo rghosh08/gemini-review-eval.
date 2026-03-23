@@ -1,14 +1,14 @@
 from sympy import (Abs, Add, atan, ceiling, cos, E, Eq, exp, factor,
     factorial, fibonacci, floor, Function, GoldenRatio, I, Integral,
-    integrate, log, Mul, N, oo, pi, Pow, product, Product, tan,
-    Rational, S, Sum, simplify, sin, sqrt, sstr, sympify, Symbol, Max, nfloat, cosh, acosh, acos)
-from sympy.core.numbers import comp
+    integrate, log, Mul, N, oo, pi, Pow, product, Product,
+    Rational, S, Sum, simplify, sin, sqrt, sstr, sympify, Symbol, Max, nfloat)
 from sympy.core.evalf import (complex_accuracy, PrecisionExhausted,
     scaled_zero, get_integer_part, as_mpmath, evalf)
 from mpmath import inf, ninf
 from mpmath.libmp.libmpf import from_float
+from sympy.core.compatibility import long, range
 from sympy.core.expr import unchanged
-from sympy.testing.pytest import raises, XFAIL
+from sympy.utilities.pytest import raises, XFAIL
 from sympy.abc import n, x, y
 
 
@@ -196,7 +196,7 @@ def test_evalf_bugs():
     # because the order depends on the hashes of the terms.
     assert NS(20 - 5008329267844*n**25 - 477638700*n**37 - 19*n,
               subs={n: .01}) == '19.8100000000000'
-    assert NS(((x - 1)*(1 - x)**1000).n()
+    assert NS(((x - 1)*((1 - x))**1000).n()
               ) == '(1.00000000000000 - x)**1000*(x - 1.00000000000000)'
     assert NS((-x).n()) == '-x'
     assert NS((-2*x).n()) == '-2.00000000000000*x'
@@ -209,17 +209,17 @@ def test_evalf_bugs():
     # >>> n = Some Number
     # n*nan, n/nan, n*inf, n/inf
     # n+nan, n-nan, n+inf, n-inf
-    assert (0*E**(oo)).n() is S.NaN
-    assert (0/E**(oo)).n() is S.Zero
+    assert (0*E**(oo)).n() == S.NaN
+    assert (0/E**(oo)).n() == S.Zero
 
-    assert (0+E**(oo)).n() is S.Infinity
-    assert (0-E**(oo)).n() is S.NegativeInfinity
+    assert (0+E**(oo)).n() == S.Infinity
+    assert (0-E**(oo)).n() == S.NegativeInfinity
 
-    assert (5*E**(oo)).n() is S.Infinity
-    assert (5/E**(oo)).n() is S.Zero
+    assert (5*E**(oo)).n() == S.Infinity
+    assert (5/E**(oo)).n() == S.Zero
 
-    assert (5+E**(oo)).n() is S.Infinity
-    assert (5-E**(oo)).n() is S.NegativeInfinity
+    assert (5+E**(oo)).n() == S.Infinity
+    assert (5-E**(oo)).n() == S.NegativeInfinity
 
     #issue 7416
     assert as_mpmath(0.0, 10, {'chop': True}) == 0
@@ -234,10 +234,6 @@ def test_evalf_bugs():
     #issue 13076
     assert NS(Mul(Max(0, y), x, evaluate=False).evalf()) == 'x*Max(0, y)'
 
-    #issue 18516
-    assert NS(log(S(3273390607896141870013189696827599152216642046043064789483291368096133796404674554883270092325904157150886684127560071009217256545885393053328527589376)/36360291795869936842385267079543319118023385026001623040346035832580600191583895484198508262979388783308179702534403855752855931517013066142992430916562025780021771247847643450125342836565813209972590371590152578728008385990139795377610001).evalf(15, chop=True)) == '-oo'
-
-
 def test_evalf_integer_parts():
     a = floor(log(8)/log(2) - exp(-1000), evaluate=False)
     b = floor(log(8)/log(2), evaluate=False)
@@ -247,34 +243,23 @@ def test_evalf_integer_parts():
     assert ceiling(10*(sin(1)**2 + cos(1)**2)) == 10
 
     assert int(floor(factorial(50)/E, evaluate=False).evalf(70)) == \
-        int(11188719610782480504630258070757734324011354208865721592720336800)
+        long(11188719610782480504630258070757734324011354208865721592720336800)
     assert int(ceiling(factorial(50)/E, evaluate=False).evalf(70)) == \
-        int(11188719610782480504630258070757734324011354208865721592720336801)
-    assert int(floor(GoldenRatio**999 / sqrt(5) + S.Half)
+        long(11188719610782480504630258070757734324011354208865721592720336801)
+    assert int(floor((GoldenRatio**999 / sqrt(5) + Rational(1, 2)))
                .evalf(1000)) == fibonacci(999)
-    assert int(floor(GoldenRatio**1000 / sqrt(5) + S.Half)
+    assert int(floor((GoldenRatio**1000 / sqrt(5) + Rational(1, 2)))
                .evalf(1000)) == fibonacci(1000)
 
     assert ceiling(x).evalf(subs={x: 3}) == 3
-    assert ceiling(x).evalf(subs={x: 3*I}) == 3.0*I
-    assert ceiling(x).evalf(subs={x: 2 + 3*I}) == 2.0 + 3.0*I
+    assert ceiling(x).evalf(subs={x: 3*I}) == 3*I
+    assert ceiling(x).evalf(subs={x: 2 + 3*I}) == 2 + 3*I
     assert ceiling(x).evalf(subs={x: 3.}) == 3
-    assert ceiling(x).evalf(subs={x: 3.*I}) == 3.0*I
-    assert ceiling(x).evalf(subs={x: 2. + 3*I}) == 2.0 + 3.0*I
+    assert ceiling(x).evalf(subs={x: 3.*I}) == 3*I
+    assert ceiling(x).evalf(subs={x: 2. + 3*I}) == 2 + 3*I
 
     assert float((floor(1.5, evaluate=False)+1/9).evalf()) == 1 + 1/9
     assert float((floor(0.5, evaluate=False)+20).evalf()) == 20
-
-    # issue 19991
-    n = 1169809367327212570704813632106852886389036911
-    r = 744723773141314414542111064094745678855643068
-
-    assert floor(n / (pi / 2)) == r
-    assert floor(80782 * sqrt(2)) == 114242
-
-    # issue 20076
-    assert 260515 - floor(260515/pi + 1/2) * pi == atan(tan(260515))
-
 
 def test_evalf_trig_zero_detection():
     a = sin(160*pi, evaluate=False)
@@ -314,7 +299,7 @@ def test_evalf_divergent_series():
 
 def test_evalf_product():
     assert Product(n, (n, 1, 10)).evalf() == 3628800.
-    assert comp(Product(1 - S.Half**2/n**2, (n, 1, oo)).n(5), 0.63662)
+    assert Product(1 - S.Half**2/n**2, (n, 1, oo)).evalf(5)==0.63662
     assert Product(n, (n, -1, 3)).evalf() == 0
 
 
@@ -368,7 +353,8 @@ def test_evalf_relational():
     # one that doesn't
     assert unchanged(Eq, (3 - I)**2/2 + I, 0)
     assert Eq((3 - I)**2/2 + I, 0).n() is S.false
-    assert nfloat(Eq((3 - I)**2 + I, 0)) == S.false
+    # note: these don't always evaluate to Boolean
+    assert nfloat(Eq((3 - I)**2 + I, 0)) == Eq((3.0 - I)**2 + I, 0)
 
 
 def test_issue_5486():
@@ -462,8 +448,8 @@ def test_infinities():
 
 
 def test_to_mpmath():
-    assert sqrt(3)._to_mpmath(20)._mpf_ == (0, int(908093), -19, 20)
-    assert S(3.2)._to_mpmath(20)._mpf_ == (0, int(838861), -18, 20)
+    assert sqrt(3)._to_mpmath(20)._mpf_ == (0, long(908093), -19, 20)
+    assert S(3.2)._to_mpmath(20)._mpf_ == (0, long(838861), -18, 20)
 
 
 def test_issue_6632_evalf():
@@ -501,18 +487,8 @@ def test_issue_8853():
 
     assert get_integer_part(S.Half, -1, {}, True) == (0, 0)
     assert get_integer_part(S.Half, 1, {}, True) == (1, 0)
-    assert get_integer_part(Rational(-1, 2), -1, {}, True) == (-1, 0)
-    assert get_integer_part(Rational(-1, 2), 1, {}, True) == (0, 0)
-
-
-def test_issue_17681():
-    class identity_func(Function):
-
-        def _eval_evalf(self, *args, **kwargs):
-            return self.args[0].evalf(*args, **kwargs)
-
-    assert floor(identity_func(S(0))) == 0
-    assert get_integer_part(S(0), 1, {}, True) == (0, 0)
+    assert get_integer_part(-S.Half, -1, {}, True) == (-1, 0)
+    assert get_integer_part(-S.Half, 1, {}, True) == (0, 0)
 
 
 def test_issue_9326():
@@ -582,26 +558,3 @@ def test_issue_11151():
     expr1 = Sum(0, (x, 1, 2))
     expr2 = expr1/expr0
     assert simplify(factor(expr2) - expr2) == 0
-
-
-def test_issue_13425():
-    assert N('2**.5', 30) == N('sqrt(2)', 30)
-    assert N('x - x', 30) == 0
-    assert abs((N('pi*.1', 22)*10 - pi).n()) < 1e-22
-
-
-def test_issue_17421():
-    assert N(acos(-I + acosh(cosh(cosh(1) + I)))) == 1.0*I
-
-
-def test_issue_20291():
-    from sympy import FiniteSet, Complement, Intersection, Reals, EmptySet
-    a = Symbol('a')
-    b = Symbol('b')
-    A = FiniteSet(a, b)
-    assert A.evalf(subs={a: 1, b: 2}) == FiniteSet(1.0, 2.0)
-    B = FiniteSet(a-b, 1)
-    assert B.evalf(subs={a: 1, b: 2}) == FiniteSet(-1.0, 1.0)
-
-    sol = Complement(Intersection(FiniteSet(-b/2 - sqrt(b**2-4*pi)/2), Reals), FiniteSet(0))
-    assert sol.evalf(subs={b: 1}) == EmptySet

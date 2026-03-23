@@ -1,3 +1,6 @@
+from __future__ import print_function, division
+
+from sympy.core.compatibility import range
 from sympy.core.mul import Mul
 from sympy.core.singleton import S
 from sympy.concrete.expr_with_intlimits import ExprWithIntLimits
@@ -5,16 +8,10 @@ from sympy.core.exprtools import factor_terms
 from sympy.functions.elementary.exponential import exp, log
 from sympy.polys import quo, roots
 from sympy.simplify import powsimp
-from sympy.core.function import Derivative
-from sympy.core.symbol import Dummy, Symbol
 
 
 class Product(ExprWithIntLimits):
-    r"""
-    Represents unevaluated products.
-
-    Explanation
-    ===========
+    r"""Represents unevaluated products.
 
     ``Product`` represents a finite or infinite product, with the first
     argument being the general form of terms in the series, and the second
@@ -69,7 +66,7 @@ class Product(ExprWithIntLimits):
     ========
 
     >>> from sympy.abc import a, b, i, k, m, n, x
-    >>> from sympy import Product, oo
+    >>> from sympy import Product, factorial, oo
     >>> Product(k, (k, 1, m))
     Product(k, (k, 1, m))
     >>> Product(k, (k, 1, m)).doit()
@@ -98,13 +95,13 @@ class Product(ExprWithIntLimits):
     Product(4*i**2/((2*i - 1)*(2*i + 1)), (i, 1, n))
     >>> W2e = W2.doit()
     >>> W2e
-    4**n*factorial(n)**2/(2**(2*n)*RisingFactorial(1/2, n)*RisingFactorial(3/2, n))
+    2**(-2*n)*4**n*factorial(n)**2/(RisingFactorial(1/2, n)*RisingFactorial(3/2, n))
     >>> limit(W2e, n, oo)
     pi/2
 
     By the same formula we can compute sin(pi/2):
 
-    >>> from sympy import combsimp, pi, gamma, simplify
+    >>> from sympy import pi, gamma, simplify
     >>> P = pi * x * Product(1 - x**2/k**2, (k, 1, n))
     >>> P = P.subs(x, pi/2)
     >>> P
@@ -112,10 +109,14 @@ class Product(ExprWithIntLimits):
     >>> Pe = P.doit()
     >>> Pe
     pi**2*RisingFactorial(1 - pi/2, n)*RisingFactorial(1 + pi/2, n)/(2*factorial(n)**2)
-    >>> limit(Pe, n, oo).gammasimp()
+    >>> Pe = Pe.rewrite(gamma)
+    >>> Pe
+    pi**2*gamma(n + 1 + pi/2)*gamma(n - pi/2 + 1)/(2*gamma(1 - pi/2)*gamma(1 + pi/2)*gamma(n + 1)**2)
+    >>> Pe = simplify(Pe)
+    >>> Pe
+    sin(pi**2/2)*gamma(n + 1 + pi/2)*gamma(n - pi/2 + 1)/gamma(n + 1)**2
+    >>> limit(Pe, n, oo)
     sin(pi**2/2)
-    >>> Pe.rewrite(gamma)
-    (-1)**n*pi**2*gamma(pi/2)*gamma(n + 1 + pi/2)/(2*gamma(1 + pi/2)*gamma(-n + pi/2)*gamma(n + 1)**2)
 
     Products with the lower limit being larger than the upper one:
 
@@ -165,7 +166,7 @@ class Product(ExprWithIntLimits):
     RisingFactorial(a + 1, -a + b - 1)
     >>> P1 * P2
     RisingFactorial(b, a - b + 1)*RisingFactorial(a + 1, -a + b - 1)
-    >>> combsimp(P1 * P2)
+    >>> simplify(P1 * P2)
     1
 
     See Also
@@ -184,7 +185,7 @@ class Product(ExprWithIntLimits):
     .. [3] https://en.wikipedia.org/wiki/Empty_product
     """
 
-    __slots__ = ('is_commutative',)
+    __slots__ = ['is_commutative']
 
     def __new__(cls, function, *symbols, **assumptions):
         obj = ExprWithIntLimits.__new__(cls, function, *symbols, **assumptions)
@@ -200,72 +201,15 @@ class Product(ExprWithIntLimits):
     function = term
 
     def _eval_is_zero(self):
-        if self.has_empty_sequence:
-            return False
-
-        z = self.term.is_zero
-        if z is True:
-            return True
-        if self.has_finite_limits:
-            # A Product is zero only if its term is zero assuming finite limits.
-            return z
-
-    def _eval_is_extended_real(self):
-        if self.has_empty_sequence:
-            return True
-
-        return self.function.is_extended_real
-
-    def _eval_is_positive(self):
-        if self.has_empty_sequence:
-            return True
-        if self.function.is_positive and self.has_finite_limits:
-            return True
-
-    def _eval_is_nonnegative(self):
-        if self.has_empty_sequence:
-            return True
-        if self.function.is_nonnegative and self.has_finite_limits:
-            return True
-
-    def _eval_is_extended_nonnegative(self):
-        if self.has_empty_sequence:
-            return True
-        if self.function.is_extended_nonnegative:
-            return True
-
-    def _eval_is_extended_nonpositive(self):
-        if self.has_empty_sequence:
-            return True
-
-    def _eval_is_finite(self):
-        if self.has_finite_limits and self.function.is_finite:
-            return True
+        # a Product is zero only if its term is zero.
+        return self.term.is_zero
 
     def doit(self, **hints):
-        # first make sure any definite limits have product
-        # variables with matching assumptions
-        reps = {}
-        for xab in self.limits:
-            # Must be imported here to avoid circular imports
-            from .summations import _dummy_with_inherited_properties_concrete
-            d = _dummy_with_inherited_properties_concrete(xab)
-            if d:
-                reps[xab[0]] = d
-        if reps:
-            undo = {v: k for k, v in reps.items()}
-            did = self.xreplace(reps).doit(**hints)
-            if type(did) is tuple:  # when separate=True
-                did = tuple([i.xreplace(undo) for i in did])
-            else:
-                did = did.xreplace(undo)
-            return did
-
         f = self.function
         for index, limit in enumerate(self.limits):
             i, a, b = limit
             dif = b - a
-            if dif.is_integer and dif.is_negative:
+            if dif.is_Integer and dif < 0:
                 a, b = b + 1, a - 1
                 f = 1 / f
 
@@ -307,9 +251,8 @@ class Product(ExprWithIntLimits):
             return deltaproduct(term, limits)
 
         dif = n - a
-        definite = dif.is_Integer
-        if definite and (dif < 100):
-            return self._eval_product_direct(term, limits)
+        if dif.is_Integer:
+            return Mul(*[term.subs(k, a + i) for i in range(dif + 1)])
 
         elif term.is_polynomial(k):
             poly = term.as_poly(k)
@@ -336,34 +279,23 @@ class Product(ExprWithIntLimits):
                 return self._eval_product(factored, (k, a, n))
 
         elif term.is_Mul:
-            # Factor in part without the summation variable and part with
-            without_k, with_k = term.as_coeff_mul(k)
+            exclude, include = [], []
 
-            if len(with_k) >= 2:
-                # More than one term including k, so still a multiplication
-                exclude, include = [], []
-                for t in with_k:
-                    p = self._eval_product(t, (k, a, n))
+            for t in term.args:
+                p = self._eval_product(t, (k, a, n))
 
-                    if p is not None:
-                        exclude.append(p)
-                    else:
-                        include.append(t)
-
-                if not exclude:
-                    return None
+                if p is not None:
+                    exclude.append(p)
                 else:
-                    arg = term._new_rawargs(*include)
-                    A = Mul(*exclude)
-                    B = self.func(arg, (k, a, n)).doit()
-                    return without_k**(n - a + 1)*A * B
-            else:
-                # Just a single term
-                p = self._eval_product(with_k[0], (k, a, n))
-                if p is None:
-                    p = self.func(with_k[0], (k, a, n)).doit()
-                return without_k**(n - a + 1)*p
+                    include.append(t)
 
+            if not exclude:
+                return None
+            else:
+                arg = term._new_rawargs(*include)
+                A = Mul(*exclude)
+                B = self.func(arg, (k, a, n)).doit()
+                return A * B
 
         elif term.is_Pow:
             if not term.base.has(k):
@@ -384,45 +316,19 @@ class Product(ExprWithIntLimits):
             else:
                 return f
 
-        if definite:
-            return self._eval_product_direct(term, limits)
-
-    def _eval_simplify(self, **kwargs):
+    def _eval_simplify(self, ratio, measure, rational, inverse):
         from sympy.simplify.simplify import product_simplify
-        rv = product_simplify(self)
-        return rv.doit() if kwargs['doit'] else rv
+        return product_simplify(self)
 
     def _eval_transpose(self):
         if self.is_commutative:
             return self.func(self.function.transpose(), *self.limits)
         return None
 
-    def _eval_product_direct(self, term, limits):
-        (k, a, n) = limits
-        return Mul(*[term.subs(k, a + i) for i in range(n - a + 1)])
-
-    def _eval_derivative(self, x):
-        from sympy.concrete.summations import Sum
-        if isinstance(x, Symbol) and x not in self.free_symbols:
-            return S.Zero
-        f, limits = self.function, list(self.limits)
-        limit = limits.pop(-1)
-        if limits:
-            f = self.func(f, *limits)
-        i, a, b = limit
-        if x in a.free_symbols or x in b.free_symbols:
-            return None
-        h = Dummy()
-        rv = Sum( Product(f, (i, a, h - 1)) * Product(f, (i, h + 1, b)) * Derivative(f, x, evaluate=True).subs(i, h), (h, a, b))
-        return rv
-
     def is_convergent(self):
         r"""
-        See docs of :obj:`.Sum.is_convergent()` for explanation of convergence
+        See docs of Sum.is_convergent() for explanation of convergence
         in SymPy.
-
-        Explanation
-        ===========
 
         The infinite product:
 
@@ -448,7 +354,7 @@ class Product(ExprWithIntLimits):
         Examples
         ========
 
-        >>> from sympy import Product, Symbol, cos, pi, exp, oo
+        >>> from sympy import Interval, S, Product, Symbol, cos, pi, exp, oo
         >>> n = Symbol('n', integer=True)
         >>> Product(n/(n + 1), (n, 1, oo)).is_convergent()
         False
@@ -482,8 +388,8 @@ class Product(ExprWithIntLimits):
         """
         Reverse the order of a limit in a Product.
 
-        Explanation
-        ===========
+        Usage
+        =====
 
         ``reverse_order(expr, *indices)`` reverses some limits in the expression
         ``expr`` which can be either a ``Sum`` or a ``Product``. The selectors in
@@ -494,7 +400,7 @@ class Product(ExprWithIntLimits):
         Examples
         ========
 
-        >>> from sympy import gamma, Product, simplify, Sum
+        >>> from sympy import Product, simplify, RisingFactorial, gamma, Sum
         >>> from sympy.abc import x, y, a, b, c, d
         >>> P = Product(x, (x, a, b))
         >>> Pr = P.reverse_order(x)
@@ -503,13 +409,13 @@ class Product(ExprWithIntLimits):
         >>> Pr = Pr.doit()
         >>> Pr
         1/RisingFactorial(b + 1, a - b - 1)
-        >>> simplify(Pr.rewrite(gamma))
-        Piecewise((gamma(b + 1)/gamma(a), b > -1), ((-1)**(-a + b + 1)*gamma(1 - a)/gamma(-b), True))
+        >>> simplify(Pr)
+        gamma(b + 1)/gamma(a)
         >>> P = P.doit()
         >>> P
         RisingFactorial(a, -a + b + 1)
-        >>> simplify(P.rewrite(gamma))
-        Piecewise((gamma(b + 1)/gamma(a), a > 0), ((-1)**(-a + b + 1)*gamma(1 - a)/gamma(-b), True))
+        >>> simplify(P)
+        gamma(b + 1)/gamma(a)
 
         While one should prefer variable names when specifying which limits
         to reverse, the index counting notation comes in handy in case there
@@ -535,9 +441,7 @@ class Product(ExprWithIntLimits):
         See Also
         ========
 
-        sympy.concrete.expr_with_intlimits.ExprWithIntLimits.index,
-        reorder_limit,
-        sympy.concrete.expr_with_intlimits.ExprWithIntLimits.reorder
+        index, reorder_limit, reorder
 
         References
         ==========
@@ -545,7 +449,6 @@ class Product(ExprWithIntLimits):
         .. [1] Michael Karr, "Summation in Finite Terms", Journal of the ACM,
                Volume 28 Issue 2, April 1981, Pages 305-350
                http://dl.acm.org/citation.cfm?doid=322248.322255
-
         """
         l_indices = list(indices)
 
@@ -569,9 +472,6 @@ def product(*args, **kwargs):
     r"""
     Compute the product.
 
-    Explanation
-    ===========
-
     The notation for symbols is similar to the notation used in Sum or
     Integral. product(f, (i, a, b)) computes the product of f with
     respect to i from a to b, i.e.,
@@ -586,9 +486,6 @@ def product(*args, **kwargs):
 
     If it cannot compute the product, it returns an unevaluated Product object.
     Repeated products can be computed by introducing additional symbols tuples::
-
-    Examples
-    ========
 
     >>> from sympy import product, symbols
     >>> i, n, m, k = symbols('i n m k', integer=True)

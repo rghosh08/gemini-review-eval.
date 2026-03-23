@@ -1,3 +1,6 @@
+from __future__ import print_function, division
+from sympy.core.compatibility import range
+
 """
 Algorithms and classes to support enumerative combinatorics.
 
@@ -89,7 +92,7 @@ time that would be spent skipping over zeros.
 
 """
 
-class PartComponent:
+class PartComponent(object):
     """Internal class used in support of the multiset partitions
     enumerators and the associated visitor functions.
 
@@ -157,7 +160,7 @@ def multiset_partitions_taocp(multiplicities):
 
     state
         Internal data structure which encodes a particular partition.
-        This output is then usually processed by a visitor function
+        This output is then usually processed by a vistor function
         which combines the information from this data structure with
         the components themselves to produce an actual partition.
 
@@ -392,7 +395,7 @@ class MultisetPartitionTraverser():
     ========
 
     multiset_partitions_taocp
-    sympy.utilities.iterables.multiset_partitions
+    sympy.utilities.iterables.multiset_partititions
 
     References
     ==========
@@ -421,17 +424,14 @@ class MultisetPartitionTraverser():
         self.p1 = 0
 
     def db_trace(self, msg):
-        """Useful for understanding/debugging the algorithms.  Not
+        """Useful for usderstanding/debugging the algorithms.  Not
         generally activated in end-user code."""
         if self.debug:
-            # XXX: animation_visitor is undefined... Clearly this does not
-            # work and was not tested. Previous code in comments below.
-            raise RuntimeError
-            #letters = 'abcdefghijklmnopqrstuvwxyz'
-            #state = [self.f, self.lpart, self.pstack]
-            #print("DBG:", msg,
-            #      ["".join(part) for part in list_visitor(state, letters)],
-            #      animation_visitor(state))
+            letters = 'abcdefghijklmnopqrstuvwxyz'
+            state = [self.f, self.lpart, self.pstack]
+            print("DBG:", msg,
+                  ["".join(part) for part in list_visitor(state, letters)],
+                  animation_visitor(state))
 
     #
     # Helper methods for enumeration

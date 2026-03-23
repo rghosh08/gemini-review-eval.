@@ -1,8 +1,8 @@
 .. _tensor_module:
 
-======
-Tensor
-======
+=============
+Tensor Module
+=============
 
 .. automodule:: sympy.tensor
 
@@ -16,4 +16,3 @@ Contents
     indexed.rst
     index_methods.rst
     tensor.rst
-    toperators.rst

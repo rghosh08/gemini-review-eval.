@@ -1,11 +1,12 @@
 """Computations with ideals of polynomial rings."""
 
-from functools import reduce
+from __future__ import print_function, division
 
+from sympy.core.compatibility import reduce
 from sympy.polys.polyerrors import CoercionFailed
 
 
-class Ideal:
+class Ideal(object):
     """
     Abstract base class for ideals.
 

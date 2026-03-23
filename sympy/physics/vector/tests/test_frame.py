@@ -1,39 +1,12 @@
-from sympy import (symbols, sin, cos, pi, zeros, eye, simplify, ImmutableMatrix
-                   as Matrix)
+from sympy import symbols, sin, cos, pi, zeros, eye, ImmutableMatrix as Matrix
 from sympy.physics.vector import (ReferenceFrame, Vector, CoordinateSym,
                                   dynamicsymbols, time_derivative, express,
                                   dot)
 from sympy.physics.vector.frame import _check_frame
 from sympy.physics.vector.vector import VectorTypeError
-from sympy.testing.pytest import raises
+from sympy.utilities.pytest import raises
 
 Vector.simp = True
-
-
-def test_dict_list():
-
-    A = ReferenceFrame('A')
-    B = ReferenceFrame('B')
-    C = ReferenceFrame('C')
-    D = ReferenceFrame('D')
-    E = ReferenceFrame('E')
-    F = ReferenceFrame('F')
-
-    B.orient_axis(A, A.x, 1.0)
-    C.orient_axis(B, B.x, 1.0)
-    D.orient_axis(C, C.x, 1.0)
-
-    assert D._dict_list(A, 0) == [D, C, B, A]
-
-    E.orient_axis(D, D.x, 1.0)
-
-    assert C._dict_list(A, 0) == [C, B, A]
-    assert C._dict_list(E, 0) == [C, D, E]
-
-    # only 0, 1, 2 permitted for second argument
-    raises(ValueError, lambda: C._dict_list(E, 5))
-    # no connecting path
-    raises(ValueError, lambda: F._dict_list(A, 0))
 
 
 def test_coordinate_vars():
@@ -190,64 +163,27 @@ def test_dcm():
         sin(q2)*cos(q1)*cos(q3), - sin(q1)*cos(q3) + sin(q2)*sin(q3)*cos(q1),
          cos(q1)*cos(q2)]])
 
-def test_w_diff_dcm1():
-    # Ref:
-    # Dynamics Theory and Applications, Kane 1985
-    # Sec. 2.1 ANGULAR VELOCITY
-    A = ReferenceFrame('A')
-    B = ReferenceFrame('B')
 
-    c11, c12, c13 = dynamicsymbols('C11 C12 C13')
-    c21, c22, c23 = dynamicsymbols('C21 C22 C23')
-    c31, c32, c33 = dynamicsymbols('C31 C32 C33')
+# This test has been added to test the _w_diff_dcm() function
+# for which a test was previously not included.
+# Also note that the _w_diff_dcm() function was changed as part of
+# PR #14758 as it was observed to be giving incorrect results
+# when compared with Autolev results.
+def test_w_diff_dcm():
+    a = ReferenceFrame('a')
+    b = ReferenceFrame('b')
+    c11, c12, c13, c21, c22, c23, c31, c32, c33 = dynamicsymbols('c11 c12 c13 c21 c22 c23 c31 c32 c33')
+    c11d, c12d, c13d, c21d, c22d, c23d, c31d, c32d, c33d = dynamicsymbols('c11 c12 c13 c21 c22 c23 c31 c32 c33', 1)
+    b.orient(a, 'DCM', Matrix([c11,c12,c13,c21,c22,c23,c31,c32,c33]).reshape(3, 3))
+    b1a=(b.x).express(a)
+    b2a=(b.y).express(a)
+    b3a=(b.z).express(a)
+    b.set_ang_vel(a, b.x*(dot((b3a).dt(a), b.y)) + b.y*(dot((b1a).dt(a), b.z)) +
+                     b.z*(dot((b2a).dt(a), b.x)))
+    expr = ((c12*c13d + c22*c23d + c32*c33d)*b.x + (c13*c11d + c23*c21d + c33*c31d)*b.y +
+           (c11*c12d + c21*c22d + c31*c32d)*b.z)
+    assert b.ang_vel_in(a) - expr == 0
 
-    c11d, c12d, c13d = dynamicsymbols('C11 C12 C13', level=1)
-    c21d, c22d, c23d = dynamicsymbols('C21 C22 C23', level=1)
-    c31d, c32d, c33d = dynamicsymbols('C31 C32 C33', level=1)
-
-    DCM = Matrix([
-        [c11, c12, c13],
-        [c21, c22, c23],
-        [c31, c32, c33]
-    ])
-
-    B.orient(A, 'DCM', DCM)
-    b1a = (B.x).express(A)
-    b2a = (B.y).express(A)
-    b3a = (B.z).express(A)
-
-    # Equation (2.1.1)
-    B.set_ang_vel(A, B.x*(dot((b3a).dt(A), B.y))
-                   + B.y*(dot((b1a).dt(A), B.z))
-                   + B.z*(dot((b2a).dt(A), B.x)))
-
-    # Equation (2.1.21)
-    expr = (  (c12*c13d + c22*c23d + c32*c33d)*B.x
-            + (c13*c11d + c23*c21d + c33*c31d)*B.y
-            + (c11*c12d + c21*c22d + c31*c32d)*B.z)
-    assert B.ang_vel_in(A) - expr == 0
-
-def test_w_diff_dcm2():
-    q1, q2, q3 = dynamicsymbols('q1:4')
-    N = ReferenceFrame('N')
-    A = N.orientnew('A', 'axis', [q1, N.x])
-    B = A.orientnew('B', 'axis', [q2, A.y])
-    C = B.orientnew('C', 'axis', [q3, B.z])
-
-    DCM = C.dcm(N).T
-    D = N.orientnew('D', 'DCM', DCM)
-
-    # Frames D and C are the same ReferenceFrame,
-    # since they have equal DCM respect to frame N.
-    # Therefore, D and C should have same angle velocity in N.
-    assert D.dcm(N) == C.dcm(N) == Matrix([
-        [cos(q2)*cos(q3), sin(q1)*sin(q2)*cos(q3) +
-        sin(q3)*cos(q1), sin(q1)*sin(q3) -
-        sin(q2)*cos(q1)*cos(q3)], [-sin(q3)*cos(q2),
-        -sin(q1)*sin(q2)*sin(q3) + cos(q1)*cos(q3),
-        sin(q1)*cos(q3) + sin(q2)*sin(q3)*cos(q1)],
-        [sin(q2), -sin(q1)*cos(q2), cos(q1)*cos(q2)]])
-    assert (D.ang_vel_in(N) - C.ang_vel_in(N)).express(N).simplify() == 0
 
 def test_orientnew_respects_parent_class():
     class MyReferenceFrame(ReferenceFrame):
@@ -313,12 +249,12 @@ def test_orientnew_respects_input_variables():
 def test_issue_10348():
     u = dynamicsymbols('u:3')
     I = ReferenceFrame('I')
-    I.orientnew('A', 'space', u, 'XYZ')
+    A = I.orientnew('A', 'space', u, 'XYZ')
 
 
 def test_issue_11503():
     A = ReferenceFrame("A")
-    A.orientnew("B", "Axis", [35, A.y])
+    B = A.orientnew("B", "Axis", [35, A.y])
     C = ReferenceFrame("C")
     A.orient(C, "Axis", [70, C.z])
 
@@ -393,7 +329,7 @@ def test_reference_frame():
     raises(TypeError, lambda: B.orient(N, 'Space', [q1, q2, q3], '222'))
     raises(TypeError, lambda: B.orient(N, 'Axis', [q1, N.x + 2 * N.y], '222'))
     raises(TypeError, lambda: B.orient(N, 'Axis', q1))
-    raises(IndexError, lambda: B.orient(N, 'Axis', [q1]))
+    raises(TypeError, lambda: B.orient(N, 'Axis', [q1]))
     raises(TypeError, lambda: B.orient(N, 'Quaternion', [q0, q1, q2, q3], '222'))
     raises(TypeError, lambda: B.orient(N, 'Quaternion', q0))
     raises(TypeError, lambda: B.orient(N, 'Quaternion', [q0, q1, q2]))
@@ -409,125 +345,3 @@ def test_reference_frame():
 
 def test_check_frame():
     raises(VectorTypeError, lambda: _check_frame(0))
-
-
-def test_dcm_diff_16824():
-    # NOTE : This is a regression test for the bug introduced in PR 14758,
-    # identified in 16824, and solved by PR 16828.
-
-    # This is the solution to Problem 2.2 on page 264 in Kane & Lenvinson's
-    # 1985 book.
-
-    q1, q2, q3 = dynamicsymbols('q1:4')
-
-    s1 = sin(q1)
-    c1 = cos(q1)
-    s2 = sin(q2)
-    c2 = cos(q2)
-    s3 = sin(q3)
-    c3 = cos(q3)
-
-    dcm = Matrix([[c2*c3, s1*s2*c3 - s3*c1, c1*s2*c3 + s3*s1],
-                  [c2*s3, s1*s2*s3 + c3*c1, c1*s2*s3 - c3*s1],
-                  [-s2,   s1*c2,            c1*c2]])
-
-    A = ReferenceFrame('A')
-    B = ReferenceFrame('B')
-    B.orient(A, 'DCM', dcm)
-
-    AwB = B.ang_vel_in(A)
-
-    alpha2 = s3*c2*q1.diff() + c3*q2.diff()
-    beta2 = s1*c2*q3.diff() + c1*q2.diff()
-
-    assert simplify(AwB.dot(A.y) - alpha2) == 0
-    assert simplify(AwB.dot(B.y) - beta2) == 0
-
-def test_orient_explicit():
-    A = ReferenceFrame('A')
-    B = ReferenceFrame('B')
-    A.orient_explicit(B, eye(3))
-    assert A.dcm(B) == Matrix([[1, 0, 0], [0, 1, 0], [0, 0, 1]])
-
-def test_orient_axis():
-    A = ReferenceFrame('A')
-    B = ReferenceFrame('B')
-    assert A.orient_axis(B,-B.x, 1) == A.orient_axis(B, B.x, -1)
-
-def test_orient_body():
-    A = ReferenceFrame('A')
-    B = ReferenceFrame('B')
-    B.orient_body_fixed(A, (1,1,0), 'XYX')
-    assert B.dcm(A) == Matrix([[cos(1), sin(1)**2, -sin(1)*cos(1)], [0, cos(1), sin(1)], [sin(1), -sin(1)*cos(1), cos(1)**2]])
-
-def test_orient_space():
-    A = ReferenceFrame('A')
-    B = ReferenceFrame('B')
-    B.orient_space_fixed(A, (0,0,0), '123')
-    assert B.dcm(A) == Matrix([[1, 0, 0], [0, 1, 0], [0, 0, 1]])
-
-def test_orient_quaternion():
-    A = ReferenceFrame('A')
-    B = ReferenceFrame('B')
-    B.orient_quaternion(A, (0,0,0,0))
-    assert B.dcm(A) == Matrix([[0, 0, 0], [0, 0, 0], [0, 0, 0]])
-
-def test_frame_dict():
-    A = ReferenceFrame('A')
-    B = ReferenceFrame('B')
-    C = ReferenceFrame('C')
-
-    a, b, c = symbols('a b c')
-
-    B.orient_axis(A, A.x, a)
-    assert A._dcm_dict == {B: Matrix([[1, 0, 0],[0, cos(a), -sin(a)],[0, sin(a),  cos(a)]])}
-    assert B._dcm_dict == {A: Matrix([[1, 0, 0],[0,  cos(a), sin(a)],[0, -sin(a), cos(a)]])}
-    assert C._dcm_dict == {}
-
-    B.orient_axis(C, C.x, b)
-    # Previous relation is not wiped
-    assert A._dcm_dict == {B: Matrix([[1, 0, 0],[0, cos(a), -sin(a)],[0, sin(a),  cos(a)]])}
-    assert B._dcm_dict == {A: Matrix([[1, 0, 0],[0,  cos(a), sin(a)],[0, -sin(a), cos(a)]]), \
-        C: Matrix([[1, 0, 0],[0,  cos(b), sin(b)],[0, -sin(b), cos(b)]])}
-    assert C._dcm_dict == {B: Matrix([[1, 0, 0],[0, cos(b), -sin(b)],[0, sin(b),  cos(b)]])}
-
-    A.orient_axis(B, B.x, c)
-    # Previous relation is updated
-    assert B._dcm_dict == {C: Matrix([[1, 0, 0],[0,  cos(b), sin(b)],[0, -sin(b), cos(b)]]),\
-        A: Matrix([[1, 0, 0],[0, cos(c), -sin(c)],[0, sin(c),  cos(c)]])}
-    assert A._dcm_dict == {B: Matrix([[1, 0, 0],[0,  cos(c), sin(c)],[0, -sin(c), cos(c)]])}
-    assert C._dcm_dict == {B: Matrix([[1, 0, 0],[0, cos(b), -sin(b)],[0, sin(b),  cos(b)]])}
-
-def test_dcm_cache_dict():
-    A = ReferenceFrame('A')
-    B = ReferenceFrame('B')
-    C = ReferenceFrame('C')
-    D = ReferenceFrame('D')
-
-    a, b, c = symbols('a b c')
-
-    B.orient_axis(A, A.x, a)
-    C.orient_axis(B, B.x, b)
-    D.orient_axis(C, C.x, c)
-
-    assert D._dcm_dict == {C: Matrix([[1, 0, 0],[0,  cos(c), sin(c)],[0, -sin(c), cos(c)]])}
-    assert C._dcm_dict == {B: Matrix([[1, 0, 0],[0,  cos(b), sin(b)],[0, -sin(b), cos(b)]]), \
-        D: Matrix([[1, 0, 0],[0, cos(c), -sin(c)],[0, sin(c),  cos(c)]])}
-    assert B._dcm_dict == {A: Matrix([[1, 0, 0],[0,  cos(a), sin(a)],[0, -sin(a), cos(a)]]), \
-        C: Matrix([[1, 0, 0],[0, cos(b), -sin(b)],[0, sin(b),  cos(b)]])}
-    assert A._dcm_dict == {B: Matrix([[1, 0, 0],[0, cos(a), -sin(a)],[0, sin(a),  cos(a)]])}
-
-    assert D._dcm_dict == D._dcm_cache
-
-    D.dcm(A) # Check calculated dcm relation is stored in _dcm_cache and not in _dcm_dict
-    assert list(A._dcm_cache.keys()) == [A, B, D]
-    assert list(D._dcm_cache.keys()) == [C, A]
-    assert list(A._dcm_dict.keys()) == [B]
-    assert list(D._dcm_dict.keys()) == [C]
-    assert A._dcm_dict != A._dcm_cache
-
-    A.orient_axis(B, B.x, b) # _dcm_cache of A is wiped out and new relation is stored.
-    assert A._dcm_dict == {B: Matrix([[1, 0, 0],[0,  cos(b), sin(b)],[0, -sin(b), cos(b)]])}
-    assert A._dcm_dict == A._dcm_cache
-    assert B._dcm_dict == {C: Matrix([[1, 0, 0],[0, cos(b), -sin(b)],[0, sin(b),  cos(b)]]), \
-        A: Matrix([[1, 0, 0],[0, cos(b), -sin(b)],[0, sin(b),  cos(b)]])}

@@ -1,19 +1,16 @@
+from __future__ import print_function, division
+
 from sympy import Number
-from sympy.core import Mul, Basic, sympify, S
-from sympy.core.mul import mul
+from sympy.core import Mul, Basic, sympify
+from sympy.core.compatibility import range
 from sympy.functions import adjoint
+from sympy.matrices.expressions.transpose import transpose
 from sympy.strategies import (rm_id, unpack, typed, flatten, exhaust,
         do_one, new)
-from sympy.matrices.common import ShapeError, NonInvertibleMatrixError
+from sympy.matrices.expressions.matexpr import (MatrixExpr, ShapeError,
+        Identity, ZeroMatrix, GenericIdentity)
+from sympy.matrices.expressions.matpow import MatPow
 from sympy.matrices.matrices import MatrixBase
-
-from .inverse import Inverse
-from .matexpr import MatrixExpr
-from .matpow import MatPow
-from .transpose import transpose
-from .permutation import PermutationMatrix
-from .special import ZeroMatrix, Identity, GenericIdentity, OneMatrix
-
 
 # XXX: MatMul should perhaps not subclass directly from Mul
 class MatMul(MatrixExpr, Mul):
@@ -32,32 +29,25 @@ class MatMul(MatrixExpr, Mul):
     """
     is_MatMul = True
 
-    identity = GenericIdentity()
+    def __new__(cls, *args, **kwargs):
+        check = kwargs.get('check', True)
 
-    def __new__(cls, *args, evaluate=False, check=True, _sympify=True):
         if not args:
-            return cls.identity
+            return GenericIdentity()
 
         # This must be removed aggressively in the constructor to avoid
         # TypeErrors from GenericIdentity().shape
-        args = list(filter(lambda i: cls.identity != i, args))
-        if _sympify:
-            args = list(map(sympify, args))
+        args = filter(lambda i: GenericIdentity() != i, args)
+        args = list(map(sympify, args))
         obj = Basic.__new__(cls, *args)
         factor, matrices = obj.as_coeff_matrices()
-
         if check:
             validate(*matrices)
-
         if not matrices:
             # Should it be
             #
             # return Basic.__neq__(cls, factor, GenericIdentity()) ?
             return factor
-
-        if evaluate:
-            return canonicalize(obj)
-
         return obj
 
     @property
@@ -119,27 +109,7 @@ class MatMul(MatrixExpr, Mul):
         return coeff, MatMul(*matrices)
 
     def _eval_transpose(self):
-        """Transposition of matrix multiplication.
-
-        Notes
-        =====
-
-        The following rules are applied.
-
-        Transposition for matrix multiplied with another matrix:
-        `\\left(A B\\right)^{T} = B^{T} A^{T}`
-
-        Transposition for matrix multiplied with scalar:
-        `\\left(c A\\right)^{T} = c A^{T}`
-
-        References
-        ==========
-
-        .. [1] https://en.wikipedia.org/wiki/Transpose
-        """
-        coeff, matrices = self.as_coeff_matrices()
-        return MatMul(
-            coeff, *[transpose(arg) for arg in matrices[::-1]]).doit()
+        return MatMul(*[transpose(arg) for arg in self.args[::-1]]).doit()
 
     def _eval_adjoint(self):
         return MatMul(*[adjoint(arg) for arg in self.args[::-1]]).doit()
@@ -164,6 +134,7 @@ class MatMul(MatrixExpr, Mul):
                 arg.inverse() if isinstance(arg, MatrixExpr) else arg**-1
                     for arg in self.args[::-1]]).doit()
         except ShapeError:
+            from sympy.matrices.expressions.inverse import Inverse
             return Inverse(self)
 
     def doit(self, **kwargs):
@@ -172,7 +143,6 @@ class MatMul(MatrixExpr, Mul):
             args = [arg.doit(**kwargs) for arg in self.args]
         else:
             args = self.args
-
         # treat scalar*MatrixSymbol or scalar*MatPow separately
         expr = canonicalize(MatMul(*args))
         return expr
@@ -208,7 +178,6 @@ class MatMul(MatrixExpr, Mul):
 
         return lines
 
-mul.register_handlerclass((Mul, MatMul), MatMul)
 
 def validate(*matrices):
     """ Checks for valid shapes for args of MatMul """
@@ -235,7 +204,7 @@ def any_zeros(mul):
 def merge_explicit(matmul):
     """ Merge explicit MatrixBase arguments
 
-    >>> from sympy import MatrixSymbol, Matrix, MatMul, pprint
+    >>> from sympy import MatrixSymbol, eye, Matrix, MatMul, pprint
     >>> from sympy.matrices.expressions.matmul import merge_explicit
     >>> A = MatrixSymbol('A', 2, 2)
     >>> B = Matrix([[1, 1], [1, 1]])
@@ -274,6 +243,29 @@ def merge_explicit(matmul):
 
     return MatMul(*newargs)
 
+def xxinv(mul):
+    """ Y * X * X.I -> Y """
+    from sympy.matrices.expressions.inverse import Inverse
+    factor, matrices = mul.as_coeff_matrices()
+    for i, (X, Y) in enumerate(zip(matrices[:-1], matrices[1:])):
+        try:
+            if X.is_square and Y.is_square:
+                _X, x_exp = X, 1
+                _Y, y_exp = Y, 1
+                if isinstance(X, MatPow) and not isinstance(X, Inverse):
+                    _X, x_exp = X.args
+                if isinstance(Y, MatPow) and not isinstance(Y, Inverse):
+                    _Y, y_exp = Y.args
+                if _X == _Y.inverse():
+                    if x_exp - y_exp > 0:
+                        I = _X**(x_exp-y_exp)
+                    else:
+                        I = _Y**(y_exp-x_exp)
+                    return newmul(factor, *(matrices[:i] + [I] + matrices[i+2:]))
+        except ValueError:  # Y might not be invertible
+            pass
+    return mul
+
 def remove_ids(mul):
     """ Remove Identities from a MatMul
 
@@ -302,113 +294,39 @@ def factor_in_front(mul):
     return mul
 
 def combine_powers(mul):
-    """Combine consecutive powers with the same base into one
-
-    e.g. A*A**2 -> A**3
-
-    This also cancels out the possible matrix inverses using the
-    knowledgebase of ``Inverse``.
-
-    e.g. Y * X * X.I -> Y
-    """
-    factor, args = mul.as_coeff_matrices()
-    new_args = [args[0]]
-
-    for B in args[1:]:
-        A = new_args[-1]
-        if A.is_square == False or B.is_square == False:
-            new_args.append(B)
-            continue
-
-        if isinstance(A, MatPow):
-            A_base, A_exp = A.args
+    # combine consecutive powers with the same base into one
+    # e.g. A*A**2 -> A**3
+    from sympy.matrices.expressions import MatPow
+    factor, mmul = mul.as_coeff_mmul()
+    args = []
+    base = None
+    exp = 0
+    for arg in mmul.args:
+        if isinstance(arg, MatPow):
+            current_base = arg.args[0]
+            current_exp = arg.args[1]
         else:
-            A_base, A_exp = A, S.One
-
-        if isinstance(B, MatPow):
-            B_base, B_exp = B.args
+            current_base = arg
+            current_exp = 1
+        if current_base == base:
+            exp += current_exp
         else:
-            B_base, B_exp = B, S.One
+            if not base is None:
+                if exp == 1:
+                    args.append(base)
+                else:
+                    args.append(base**exp)
+            exp = current_exp
+            base = current_base
+    if exp == 1:
+        args.append(base)
+    else:
+        args.append(base**exp)
 
-        if A_base == B_base:
-            new_exp = A_exp + B_exp
-            new_args[-1] = MatPow(A_base, new_exp).doit(deep=False)
-            continue
-        elif not isinstance(B_base, MatrixBase):
-            try:
-                B_base_inv = B_base.inverse()
-            except NonInvertibleMatrixError:
-                B_base_inv = None
-            if B_base_inv is not None and A_base == B_base_inv:
-                new_exp = A_exp - B_exp
-                new_args[-1] = MatPow(A_base, new_exp).doit(deep=False)
-                continue
-        new_args.append(B)
+    return newmul(factor, *args)
 
-    return newmul(factor, *new_args)
-
-def combine_permutations(mul):
-    """Refine products of permutation matrices as the products of cycles.
-    """
-    args = mul.args
-    l = len(args)
-    if l < 2:
-        return mul
-
-    result = [args[0]]
-    for i in range(1, l):
-        A = result[-1]
-        B = args[i]
-        if isinstance(A, PermutationMatrix) and \
-            isinstance(B, PermutationMatrix):
-            cycle_1 = A.args[0]
-            cycle_2 = B.args[0]
-            result[-1] = PermutationMatrix(cycle_1 * cycle_2)
-        else:
-            result.append(B)
-
-    return MatMul(*result)
-
-def combine_one_matrices(mul):
-    """
-    Combine products of OneMatrix
-
-    e.g. OneMatrix(2, 3) * OneMatrix(3, 4) -> 3 * OneMatrix(2, 4)
-    """
-    factor, args = mul.as_coeff_matrices()
-    new_args = [args[0]]
-
-    for B in args[1:]:
-        A = new_args[-1]
-        if not isinstance(A, OneMatrix) or not isinstance(B, OneMatrix):
-            new_args.append(B)
-            continue
-        new_args.pop()
-        new_args.append(OneMatrix(A.shape[0], B.shape[1]))
-        factor *= A.shape[1]
-
-    return newmul(factor, *new_args)
-
-def distribute_monom(mul):
-    """
-    Simplify MatMul expressions but distributing
-    rational term to MatMul.
-
-    e.g. 2*(A+B) -> 2*A + 2*B
-    """
-    args = mul.args
-    if len(args) == 2:
-        from .matadd import MatAdd
-        if args[0].is_MatAdd and args[1].is_Rational:
-            return MatAdd(*[MatMul(mat, args[1]).doit() for mat in args[0].args])
-        if args[1].is_MatAdd and args[0].is_Rational:
-            return MatAdd(*[MatMul(args[0], mat).doit() for mat in args[1].args])
-    return mul
-
-rules = (
-    distribute_monom, any_zeros, remove_ids, combine_one_matrices, combine_powers, unpack, rm_id(lambda x: x == 1),
-    merge_explicit, factor_in_front, flatten, combine_permutations)
-
+rules = (any_zeros, remove_ids, xxinv, unpack, rm_id(lambda x: x == 1),
+         merge_explicit, factor_in_front, flatten, combine_powers)
 canonicalize = exhaust(typed({MatMul: do_one(*rules)}))
 
 def only_squares(*matrices):

@@ -5,8 +5,9 @@ Contains
 Plane
 
 """
+from __future__ import division, print_function
 
-from sympy import simplify  # type:ignore
+from sympy import simplify
 from sympy.core import Dummy, Rational, S, Symbol
 from sympy.core.symbol import _symbol
 from sympy.core.compatibility import is_sequence
@@ -40,6 +41,7 @@ class Plane(GeometryEntity):
     ========
 
     >>> from sympy import Plane, Point3D
+    >>> from sympy.abc import x
     >>> Plane(Point3D(1, 1, 1), Point3D(2, 3, 4), Point3D(2, 2, 2))
     Plane(Point3D(1, 1, 1), (-1, 2, -1))
     >>> Plane((1, 1, 1), (2, 3, 4), (2, 2, 2))
@@ -266,7 +268,7 @@ class Plane(GeometryEntity):
         Examples
         ========
 
-        >>> from sympy import Point3D, Line3D, Plane
+        >>> from sympy import Point, Point3D, Line, Line3D, Plane
         >>> a = Plane(Point3D(1, 1, 1), normal_vector=(1, 1, 1))
         >>> b = Point3D(1, 2, 3)
         >>> a.distance(b)
@@ -276,6 +278,7 @@ class Plane(GeometryEntity):
         0
 
         """
+        from sympy.geometry.line import LinearEntity3D
         if self.intersection(o) != []:
             return S.Zero
 
@@ -361,7 +364,7 @@ class Plane(GeometryEntity):
         Examples
         ========
 
-        >>> from sympy import Point3D, Line3D, Plane
+        >>> from sympy import Point, Point3D, Line, Line3D, Plane
         >>> a = Plane(Point3D(1, 2, 3), normal_vector=(1, 1, 1))
         >>> b = Point3D(1, 2, 3)
         >>> a.intersection(b)
@@ -437,7 +440,7 @@ class Plane(GeometryEntity):
         Examples
         ========
 
-        >>> from sympy import Plane
+        >>> from sympy import Plane, Point3D
         >>> o = (0, 0, 0)
         >>> p = Plane(o, (1, 1, 1))
         >>> p2 = Plane(o, (2, 2, 2))
@@ -492,7 +495,7 @@ class Plane(GeometryEntity):
         elif isinstance(l, Plane):
             a = Matrix(l.normal_vector)
             b = Matrix(self.normal_vector)
-            if a.cross(b).is_zero_matrix:
+            if a.cross(b).is_zero:
                 return True
             else:
                 return False
@@ -525,7 +528,7 @@ class Plane(GeometryEntity):
         if isinstance(l, LinearEntity3D):
             a = Matrix(l.direction_ratio)
             b = Matrix(self.normal_vector)
-            if a.cross(b).is_zero_matrix:
+            if a.cross(b).is_zero:
                 return True
             else:
                 return False
@@ -620,7 +623,7 @@ class Plane(GeometryEntity):
         Examples
         ========
 
-        >>> from sympy import Plane, Point3D
+        >>> from sympy import Plane, Point3D, Line3D
         >>> a = Plane(Point3D(1,4,6), normal_vector=(2, 4, 6))
         >>> a.perpendicular_line(Point3D(9, 8, 7))
         Line3D(Point3D(9, 8, 7), Point3D(11, 12, 13))
@@ -655,7 +658,7 @@ class Plane(GeometryEntity):
         Examples
         ========
 
-        >>> from sympy import Plane, Point3D
+        >>> from sympy import Plane, Point3D, Line3D
         >>> a, b = Point3D(0, 0, 0), Point3D(0, 1, 0)
         >>> Z = (0, 0, 1)
         >>> p = Plane(a, normal_vector=Z)
@@ -721,7 +724,7 @@ class Plane(GeometryEntity):
         Examples
         ========
 
-        >>> from sympy import Plane, Line, Line3D, Point3D
+        >>> from sympy import Plane, Line, Line3D, Point, Point3D
         >>> a = Plane(Point3D(1, 1, 1), normal_vector=(1, 1, 1))
         >>> b = Line(Point3D(1, 1), Point3D(2, 2))
         >>> a.projection_line(b)
@@ -763,7 +766,7 @@ class Plane(GeometryEntity):
         Examples
         ========
 
-        >>> from sympy import Plane, Point3D
+        >>> from sympy import Plane, Point, Point3D
         >>> A = Plane(Point3D(1, 1, 2), normal_vector=(1, 1, 1))
 
         The projection is along the normal vector direction, not the z
@@ -827,8 +830,7 @@ class Plane(GeometryEntity):
         Examples
         ========
 
-        >>> from sympy import pi
-        >>> from sympy.geometry import Plane
+        >>> from sympy import Plane, Point, pi
         >>> from sympy.abc import t, u, v
         >>> p = Plane((2, 0, 0), (0, 0, 1), (0, 1, 0))
 
@@ -861,6 +863,7 @@ class Plane(GeometryEntity):
         {u: sqrt(10)/5, v: sqrt(10)/15}
         """
         from sympy.geometry.point import Point
+        from sympy.core.symbol import Dummy
         from sympy.solvers.solvers import solve
         if not isinstance(other, GeometryEntity):
             other = Point(other, dim=self.ambient_dimension)

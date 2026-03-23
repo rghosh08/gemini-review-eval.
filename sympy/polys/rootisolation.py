@@ -1,6 +1,8 @@
 """Real and complex root isolation and refinement algorithms. """
 
+from __future__ import print_function, division
 
+from sympy.core.compatibility import range
 from sympy.polys.densearith import (
     dup_neg, dup_rshift, dup_rem)
 from sympy.polys.densebasic import (
@@ -1656,7 +1658,7 @@ def dup_isolate_all_roots(f, K, eps=None, inf=None, sup=None, fast=False):
     else:
         raise NotImplementedError( "only trivial square-free polynomials are supported")
 
-class RealInterval:
+class RealInterval(object):
     """A fully qualified representation of a real isolation interval. """
 
     def __init__(self, data, f, dom):
@@ -1742,9 +1744,9 @@ class RealInterval:
     def is_disjoint(self, other):
         """Return ``True`` if two isolation intervals are disjoint. """
         if isinstance(other, RealInterval):
-            return (self.b < other.a or other.b < self.a)
+            return (self.b <= other.a or other.b <= self.a)
         assert isinstance(other, ComplexInterval)
-        return (self.b < other.ax or other.bx < self.a
+        return (self.b <= other.ax or other.bx <= self.a
             or other.ay*other.by > 0)
 
     def _inner_refine(self):
@@ -1786,7 +1788,7 @@ class RealInterval:
         return self._inner_refine()
 
 
-class ComplexInterval:
+class ComplexInterval(object):
     """A fully qualified representation of a complex isolation interval.
     The printed form is shown as (ax, bx) x (ay, by) where (ax, ay)
     and (bx, by) are the coordinates of the southwest and northeast
@@ -1795,7 +1797,7 @@ class ComplexInterval:
     Examples
     ========
 
-    >>> from sympy import CRootOf, S
+    >>> from sympy import CRootOf, Rational, S
     >>> from sympy.abc import x
     >>> CRootOf.clear_cache()  # for doctest reproducibility
     >>> root = CRootOf(x**10 - 2*x + 3, 9)
@@ -2008,10 +2010,10 @@ class ComplexInterval:
             return other.is_disjoint(self)
         if self.conj != other.conj:  # above and below real axis
             return True
-        re_distinct = (self.bx < other.ax or other.bx < self.ax)
+        re_distinct = (self.bx <= other.ax or other.bx <= self.ax)
         if re_distinct:
             return True
-        im_distinct = (self.by < other.ay or other.by < self.ay)
+        im_distinct = (self.by <= other.ay or other.by <= self.ay)
         return im_distinct
 
     def _inner_refine(self):

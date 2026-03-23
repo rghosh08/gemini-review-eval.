@@ -6,22 +6,26 @@ Printing (Docstrings)
 mechanics_printing
 ==================
 
-This function is the same as :obj:`sympy.physics.vector.printing.init_vprinting`.
+This function is the same as :mod:`physics.vector`'s
+:mod:`time_derivative_printing`.
 
 
 mprint
 ======
 
-This function is the same as :obj:`sympy.physics.vector.printing.vprint`.
+This function is the same as :mod:`physics.vector`'s
+:mod:`vprint`.
 
 
 mpprint
 =======
 
-This function is the same as :obj:`sympy.physics.vector.printing.vpprint`.
+This function is the same as :mod:`physics.vector`'s
+:mod:`vpprint`.
 
 
 mlatex
 ======
 
-This function is the same as :obj:`sympy.physics.vector.printing.vlatex`.
+This function is the same as :mod:`physics.vector`'s
+:mod:`vlatex`.

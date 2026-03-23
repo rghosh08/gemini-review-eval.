@@ -1,12 +1,13 @@
+import sys
 from sympy.external import import_module
 
 
 autolevparser = import_module('sympy.parsing.autolev._antlr.autolevparser',
-                              import_kwargs={'fromlist': ['AutolevParser']})
+                              __import__kwargs={'fromlist': ['AutolevParser']})
 autolevlexer = import_module('sympy.parsing.autolev._antlr.autolevlexer',
-                             import_kwargs={'fromlist': ['AutolevLexer']})
+                             __import__kwargs={'fromlist': ['AutolevLexer']})
 autolevlistener = import_module('sympy.parsing.autolev._antlr.autolevlistener',
-                                import_kwargs={'fromlist': ['AutolevListener']})
+                                __import__kwargs={'fromlist': ['AutolevListener']})
 
 AutolevParser = getattr(autolevparser, 'AutolevParser', None)
 AutolevLexer = getattr(autolevlexer, 'AutolevLexer', None)

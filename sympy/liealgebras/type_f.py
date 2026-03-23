@@ -1,3 +1,4 @@
+from sympy.core.compatibility import range
 from .cartan_type import Standard_Cartan
 from sympy.core.backend import Matrix, Rational
 
@@ -58,7 +59,7 @@ class TypeF(Standard_Cartan):
         """
 
         if i < 3:
-            return self.basic_root(i-1, i)
+            return basic_root(i-1, i)
         if i == 3:
             root = [0]*4
             root[3] = 1

@@ -1,10 +1,10 @@
-from sympy.testing.pytest import warns_deprecated_sympy
+from sympy.utilities.pytest import warns_deprecated_sympy
 
 from sympy import Matrix, eye, symbols
-from sympy.physics.units.definitions.dimension_definitions import (
-    action, current, length, mass, time,
+from sympy.physics.units.dimensions import (
+    Dimension, DimensionSystem, action, charge, current, length, mass, time,
     velocity)
-from sympy.physics.units.dimensions import DimensionSystem
+from sympy.utilities.pytest import raises
 
 
 def test_call():
@@ -36,29 +36,18 @@ def test_list_dims():
 
 
 def test_dim_can_vector():
-    dimsys = DimensionSystem(
-        [length, mass, time],
-        [velocity, action],
-        {
-            velocity: {length: 1, time: -1}
-        }
-    )
+    dimsys = DimensionSystem((length, mass, time), (velocity, action))
 
     assert dimsys.dim_can_vector(length) == Matrix([1, 0, 0])
     assert dimsys.dim_can_vector(velocity) == Matrix([1, 0, -1])
 
-    dimsys = DimensionSystem(
-        (length, velocity, action),
-        (mass, time),
-        {
-            time: {length: 1, velocity: -1}
-        }
-    )
+    dimsys = DimensionSystem((length, velocity, action), (mass, time))
 
-    assert dimsys.dim_can_vector(length) == Matrix([0, 1, 0])
-    assert dimsys.dim_can_vector(velocity) == Matrix([0, 0, 1])
-    assert dimsys.dim_can_vector(time) == Matrix([0, 1, -1])
+    assert dimsys.dim_can_vector(length) == Matrix([1, 0, 0])
+    assert dimsys.dim_can_vector(velocity) == Matrix([1, 0, -1])
 
+
+def test_dim_vector():
     dimsys = DimensionSystem(
         (length, mass, time),
         (velocity, action),
@@ -68,25 +57,34 @@ def test_dim_can_vector():
     assert dimsys.dim_vector(length) == Matrix([1, 0, 0])
     assert dimsys.dim_vector(velocity) == Matrix([1, 0, -1])
 
+    dimsys = DimensionSystem((length, velocity, action), (mass, time))
+
+    assert dimsys.dim_vector(length) == Matrix([0, 1, 0])
+    assert dimsys.dim_vector(velocity) == Matrix([0, 0, 1])
+    assert dimsys.dim_vector(time) == Matrix([0, 1, -1])
+
 
 def test_inv_can_transf_matrix():
     dimsys = DimensionSystem((length, mass, time))
+
     assert dimsys.inv_can_transf_matrix == eye(3)
+
+    dimsys = DimensionSystem((length, velocity, action))
+    assert dimsys.inv_can_transf_matrix == Matrix([[1, 2, 1], [0, 1, 0], [-1, -1, 0]])
 
 
 def test_can_transf_matrix():
     dimsys = DimensionSystem((length, mass, time))
+
     assert dimsys.can_transf_matrix == eye(3)
 
     dimsys = DimensionSystem((length, velocity, action))
-    assert dimsys.can_transf_matrix == eye(3)
-
-    dimsys = DimensionSystem((length, time), (velocity,), {velocity: {length: 1, time: -1}})
-    assert dimsys.can_transf_matrix == eye(2)
+    assert dimsys.can_transf_matrix == Matrix([[0, 1, 0], [1, -1, 1], [0, -1, -1]])
 
 
 def test_is_consistent():
     assert DimensionSystem((length, time)).is_consistent is True
+    #assert DimensionSystem((length, time, velocity)).is_consistent is False
 
 
 def test_print_dim_base():

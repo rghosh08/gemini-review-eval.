@@ -1,3 +1,5 @@
+from __future__ import print_function, division
+
 from threading import RLock
 
 # it is sufficient to import "pyglet" here once
@@ -23,7 +25,7 @@ from os import getcwd, listdir
 import ctypes
 
 @doctest_depends_on(modules=('pyglet',))
-class PygletPlot:
+class PygletPlot(object):
     """
     Plot Examples
     =============
@@ -163,6 +165,7 @@ class PygletPlot:
         other words...
 
         >>> from sympy.plotting.pygletplot import PygletPlot as Plot
+        >>> from sympy.core import Symbol
         >>> from sympy.abc import x
         >>> p = Plot(x**2, visible=False)
 
@@ -222,7 +225,7 @@ class PygletPlot:
 
         """
         # Register the plot modes
-        from . import plot_modes # noqa
+        from . import plot_modes
 
         self._win_args = win_args
         self._window = None
@@ -408,8 +411,10 @@ class ScreenShot:
         self.invisibleMode = False
         self.flag = 0
 
-    def __bool__(self):
+    def __nonzero__(self):
         return self.screenshot_requested
+
+    __bool__ = __nonzero__
 
     def _execute_saving(self):
         if self.flag < 3:

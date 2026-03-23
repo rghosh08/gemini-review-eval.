@@ -10,9 +10,10 @@ complete source code files.
 
 """
 
-from typing import Any, Dict
-
+from __future__ import print_function, division
+from sympy.codegen.ast import Assignment
 from sympy.core import Mul, Pow, S, Rational
+from sympy.core.compatibility import string_types, range
 from sympy.core.mul import _keep_coeff
 from sympy.printing.codeprinter import CodePrinter
 from sympy.printing.precedence import precedence, PRECEDENCE
@@ -28,14 +29,13 @@ known_fcns_src1 = ["sin", "cos", "tan", "cot", "sec", "csc",
                    "besseli", "besselj", "besselk", "bessely",
                    "bernoulli", "beta", "euler", "exp", "factorial", "floor",
                    "fresnelc", "fresnels", "gamma", "harmonic", "log",
-                   "polylog", "sign", "zeta", "legendre"]
+                   "polylog", "sign", "zeta"]
 
 # These functions have different names ("Sympy": "Octave"), more
 # generally a mapping to (argument_conditions, octave_function).
 known_fcns_src2 = {
     "Abs": "abs",
     "arg": "angle",  # arg/angle ok in Octave but only angle in Matlab
-    "binomial": "bincoeff",
     "ceiling": "ceil",
     "chebyshevu": "chebyshevU",
     "chebyshevt": "chebyshevT",
@@ -51,7 +51,6 @@ known_fcns_src2 = {
     "loggamma": "gammaln",
     "Max": "max",
     "Min": "min",
-    "Mod": "mod",
     "polygamma": "psi",
     "re": "real",
     "RisingFactorial": "pochhammer",
@@ -82,14 +81,14 @@ class OctaveCodePrinter(CodePrinter):
         'allow_unknown_functions': False,
         'contract': True,
         'inline': True,
-    }  # type: Dict[str, Any]
+    }
     # Note: contract is for expressing tensors as loops (if True), or just
     # assignment (if False).  FIXME: this should be looked a more carefully
     # for Octave.
 
 
     def __init__(self, settings={}):
-        super().__init__(settings)
+        super(OctaveCodePrinter, self).__init__(settings)
         self.known_functions = dict(zip(known_fcns_src1, known_fcns_src1))
         self.known_functions.update(dict(known_fcns_src2))
         userfuncs = settings.get('user_functions', {})
@@ -105,11 +104,11 @@ class OctaveCodePrinter(CodePrinter):
 
 
     def _get_comment(self, text):
-        return "% {}".format(text)
+        return "% {0}".format(text)
 
 
     def _declare_number_const(self, name, value):
-        return "{} = {};".format(name, value)
+        return "{0} = {1};".format(name, value)
 
 
     def _format_code(self, lines):
@@ -208,11 +207,6 @@ class OctaveCodePrinter(CodePrinter):
             return (sign + multjoin(a, a_str) +
                     divsym + "(%s)" % multjoin(b, b_str))
 
-    def _print_Relational(self, expr):
-        lhs_code = self._print(expr.lhs)
-        rhs_code = self._print(expr.rhs)
-        op = expr.rel_op
-        return "{} {} {}".format(lhs_code, op, rhs_code)
 
     def _print_Pow(self, expr):
         powsymbol = '^' if all([x.is_number for x in expr.args]) else '.^'
@@ -239,10 +233,6 @@ class OctaveCodePrinter(CodePrinter):
         return '%s^%s' % (self.parenthesize(expr.base, PREC),
                           self.parenthesize(expr.exp, PREC))
 
-    def _print_MatrixSolve(self, expr):
-        PREC = precedence(expr)
-        return "%s \\ %s" % (self.parenthesize(expr.matrix, PREC),
-                             self.parenthesize(expr.vector, PREC))
 
     def _print_Pi(self, expr):
         return 'pi'
@@ -263,7 +253,6 @@ class OctaveCodePrinter(CodePrinter):
 
 
     def _print_Assignment(self, expr):
-        from sympy.codegen.ast import Assignment
         from sympy.functions.elementary.piecewise import Piecewise
         from sympy.tensor.indexed import IndexedBase
         # Copied from codeprinter, but remove special MatrixSymbol treatment
@@ -349,6 +338,20 @@ class OctaveCodePrinter(CodePrinter):
                                             self._print(AIJ), A.rows, A.cols)
 
 
+    # FIXME: Str/CodePrinter could define each of these to call the _print
+    # method from higher up the class hierarchy (see _print_NumberSymbol).
+    # Then subclasses like us would not need to repeat all this.
+    _print_Matrix = \
+        _print_DenseMatrix = \
+        _print_MutableDenseMatrix = \
+        _print_ImmutableMatrix = \
+        _print_ImmutableDenseMatrix = \
+        _print_MatrixBase
+    _print_MutableSparseMatrix = \
+        _print_ImmutableSparseMatrix = \
+        _print_SparseMatrix
+
+
     def _print_MatrixElement(self, expr):
         return self.parenthesize(expr.parent, PRECEDENCE["Atom"], strict=True) \
             + '(%s, %s)' % (expr.i + 1, expr.j + 1)
@@ -389,16 +392,6 @@ class OctaveCodePrinter(CodePrinter):
         return "double(%s == %s)" % tuple(self.parenthesize(x, prec)
                                           for x in expr.args)
 
-    def _print_HadamardProduct(self, expr):
-        return '.*'.join([self.parenthesize(arg, precedence(expr))
-                          for arg in expr.args])
-
-    def _print_HadamardPower(self, expr):
-        PREC = precedence(expr)
-        return '.**'.join([
-            self.parenthesize(expr.base, PREC),
-            self.parenthesize(expr.exp, PREC)
-            ])
 
     def _print_Identity(self, expr):
         shape = expr.shape
@@ -542,7 +535,7 @@ class OctaveCodePrinter(CodePrinter):
         """Accepts a string of code or a list of code lines"""
 
         # code mostly copied from ccode
-        if isinstance(code, str):
+        if isinstance(code, string_types):
             code_lines = self.indent_code(code.splitlines(True))
             return ''.join(code_lines)
 
@@ -615,7 +608,7 @@ def octave_code(expr, assign_to=None, **settings):
     >>> octave_code(sin(x).series(x).removeO())
     'x.^5/120 - x.^3/6 + x'
 
-    >>> from sympy import Rational, ceiling
+    >>> from sympy import Rational, ceiling, Abs
     >>> x, y, tau = symbols("x, y, tau")
     >>> octave_code((2*tau)**Rational(7, 2))
     '8*sqrt(2)*tau.^(7/2)'
@@ -696,7 +689,7 @@ def octave_code(expr, assign_to=None, **settings):
     ``contract=False`` will just print the assignment expression that should be
     looped over:
 
-    >>> from sympy import Eq, IndexedBase, Idx
+    >>> from sympy import Eq, IndexedBase, Idx, ccode
     >>> len_y = 5
     >>> y = IndexedBase('y', shape=(len_y,))
     >>> t = IndexedBase('t', shape=(len_y,))

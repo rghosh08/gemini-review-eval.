@@ -1,3 +1,5 @@
+from __future__ import print_function, division
+
 from sympy.core import S, Add, Mul, sympify, Symbol, Dummy, Basic
 from sympy.core.expr import Expr
 from sympy.core.exprtools import factor_terms
@@ -28,8 +30,8 @@ class re(Function):
     Examples
     ========
 
-    >>> from sympy import re, im, I, E, symbols
-    >>> x, y = symbols('x y', real=True)
+    >>> from sympy import re, im, I, E
+    >>> from sympy.abc import x, y
     >>> re(2*E)
     2*E
     >>> re(2*I + 17)
@@ -38,30 +40,14 @@ class re(Function):
     0
     >>> re(im(x) + x*I + 2)
     2
-    >>> re(5 + I + 2)
-    7
-
-    Parameters
-    ==========
-
-    arg : Expr
-        Real or complex expression.
-
-    Returns
-    =======
-
-    expr : Expr
-        Real part of expression.
 
     See Also
     ========
-
     im
     """
 
-    is_extended_real = True
+    is_real = True
     unbranched = True  # implicitly works on the projection to C
-    _singularities = True  # non-holomorphic
 
     @classmethod
     def eval(cls, arg):
@@ -69,9 +55,9 @@ class re(Function):
             return S.NaN
         elif arg is S.ComplexInfinity:
             return S.NaN
-        elif arg.is_extended_real:
+        elif arg.is_real:
             return arg
-        elif arg.is_imaginary or (S.ImaginaryUnit*arg).is_extended_real:
+        elif arg.is_imaginary or (S.ImaginaryUnit*arg).is_real:
             return S.Zero
         elif arg.is_Matrix:
             return arg.as_real_imag()[0]
@@ -85,9 +71,9 @@ class re(Function):
                 coeff = term.as_coefficient(S.ImaginaryUnit)
 
                 if coeff is not None:
-                    if not coeff.is_extended_real:
+                    if not coeff.is_real:
                         reverted.append(coeff)
-                elif not term.has(S.ImaginaryUnit) and term.is_extended_real:
+                elif not term.has(S.ImaginaryUnit) and term.is_real:
                     excluded.append(term)
                 else:
                     # Try to do some advanced expansion.  If
@@ -107,12 +93,11 @@ class re(Function):
     def as_real_imag(self, deep=True, **hints):
         """
         Returns the real number with a zero imaginary part.
-
         """
         return (self, S.Zero)
 
     def _eval_derivative(self, x):
-        if x.is_extended_real or self.args[0].is_extended_real:
+        if x.is_real or self.args[0].is_real:
             return re(Derivative(self.args[0], x, evaluate=True))
         if x.is_imaginary or self.args[0].is_imaginary:
             return -S.ImaginaryUnit \
@@ -127,14 +112,6 @@ class re(Function):
     def _eval_is_zero(self):
         # is_imaginary implies nonzero
         return fuzzy_or([self.args[0].is_imaginary, self.args[0].is_zero])
-
-    def _eval_is_finite(self):
-        if self.args[0].is_finite:
-            return True
-
-    def _eval_is_complex(self):
-        if self.args[0].is_finite:
-            return True
 
     def _sage_(self):
         import sage.all as sage
@@ -156,26 +133,12 @@ class im(Function):
     >>> from sympy.abc import x, y
     >>> im(2*E)
     0
-    >>> im(2*I + 17)
-    2
+    >>> re(2*I + 17)
+    17
     >>> im(x*I)
     re(x)
     >>> im(re(x) + y)
     im(y)
-    >>> im(2 + 3*I)
-    3
-
-    Parameters
-    ==========
-
-    arg : Expr
-        Real or complex expression.
-
-    Returns
-    =======
-
-    expr : Expr
-        Imaginary part of expression.
 
     See Also
     ========
@@ -183,9 +146,8 @@ class im(Function):
     re
     """
 
-    is_extended_real = True
+    is_real = True
     unbranched = True  # implicitly works on the projection to C
-    _singularities = True  # non-holomorphic
 
     @classmethod
     def eval(cls, arg):
@@ -193,9 +155,9 @@ class im(Function):
             return S.NaN
         elif arg is S.ComplexInfinity:
             return S.NaN
-        elif arg.is_extended_real:
+        elif arg.is_real:
             return S.Zero
-        elif arg.is_imaginary or (S.ImaginaryUnit*arg).is_extended_real:
+        elif arg.is_imaginary or (S.ImaginaryUnit*arg).is_real:
             return -S.ImaginaryUnit * arg
         elif arg.is_Matrix:
             return arg.as_real_imag()[1]
@@ -208,11 +170,11 @@ class im(Function):
                 coeff = term.as_coefficient(S.ImaginaryUnit)
 
                 if coeff is not None:
-                    if not coeff.is_extended_real:
+                    if not coeff.is_real:
                         reverted.append(coeff)
                     else:
                         excluded.append(coeff)
-                elif term.has(S.ImaginaryUnit) or not term.is_extended_real:
+                elif term.has(S.ImaginaryUnit) or not term.is_real:
                     # Try to do some advanced expansion.  If
                     # impossible, don't try to do im(arg) again
                     # (because this is what we are trying to do now).
@@ -231,11 +193,18 @@ class im(Function):
         """
         Return the imaginary part with a zero real part.
 
+        Examples
+        ========
+
+        >>> from sympy.functions import im
+        >>> from sympy import I
+        >>> im(2 + 3*I).as_real_imag()
+        (3, 0)
         """
         return (self, S.Zero)
 
     def _eval_derivative(self, x):
-        if x.is_extended_real or self.args[0].is_extended_real:
+        if x.is_real or self.args[0].is_real:
             return im(Derivative(self.args[0], x, evaluate=True))
         if x.is_imaginary or self.args[0].is_imaginary:
             return -S.ImaginaryUnit \
@@ -252,15 +221,7 @@ class im(Function):
         return self.args[0].is_algebraic
 
     def _eval_is_zero(self):
-        return self.args[0].is_extended_real
-
-    def _eval_is_finite(self):
-        if self.args[0].is_finite:
-            return True
-
-    def _eval_is_complex(self):
-        if self.args[0].is_finite:
-            return True
+        return self.args[0].is_real
 
 ###############################################################################
 ############### SIGN, ABSOLUTE VALUE, ARGUMENT and CONJUGATION ################
@@ -269,9 +230,6 @@ class im(Function):
 class sign(Function):
     """
     Returns the complex sign of an expression:
-
-    Explanation
-    ===========
 
     If the expression is real the sign will be:
 
@@ -304,26 +262,14 @@ class sign(Function):
     >>> _.evalf()
     0.707106781186548 + 0.707106781186548*I
 
-    Parameters
-    ==========
-
-    arg : Expr
-        Real or imaginary expression.
-
-    Returns
-    =======
-
-    expr : Expr
-        Complex sign of expression.
-
     See Also
     ========
 
     Abs, conjugate
     """
 
+    is_finite = True
     is_complex = True
-    _singularities = True
 
     def doit(self, **hints):
         if self.args[0].is_zero is False:
@@ -338,21 +284,18 @@ class sign(Function):
             unk = []
             s = sign(c)
             for a in args:
-                if a.is_extended_negative:
+                if a.is_negative:
                     s = -s
-                elif a.is_extended_positive:
+                elif a.is_positive:
                     pass
                 else:
-                    if a.is_imaginary:
-                        ai = im(a)
-                        if ai.is_comparable:  # i.e. a = I*real
-                            s *= S.ImaginaryUnit
-                            if ai.is_extended_negative:
-                                # can't use sign(ai) here since ai might not be
-                                # a Number
-                                s = -s
-                        else:
-                            unk.append(a)
+                    ai = im(a)
+                    if a.is_imaginary and ai.is_comparable:  # i.e. a = I*real
+                        s *= S.ImaginaryUnit
+                        if ai.is_negative:
+                            # can't use sign(ai) here since ai might not be
+                            # a Number
+                            s = -s
                     else:
                         unk.append(a)
             if c is S.One and len(unk) == len(args):
@@ -362,9 +305,9 @@ class sign(Function):
             return S.NaN
         if arg.is_zero:  # it may be an Expr that is zero
             return S.Zero
-        if arg.is_extended_positive:
+        if arg.is_positive:
             return S.One
-        if arg.is_extended_negative:
+        if arg.is_negative:
             return S.NegativeOne
         if arg.is_Function:
             if isinstance(arg, sign):
@@ -375,9 +318,9 @@ class sign(Function):
                 # e.g. sqrt(1-sqrt(2)) --x-->  to I*sqrt(sqrt(2) - 1)
                 return S.ImaginaryUnit
             arg2 = -S.ImaginaryUnit * arg
-            if arg2.is_extended_positive:
+            if arg2.is_positive:
                 return S.ImaginaryUnit
-            if arg2.is_extended_negative:
+            if arg2.is_negative:
                 return -S.ImaginaryUnit
 
     def _eval_Abs(self):
@@ -388,7 +331,7 @@ class sign(Function):
         return sign(conjugate(self.args[0]))
 
     def _eval_derivative(self, x):
-        if self.args[0].is_extended_real:
+        if self.args[0].is_real:
             from sympy.functions.special.delta_functions import DiracDelta
             return 2 * Derivative(self.args[0], x, evaluate=True) \
                 * DiracDelta(self.args[0])
@@ -409,7 +352,7 @@ class sign(Function):
         return self.args[0].is_imaginary
 
     def _eval_is_integer(self):
-        return self.args[0].is_extended_real
+        return self.args[0].is_real
 
     def _eval_is_zero(self):
         return self.args[0].is_zero
@@ -422,41 +365,26 @@ class sign(Function):
         ):
             return S.One
 
-    def _eval_nseries(self, x, n, logx, cdir=0):
-        arg0 = self.args[0]
-        x0 = arg0.subs(x, 0)
-        if x0 != 0:
-            return self.func(x0)
-        if cdir != 0:
-            cdir = arg0.dir(x, cdir)
-        return -S.One if re(cdir) < 0 else S.One
-
     def _sage_(self):
         import sage.all as sage
         return sage.sgn(self.args[0]._sage_())
 
     def _eval_rewrite_as_Piecewise(self, arg, **kwargs):
-        if arg.is_extended_real:
+        if arg.is_real:
             return Piecewise((1, arg > 0), (-1, arg < 0), (0, True))
 
     def _eval_rewrite_as_Heaviside(self, arg, **kwargs):
         from sympy.functions.special.delta_functions import Heaviside
-        if arg.is_extended_real:
-            return Heaviside(arg, H0=S(1)/2) * 2 - 1
+        if arg.is_real:
+            return Heaviside(arg)*2-1
 
-    def _eval_rewrite_as_Abs(self, arg, **kwargs):
-        return Piecewise((0, Eq(arg, 0)), (arg / Abs(arg), True))
-
-    def _eval_simplify(self, **kwargs):
-        return self.func(factor_terms(self.args[0]))  # XXX include doit?
+    def _eval_simplify(self, ratio, measure, rational, inverse):
+        return self.func(self.args[0].factor())
 
 
 class Abs(Function):
     """
     Return the absolute value of the argument.
-
-    Explanation
-    ===========
 
     This is an extension of the built-in function abs() to accept symbolic
     values.  If you pass a SymPy expression to the built-in abs(), it will
@@ -465,7 +393,7 @@ class Abs(Function):
     Examples
     ========
 
-    >>> from sympy import Abs, Symbol, S, I
+    >>> from sympy import Abs, Symbol, S
     >>> Abs(-1)
     1
     >>> x = Symbol('x', real=True)
@@ -475,10 +403,6 @@ class Abs(Function):
     x**2
     >>> abs(-x) # The Python built-in
     Abs(x)
-    >>> Abs(3*x + 2*I)
-    sqrt(9*x**2 + 4)
-    >>> Abs(8*I)
-    8
 
     Note that the Python built-in will return either an Expr or int depending on
     the argument::
@@ -490,35 +414,27 @@ class Abs(Function):
 
     Abs will always return a sympy object.
 
-    Parameters
-    ==========
-
-    arg : Expr
-        Real or complex expression.
-
-    Returns
-    =======
-
-    expr : Expr
-        Absolute value returned can be an expression or integer depending on
-        input arg.
-
     See Also
     ========
 
     sign, conjugate
     """
 
-    is_extended_real = True
-    is_extended_negative = False
-    is_extended_nonnegative = True
+    is_real = True
+    is_negative = False
     unbranched = True
-    _singularities = True  # non-holomorphic
 
     def fdiff(self, argindex=1):
         """
         Get the first derivative of the argument to Abs().
 
+        Examples
+        ========
+
+        >>> from sympy.abc import x
+        >>> from sympy.functions import Abs
+        >>> Abs(-x).fdiff()
+        sign(x)
         """
         if argindex == 1:
             return sign(self.args[0])
@@ -529,7 +445,6 @@ class Abs(Function):
     def eval(cls, arg):
         from sympy.simplify.simplify import signsimp
         from sympy.core.function import expand_mul
-        from sympy.core.power import Pow
 
         if hasattr(arg, '_eval_Abs'):
             obj = arg._eval_Abs()
@@ -539,26 +454,15 @@ class Abs(Function):
             raise TypeError("Bad argument type for Abs(): %s" % type(arg))
         # handle what we can
         arg = signsimp(arg, evaluate=False)
-        n, d = arg.as_numer_denom()
-        if d.free_symbols and not n.free_symbols:
-            return cls(n)/cls(d)
-
         if arg.is_Mul:
             known = []
             unk = []
             for t in arg.args:
-                if t.is_Pow and t.exp.is_integer and t.exp.is_negative:
-                    bnew = cls(t.base)
-                    if isinstance(bnew, cls):
-                        unk.append(t)
-                    else:
-                        known.append(Pow(bnew, t.exp))
+                tnew = cls(t)
+                if isinstance(tnew, cls):
+                    unk.append(tnew.args[0])
                 else:
-                    tnew = cls(t)
-                    if isinstance(tnew, cls):
-                        unk.append(t)
-                    else:
-                        known.append(tnew)
+                    known.append(tnew)
             known = Mul(*known)
             unk = cls(Mul(*unk), evaluate=False) if unk else S.One
             return known*unk
@@ -568,16 +472,18 @@ class Abs(Function):
             return S.Infinity
         if arg.is_Pow:
             base, exponent = arg.as_base_exp()
-            if base.is_extended_real:
+            if base.is_real:
                 if exponent.is_integer:
                     if exponent.is_even:
                         return arg
                     if base is S.NegativeOne:
                         return S.One
+                    if isinstance(base, cls) and exponent is S.NegativeOne:
+                        return arg
                     return Abs(base)**exponent
-                if base.is_extended_nonnegative:
+                if base.is_nonnegative:
                     return base**re(exponent)
-                if base.is_extended_negative:
+                if base.is_negative:
                     return (-base)**re(exponent)*exp(-S.Pi*im(exponent))
                 return
             elif not base.has(Symbol): # complex base
@@ -585,6 +491,7 @@ class Abs(Function):
                 a, b = log(base).as_real_imag()
                 z = a + I*b
                 return exp(re(exponent*z))
+
         if isinstance(arg, exp):
             return exp(re(arg.args[0]))
         if isinstance(arg, AppliedUndef):
@@ -594,13 +501,13 @@ class Abs(Function):
                 return S.Infinity
         if arg.is_zero:
             return S.Zero
-        if arg.is_extended_nonnegative:
+        if arg.is_nonnegative:
             return arg
-        if arg.is_extended_nonpositive:
+        if arg.is_nonpositive:
             return -arg
         if arg.is_imaginary:
             arg2 = -S.ImaginaryUnit * arg
-            if arg2.is_extended_nonnegative:
+            if arg2.is_nonnegative:
                 return arg2
         # reject result if all new conjugates are just wrappers around
         # an expression that was already in the arg
@@ -611,65 +518,63 @@ class Abs(Function):
         if arg != conj and arg != -conj:
             ignore = arg.atoms(Abs)
             abs_free_arg = arg.xreplace({i: Dummy(real=True) for i in ignore})
-            unk = [a for a in abs_free_arg.free_symbols if a.is_extended_real is None]
+            unk = [a for a in abs_free_arg.free_symbols if a.is_real is None]
             if not unk or not all(conj.has(conjugate(u)) for u in unk):
                 return sqrt(expand_mul(arg*conj))
 
-    def _eval_is_real(self):
-        if self.args[0].is_finite:
-            return True
-
     def _eval_is_integer(self):
-        if self.args[0].is_extended_real:
+        if self.args[0].is_real:
             return self.args[0].is_integer
 
-    def _eval_is_extended_nonzero(self):
+    def _eval_is_nonzero(self):
         return fuzzy_not(self._args[0].is_zero)
 
     def _eval_is_zero(self):
         return self._args[0].is_zero
 
-    def _eval_is_extended_positive(self):
+    def _eval_is_positive(self):
         is_z = self.is_zero
         if is_z is not None:
             return not is_z
 
     def _eval_is_rational(self):
-        if self.args[0].is_extended_real:
+        if self.args[0].is_real:
             return self.args[0].is_rational
 
     def _eval_is_even(self):
-        if self.args[0].is_extended_real:
+        if self.args[0].is_real:
             return self.args[0].is_even
 
     def _eval_is_odd(self):
-        if self.args[0].is_extended_real:
+        if self.args[0].is_real:
             return self.args[0].is_odd
 
     def _eval_is_algebraic(self):
         return self.args[0].is_algebraic
 
     def _eval_power(self, exponent):
-        if self.args[0].is_extended_real and exponent.is_integer:
+        if self.args[0].is_real and exponent.is_integer:
             if exponent.is_even:
                 return self.args[0]**exponent
             elif exponent is not S.NegativeOne and exponent.is_Integer:
                 return self.args[0]**(exponent - 1)*self
         return
 
-    def _eval_nseries(self, x, n, logx, cdir=0):
+    def _eval_nseries(self, x, n, logx):
         direction = self.args[0].leadterm(x)[0]
-        if direction.has(log(x)):
-            direction = direction.subs(log(x), logx)
         s = self.args[0]._eval_nseries(x, n=n, logx=logx)
-        return (sign(direction)*s).expand()
+        when = Eq(direction, 0)
+        return Piecewise(
+            ((s.subs(direction, 0)), when),
+            (sign(direction)*s, True),
+        )
 
     def _sage_(self):
         import sage.all as sage
         return sage.abs_symbolic(self.args[0]._sage_())
 
     def _eval_derivative(self, x):
-        if self.args[0].is_extended_real or self.args[0].is_imaginary:
+        if self.args[0].is_real or self.args[0].is_imaginary:
             return Derivative(self.args[0], x, evaluate=True) \
                 * sign(conjugate(self.args[0]))
         rv = (re(self.args[0]) * Derivative(re(self.args[0]), x,
@@ -681,20 +586,15 @@ class Abs(Function):
         # Note this only holds for real arg (since Heaviside is not defined
         # for complex arguments).
         from sympy.functions.special.delta_functions import Heaviside
-        if arg.is_extended_real:
+        if arg.is_real:
             return arg*(Heaviside(arg) - Heaviside(-arg))
 
     def _eval_rewrite_as_Piecewise(self, arg, **kwargs):
-        if arg.is_extended_real:
+        if arg.is_real:
             return Piecewise((arg, arg >= 0), (-arg, True))
-        elif arg.is_imaginary:
-            return Piecewise((I*arg, I*arg >= 0), (-I*arg, True))
 
     def _eval_rewrite_as_sign(self, arg, **kwargs):
         return arg/sign(arg)
-
-    def _eval_rewrite_as_conjugate(self, arg, **kwargs):
-        return (arg*conjugate(arg))**S.Half
 
 
 class arg(Function):
@@ -713,31 +613,11 @@ class arg(Function):
     pi/2
     >>> arg(sqrt(2) + I*sqrt(2))
     pi/4
-    >>> arg(sqrt(3)/2 + I/2)
-    pi/6
-    >>> arg(4 + 3*I)
-    atan(3/4)
-    >>> arg(0.8 + 0.6*I)
-    0.643501108793284
-
-    Parameters
-    ==========
-
-    arg : Expr
-        Real or complex expression.
-
-    Returns
-    =======
-
-    value : Expr
-        Returns arc tangent of arg measured in radians.
 
     """
 
-    is_extended_real = True
     is_real = True
     is_finite = True
-    _singularities = True  # non-holomorphic
 
     @classmethod
     def eval(cls, arg):
@@ -787,22 +667,6 @@ class conjugate(Function):
     2
     >>> conjugate(I)
     -I
-    >>> conjugate(3 + 2*I)
-    3 - 2*I
-    >>> conjugate(5 - I)
-    5 + I
-
-    Parameters
-    ==========
-
-    arg : Expr
-        Real or complex expression.
-
-    Returns
-    =======
-
-    arg : Expr
-        Complex conjugate of arg as real, imaginary or mixed expression.
 
     See Also
     ========
@@ -814,7 +678,6 @@ class conjugate(Function):
 
     .. [1] https://en.wikipedia.org/wiki/Complex_conjugation
     """
-    _singularities = True  # non-holomorphic
 
     @classmethod
     def eval(cls, arg):
@@ -847,44 +710,6 @@ class conjugate(Function):
 class transpose(Function):
     """
     Linear map transposition.
-
-    Examples
-    ========
-
-    >>> from sympy.functions import transpose
-    >>> from sympy.matrices import MatrixSymbol
-    >>> from sympy import Matrix
-    >>> A = MatrixSymbol('A', 25, 9)
-    >>> transpose(A)
-    A.T
-    >>> B = MatrixSymbol('B', 9, 22)
-    >>> transpose(B)
-    B.T
-    >>> transpose(A*B)
-    B.T*A.T
-    >>> M = Matrix([[4, 5], [2, 1], [90, 12]])
-    >>> M
-    Matrix([
-    [ 4,  5],
-    [ 2,  1],
-    [90, 12]])
-    >>> transpose(M)
-    Matrix([
-    [4, 2, 90],
-    [5, 1, 12]])
-
-    Parameters
-    ==========
-
-    arg : Matrix
-         Matrix or matrix expression to take the transpose of.
-
-    Returns
-    =======
-
-    value : Matrix
-        Transpose of arg.
-
     """
 
     @classmethod
@@ -906,29 +731,6 @@ class transpose(Function):
 class adjoint(Function):
     """
     Conjugate transpose or Hermite conjugation.
-
-    Examples
-    ========
-
-    >>> from sympy import adjoint
-    >>> from sympy.matrices import MatrixSymbol
-    >>> A = MatrixSymbol('A', 10, 5)
-    >>> adjoint(A)
-    Adjoint(A)
-
-    Parameters
-    ==========
-
-    arg : Matrix
-        Matrix or matrix expression to take the adjoint of.
-
-    Returns
-    =======
-
-    value : Matrix
-        Represents the conjugate transpose or Hermite
-        conjugation of arg.
-
     """
 
     @classmethod
@@ -953,14 +755,14 @@ class adjoint(Function):
         arg = printer._print(self.args[0])
         tex = r'%s^{\dagger}' % arg
         if exp:
-            tex = r'\left(%s\right)^{%s}' % (tex, exp)
+            tex = r'\left(%s\right)^{%s}' % (tex, printer._print(exp))
         return tex
 
     def _pretty(self, printer, *args):
         from sympy.printing.pretty.stringpict import prettyForm
         pform = printer._print(self.args[0], *args)
         if printer._use_unicode:
-            pform = pform**prettyForm('\N{DAGGER}')
+            pform = pform**prettyForm(u'\N{DAGGER}')
         else:
             pform = pform**prettyForm('+')
         return pform
@@ -974,9 +776,6 @@ class polar_lift(Function):
     """
     Lift argument to the Riemann surface of the logarithm, using the
     standard branch.
-
-    Examples
-    ========
 
     >>> from sympy import Symbol, polar_lift, I
     >>> p = Symbol('p', polar=True)
@@ -994,12 +793,6 @@ class polar_lift(Function):
     4*polar_lift(x)
     >>> polar_lift(4*p)
     4*p
-
-    Parameters
-    ==========
-
-    arg : Expr
-        Real or complex expression.
 
     See Also
     ========
@@ -1056,35 +849,21 @@ class polar_lift(Function):
 class periodic_argument(Function):
     """
     Represent the argument on a quotient of the Riemann surface of the
-    logarithm. That is, given a period $P$, always return a value in
+    logarithm. That is, given a period P, always return a value in
     (-P/2, P/2], by using exp(P*I) == 1.
 
-    Examples
-    ========
-
-    >>> from sympy import exp_polar, periodic_argument
+    >>> from sympy import exp, exp_polar, periodic_argument, unbranched_argument
     >>> from sympy import I, pi
-    >>> periodic_argument(exp_polar(10*I*pi), 2*pi)
-    0
-    >>> periodic_argument(exp_polar(5*I*pi), 4*pi)
+    >>> unbranched_argument(exp(5*I*pi))
     pi
-    >>> from sympy import exp_polar, periodic_argument
-    >>> from sympy import I, pi
+    >>> unbranched_argument(exp_polar(5*I*pi))
+    5*pi
     >>> periodic_argument(exp_polar(5*I*pi), 2*pi)
     pi
     >>> periodic_argument(exp_polar(5*I*pi), 3*pi)
     -pi
     >>> periodic_argument(exp_polar(5*I*pi), pi)
     0
-
-    Parameters
-    ==========
-
-    ar : Expr
-        A polar number.
-
-    period : ExprT
-        The period $P$.
 
     See Also
     ========
@@ -1122,7 +901,7 @@ class periodic_argument(Function):
         # logarithm, and then reduce.
         # NOTE evidently this means it is a rather bad idea to use this with
         # period != 2*pi and non-polar numbers.
-        if not period.is_extended_positive:
+        if not period.is_positive:
             return None
         if period == oo and isinstance(ar, principal_branch):
             return periodic_argument(*ar.args)
@@ -1140,7 +919,7 @@ class periodic_argument(Function):
         if period == oo:
             return unbranched
         if period != oo:
-            n = ceiling(unbranched/period - S.Half)*period
+            n = ceiling(unbranched/period - S(1)/2)*period
             if not n.has(ceiling):
                 return unbranched - n
 
@@ -1152,28 +931,10 @@ class periodic_argument(Function):
                 return self
             return unbranched._eval_evalf(prec)
         ub = periodic_argument(z, oo)._eval_evalf(prec)
-        return (ub - ceiling(ub/period - S.Half)*period)._eval_evalf(prec)
+        return (ub - ceiling(ub/period - S(1)/2)*period)._eval_evalf(prec)
 
 
 def unbranched_argument(arg):
-    '''
-    Returns periodic argument of arg with period as infinity.
-
-    Examples
-    ========
-
-    >>> from sympy import exp_polar, unbranched_argument
-    >>> from sympy import I, pi
-    >>> unbranched_argument(exp_polar(15*I*pi))
-    15*pi
-    >>> unbranched_argument(exp_polar(7*I*pi))
-    7*pi
-
-    See also
-    ========
-
-    periodic_argument
-    '''
     return periodic_argument(arg, oo)
 
 
@@ -1182,15 +943,9 @@ class principal_branch(Function):
     Represent a polar number reduced to its principal branch on a quotient
     of the Riemann surface of the logarithm.
 
-    Explanation
-    ===========
-
     This is a function of two arguments. The first argument is a polar
-    number `z`, and the second one a positive real number or infinity, `p`.
+    number `z`, and the second one a positive real number of infinity, `p`.
     The result is "z mod exp_polar(I*p)".
-
-    Examples
-    ========
 
     >>> from sympy import exp_polar, principal_branch, oo, I, pi
     >>> from sympy.abc import z
@@ -1200,15 +955,6 @@ class principal_branch(Function):
     3*exp_polar(0)
     >>> principal_branch(exp_polar(2*pi*I)*3*z, 2*pi)
     3*principal_branch(z, 2*pi)
-
-    Parameters
-    ==========
-
-    x : Expr
-        A polar number.
-
-    period : Expr
-        Positive real number or infinity.
 
     See Also
     ========
@@ -1297,8 +1043,6 @@ def _polarify(eq, lift, pause=False):
         if lift:
             return polar_lift(r)
         return r
-    elif eq.is_Pow and eq.base == S.Exp1:
-        return eq.func(S.Exp1, _polarify(eq.exp, lift, pause=False))
     elif eq.is_Function:
         return eq.func(*[_polarify(arg, lift, pause=False) for arg in eq.args])
     elif isinstance(eq, Integral):
@@ -1332,9 +1076,6 @@ def polarify(eq, subs=True, lift=False):
     If ``lift`` is True, both addition statements and non-polar symbols are
     changed to their polar_lift()ed versions.
     Note that lift=True implies subs=False.
-
-    Examples
-    ========
 
     >>> from sympy import polarify, sin, I
     >>> from sympy.abc import x, y
@@ -1405,9 +1146,6 @@ def unpolarify(eq, subs={}, exponents_only=False):
     Also apply the substitution subs in the end. (This is a convenience, since
     ``unpolarify``, in a certain sense, undoes polarify.)
 
-    Examples
-    ========
-
     >>> from sympy import unpolarify, polar_lift, sin, I
     >>> unpolarify(polar_lift(I + 2))
     2 + I
@@ -1435,3 +1173,10 @@ def unpolarify(eq, subs={}, exponents_only=False):
     # Finally, replacing Exp(0) by 1 is always correct.
     # So is polar_lift(0) -> 0.
     return res.subs({exp_polar(0): 1, polar_lift(0): 0})
+
+
+
+# /cyclic/
+from sympy.core import basic as _
+_.abs_ = Abs
+del _

@@ -1,6 +1,5 @@
-====
-Core
-====
+SymPy Core
+==========
 
 sympify
 -------
@@ -21,7 +20,7 @@ cache
 
 cacheit
 ^^^^^^^
-.. autofunction:: __cacheit
+.. autofunction:: cacheit
 
 basic
 -----
@@ -47,11 +46,7 @@ singleton
 
 S
 ^
-
 .. autoclass:: sympy.core.singleton.SingletonRegistry
-   :members:
-
-.. autoclass:: Singleton
    :members:
 
 expr
@@ -59,17 +54,17 @@ expr
 .. module:: sympy.core.expr
 
 Expr
-^^^^
+----
 .. autoclass:: Expr
    :members:
 
 UnevaluatedExpr
-^^^^^^^^^^^^^^^
+---------------
 .. autoclass:: UnevaluatedExpr
    :members:
 
 AtomicExpr
-^^^^^^^^^^
+----------
 .. autoclass:: AtomicExpr
    :members:
 
@@ -236,11 +231,6 @@ TribonacciConstant
 .. autoclass:: TribonacciConstant
    :members:
 
-mod_inverse
-^^^^^^^^^^^
-
-.. autofunction:: mod_inverse
-
 power
 -----
 .. module:: sympy.core.power
@@ -253,10 +243,6 @@ Pow
 integer_nthroot
 ^^^^^^^^^^^^^^^
 .. autofunction:: integer_nthroot
-
-integer_log
-^^^^^^^^^^^
-.. autofunction:: integer_log
 
 mul
 ---
@@ -295,9 +281,6 @@ relational
 
 Rel
 ^^^
-.. autoclass:: Relational
-   :members:
-
 .. autoclass:: Rel
    :members:
 
@@ -388,7 +371,6 @@ Derivative
 ^^^^^^^^^^
 .. autoclass:: Derivative
    :members:
-   :private-members:
 
 diff
 ^^^^
@@ -488,12 +470,6 @@ evalf
 -----
 .. module:: sympy.core.evalf
 
-EvalfMixin
-^^^^^^^^^^
-
-.. autoclass:: EvalfMixin
-   :members:
-
 PrecisionExhausted
 ^^^^^^^^^^^^^^^^^^
 .. autoclass:: PrecisionExhausted
@@ -544,27 +520,3 @@ gcd_terms
 factor_terms
 ^^^^^^^^^^^^
 .. autofunction:: factor_terms
-
-ordered
-^^^^^^^
-
-.. autofunction:: sympy.core.compatibility.ordered
-
-kind
-----
-.. module:: sympy.core.kind
-
-Kind
-^^^^
-.. autoclass:: Kind
-   :members:
-
-NumberKind
-^^^^^^^^^^
-.. autoclass:: NumberKind
-   :members:
-
-BooleanKind
-^^^^^^^^^^^
-.. autoclass:: BooleanKind
-   :members:

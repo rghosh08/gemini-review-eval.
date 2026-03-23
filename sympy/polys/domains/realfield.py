@@ -1,5 +1,6 @@
 """Implementation of :class:`RealField` class. """
 
+from __future__ import print_function, division
 
 from sympy.core.numbers import Float
 from sympy.polys.domains.field import Field
@@ -43,7 +44,7 @@ class RealField(Field, CharacteristicZero, SimpleDomain):
         return self._context.tolerance
 
     def __init__(self, prec=_default_precision, dps=None, tol=None):
-        context = MPContext(prec, dps, tol, True)
+        context = MPContext(prec, dps, tol)
         context._parent = self
         self._context = context
 
@@ -72,14 +73,8 @@ class RealField(Field, CharacteristicZero, SimpleDomain):
         else:
             raise CoercionFailed("expected real number, got %s" % expr)
 
-    def from_ZZ(self, element, base):
-        return self.dtype(element)
-
     def from_ZZ_python(self, element, base):
         return self.dtype(element)
-
-    def from_QQ(self, element, base):
-        return self.dtype(element.numerator) / element.denominator
 
     def from_QQ_python(self, element, base):
         return self.dtype(element.numerator) / element.denominator
@@ -89,9 +84,6 @@ class RealField(Field, CharacteristicZero, SimpleDomain):
 
     def from_QQ_gmpy(self, element, base):
         return self.dtype(int(element.numerator)) / int(element.denominator)
-
-    def from_AlgebraicField(self, element, base):
-        return self.from_sympy(base.to_sympy(element).evalf(self.dps))
 
     def from_RealField(self, element, base):
         if self == base:
@@ -127,6 +119,3 @@ class RealField(Field, CharacteristicZero, SimpleDomain):
     def almosteq(self, a, b, tolerance=None):
         """Check if ``a`` and ``b`` are almost equal. """
         return self._context.almosteq(a, b, tolerance)
-
-
-RR = RealField()

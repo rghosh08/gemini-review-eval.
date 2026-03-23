@@ -1,5 +1,5 @@
 from sympy import Symbol, Function, Derivative as D, Eq, cos, sin
-from sympy.testing.pytest import raises
+from sympy.utilities.pytest import raises
 from sympy.calculus.euler import euler_equations as euler
 
 
@@ -11,7 +11,6 @@ def test_euler_interface():
     raises(TypeError, lambda: euler(D(x(t), t)*y(t), [x(t), y]))
     raises(ValueError, lambda: euler(D(x(t), t)*x(y), [x(t), x(y)]))
     raises(TypeError, lambda: euler(D(x(t), t)**2, x(0)))
-    raises(TypeError, lambda: euler(D(x(t), t)*y(t), [t]))
     assert euler(D(x(t), t)**2/2, {x(t)}) == [Eq(-D(x(t), t, t), 0)]
     assert euler(D(x(t), t)**2/2, x(t), {t}) == [Eq(-D(x(t), t, t), 0)]
 

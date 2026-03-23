@@ -2,17 +2,17 @@
 A Printer for generating readable representation of most sympy classes.
 """
 
-from typing import Any, Dict
+from __future__ import print_function, division
 
-from sympy.core import S, Rational, Pow, Basic, Mul, Number
+from sympy.core import S, Rational, Pow, Basic, Mul
 from sympy.core.mul import _keep_coeff
-from sympy.core.function import _coeff_isneg
-from .printer import Printer, print_function
+from sympy.core.compatibility import string_types
+from .printer import Printer
 from sympy.printing.precedence import precedence, PRECEDENCE
 
 from mpmath.libmp import prec_to_dps, to_str as mlib_to_str
 
-from sympy.utilities import default_sort_key, sift
+from sympy.utilities import default_sort_key
 
 
 class StrPrinter(Printer):
@@ -22,12 +22,9 @@ class StrPrinter(Printer):
         "full_prec": "auto",
         "sympy_integers": False,
         "abbrev": False,
-        "perm_cyclic": True,
-        "min": None,
-        "max": None,
-    }  # type: Dict[str, Any]
+    }
 
-    _relationals = dict()  # type: Dict[str, str]
+    _relationals = dict()
 
     def parenthesize(self, item, level, strict=False):
         if (precedence(item) < level) or ((not strict) and precedence(item) <= level):
@@ -39,7 +36,7 @@ class StrPrinter(Printer):
         return sep.join([self.parenthesize(item, level) for item in args])
 
     def emptyPrinter(self, expr):
-        if isinstance(expr, str):
+        if isinstance(expr, string_types):
             return expr
         elif isinstance(expr, Basic):
             return repr(expr)
@@ -47,7 +44,10 @@ class StrPrinter(Printer):
             return str(expr)
 
     def _print_Add(self, expr, order=None):
-        terms = self._as_ordered_terms(expr, order=order)
+        if self.order == 'none':
+            terms = list(expr.args)
+        else:
+            terms = self._as_ordered_terms(expr, order=order)
 
         PREC = precedence(expr)
         l = []
@@ -82,12 +82,8 @@ class StrPrinter(Printer):
     def _print_Or(self, expr):
         return self.stringify(expr.args, " | ", PRECEDENCE["BitwiseOr"])
 
-    def _print_Xor(self, expr):
-        return self.stringify(expr.args, " ^ ", PRECEDENCE["BitwiseXor"])
-
     def _print_AppliedPredicate(self, expr):
-        return '%s(%s)' % (
-            self._print(expr.function), self.stringify(expr.arguments, ", "))
+        return '%s(%s)' % (self._print(expr.func), self._print(expr.arg))
 
     def _print_Basic(self, expr):
         l = [self._print(o) for o in expr.args]
@@ -150,8 +146,20 @@ class StrPrinter(Printer):
     def _print_ExprCondPair(self, expr):
         return '(%s, %s)' % (self._print(expr.expr), self._print(expr.cond))
 
+    def _print_FiniteSet(self, s):
+        s = sorted(s, key=default_sort_key)
+        if len(s) > 10:
+            printset = s[:3] + ['...'] + s[-3:]
+        else:
+            printset = s
+        return '{' + ', '.join(self._print(el) for el in printset) + '}'
+
     def _print_Function(self, expr):
         return expr.func.__name__ + "(%s)" % self.stringify(expr.args, ", ")
+
+    def _print_GeometryEntity(self, expr):
+        # GeometryEntity is special -- it's base is tuple
+        return str(expr)
 
     def _print_GoldenRatio(self, expr):
         return 'GoldenRatio'
@@ -201,11 +209,12 @@ class StrPrinter(Printer):
         return "%s**(-1)" % self.parenthesize(I.arg, PRECEDENCE["Pow"])
 
     def _print_Lambda(self, obj):
-        expr = obj.expr
-        sig = obj.signature
-        if len(sig) == 1 and sig[0].is_symbol:
-            sig = sig[0]
-        return "Lambda(%s, %s)" % (self._print(sig), self._print(expr))
+        args, expr = obj.args
+        if len(args) == 1:
+            return "Lambda(%s, %s)" % (self._print(args.args[0]), self._print(expr))
+        else:
+            arg_string = ", ".join(self._print(arg) for arg in args)
+            return "Lambda((%s), %s)" % (arg_string, self._print(expr))
 
     def _print_LatticeOp(self, expr):
         args = sorted(expr.args, key=default_sort_key)
@@ -224,24 +233,32 @@ class StrPrinter(Printer):
 
     def _print_MatrixBase(self, expr):
         return expr._format_str(self)
+    _print_MutableSparseMatrix = \
+        _print_ImmutableSparseMatrix = \
+        _print_Matrix = \
+        _print_DenseMatrix = \
+        _print_MutableDenseMatrix = \
+        _print_ImmutableMatrix = \
+        _print_ImmutableDenseMatrix = \
+        _print_MatrixBase
 
     def _print_MatrixElement(self, expr):
         return self.parenthesize(expr.parent, PRECEDENCE["Atom"], strict=True) \
             + '[%s, %s]' % (self._print(expr.i), self._print(expr.j))
 
     def _print_MatrixSlice(self, expr):
-        def strslice(x, dim):
+        def strslice(x):
             x = list(x)
             if x[2] == 1:
                 del x[2]
+            if x[1] == x[0] + 1:
+                del x[1]
             if x[0] == 0:
                 x[0] = ''
-            if x[1] == dim:
-                x[1] = ''
             return ':'.join(map(lambda arg: self._print(arg), x))
-        return (self.parenthesize(expr.parent, PRECEDENCE["Atom"], strict=True) + '[' +
-                strslice(expr.rowslice, expr.parent.rows) + ', ' +
-                strslice(expr.colslice, expr.parent.cols) + ']')
+        return (self._print(expr.parent) + '[' +
+                strslice(expr.rowslice) + ', ' +
+                strslice(expr.colslice) + ']')
 
     def _print_DeferredVector(self, expr):
         return expr.name
@@ -249,51 +266,6 @@ class StrPrinter(Printer):
     def _print_Mul(self, expr):
 
         prec = precedence(expr)
-
-        # Check for unevaluated Mul. In this case we need to make sure the
-        # identities are visible, multiple Rational factors are not combined
-        # etc so we display in a straight-forward form that fully preserves all
-        # args and their order.
-        args = expr.args
-        if args[0] is S.One or any(
-                isinstance(a, Number) or
-                a.is_Pow and all(ai.is_Integer for ai in a.args)
-                for a in args[1:]):
-            d, n = sift(args, lambda x:
-                isinstance(x, Pow) and bool(x.exp.as_coeff_Mul()[0] < 0),
-                binary=True)
-            for i, di in enumerate(d):
-                if di.exp.is_Number:
-                    e = -di.exp
-                else:
-                    dargs = list(di.exp.args)
-                    dargs[0] = -dargs[0]
-                    e = Mul._from_args(dargs)
-                d[i] = Pow(di.base, e, evaluate=False) if e - 1 else di.base
-
-            # don't parenthesize first factor if negative
-            if _coeff_isneg(n[0]):
-                pre = [str(n.pop(0))]
-            else:
-                pre = []
-            nfactors = pre + [self.parenthesize(a, prec, strict=False)
-                for a in n]
-
-            # don't parenthesize first of denominator unless singleton
-            if len(d) > 1 and _coeff_isneg(d[0]):
-                pre = [str(d.pop(0))]
-            else:
-                pre = []
-            dfactors = pre + [self.parenthesize(a, prec, strict=False)
-                for a in d]
-
-            n = '*'.join(nfactors)
-            d = '*'.join(dfactors)
-            if len(dfactors) > 1:
-                return '%s/(%s)' % (n, d)
-            elif dfactors:
-                return '%s/%s' % (n, d)
-            return n
 
         c, e = expr.as_coeff_Mul()
         if c < 0:
@@ -314,29 +286,14 @@ class StrPrinter(Printer):
             args = Mul.make_args(expr)
 
         # Gather args for numerator/denominator
-        def apow(i):
-            b, e = i.as_base_exp()
-            eargs = list(Mul.make_args(e))
-            if eargs[0] is S.NegativeOne:
-                eargs = eargs[1:]
-            else:
-                eargs[0] = -eargs[0]
-            e = Mul._from_args(eargs)
-            if isinstance(i, Pow):
-                return i.func(b, e, evaluate=False)
-            return i.func(e, evaluate=False)
         for item in args:
-            if (item.is_commutative and
-                    isinstance(item, Pow) and
-                    bool(item.exp.as_coeff_Mul()[0] < 0)):
-                if item.exp is not S.NegativeOne:
-                    b.append(apow(item))
+            if item.is_commutative and item.is_Pow and item.exp.is_Rational and item.exp.is_negative:
+                if item.exp != -1:
+                    b.append(Pow(item.base, -item.exp, evaluate=False))
                 else:
-                    if (len(item.args[0].args) != 1 and
-                            isinstance(item.base, Mul)):
-                        # To avoid situations like #14160
+                    if len(item.args[0].args) != 1 and isinstance(item.base, Mul):   # To avoid situations like #14160
                         pow_paren.append(item)
-                    b.append(item.base)
+                    b.append(Pow(item.base, -item.exp))
             elif item.is_Rational and item is not S.Infinity:
                 if item.p != 1:
                     a.append(Rational(item.p))
@@ -364,23 +321,29 @@ class StrPrinter(Printer):
 
     def _print_MatMul(self, expr):
         c, m = expr.as_coeff_mmul()
-
-        sign = ""
-        if c.is_number:
-            re, im = c.as_real_imag()
-            if im.is_zero and re.is_negative:
-                expr = _keep_coeff(-c, m)
-                sign = "-"
-            elif re.is_zero and im.is_negative:
-                expr = _keep_coeff(-c, m)
-                sign = "-"
+        if c.is_number and c < 0:
+            expr = _keep_coeff(-c, m)
+            sign = "-"
+        else:
+            sign = ""
 
         return sign + '*'.join(
             [self.parenthesize(arg, precedence(expr)) for arg in expr.args]
         )
 
+    def _print_HadamardProduct(self, expr):
+        return '.*'.join([self.parenthesize(arg, precedence(expr))
+            for arg in expr.args])
+
+    def _print_HadamardPower(self, expr):
+        PREC = precedence(expr)
+        return '.**'.join([
+            self.parenthesize(expr.base, PREC),
+            self.parenthesize(expr.exp, PREC)
+        ])
+
     def _print_ElementwiseApplyFunction(self, expr):
-        return "{}.({})".format(
+        return "{0}({1}...)".format(
             expr.function,
             self._print(expr.expr),
         )
@@ -408,20 +371,7 @@ class StrPrinter(Printer):
 
     def _print_Permutation(self, expr):
         from sympy.combinatorics.permutations import Permutation, Cycle
-        from sympy.utilities.exceptions import SymPyDeprecationWarning
-
-        perm_cyclic = Permutation.print_cyclic
-        if perm_cyclic is not None:
-            SymPyDeprecationWarning(
-                feature="Permutation.print_cyclic = {}".format(perm_cyclic),
-                useinstead="init_printing(perm_cyclic={})"
-                .format(perm_cyclic),
-                issue=15201,
-                deprecated_since_version="1.6").warn()
-        else:
-            perm_cyclic = self._settings.get("perm_cyclic", True)
-
-        if perm_cyclic:
+        if Permutation.print_cyclic:
             if not expr.size:
                 return '()'
             # before taking Cycle notation, see if the last element is
@@ -471,12 +421,6 @@ class StrPrinter(Printer):
     def _print_TensAdd(self, expr):
         return expr._print()
 
-    def _print_ArraySymbol(self, expr):
-        return self._print(expr.name)
-
-    def _print_ArrayElement(self, expr):
-        return "%s[%s]" % (expr.name, ", ".join([self._print(i) for i in expr.indices]))
-
     def _print_PermutationGroup(self, expr):
         p = ['    %s' % self._print(a) for a in expr.args]
         return 'PermutationGroup([\n%s])' % ',\n'.join(p)
@@ -497,9 +441,6 @@ class StrPrinter(Printer):
     def _print_FreeGroupElement(self, elm):
         return elm.__str__()
 
-    def _print_GaussianElement(self, poly):
-        return "(%s + %s*I)" % (poly.x, poly.y)
-
     def _print_PolyElement(self, poly):
         return poly.str(self, PRECEDENCE, "%s**%s", "*")
 
@@ -518,12 +459,12 @@ class StrPrinter(Printer):
         for monom, coeff in expr.terms():
             s_monom = []
 
-            for i, e in enumerate(monom):
-                if e > 0:
-                    if e == 1:
+            for i, exp in enumerate(monom):
+                if exp > 0:
+                    if exp == 1:
                         s_monom.append(gens[i])
                     else:
-                        s_monom.append(gens[i] + "**%d" % e)
+                        s_monom.append(gens[i] + "**%d" % exp)
 
             s_monom = "*".join(s_monom)
 
@@ -577,6 +518,9 @@ class StrPrinter(Printer):
 
         return format % (' '.join(terms), ', '.join(gens))
 
+    def _print_ProductSet(self, p):
+        return ' x '.join(self._print(set) for set in p.sets)
+
     def _print_UniversalSet(self, p):
         return 'UniversalSet'
 
@@ -587,44 +531,6 @@ class StrPrinter(Printer):
             return self._print(expr.as_expr())
 
     def _print_Pow(self, expr, rational=False):
-        """Printing helper function for ``Pow``
-
-        Parameters
-        ==========
-
-        rational : bool, optional
-            If ``True``, it will not attempt printing ``sqrt(x)`` or
-            ``x**S.Half`` as ``sqrt``, and will use ``x**(1/2)``
-            instead.
-
-            See examples for additional details
-
-        Examples
-        ========
-
-        >>> from sympy.functions import sqrt
-        >>> from sympy.printing.str import StrPrinter
-        >>> from sympy.abc import x
-
-        How ``rational`` keyword works with ``sqrt``:
-
-        >>> printer = StrPrinter()
-        >>> printer._print_Pow(sqrt(x), rational=True)
-        'x**(1/2)'
-        >>> printer._print_Pow(sqrt(x), rational=False)
-        'sqrt(x)'
-        >>> printer._print_Pow(1/sqrt(x), rational=True)
-        'x**(-1/2)'
-        >>> printer._print_Pow(1/sqrt(x), rational=False)
-        '1/sqrt(x)'
-
-        Notes
-        =====
-
-        ``sqrt(x)`` is canonicalized as ``Pow(x, S.Half)`` in SymPy,
-        so there is no need of defining a separate printer for ``sqrt``.
-        Instead, it should be handled here as well.
-        """
         PREC = precedence(expr)
 
         if expr.exp is S.Half and not rational:
@@ -656,6 +562,12 @@ class StrPrinter(Printer):
         return '%s**%s' % (self.parenthesize(expr.base, PREC, strict=False),
                          self.parenthesize(expr.exp, PREC, strict=False))
 
+    def _print_ImmutableDenseNDimArray(self, expr):
+        return str(expr)
+
+    def _print_ImmutableSparseNDimArray(self, expr):
+        return str(expr)
+
     def _print_Integer(self, expr):
         if self._settings.get("sympy_integers", False):
             return "S(%s)" % (expr)
@@ -670,20 +582,8 @@ class StrPrinter(Printer):
     def _print_Naturals0(self, expr):
         return 'Naturals0'
 
-    def _print_Rationals(self, expr):
-        return 'Rationals'
-
     def _print_Reals(self, expr):
         return 'Reals'
-
-    def _print_Complexes(self, expr):
-        return 'Complexes'
-
-    def _print_EmptySet(self, expr):
-        return 'EmptySet'
-
-    def _print_EmptySequence(self, expr):
-        return 'EmptySequence'
 
     def _print_int(self, expr):
         return str(expr)
@@ -729,9 +629,7 @@ class StrPrinter(Printer):
             strip = True
         elif self._settings["full_prec"] == "auto":
             strip = self._print_level > 1
-        low = self._settings["min"] if "min" in self._settings else None
-        high = self._settings["max"] if "max" in self._settings else None
-        rv = mlib_to_str(expr._mpf_, dps, strip_zeros=strip, min_fixed=low, max_fixed=high)
+        rv = mlib_to_str(expr._mpf_, dps, strip_zeros=strip)
         if rv.startswith('-.0'):
             rv = '-0.' + rv[3:]
         elif rv.startswith('.0'):
@@ -801,6 +699,10 @@ class StrPrinter(Printer):
             return "frozenset()"
         return "frozenset(%s)" % self._print_set(s)
 
+    def _print_SparseMatrix(self, expr):
+        from sympy.matrices import Matrix
+        return self._print(Matrix(expr))
+
     def _print_Sum(self, expr):
         def _xab_tostr(xab):
             if len(xab) == 1:
@@ -820,9 +722,6 @@ class StrPrinter(Printer):
 
     def _print_ZeroMatrix(self, expr):
         return "0"
-
-    def _print_OneMatrix(self, expr):
-        return "1"
 
     def _print_Predicate(self, expr):
         return "Q.%s" % expr.name
@@ -845,6 +744,12 @@ class StrPrinter(Printer):
     def _print_Uniform(self, expr):
         return "Uniform(%s, %s)" % (self._print(expr.a), self._print(expr.b))
 
+    def _print_Union(self, expr):
+        return 'Union(%s)' %(', '.join([self._print(a) for a in expr.args]))
+
+    def _print_Complement(self, expr):
+        return r' \ '.join(self._print(set_) for set_ in expr.args)
+
     def _print_Quantity(self, expr):
         if self._settings.get("abbrev", False):
             return "%s" % expr.abbrev
@@ -863,15 +768,6 @@ class StrPrinter(Printer):
 
     def _print_WildFunction(self, expr):
         return expr.name + '_'
-
-    def _print_WildDot(self, expr):
-        return expr.name
-
-    def _print_WildPlus(self, expr):
-        return expr.name
-
-    def _print_WildStar(self, expr):
-        return expr.name
 
     def _print_Zero(self, expr):
         if self._settings.get("sympy_integers", False):
@@ -910,25 +806,16 @@ class StrPrinter(Printer):
     def _print_Category(self, category):
         return 'Category("%s")' % category.name
 
-    def _print_Manifold(self, manifold):
-        return manifold.name.name
-
-    def _print_Patch(self, patch):
-        return patch.name.name
-
-    def _print_CoordSystem(self, coords):
-        return coords.name.name
-
     def _print_BaseScalarField(self, field):
-        return field._coord_sys.symbols[field._index].name
+        return field._coord_sys._names[field._index]
 
     def _print_BaseVectorField(self, field):
-        return 'e_%s' % field._coord_sys.symbols[field._index].name
+        return 'e_%s' % field._coord_sys._names[field._index]
 
     def _print_Differential(self, diff):
         field = diff._form_field
         if hasattr(field, '_coord_sys'):
-            return 'd%s' % field._coord_sys.symbols[field._index].name
+            return 'd%s' % field._coord_sys._names[field._index]
         else:
             return 'd(%s)' % self._print(field)
 
@@ -936,18 +823,7 @@ class StrPrinter(Printer):
         #TODO : Handle indices
         return "%s(%s)" % ("Tr", self._print(expr.args[0]))
 
-    def _print_Str(self, s):
-        return self._print(s.name)
 
-    def _print_AppliedBinaryRelation(self, expr):
-        rel, args = expr.function, expr.arguments
-        lhs, rhs = args
-        return '%s(%s, %s)' % (self._print(rel),
-                               self._print(expr.lhs),
-                               self._print(expr.rhs))
-
-
-@print_function(StrPrinter)
 def sstr(expr, **settings):
     """Returns the expression as a string.
 
@@ -976,12 +852,7 @@ class StrReprPrinter(StrPrinter):
     def _print_str(self, s):
         return repr(s)
 
-    def _print_Str(self, s):
-        # Str does not to be printed same as str here
-        return "%s(%s)" % (s.__class__.__name__, self._print(s.name))
 
-
-@print_function(StrReprPrinter)
 def sstrrepr(expr, **settings):
     """return expr in mixed str/repr form
 

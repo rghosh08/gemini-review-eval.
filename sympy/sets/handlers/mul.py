@@ -6,20 +6,20 @@ from sympy.sets import Interval
 _x, _y = symbols("x y")
 
 
-@dispatch(Basic, Basic)  # type: ignore # noqa:F811
-def _set_mul(x, y): # noqa:F811
+@dispatch(Basic, Basic)
+def _set_mul(x, y):
     return None
 
-@dispatch(Set, Set)  # type: ignore # noqa:F811
-def _set_mul(x, y): # noqa:F811
+@dispatch(Set, Set)
+def _set_mul(x, y):
     return None
 
-@dispatch(Expr, Expr)  # type: ignore # noqa:F811
-def _set_mul(x, y): # noqa:F811
+@dispatch(Expr, Expr)
+def _set_mul(x, y):
     return x*y
 
-@dispatch(Interval, Interval)  # type: ignore # noqa:F811
-def _set_mul(x, y): # noqa:F811
+@dispatch(Interval, Interval)
+def _set_mul(x, y):
     """
     Multiplications in interval arithmetic
     https://en.wikipedia.org/wiki/Interval_arithmetic
@@ -40,21 +40,23 @@ def _set_mul(x, y): # noqa:F811
         minopen,
         maxopen
     )
+    return SetExpr(Interval(start, end))
 
-@dispatch(Basic, Basic)  # type: ignore # noqa:F811
-def _set_div(x, y): # noqa:F811
+
+@dispatch(Basic, Basic)
+def _set_div(x, y):
     return None
 
-@dispatch(Expr, Expr)  # type: ignore # noqa:F811
-def _set_div(x, y): # noqa:F811
+@dispatch(Expr, Expr)
+def _set_div(x, y):
     return x/y
 
-@dispatch(Set, Set)  # type: ignore # noqa:F811 # noqa:F811
-def _set_div(x, y): # noqa:F811
+@dispatch(Set, Set)
+def _set_div(x, y):
     return None
 
-@dispatch(Interval, Interval)  # type: ignore # noqa:F811
-def _set_div(x, y): # noqa:F811
+@dispatch(Interval, Interval)
+def _set_div(x, y):
     """
     Divisions in interval arithmetic
     https://en.wikipedia.org/wiki/Interval_arithmetic

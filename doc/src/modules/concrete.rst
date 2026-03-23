@@ -1,6 +1,5 @@
-========
-Concrete
-========
+Concrete Mathematics
+====================
 
 Hypergeometric terms
 --------------------
@@ -86,9 +85,6 @@ Concrete Class Reference
    :members:
 
 .. autoclass:: sympy.concrete.products.Product
-   :members:
-
-.. autoclass:: sympy.concrete.expr_with_intlimits.ExprWithIntLimits
    :members:
 
 Concrete Functions Reference

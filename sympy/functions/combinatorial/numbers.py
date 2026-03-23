@@ -7,11 +7,11 @@ Factorials, binomial coefficients and related functions are located in
 the separate 'factorials' module.
 """
 
-from typing import Callable, Dict
+from __future__ import print_function, division
 
 from sympy.core import S, Symbol, Rational, Integer, Add, Dummy
 from sympy.core.cache import cacheit
-from sympy.core.compatibility import as_int, SYMPY_INTS
+from sympy.core.compatibility import as_int, SYMPY_INTS, range
 from sympy.core.function import Function, expand_mul
 from sympy.core.logic import fuzzy_not
 from sympy.core.numbers import E, pi
@@ -226,12 +226,11 @@ class fibonacci(Function):
             return S.Infinity
 
         if n.is_Integer:
+            n = int(n)
+            if n < 0:
+                return S.NegativeOne**(n + 1) * fibonacci(-n)
             if sym is None:
-                n = int(n)
-                if n < 0:
-                    return S.NegativeOne**(n + 1) * fibonacci(-n)
-                else:
-                    return Integer(cls._fib(n))
+                return Integer(cls._fib(n))
             else:
                 if n < 1:
                     raise ValueError("Fibonacci polynomials are defined "
@@ -481,11 +480,11 @@ class bernoulli(Function):
     def eval(cls, n, sym=None):
         if n.is_Number:
             if n.is_Integer and n.is_nonnegative:
-                if n.is_zero:
+                if n is S.Zero:
                     return S.One
                 elif n is S.One:
                     if sym is None:
-                        return Rational(-1, 2)
+                        return -S.Half
                     else:
                         return sym - S.Half
                 # Bernoulli numbers
@@ -743,7 +742,8 @@ class harmonic(Function):
     >>> H = harmonic(25/S(7))
     >>> He = simplify(expand_func(H).doit())
     >>> He
-    log(sin(2*pi/7)**(2*cos(16*pi/7))/(14*sin(pi/7)**(2*cos(pi/7))*cos(pi/14)**(2*sin(pi/14)))) + pi*tan(pi/14)/2 + 30247/9900
+    log(sin(pi/7)**(-2*cos(pi/7))*sin(2*pi/7)**(2*cos(16*pi/7))*cos(pi/14)**(-2*sin(pi/14))/14)
+    + pi*tan(pi/14)/2 + 30247/9900
     >>> He.n(40)
     1.983697455232980674869851942390639915940
     >>> harmonic(25/S(7)).n(40)
@@ -812,7 +812,7 @@ class harmonic(Function):
 
     # Generate one memoized Harmonic number-generating function for each
     # order and store it in a dictionary
-    _functions = {}  # type: Dict[Integer, Callable[[int], Rational]]
+    _functions = {}
 
     @classmethod
     def eval(cls, n, m=None):
@@ -899,7 +899,7 @@ class harmonic(Function):
 
         return self
 
-    def _eval_rewrite_as_tractable(self, n, m=1, limitvar=None, **kwargs):
+    def _eval_rewrite_as_tractable(self, n, m=1, **kwargs):
         from sympy import polygamma
         return self.rewrite(polygamma).rewrite("tractable", deep=True)
 
@@ -1039,7 +1039,7 @@ class euler(Function):
             return Em
         if x:
             k = Dummy("k", integer=True)
-            return Sum(binomial(n, k)*euler(k)/2**k*(x - S.Half)**(n - k), (k, 0, n))
+            return Sum(binomial(n, k)*euler(k)/2**k*(x-S.Half)**(n-k), (k, 0, n))
 
     def _eval_evalf(self, prec):
         m, x = (self.args[0], None) if len(self.args) == 1 else self.args
@@ -1080,8 +1080,8 @@ class catalan(Function):
     Examples
     ========
 
-    >>> from sympy import (Symbol, binomial, gamma, hyper, catalan,
-    ...                    diff, combsimp, Rational, I)
+    >>> from sympy import (Symbol, binomial, gamma, hyper, polygamma,
+    ...             catalan, diff, combsimp, Rational, I)
 
     >>> [catalan(i) for i in range(1,10)]
     [1, 2, 5, 14, 42, 132, 429, 1430, 4862]
@@ -1106,7 +1106,7 @@ class catalan(Function):
     For some non-integer values of n we can get closed form
     expressions by rewriting in terms of gamma functions:
 
-    >>> catalan(Rational(1, 2)).rewrite(gamma)
+    >>> catalan(Rational(1,2)).rewrite(gamma)
     8/(3*pi)
 
     We can differentiate the Catalan numbers C(n) interpreted as a
@@ -1158,12 +1158,12 @@ class catalan(Function):
             if (n + 1).is_negative:
                 return S.Zero
             if (n + 1).is_zero:
-                return Rational(-1, 2)
+                return -S.Half
 
     def fdiff(self, argindex=1):
         from sympy import polygamma, log
         n = self.args[0]
-        return catalan(n)*(polygamma(0, n + S.Half) - polygamma(0, n + 2) + log(4))
+        return catalan(n)*(polygamma(0, n + Rational(1, 2)) - polygamma(0, n + 2) + log(4))
 
     def _eval_rewrite_as_binomial(self, n, **kwargs):
         return binomial(2*n, n)/(n + 1)
@@ -1171,7 +1171,7 @@ class catalan(Function):
     def _eval_rewrite_as_factorial(self, n, **kwargs):
         return factorial(2*n) / (factorial(n+1) * factorial(n))
 
-    def _eval_rewrite_as_gamma(self, n, piecewise=True, **kwargs):
+    def _eval_rewrite_as_gamma(self, n, **kwargs):
         from sympy import gamma
         # The gamma function allows to generalize Catalan numbers to complex n
         return 4**n*gamma(n + S.Half)/(gamma(S.Half)*gamma(n + 2))
@@ -1447,12 +1447,9 @@ def _multiset_histogram(n):
 def nP(n, k=None, replacement=False):
     """Return the number of permutations of ``n`` items taken ``k`` at a time.
 
-    Possible values for ``n``:
-
+    Possible values for ``n``::
         integer - set of length ``n``
-
         sequence - converted to a multiset internally
-
         multiset - {element: multiplicity}
 
     If ``k`` is None then the total of all permutations of length 0
@@ -1621,12 +1618,9 @@ def _AOP_product(n):
 def nC(n, k=None, replacement=False):
     """Return the number of combinations of ``n`` items taken ``k`` at a time.
 
-    Possible values for ``n``:
-
+    Possible values for ``n``::
         integer - set of length ``n``
-
         sequence - converted to a multiset internally
-
         multiset - {element: multiplicity}
 
     If ``k`` is None then the total of all combinations of length 0
@@ -1714,85 +1708,72 @@ def nC(n, k=None, replacement=False):
         return nC(_multiset_histogram(n), k, replacement)
 
 
-def _eval_stirling1(n, k):
+@cacheit
+def _stirling1(n, k):
     if n == k == 0:
         return S.One
     if 0 in (n, k):
         return S.Zero
+    n1 = n - 1
 
     # some special values
     if n == k:
         return S.One
-    elif k == n - 1:
+    elif k == 1:
+        return factorial(n1)
+    elif k == n1:
         return binomial(n, 2)
     elif k == n - 2:
         return (3*n - 1)*binomial(n, 3)/4
     elif k == n - 3:
         return binomial(n, 2)*binomial(n, 4)
 
-    return _stirling1(n, k)
-
-
-@cacheit
-def _stirling1(n, k):
-    row = [0, 1]+[0]*(k-1) # for n = 1
-    for i in range(2, n+1):
-        for j in range(min(k,i), 0, -1):
-            row[j] = (i-1) * row[j] + row[j-1]
-    return Integer(row[k])
-
-
-def _eval_stirling2(n, k):
-    if n == k == 0:
-        return S.One
-    if 0 in (n, k):
-        return S.Zero
-
-    # some special values
-    if n == k:
-        return S.One
-    elif k == n - 1:
-        return binomial(n, 2)
-    elif k == 1:
-        return S.One
-    elif k == 2:
-        return Integer(2**(n - 1) - 1)
-
-    return _stirling2(n, k)
+    # general recurrence
+    return n1*_stirling1(n1, k) + _stirling1(n1, k - 1)
 
 
 @cacheit
 def _stirling2(n, k):
-    row = [0, 1]+[0]*(k-1) # for n = 1
-    for i in range(2, n+1):
-        for j in range(min(k,i), 0, -1):
-            row[j] = j * row[j] + row[j-1]
-    return Integer(row[k])
+    if n == k == 0:
+        return S.One
+    if 0 in (n, k):
+        return S.Zero
+    n1 = n - 1
+
+    # some special values
+    if k == n1:
+        return binomial(n, 2)
+    elif k == 2:
+        return 2**n1 - 1
+
+    # general recurrence
+    return k*_stirling2(n1, k) + _stirling2(n1, k - 1)
 
 
 def stirling(n, k, d=None, kind=2, signed=False):
-    r"""Return Stirling number $S(n, k)$ of the first or second (default) kind.
+    r"""Return Stirling number `S(n, k)` of the first or second (default) kind.
 
-    The sum of all Stirling numbers of the second kind for $k = 1$
-    through $n$ is ``bell(n)``. The recurrence relationship for these numbers
+    The sum of all Stirling numbers of the second kind for `k = 1`
+    through `n` is ``bell(n)``. The recurrence relationship for these numbers
     is:
 
     .. math :: {0 \brace 0} = 1; {n \brace 0} = {0 \brace k} = 0;
 
     .. math :: {{n+1} \brace k} = j {n \brace k} + {n \brace {k-1}}
 
-    where $j$ is:
-        $n$ for Stirling numbers of the first kind,
-        $-n$ for signed Stirling numbers of the first kind,
-        $k$ for Stirling numbers of the second kind.
+    where `j` is:
+        `n` for Stirling numbers of the first kind
+        `-n` for signed Stirling numbers of the first kind
+        `k` for Stirling numbers of the second kind
 
     The first kind of Stirling number counts the number of permutations of
     ``n`` distinct items that have ``k`` cycles; the second kind counts the
     ways in which ``n`` distinct items can be partitioned into ``k`` parts.
     If ``d`` is given, the "reduced Stirling number of the second kind" is
-    returned: $S^{d}(n, k) = S(n - d + 1, k - d + 1)$ with $n \ge k \ge d$.
-    (This counts the ways to partition $n$ consecutive integers into $k$
-    groups with no pairwise difference less than $d$. See example below.)
+    returned: ``S^{d}(n, k) = S(n - d + 1, k - d + 1)`` with ``n >= k >= d``.
+    (This counts the ways to partition ``n`` consecutive integers into
+    ``k`` groups with no pairwise difference less than ``d``. See example
+    below.)
 
     To obtain the signed Stirling numbers of the first kind, use keyword
     ``signed=True``. Using this keyword automatically sets ``kind`` to 1.
@@ -1865,15 +1846,15 @@ def stirling(n, k, d=None, kind=2, signed=False):
     if d:
         # assert k >= d
         # kind is ignored -- only kind=2 is supported
-        return _eval_stirling2(n - d + 1, k - d + 1)
+        return _stirling2(n - d + 1, k - d + 1)
     elif signed:
         # kind is ignored -- only kind=1 is supported
-        return (-1)**(n - k)*_eval_stirling1(n, k)
+        return (-1)**(n - k)*_stirling1(n, k)
 
     if kind == 1:
-        return _eval_stirling1(n, k)
+        return _stirling1(n, k)
     elif kind == 2:
-        return _eval_stirling2(n, k)
+        return _stirling2(n, k)
     else:
         raise ValueError('kind must be 1 or 2, not %s' % k)
 
@@ -1925,12 +1906,9 @@ def _nT(n, k):
 def nT(n, k=None):
     """Return the number of ``k``-sized partitions of ``n`` items.
 
-    Possible values for ``n``:
-
+    Possible values for ``n``::
         integer - ``n`` identical items
-
         sequence - converted to a multiset internally
-
         multiset - {element: multiplicity}
 
     Note: the convention for ``nT`` is different than that of ``nC`` and
@@ -2043,137 +2021,3 @@ def nT(n, k=None):
     for discard in m.enum_range(n[_M], k-1, k):
         tot += 1
     return tot
-
-
-#-----------------------------------------------------------------------------#
-#                                                                             #
-#                          Motzkin numbers                                    #
-#                                                                             #
-#-----------------------------------------------------------------------------#
-
-
-class motzkin(Function):
-    """
-    The nth Motzkin number is the number
-    of ways of drawing non-intersecting chords
-    between n points on a circle (not necessarily touching
-    every point by a chord). The Motzkin numbers are named
-    after Theodore Motzkin and have diverse applications
-    in geometry, combinatorics and number theory.
-
-    Motzkin numbers are the integer sequence defined by the
-    initial terms `M_0 = 1`, `M_1 = 1` and the two-term recurrence relation
-    `M_n = \frac{2*n + 1}{n + 2} * M_{n-1} + \frac{3n - 3}{n + 2} * M_{n-2}`.
-
-
-    Examples
-    ========
-
-    >>> from sympy import motzkin
-
-    >>> motzkin.is_motzkin(5)
-    False
-    >>> motzkin.find_motzkin_numbers_in_range(2,300)
-    [2, 4, 9, 21, 51, 127]
-    >>> motzkin.find_motzkin_numbers_in_range(2,900)
-    [2, 4, 9, 21, 51, 127, 323, 835]
-    >>> motzkin.find_first_n_motzkins(10)
-    [1, 1, 2, 4, 9, 21, 51, 127, 323, 835]
-
-
-    References
-    ==========
-
-    .. [1] https://en.wikipedia.org/wiki/Motzkin_number
-    .. [2] https://mathworld.wolfram.com/MotzkinNumber.html
-
-    """
-
-    @staticmethod
-    def is_motzkin(n):
-        try:
-            n = as_int(n)
-        except ValueError:
-            return False
-        if n > 0:
-             if n == 1 or n == 2:
-                return True
-
-             tn1 = 1
-             tn = 2
-             i = 3
-             while tn < n:
-                 a = ((2*i + 1)*tn + (3*i - 3)*tn1)/(i + 2)
-                 i += 1
-                 tn1 = tn
-                 tn = a
-
-             if tn == n:
-                 return True
-             else:
-                 return False
-
-        else:
-            return False
-
-    @staticmethod
-    def find_motzkin_numbers_in_range(x, y):
-        if 0 <= x <= y:
-            motzkins = list()
-            if x <= 1 <= y:
-                motzkins.append(1)
-            tn1 = 1
-            tn = 2
-            i = 3
-            while tn <= y:
-                if tn >= x:
-                    motzkins.append(tn)
-                a = ((2*i + 1)*tn + (3*i - 3)*tn1)/(i + 2)
-                i += 1
-                tn1 = tn
-                tn = int(a)
-
-            return motzkins
-
-        else:
-            raise ValueError('The provided range is not valid. This condition should satisfy x <= y')
-
-    @staticmethod
-    def find_first_n_motzkins(n):
-        try:
-            n = as_int(n)
-        except ValueError:
-            raise ValueError('The provided number must be a positive integer')
-        if n < 0:
-            raise ValueError('The provided number must be a positive integer')
-        motzkins = list()
-        if n >= 0:
-            motzkins.append(1)
-        if n >= 1:
-            motzkins.append(1)
-        tn1 = 1
-        tn = 2
-        i = 3
-        while i <= n:
-            motzkins.append(tn)
-            a = ((2*i + 1)*tn + (3*i - 3)*tn1)/(i + 2)
-            i += 1
-            tn1 = tn
-            tn = int(a)
-
-        return motzkins
-
-    @staticmethod
-    @recurrence_memo([S.One, S.One])
-    def _motzkin(n, prev):
-        return ((2*n + 1)*prev[-1] + (3*n - 3)*prev[-2]) // (n + 2)
-
-    @classmethod
-    def eval(cls, n):
-        try:
-            n = as_int(n)
-        except ValueError:
-            raise ValueError('The provided number must be a positive integer')
-        if n < 0:
-            raise ValueError('The provided number must be a positive integer')
-        return Integer(cls._motzkin(n - 1))

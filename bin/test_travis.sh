@@ -5,16 +5,8 @@ set -e
 # Echo each command
 set -x
 
-if [[ "${TEST_FLAKE8}" == "true" ]]; then
-    flake8 sympy;
-fi
-
 if [[ "${TEST_SETUP}" == "true" ]]; then
     python bin/test_setup.py
-fi
-
-if [[ "${TEST_PY2_IMPORT}" == "true" ]]; then
-    python bin/test_py2_import.py
 fi
 
 if [[ "${TEST_SPHINX}" == "true" ]]; then
@@ -24,13 +16,8 @@ if [[ "${TEST_SPHINX}" == "true" ]]; then
     make man
     make latex
     cd _build/latex
-    export LATEXMKOPTS="-halt-on-error -xelatex -silent"
-    make all || {
-        echo "An error had occured during the LaTeX build";
-        tail -n 1000 *.log;
-        sleep 1; # A guard against travis running tail concurrently.
-        exit -1;
-    }
+    export LATEXOPTIONS="-interaction=nonstopmode"
+    make all
 fi
 
 if [[ "${TEST_SAGE}" == "true" ]]; then
@@ -47,7 +34,6 @@ fi
 
 if [[ -n "${TEST_OPT_DEPENDENCY}" ]]; then
     python bin/test_external_imports.py
-    python bin/test_submodule_imports.py
     python bin/test_executable.py
 fi
 
@@ -116,29 +102,10 @@ if not sympy.test(split='${SPLIT}', slow=True, verbose=True):
 EOF
 fi
 
+# lambdify with tensorflow and numexpr is tested here
 
-# Test tensorflow 1 support (which is a separate conda environment)
-if [[ "${TEST_TENSORFLOW_1}" == "true" ]]; then
-    cat << EOF | python
-print('Testing optional dependencies')
-
-import sympy
-test_list = [
-    "tensorflow",
-]
-
-doctest_list = [
-    "tensorflow",
-]
-
-if not (sympy.test(*test_list) and sympy.doctest(*doctest_list)):
-    raise Exception('Tests failed')
-EOF
-
-    # lambdify with tensorflow and numexpr is tested here
-
-    # TODO: Generate these tests automatically
-elif [[ -n "${TEST_OPT_DEPENDENCY}" ]]; then
+# TODO: Generate these tests automatically
+if [[ -n "${TEST_OPT_DEPENDENCY}" ]]; then
     cat << EOF | python
 print('Testing optional dependencies')
 
@@ -146,9 +113,10 @@ import sympy
 test_list = [
     # numpy
     '*numpy*',
-    'sympy/core/',
+    'sympy/core/tests/test_numbers.py',
     'sympy/matrices/',
     'sympy/physics/quantum/',
+    'sympy/core/tests/test_sympify.py',
     'sympy/utilities/tests/test_lambdify.py',
 
     # scipy
@@ -157,8 +125,8 @@ test_list = [
     # llvmlite
     '*llvm*',
 
-    # aesara
-    '*aesara*',
+    # theano
+    '*theano*',
 
     # gmpy
     'polys',
@@ -169,8 +137,9 @@ test_list = [
     # ipython
     '*ipython*',
 
-    # antlr, lfortran, clang
-    'sympy/parsing/',
+    # antlr
+    'sympy/parsing/tests/test_autolev',
+    'sympy/parsing/tests/test_latex',
 
     # matchpy
     '*rubi*',
@@ -182,14 +151,6 @@ test_list = [
 
     # cloudpickle
     'pickling',
-
-    # pycosat
-    'sympy/logic',
-    'sympy/assumptions',
-
-    #stats
-    'sympy/stats',
-
 ]
 
 blacklist = [
@@ -207,8 +168,8 @@ doctest_list = [
     # llvmlite
     '*llvm*',
 
-    # aesara
-    '*aesara*',
+    # theano
+    '*theano*',
 
     # gmpy
     'polys',
@@ -219,22 +180,15 @@ doctest_list = [
     # ipython
     '*ipython*',
 
-    # antlr, lfortran, clang
-    'sympy/parsing/',
+    # antlr
+    'sympy/parsing/autolev',
+    'sympy/parsing/latex',
 
     # matchpy
     '*rubi*',
 
     # codegen
     'sympy/codegen/',
-
-    # pycosat
-    'sympy/logic',
-    'sympy/assumptions',
-
-    #stats
-    'sympy/stats',
-
 ]
 
 if not (sympy.test(*test_list, blacklist=blacklist) and sympy.doctest(*doctest_list)):
@@ -287,9 +241,4 @@ EOF
 fi
 if [[ "${TEST_COVERAGE}" == "true" ]]; then
     unset COVERAGE_PROCESS_START
-fi
-
-if [[ "${TEST_EXAMPLES}" == "true" ]]; then
-    # No need to change directory if executed after the rst doctest
-    examples/all.py -q
 fi

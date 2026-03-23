@@ -1,3 +1,2 @@
 .vagrant
-release-*
-venv_main
+release

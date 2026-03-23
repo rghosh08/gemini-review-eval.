@@ -1,52 +1,36 @@
+from __future__ import print_function, division
+
 from sympy.matrices.expressions import MatrixExpr
 from sympy import Q
 
 class Factorization(MatrixExpr):
     arg = property(lambda self: self.args[0])
-    shape = property(lambda self: self.arg.shape)  # type: ignore
+    shape = property(lambda self: self.arg.shape)
 
 class LofLU(Factorization):
-    @property
-    def predicates(self):
-        return (Q.lower_triangular,)
+    predicates = Q.lower_triangular,
 class UofLU(Factorization):
-    @property
-    def predicates(self):
-        return (Q.upper_triangular,)
+    predicates = Q.upper_triangular,
 
 class LofCholesky(LofLU): pass
 class UofCholesky(UofLU): pass
 
 class QofQR(Factorization):
-    @property
-    def predicates(self):
-        return (Q.orthogonal,)
+    predicates = Q.orthogonal,
 class RofQR(Factorization):
-    @property
-    def predicates(self):
-        return (Q.upper_triangular,)
+    predicates = Q.upper_triangular,
 
 class EigenVectors(Factorization):
-    @property
-    def predicates(self):
-        return (Q.orthogonal,)
+    predicates = Q.orthogonal,
 class EigenValues(Factorization):
-    @property
-    def predicates(self):
-        return (Q.diagonal,)
+    predicates = Q.diagonal,
 
 class UofSVD(Factorization):
-    @property
-    def predicates(self):
-        return (Q.orthogonal,)
+    predicates = Q.orthogonal,
 class SofSVD(Factorization):
-    @property
-    def predicates(self):
-        return (Q.diagonal,)
+    predicates = Q.diagonal,
 class VofSVD(Factorization):
-    @property
-    def predicates(self):
-        return (Q.orthogonal,)
+    predicates = Q.orthogonal,
 
 
 def lu(expr):

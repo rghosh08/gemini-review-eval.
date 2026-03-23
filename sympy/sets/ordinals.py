@@ -40,8 +40,7 @@ class OmegaPower(Basic):
                 return NotImplemented
         return self.args == other.args
 
-    def __hash__(self):
-        return Basic.__hash__(self)
+    __hash__ = Basic.__hash__
 
     def __lt__(self, other):
         if not isinstance(other, OmegaPower):
@@ -55,11 +54,10 @@ class Ordinal(Basic):
     """
     Represents ordinals in Cantor normal form.
 
-    Internally, this class is just a list of instances of OmegaPower.
-
+    Internally, this class is just a list of instances of OmegaPower
     Examples
     ========
-    >>> from sympy.sets import Ordinal, OmegaPower
+    >>> from sympy.sets import Ordinal, ord0, OmegaPower
     >>> from sympy.sets.ordinals import omega
     >>> w = omega
     >>> w.is_limit_ordinal
@@ -77,27 +75,23 @@ class Ordinal(Basic):
     .. [1] https://en.wikipedia.org/wiki/Ordinal_arithmetic
     """
     def __new__(cls, *terms):
-        obj = super().__new__(cls, *terms)
+        obj = super(Ordinal, cls).__new__(cls, *terms)
         powers = [i.exp for i in obj.args]
         if not all(powers[i] >= powers[i+1] for i in range(len(powers) - 1)):
             raise ValueError("powers must be in decreasing order")
         return obj
 
     @property
-    def terms(self):
-        return self.args
-
-    @property
     def leading_term(self):
         if self == ord0:
             raise ValueError("ordinal zero has no leading term")
-        return self.terms[0]
+        return self.args[0]
 
     @property
     def trailing_term(self):
         if self == ord0:
             raise ValueError("ordinal zero has no trailing term")
-        return self.terms[-1]
+        return self.args[-1]
 
     @property
     def is_successor_ordinal(self):
@@ -129,7 +123,7 @@ class Ordinal(Basic):
                 other = Ordinal.convert(other)
             except TypeError:
                 return NotImplemented
-        return self.terms == other.terms
+        return self.args == other.args
 
     def __hash__(self):
         return hash(self.args)
@@ -140,10 +134,10 @@ class Ordinal(Basic):
                 other = Ordinal.convert(other)
             except TypeError:
                 return NotImplemented
-        for term_self, term_other in zip(self.terms, other.terms):
+        for term_self, term_other in zip(self.args, other.args):
             if term_self != term_other:
                 return term_self < term_other
-        return len(self.terms) < len(other.terms)
+        return len(self.args) < len(other.args)
 
     def __le__(self, other):
         return (self == other or self < other)
@@ -159,7 +153,7 @@ class Ordinal(Basic):
         plus_count = 0
         if self == ord0:
             return 'ord0'
-        for i in self.terms:
+        for i in self.args:
             if plus_count:
                 net_str += " + "
 
@@ -167,7 +161,7 @@ class Ordinal(Basic):
                 net_str += str(i.mult)
             elif i.exp == 1:
                 net_str += 'w'
-            elif len(i.exp.terms) > 1 or i.exp.is_limit_ordinal:
+            elif len(i.exp.args) > 1 or i.exp.is_limit_ordinal:
                 net_str += 'w**(%s)'%i.exp
             else:
                 net_str += 'w**%s'%i.exp
@@ -188,8 +182,8 @@ class Ordinal(Basic):
                 return NotImplemented
         if other == ord0:
             return self
-        a_terms = list(self.terms)
-        b_terms = list(other.terms)
+        a_terms = list(self.args)
+        b_terms = list(other.args)
         r = len(a_terms) - 1
         b_exp = other.degree
         while r >= 0 and a_terms[r].exp < b_exp:
@@ -223,15 +217,15 @@ class Ordinal(Basic):
         a_mult = self.leading_term.mult
         sum = []
         if other.is_limit_ordinal:
-            for arg in other.terms:
+            for arg in other.args:
                 sum.append(OmegaPower(a_exp + arg.exp, arg.mult))
 
         else:
-            for arg in other.terms[:-1]:
+            for arg in other.args[:-1]:
                 sum.append(OmegaPower(a_exp + arg.exp, arg.mult))
             b_mult = other.trailing_term.mult
             sum.append(OmegaPower(a_exp, a_mult*b_mult))
-            sum += list(self.terms[1:])
+            sum += list(self.args[1:])
         return Ordinal(*sum)
 
     def __rmul__(self, other):
@@ -267,11 +261,7 @@ class OrdinalOmega(Ordinal):
     w*2
     """
     def __new__(cls):
-        return Ordinal.__new__(cls)
-
-    @property
-    def terms(self):
-        return (OmegaPower(1, 1),)
+        return Ordinal.__new__(cls, OmegaPower(1, 1))
 
 ord0 = OrdinalZero()
 omega = OrdinalOmega()

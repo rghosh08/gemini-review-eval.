@@ -54,20 +54,18 @@ expressions or as keys to dictionaries.  If you need an immutable version of
 Basic Operations
 ================
 
-Here are some basic operations on ``Matrix``.
-
 Shape
 -----
 
-To get the shape of a matrix, use :func:`~.shape()` function.
+Here are some basic operations on ``Matrix``.  To get the shape of a matrix
+use ``shape``
 
-    >>> from sympy import shape
     >>> M = Matrix([[1, 2, 3], [-2, 0, 4]])
     >>> M
     ⎡1   2  3⎤
     ⎢        ⎥
     ⎣-2  0  4⎦
-    >>> shape(M)
+    >>> M.shape
     (2, 3)
 
 Accessing Rows and Columns
@@ -153,7 +151,7 @@ raise it to the ``-1`` power.
     >>> N**-1
     Traceback (most recent call last):
     ...
-    NonInvertibleMatrixError: Matrix det == 0; not invertible.
+    ValueError: Matrix det == 0; not invertible.
 
 To take the transpose of a Matrix, use ``T``.
 
@@ -319,7 +317,7 @@ Eigenvalues, Eigenvectors, and Diagonalization
 ----------------------------------------------
 
 To find the eigenvalues of a matrix, use ``eigenvals``.  ``eigenvals``
-returns a dictionary of ``eigenvalue: algebraic_multiplicity`` pairs (similar to the
+returns a dictionary of ``eigenvalue:algebraic multiplicity`` pairs (similar to the
 output of :ref:`roots <tutorial-roots>`).
 
     >>> M = Matrix([[3, -2,  4, -2], [5,  3, -3, -2], [5, -2,  2, -2], [5, -2, -3,  3]])
@@ -339,7 +337,7 @@ eigenvalues -2 and 3 have algebraic multiplicity 1 and that the eigenvalue 5
 has algebraic multiplicity 2.
 
 To find the eigenvectors of a matrix, use ``eigenvects``.  ``eigenvects``
-returns a list of tuples of the form ``(eigenvalue, algebraic_multiplicity,
+returns a list of tuples of the form ``(eigenvalue:algebraic multiplicity,
 [eigenvectors])``.
 
     >>> M.eigenvects()
@@ -405,7 +403,7 @@ expensive to calculate.
 
     >>> lamda = symbols('lamda')
     >>> p = M.charpoly(lamda)
-    >>> factor(p.as_expr())
+    >>> factor(p)
            2
     (λ - 5) ⋅(λ - 3)⋅(λ + 2)
 
@@ -429,7 +427,7 @@ guaranteed to be accurate in some limited domain of numerics and symbols,
 and any complicated expressions beyond its decidability are treated as ``None``,
 which behaves similarly to logical ``False``.
 
-The list of methods using zero testing procedures are as follows:
+The list of methods using zero testing procedures are as followings.
 
 ``echelon_form`` , ``is_echelon`` , ``rank`` , ``rref`` , ``nullspace`` ,
 ``eigenvects`` , ``inverse_ADJ`` , ``inverse_GE`` , ``inverse_LU`` ,
@@ -439,11 +437,8 @@ They have property ``iszerofunc`` opened up for user to specify zero testing
 method, which can accept any function with single input and boolean output,
 while being defaulted with ``_iszero``.
 
-Here is an example of solving an issue caused by undertested zero. While the
-output for this particular matrix has since been improved, the technique
-below is still of interest.
+Here is an example of solving an issue caused by undertested zero.
 [#zerotestexampleidea-fn]_ [#zerotestexamplediscovery-fn]_
-[#zerotestexampleimproved-fn]_
 
     >>> from sympy import *
     >>> q = Symbol("q", positive = True)
@@ -451,7 +446,7 @@ below is still of interest.
     ... [-2*cosh(q/3),      exp(-q),            1],
     ... [      exp(q), -2*cosh(q/3),            1],
     ... [           1,            1, -2*cosh(q/3)]])
-    >>> m.nullspace() # doctest: +SKIP
+    >>> m.nullspace()
     []
 
 You can trace down which expression is being underevaluated,
@@ -466,8 +461,8 @@ by injecting a custom zero test with warnings enabled.
     ...         result = None
     ...
     ...     # Warnings if evaluated into None
-    ...     if result is None:
-    ...         warnings.warn("Zero testing of {} evaluated into None".format(x))
+    ...     if result == None:
+    ...         warnings.warn("Zero testing of {} evaluated into {}".format(x, result))
     ...     return result
     ...
     >>> m.nullspace(iszerofunc=my_iszero) # doctest: +SKIP
@@ -492,8 +487,8 @@ while being harmless to other polynomials or transcendental functions.
     ...         result = None
     ...
     ...     # Warnings if evaluated into None
-    ...     if result is None:
-    ...         warnings.warn("Zero testing of {} evaluated into None".format(x))
+    ...     if result == None:
+    ...         warnings.warn("Zero testing of {} evaluated into {}".format(x, result))
     ...     return result
     ...
     >>> m.nullspace(iszerofunc=my_iszero) # doctest: +SKIP
@@ -546,8 +541,6 @@ SymPy issue tracker [#sympyissues-fn]_ to get detailed help from the community.
 .. [#zerotestexampleidea-fn] Inspired by https://gitter.im/sympy/sympy?at=5b7c3e8ee5b40332abdb206c
 
 .. [#zerotestexamplediscovery-fn] Discovered from https://github.com/sympy/sympy/issues/15141
-
-.. [#zerotestexampleimproved-fn] Improved by https://github.com/sympy/sympy/pull/19548
 
 .. [#zerotestsimplifysolution-fn] Suggested from https://github.com/sympy/sympy/issues/10120
 

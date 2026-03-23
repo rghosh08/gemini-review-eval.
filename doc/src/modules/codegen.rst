@@ -1,8 +1,8 @@
 .. _codegen_prose:
 
-===============
-Code Generation
-===============
+================================================
+Structural Details of Code Generation with SymPy
+================================================
 
 Several submodules in SymPy allow one to generate directly compilable and
 executable code in a variety of different programming languages from SymPy
@@ -59,8 +59,8 @@ This is where the meat of code generation is; the translation of SymPy
 actually more like a lightweight version of codegen for Python, and
 Python (:py:func:`sympy.printing.pycode.pycode`), and
 :py:func:`sympy.printing.lambdarepr.lambdarepr`, which supports many libraries
-(like NumPy), and Aesara
-(:py:func:`sympy.printing.aesaracode.aesara_function`). The code printers are
+(like NumPy), and theano
+(:py:func:`sympy.printing.theanocode.theano_function`). The code printers are
 special cases of the other prints in SymPy (str printer, pretty printer, etc.).
 
 An important distinction is that the code printer has to deal with assignments
@@ -164,8 +164,8 @@ An example of Mathematica code printer::
 
     >>> expr = summation(expr, (n, -1, 1))
     >>> mathematica_code(expr)
-    T*(x[-T]*Sin[(T + t)/T]/(T + t) + x[T]*Sin[(-T + t)/T]/(-T + t) + x[0]*Sin[t/T
-    ]/t)
+    T*x[-T]*Sin[(T + t)/T]/(T + t) + T*x[T]*Sin[(-T + t)/T]/(-T + t) + T*x[0]*Sin[
+    t/T]/t
 
 We can go through a common expression in different languages we support and see
 how it works::
@@ -546,9 +546,6 @@ Classes and functions for rewriting expressions (sympy.codegen.rewriting)
 -------------------------------------------------------------------------
 
 .. automodule:: sympy.codegen.rewriting
-   :members:
-
-.. automodule:: sympy.codegen.matrix_nodes
    :members:
 
 Tools for simplifying expressions using approximations (sympy.codegen.approximations)

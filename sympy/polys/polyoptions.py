@@ -1,33 +1,31 @@
-"""Options manager for :class:`~.Poly` and public API functions. """
+"""Options manager for :class:`Poly` and public API functions. """
 
+from __future__ import print_function, division
 
 __all__ = ["Options"]
 
-from typing import Dict, Type
-from typing import List, Optional
-
-from sympy.core import Basic, sympify
+from sympy.core import S, Basic, sympify
+from sympy.core.compatibility import string_types, with_metaclass
 from sympy.polys.polyerrors import GeneratorsError, OptionError, FlagError
 from sympy.utilities import numbered_symbols, topological_sort, public
 from sympy.utilities.iterables import has_dups
-from sympy.core.compatibility import is_sequence
 
 import sympy.polys
 
 import re
 
-class Option:
+class Option(object):
     """Base class for all kinds of options. """
 
-    option = None  # type: Optional[str]
+    option = None
 
     is_Flag = False
 
-    requires = []  # type: List[str]
-    excludes = []  # type: List[str]
+    requires = []
+    excludes = []
 
-    after = []  # type: List[str]
-    before = []  # type: List[str]
+    after = []
+    before = []
 
     @classmethod
     def default(cls):
@@ -124,7 +122,7 @@ class Options(dict):
     """
 
     __order__ = None
-    __options__ = {}  # type: Dict[str, Type[Option]]
+    __options__ = {}
 
     def __init__(self, gens, args, flags=None, strict=False):
         dict.__init__(self)
@@ -186,7 +184,7 @@ class Options(dict):
     def _init_dependencies_order(cls):
         """Resolve the order of options' processing. """
         if cls.__order__ is None:
-            vertices, edges = [], set()
+            vertices, edges = [], set([])
 
             for name, option in cls.__options__.items():
                 vertices.append(name)
@@ -219,7 +217,7 @@ class Options(dict):
         if attr in self.__options__:
             self[attr] = value
         else:
-            super().__setattr__(attr, value)
+            super(Options, self).__setattr__(attr, value)
 
     @property
     def args(self):
@@ -255,26 +253,26 @@ class Options(dict):
         return flags
 
 
-class Expand(BooleanOption, metaclass=OptionType):
+class Expand(with_metaclass(OptionType, BooleanOption)):
     """``expand`` option to polynomial manipulation functions. """
 
     option = 'expand'
 
-    requires = []  # type: List[str]
-    excludes = []  # type: List[str]
+    requires = []
+    excludes = []
 
     @classmethod
     def default(cls):
         return True
 
 
-class Gens(Option, metaclass=OptionType):
+class Gens(with_metaclass(OptionType, Option)):
     """``gens`` option to polynomial manipulation functions. """
 
     option = 'gens'
 
-    requires = []  # type: List[str]
-    excludes = []  # type: List[str]
+    requires = []
+    excludes = []
 
     @classmethod
     def default(cls):
@@ -284,7 +282,7 @@ class Gens(Option, metaclass=OptionType):
     def preprocess(cls, gens):
         if isinstance(gens, Basic):
             gens = (gens,)
-        elif len(gens) == 1 and is_sequence(gens[0]):
+        elif len(gens) == 1 and hasattr(gens[0], '__iter__'):
             gens = gens[0]
 
         if gens == (None,):
@@ -297,13 +295,13 @@ class Gens(Option, metaclass=OptionType):
         return tuple(gens)
 
 
-class Wrt(Option, metaclass=OptionType):
+class Wrt(with_metaclass(OptionType, Option)):
     """``wrt`` option to polynomial manipulation functions. """
 
     option = 'wrt'
 
-    requires = []  # type: List[str]
-    excludes = []  # type: List[str]
+    requires = []
+    excludes = []
 
     _re_split = re.compile(r"\s*,\s*|\s+")
 
@@ -324,13 +322,13 @@ class Wrt(Option, metaclass=OptionType):
             raise OptionError("invalid argument for 'wrt' option")
 
 
-class Sort(Option, metaclass=OptionType):
+class Sort(with_metaclass(OptionType, Option)):
     """``sort`` option to polynomial manipulation functions. """
 
     option = 'sort'
 
-    requires = []  # type: List[str]
-    excludes = []  # type: List[str]
+    requires = []
+    excludes = []
 
     @classmethod
     def default(cls):
@@ -346,13 +344,13 @@ class Sort(Option, metaclass=OptionType):
             raise OptionError("invalid argument for 'sort' option")
 
 
-class Order(Option, metaclass=OptionType):
+class Order(with_metaclass(OptionType, Option)):
     """``order`` option to polynomial manipulation functions. """
 
     option = 'order'
 
-    requires = []  # type: List[str]
-    excludes = []  # type: List[str]
+    requires = []
+    excludes = []
 
     @classmethod
     def default(cls):
@@ -363,25 +361,25 @@ class Order(Option, metaclass=OptionType):
         return sympy.polys.orderings.monomial_key(order)
 
 
-class Field(BooleanOption, metaclass=OptionType):
+class Field(with_metaclass(OptionType, BooleanOption)):
     """``field`` option to polynomial manipulation functions. """
 
     option = 'field'
 
-    requires = []  # type: List[str]
+    requires = []
     excludes = ['domain', 'split', 'gaussian']
 
 
-class Greedy(BooleanOption, metaclass=OptionType):
+class Greedy(with_metaclass(OptionType, BooleanOption)):
     """``greedy`` option to polynomial manipulation functions. """
 
     option = 'greedy'
 
-    requires = []  # type: List[str]
+    requires = []
     excludes = ['domain', 'split', 'gaussian', 'extension', 'modulus', 'symmetric']
 
 
-class Composite(BooleanOption, metaclass=OptionType):
+class Composite(with_metaclass(OptionType, BooleanOption)):
     """``composite`` option to polynomial manipulation functions. """
 
     option = 'composite'
@@ -390,16 +388,16 @@ class Composite(BooleanOption, metaclass=OptionType):
     def default(cls):
         return None
 
-    requires = []  # type: List[str]
+    requires = []
     excludes = ['domain', 'split', 'gaussian', 'extension', 'modulus', 'symmetric']
 
 
-class Domain(Option, metaclass=OptionType):
+class Domain(with_metaclass(OptionType, Option)):
     """``domain`` option to polynomial manipulation functions. """
 
     option = 'domain'
 
-    requires = []  # type: List[str]
+    requires = []
     excludes = ['field', 'greedy', 'split', 'gaussian', 'extension']
 
     after = ['gens']
@@ -407,7 +405,7 @@ class Domain(Option, metaclass=OptionType):
     _re_realfield = re.compile(r"^(R|RR)(_(\d+))?$")
     _re_complexfield = re.compile(r"^(C|CC)(_(\d+))?$")
     _re_finitefield = re.compile(r"^(FF|GF)\((\d+)\)$")
-    _re_polynomial = re.compile(r"^(Z|ZZ|Q|QQ|ZZ_I|QQ_I|R|RR|C|CC)\[(.+)\]$")
+    _re_polynomial = re.compile(r"^(Z|ZZ|Q|QQ)\[(.+)\]$")
     _re_fraction = re.compile(r"^(Z|ZZ|Q|QQ)\((.+)\)$")
     _re_algebraic = re.compile(r"^(Q|QQ)\<(.+)\>$")
 
@@ -417,18 +415,12 @@ class Domain(Option, metaclass=OptionType):
             return domain
         elif hasattr(domain, 'to_domain'):
             return domain.to_domain()
-        elif isinstance(domain, str):
+        elif isinstance(domain, string_types):
             if domain in ['Z', 'ZZ']:
                 return sympy.polys.domains.ZZ
 
             if domain in ['Q', 'QQ']:
                 return sympy.polys.domains.QQ
-
-            if domain == 'ZZ_I':
-                return sympy.polys.domains.ZZ_I
-
-            if domain == 'QQ_I':
-                return sympy.polys.domains.QQ_I
 
             if domain == 'EX':
                 return sympy.polys.domains.EX
@@ -467,16 +459,8 @@ class Domain(Option, metaclass=OptionType):
 
                 if ground in ['Z', 'ZZ']:
                     return sympy.polys.domains.ZZ.poly_ring(*gens)
-                elif ground in ['Q', 'QQ']:
-                    return sympy.polys.domains.QQ.poly_ring(*gens)
-                elif ground in ['R', 'RR']:
-                    return sympy.polys.domains.RR.poly_ring(*gens)
-                elif ground == 'ZZ_I':
-                    return sympy.polys.domains.ZZ_I.poly_ring(*gens)
-                elif ground == 'QQ_I':
-                    return sympy.polys.domains.QQ_I.poly_ring(*gens)
                 else:
-                    return sympy.polys.domains.CC.poly_ring(*gens)
+                    return sympy.polys.domains.QQ.poly_ring(*gens)
 
             r = cls._re_fraction.match(domain)
 
@@ -509,12 +493,12 @@ class Domain(Option, metaclass=OptionType):
             raise GeneratorsError("you have to provide generators because EX domain was requested")
 
 
-class Split(BooleanOption, metaclass=OptionType):
+class Split(with_metaclass(OptionType, BooleanOption)):
     """``split`` option to polynomial manipulation functions. """
 
     option = 'split'
 
-    requires = []  # type: List[str]
+    requires = []
     excludes = ['field', 'greedy', 'domain', 'gaussian', 'extension',
         'modulus', 'symmetric']
 
@@ -524,28 +508,28 @@ class Split(BooleanOption, metaclass=OptionType):
             raise NotImplementedError("'split' option is not implemented yet")
 
 
-class Gaussian(BooleanOption, metaclass=OptionType):
+class Gaussian(with_metaclass(OptionType, BooleanOption)):
     """``gaussian`` option to polynomial manipulation functions. """
 
     option = 'gaussian'
 
-    requires = []  # type: List[str]
+    requires = []
     excludes = ['field', 'greedy', 'domain', 'split', 'extension',
         'modulus', 'symmetric']
 
     @classmethod
     def postprocess(cls, options):
         if 'gaussian' in options and options['gaussian'] is True:
-            options['domain'] = sympy.polys.domains.QQ_I
+            options['extension'] = set([S.ImaginaryUnit])
             Extension.postprocess(options)
 
 
-class Extension(Option, metaclass=OptionType):
+class Extension(with_metaclass(OptionType, Option)):
     """``extension`` option to polynomial manipulation functions. """
 
     option = 'extension'
 
-    requires = []  # type: List[str]
+    requires = []
     excludes = ['greedy', 'domain', 'split', 'gaussian', 'modulus',
         'symmetric']
 
@@ -557,7 +541,7 @@ class Extension(Option, metaclass=OptionType):
             raise OptionError("'False' is an invalid argument for 'extension'")
         else:
             if not hasattr(extension, '__iter__'):
-                extension = {extension}
+                extension = set([extension])
             else:
                 if not extension:
                     extension = None
@@ -573,12 +557,12 @@ class Extension(Option, metaclass=OptionType):
                 *options['extension'])
 
 
-class Modulus(Option, metaclass=OptionType):
+class Modulus(with_metaclass(OptionType, Option)):
     """``modulus`` option to polynomial manipulation functions. """
 
     option = 'modulus'
 
-    requires = []  # type: List[str]
+    requires = []
     excludes = ['greedy', 'split', 'domain', 'gaussian', 'extension']
 
     @classmethod
@@ -599,7 +583,7 @@ class Modulus(Option, metaclass=OptionType):
             options['domain'] = sympy.polys.domains.FF(modulus, symmetric)
 
 
-class Symmetric(BooleanOption, metaclass=OptionType):
+class Symmetric(with_metaclass(OptionType, BooleanOption)):
     """``symmetric`` option to polynomial manipulation functions. """
 
     option = 'symmetric'
@@ -608,7 +592,7 @@ class Symmetric(BooleanOption, metaclass=OptionType):
     excludes = ['greedy', 'domain', 'split', 'gaussian', 'extension']
 
 
-class Strict(BooleanOption, metaclass=OptionType):
+class Strict(with_metaclass(OptionType, BooleanOption)):
     """``strict`` option to polynomial manipulation functions. """
 
     option = 'strict'
@@ -618,7 +602,7 @@ class Strict(BooleanOption, metaclass=OptionType):
         return True
 
 
-class Auto(BooleanOption, Flag, metaclass=OptionType):
+class Auto(with_metaclass(OptionType, BooleanOption, Flag)):
     """``auto`` flag to polynomial manipulation functions. """
 
     option = 'auto'
@@ -635,7 +619,7 @@ class Auto(BooleanOption, Flag, metaclass=OptionType):
             options['auto'] = False
 
 
-class Frac(BooleanOption, Flag, metaclass=OptionType):
+class Frac(with_metaclass(OptionType, BooleanOption, Flag)):
     """``auto`` option to polynomial manipulation functions. """
 
     option = 'frac'
@@ -645,7 +629,7 @@ class Frac(BooleanOption, Flag, metaclass=OptionType):
         return False
 
 
-class Formal(BooleanOption, Flag, metaclass=OptionType):
+class Formal(with_metaclass(OptionType, BooleanOption, Flag)):
     """``formal`` flag to polynomial manipulation functions. """
 
     option = 'formal'
@@ -655,13 +639,13 @@ class Formal(BooleanOption, Flag, metaclass=OptionType):
         return False
 
 
-class Polys(BooleanOption, Flag, metaclass=OptionType):
+class Polys(with_metaclass(OptionType, BooleanOption, Flag)):
     """``polys`` flag to polynomial manipulation functions. """
 
     option = 'polys'
 
 
-class Include(BooleanOption, Flag, metaclass=OptionType):
+class Include(with_metaclass(OptionType, BooleanOption, Flag)):
     """``include`` flag to polynomial manipulation functions. """
 
     option = 'include'
@@ -671,7 +655,7 @@ class Include(BooleanOption, Flag, metaclass=OptionType):
         return False
 
 
-class All(BooleanOption, Flag, metaclass=OptionType):
+class All(with_metaclass(OptionType, BooleanOption, Flag)):
     """``all`` flag to polynomial manipulation functions. """
 
     option = 'all'
@@ -681,7 +665,7 @@ class All(BooleanOption, Flag, metaclass=OptionType):
         return False
 
 
-class Gen(Flag, metaclass=OptionType):
+class Gen(with_metaclass(OptionType, Flag)):
     """``gen`` flag to polynomial manipulation functions. """
 
     option = 'gen'
@@ -698,7 +682,7 @@ class Gen(Flag, metaclass=OptionType):
             raise OptionError("invalid argument for 'gen' option")
 
 
-class Series(BooleanOption, Flag, metaclass=OptionType):
+class Series(with_metaclass(OptionType, BooleanOption, Flag)):
     """``series`` flag to polynomial manipulation functions. """
 
     option = 'series'
@@ -708,7 +692,7 @@ class Series(BooleanOption, Flag, metaclass=OptionType):
         return False
 
 
-class Symbols(Flag, metaclass=OptionType):
+class Symbols(with_metaclass(OptionType, Flag)):
     """``symbols`` flag to polynomial manipulation functions. """
 
     option = 'symbols'
@@ -725,7 +709,7 @@ class Symbols(Flag, metaclass=OptionType):
             raise OptionError("expected an iterator or iterable container, got %s" % symbols)
 
 
-class Method(Flag, metaclass=OptionType):
+class Method(with_metaclass(OptionType, Flag)):
     """``method`` flag to polynomial manipulation functions. """
 
     option = 'method'

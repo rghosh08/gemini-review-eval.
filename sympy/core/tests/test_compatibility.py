@@ -1,7 +1,7 @@
 from sympy.core.compatibility import (default_sort_key, as_int, ordered,
     iterable, NotIterable)
 from sympy.core.singleton import S
-from sympy.testing.pytest import raises
+from sympy.utilities.pytest import raises
 
 from sympy.abc import x
 
@@ -10,15 +10,8 @@ def test_default_sort_key():
     func = lambda x: x
     assert sorted([func, x, func], key=default_sort_key) == [func, func, x]
 
-    class C:
-        def __repr__(self):
-            return 'x.y'
-    func = C()
-    assert sorted([x, func], key=default_sort_key) == [func, x]
-
 
 def test_as_int():
-    raises(ValueError, lambda : as_int(True))
     raises(ValueError, lambda : as_int(1.1))
     raises(ValueError, lambda : as_int([]))
     raises(ValueError, lambda : as_int(S.NaN))
@@ -32,7 +25,6 @@ def test_as_int():
     # integer. This is not -- by design -- as_ints role.
     raises(ValueError, lambda : as_int(1e23))
     raises(ValueError, lambda : as_int(S('1.'+'0'*20+'1')))
-    assert as_int(True, strict=False) == 1
 
 
 def test_iterable():
@@ -50,17 +42,17 @@ def test_iterable():
 
     assert iterable(Test2()) is True
 
-    class Test3:
+    class Test3(object):
         pass
 
     assert iterable(Test3()) is False
 
-    class Test4:
+    class Test4(object):
         _iterable = True
 
     assert iterable(Test4()) is True
 
-    class Test5:
+    class Test5(object):
         def __iter__(self):
             yield 1
 
@@ -83,3 +75,10 @@ def test_ordered():
     assert list(ordered(l, warn=True)) == [[1], [1], [2]]
     raises(ValueError, lambda: list(ordered(['a', 'ab'], keys=[lambda x: x[0]],
         default=False, warn=True)))
+
+
+def test_round():
+    from sympy.core.compatibility import round
+    # XXX delete this test when PY2 is dropped
+    assert round(S(12.3)).is_Integer
+    assert round(S(12.3), 0).is_Float

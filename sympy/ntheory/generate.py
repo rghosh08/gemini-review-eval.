@@ -2,16 +2,16 @@
 Generating and counting primes.
 
 """
+from __future__ import print_function, division
 
 import random
 from bisect import bisect
-from itertools import count
 # Using arrays for sieving instead of lists greatly reduces
 # memory consumption
 from array import array as _array
 
 from sympy import Function, S
-from sympy.core.compatibility import as_int
+from sympy.core.compatibility import as_int, range
 from .primetest import isprime
 
 
@@ -105,7 +105,7 @@ class Sieve:
         newsieve = _arange(begin, n + 1)
 
         # Now eliminate all multiples of primes in [2, sqrt(n)]
-        for p in self.primerange(maxbase):
+        for p in self.primerange(2, maxbase):
             # Start counting at a multiple of p, offsetting
             # the index to account for the new sieve's base index
             startindex = (-begin) % p
@@ -142,40 +142,22 @@ class Sieve:
         while len(self._list) < i:
             self.extend(int(self._list[-1] * 1.5))
 
-    def primerange(self, a, b=None):
-        """Generate all prime numbers in the range [2, a) or [a, b).
+    def primerange(self, a, b):
+        """Generate all prime numbers in the range [a, b).
 
         Examples
         ========
 
-        >>> from sympy import sieve, prime
-
-        All primes less than 19:
-
-        >>> print([i for i in sieve.primerange(19)])
-        [2, 3, 5, 7, 11, 13, 17]
-
-        All primes greater than or equal to 7 and less than 19:
-
-        >>> print([i for i in sieve.primerange(7, 19)])
+        >>> from sympy import sieve
+        >>> print([i for i in sieve.primerange(7, 18)])
         [7, 11, 13, 17]
-
-        All primes through the 10th prime
-
-        >>> list(sieve.primerange(prime(10) + 1))
-        [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]
-
         """
         from sympy.functions.elementary.integers import ceiling
 
         # wrapping ceiling in as_int will raise an error if there was a problem
         # determining whether the expression was exactly an integer or not
-        if b is None:
-            b = as_int(ceiling(a))
-            a = 2
-        else:
-            a = max(2, as_int(ceiling(a)))
-            b = as_int(ceiling(b))
+        a = max(2, as_int(ceiling(a)))
+        b = as_int(ceiling(b))
         if a >= b:
             return
         self.extend(b)
@@ -320,27 +302,12 @@ class Sieve:
         a, b = self.search(n)
         return a == b
 
-    def __iter__(self):
-        for n in count(1):
-            yield self[n]
-
     def __getitem__(self, n):
         """Return the nth prime number"""
         if isinstance(n, slice):
             self.extend_to_no(n.stop)
-            # Python 2.7 slices have 0 instead of None for start, so
-            # we can't default to 1.
-            start = n.start if n.start is not None else 0
-            if start < 1:
-                # sieve[:5] would be empty (starting at -1), let's
-                # just be explicit and raise.
-                raise IndexError("Sieve indices start at 1.")
-            return self._list[start - 1:n.stop - 1:n.step]
+            return self._list[n.start - 1:n.stop - 1:n.step]
         else:
-            if n < 1:
-                # offset is one, so forbid explicit access to sieve[0]
-                # (would surprisingly return the last one).
-                raise IndexError("Sieve indices start at 1.")
             n = as_int(n)
             self.extend_to_no(n)
             return self._list[n - 1]
@@ -480,20 +447,9 @@ class primepi(Function):
         Examples
         ========
 
-        >>> from sympy import primepi, prime, prevprime, isprime
+        >>> from sympy import primepi
         >>> primepi(25)
         9
-
-        So there are 9 primes less than or equal to 25. Is 25 prime?
-
-        >>> isprime(25)
-        False
-
-        It isn't. So the first prime less than 25 must be the
-        9th prime:
-
-        >>> prevprime(25) == prime(9)
-        True
 
         See Also
         ========
@@ -668,9 +624,8 @@ def prevprime(n):
         n -= 4
 
 
-def primerange(a, b=None):
-    """ Generate a list of all prime numbers in the range [2, a),
-        or [a, b).
+def primerange(a, b):
+    """ Generate a list of all prime numbers in the range [a, b).
 
         If the range exists in the default sieve, the values will
         be returned from there; otherwise values will be returned
@@ -679,28 +634,14 @@ def primerange(a, b=None):
         Examples
         ========
 
-        >>> from sympy import primerange, prime
-
-        All primes less than 19:
-
-        >>> list(primerange(19))
-        [2, 3, 5, 7, 11, 13, 17]
-
-        All primes greater than or equal to 7 and less than 19:
-
-        >>> list(primerange(7, 19))
-        [7, 11, 13, 17]
-
-        All primes through the 10th prime
-
-        >>> list(primerange(prime(10) + 1))
+        >>> from sympy import primerange, sieve
+        >>> print([i for i in primerange(1, 30)])
         [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]
 
         The Sieve method, primerange, is generally faster but it will
         occupy more memory as the sieve stores values. The default
         instance of Sieve, named sieve, can be used:
 
-        >>> from sympy import sieve
         >>> list(sieve.primerange(1, 30))
         [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]
 
@@ -728,7 +669,6 @@ def primerange(a, b=None):
         See Also
         ========
 
-        prime : Return the nth prime
         nextprime : Return the ith prime greater than n
         prevprime : Return the largest prime smaller than n
         randprime : Returns a random prime in a given range
@@ -745,13 +685,12 @@ def primerange(a, b=None):
     """
     from sympy.functions.elementary.integers import ceiling
 
-    if b is None:
-        a, b = 2, a
     if a >= b:
         return
     # if we already have the range, return it
     if b <= sieve._list[-1]:
-        yield from sieve.primerange(a, b)
+        for i in sieve.primerange(a, b):
+            yield i
         return
     # otherwise compute, without storing, the desired range.
 
@@ -813,7 +752,7 @@ def primorial(n, nth=True):
     Examples
     ========
 
-    >>> from sympy.ntheory.generate import primorial, primerange
+    >>> from sympy.ntheory.generate import primorial, randprime, primerange
     >>> from sympy import factorint, Mul, primefactors, sqrt
     >>> primorial(4) # the first 4 primes are 2, 3, 5, 7
     210

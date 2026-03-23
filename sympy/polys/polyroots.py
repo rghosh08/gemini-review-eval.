@@ -1,11 +1,11 @@
 """Algorithms for computing symbolic roots of polynomials. """
 
+from __future__ import print_function, division
 
 import math
-from functools import reduce
 
 from sympy.core import S, I, pi
-from sympy.core.compatibility import ordered
+from sympy.core.compatibility import ordered, range, reduce
 from sympy.core.exprtools import factor_terms
 from sympy.core.function import _mexpand
 from sympy.core.logic import fuzzy_not
@@ -18,7 +18,6 @@ from sympy.core.sympify import sympify
 from sympy.functions import exp, sqrt, im, cos, acos, Piecewise
 from sympy.functions.elementary.miscellaneous import root
 from sympy.ntheory import divisors, isprime, nextprime
-from sympy.polys.domains import EX
 from sympy.polys.polyerrors import (PolynomialError, GeneratorsNeeded,
     DomainError)
 from sympy.polys.polyquinticconst import PolyQuintic
@@ -128,17 +127,15 @@ def roots_cubic(f, trig=False):
         if (D > 0) == True:
             rv = []
             for k in range(3):
-                rv.append(2*sqrt(-p/3)*cos(acos(q/p*sqrt(-3/p)*Rational(3, 2))/3 - k*pi*Rational(2, 3)))
+                rv.append(2*sqrt(-p/3)*cos(acos(3*q/2/p*sqrt(-3/p))/3 - k*2*pi/3))
             return [i - b/3/a for i in rv]
 
-    # a*x**3 + b*x**2 + c*x + d -> x**3 + a*x**2 + b*x + c
     _, a, b, c = f.monic().all_coeffs()
 
     if c is S.Zero:
         x1, x2 = roots([1, a, b], multiple=True)
         return [x1, S.Zero, x2]
 
-    # x**3 + a*x**2 + b*x + c -> u**3 + p*u + q
     p = b - a**2/3
     q = c - a*b/3 + 2*a**3/27
 
@@ -149,7 +146,11 @@ def roots_cubic(f, trig=False):
     if p is S.Zero:
         if q is S.Zero:
             return [-aon3]*3
-        u1 = -root(q, 3) if q.is_positive else root(-q, 3)
+        if q.is_real:
+            if q.is_positive:
+                u1 = -root(q, 3)
+            elif q.is_negative:
+                u1 = root(-q, 3)
     elif q is S.Zero:
         y1, y2 = roots([1, 0, p], multiple=True)
         return [tmp - aon3 for tmp in [y1, S.Zero, y2]]
@@ -158,17 +159,17 @@ def roots_cubic(f, trig=False):
 
     coeff = I*sqrt(3)/2
     if u1 is None:
-        u1 = S.One
-        u2 = Rational(-1, 2) + coeff
-        u3 = Rational(-1, 2) - coeff
+        u1 = S(1)
+        u2 = -S.Half + coeff
+        u3 = -S.Half - coeff
         a, b, c, d = S(1), a, b, c
         D0 = b**2 - 3*a*c
         D1 = 2*b**3 - 9*a*b*c + 27*a**2*d
         C = root((D1 + sqrt(D1**2 - 4*D0**3))/2, 3)
         return [-(b + uk*C + D0/C/uk)/3/a for uk in [u1, u2, u3]]
 
-    u2 = u1*(Rational(-1, 2) + coeff)
-    u3 = u1*(Rational(-1, 2) - coeff)
+    u2 = u1*(-S.Half + coeff)
+    u3 = u1*(-S.Half - coeff)
 
     if p is S.Zero:
         return [u1 - aon3, u2 - aon3, u3 - aon3]
@@ -264,7 +265,7 @@ def roots_quartic(f):
     Examples
     ========
 
-        >>> from sympy import Poly
+        >>> from sympy import Poly, symbols, I
         >>> from sympy.polys.polyroots import roots_quartic
 
         >>> r = roots_quartic(Poly('x**4-6*x**3+17*x**2-26*x+20'))
@@ -341,14 +342,8 @@ def roots_quartic(f):
                         ans.append((s*w - t*root)/2 - aon4)
                 return ans
 
-            # whether a Piecewise is returned or not
-            # depends on knowing p, so try to put
-            # in a simple form
-            p = _mexpand(p)
-
-
             # p == 0 case
-            y1 = e*Rational(-5, 6) - q**TH
+            y1 = -5*e/6 - q**TH
             if p.is_zero:
                 return _ans(y1)
 
@@ -356,7 +351,7 @@ def roots_quartic(f):
             root = sqrt(q**2/4 + p**3/27)
             r = -q/2 + root  # or -q/2 - root
             u = r**TH  # primary root of solve(x**3 - r, x)
-            y2 = e*Rational(-5, 6) + u - p/u/3
+            y2 = -5*e/6 + u - p/u/3
             if fuzzy_not(p.is_zero):
                 return _ans(y2)
 
@@ -475,7 +470,7 @@ def roots_cyclotomic(f, factor=False):
     for n in range(L, U + 1):
         g = cyclotomic_poly(n, f.gen, polys=True)
 
-        if f.expr == g.expr:
+        if f == g:
             break
     else:  # pragma: no cover
         raise RuntimeError("failed to find index of a cyclotomic polynomial")
@@ -516,8 +511,6 @@ def roots_quintic(f):
         if not all(coeff.is_Rational for coeff in l):
             return result
         f = Poly(f/coeff_5)
-    elif not all(coeff.is_Rational for coeff in (p, q, r, s)):
-        return result
     quintic = PolyQuintic(f)
 
     # Eqn standardized. Algo for solving starts here
@@ -632,8 +625,6 @@ def roots_quintic(f):
                 break
         if r2:
             break
-    else:
-        return []  # fall back to normal solve
 
     # Now, we have r's so we can get roots
     x1 = (r1 + r2 + r3 + r4)/5
@@ -793,16 +784,7 @@ def preprocess_roots(poly):
 
 
 @public
-def roots(f, *gens,
-        auto=True,
-        cubics=True,
-        trig=False,
-        quartics=True,
-        quintics=False,
-        multiple=False,
-        filter=None,
-        predicate=None,
-        **flags):
+def roots(f, *gens, **flags):
     """
     Computes symbolic roots of a univariate polynomial.
 
@@ -865,6 +847,15 @@ def roots(f, *gens,
     from sympy.polys.polytools import to_rational_coeffs
     flags = dict(flags)
 
+    auto = flags.pop('auto', True)
+    cubics = flags.pop('cubics', True)
+    trig = flags.pop('trig', False)
+    quartics = flags.pop('quartics', True)
+    quintics = flags.pop('quintics', False)
+    multiple = flags.pop('multiple', False)
+    filter = flags.pop('filter', None)
+    predicate = flags.pop('predicate', None)
+
     if isinstance(f, list):
         if gens:
             raise ValueError('redundant generators given')
@@ -879,11 +870,7 @@ def roots(f, *gens,
         f = Poly(poly, x, field=True)
     else:
         try:
-            F = Poly(f, *gens, **flags)
-            if not isinstance(f, Poly) and not F.gen.is_Symbol:
-                raise PolynomialError("generator must be a Symbol")
-            else:
-                f = F
+            f = Poly(f, *gens, **flags)
             if f.length == 2 and f.degree() != 1:
                 # check for foo**n factors in the constant
                 n = f.degree()
@@ -944,7 +931,7 @@ def roots(f, *gens,
         if f.is_ground:
             return []
         if f.is_monomial:
-            return [S.Zero]*f.degree()
+            return [S(0)]*f.degree()
 
         if f.length() == 2:
             if f.degree() == 1:
@@ -977,25 +964,17 @@ def roots(f, *gens,
 
         return result
 
-    # Convert the generators to symbols
-    dumgens = symbols('x:%d' % len(f.gens), cls=Dummy)
-    f = f.per(f.rep, dumgens)
-
     (k,), f = f.terms_gcd()
 
     if not k:
         zeros = {}
     else:
-        zeros = {S.Zero: k}
+        zeros = {S(0): k}
 
     coeff, f = preprocess_roots(f)
 
     if auto and f.get_domain().is_Ring:
         f = f.to_field()
-
-    # Use EX instead of ZZ_I or QQ_I
-    if f.get_domain().is_QQ_I:
-        f = f.per(f.rep.convert(EX))
 
     rescale_x = None
     translate_x = None
@@ -1048,11 +1027,13 @@ def roots(f, *gens,
         for currentroot, k in _result.items():
             result[coeff*currentroot] = k
 
+    result.update(zeros)
+
     if filter not in [None, 'C']:
         handlers = {
             'Z': lambda r: r.is_Integer,
             'Q': lambda r: r.is_Rational,
-            'R': lambda r: all(a.is_real for a in r.as_numer_denom()),
+            'R': lambda r: r.is_real,
             'I': lambda r: r.is_imaginary,
         }
 
@@ -1080,9 +1061,6 @@ def roots(f, *gens,
             result1[k + translate_x] = v
         result = result1
 
-    # adding zero roots after non-trivial roots have been translated
-    result.update(zeros)
-
     if not multiple:
         return result
     else:
@@ -1094,7 +1072,7 @@ def roots(f, *gens,
         return zeros
 
 
-def root_factors(f, *gens, filter=None, **args):
+def root_factors(f, *gens, **args):
     """
     Returns all factors of a univariate polynomial.
 
@@ -1109,6 +1087,7 @@ def root_factors(f, *gens, filter=None, **args):
 
     """
     args = dict(args)
+    filter = args.pop('filter', None)
 
     F = Poly(f, *gens, **args)
 

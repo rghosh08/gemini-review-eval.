@@ -1,9 +1,8 @@
-from typing import List
-from functools import reduce
+from __future__ import print_function, division
 
 from sympy.core import S, sympify, Dummy, Mod
 from sympy.core.cache import cacheit
-from sympy.core.compatibility import HAS_GMPY
+from sympy.core.compatibility import reduce, range, HAS_GMPY
 from sympy.core.function import Function, ArgumentIndexError
 from sympy.core.logic import fuzzy_and
 from sympy.core.numbers import Integer, pi
@@ -17,13 +16,12 @@ from math import sqrt as _sqrt
 class CombinatorialFunction(Function):
     """Base class for combinatorial functions. """
 
-    def _eval_simplify(self, **kwargs):
+    def _eval_simplify(self, ratio, measure, rational, inverse):
         from sympy.simplify.combsimp import combsimp
         # combinatorial function with non-integer arguments is
         # automatically passed to gammasimp
         expr = combsimp(self)
-        measure = kwargs['measure']
-        if measure(expr) <= kwargs['ratio']*measure(self):
+        if measure(expr) <= ratio*measure(self):
             return expr
         return self
 
@@ -95,7 +93,7 @@ class factorial(CombinatorialFunction):
         35102025, 5014575, 145422675, 9694845, 300540195, 300540195
     ]
 
-    _small_factorials = []  # type: List[int]
+    _small_factorials = []
 
     @classmethod
     def _swing(cls, n):
@@ -145,7 +143,7 @@ class factorial(CombinatorialFunction):
         n = sympify(n)
 
         if n.is_Number:
-            if n.is_zero:
+            if n is S.Zero:
                 return S.One
             elif n is S.Infinity:
                 return S.Infinity
@@ -210,7 +208,7 @@ class factorial(CombinatorialFunction):
             aq = abs(q)
             d = aq - n
             if d.is_nonpositive:
-                return S.Zero
+                return 0
             else:
                 isprime = aq.is_prime
                 if d == 1:
@@ -219,9 +217,9 @@ class factorial(CombinatorialFunction):
                     # its inverse (if n > 4 is a composite number, then
                     # (n-1)! = 0 mod n)
                     if isprime:
-                        return S(-1 % q)
+                        return -1 % q
                     elif isprime is False and (aq - 6).is_nonnegative:
-                        return S.Zero
+                        return 0
                 elif n.is_Integer and q.is_Integer:
                     n, d, aq = map(int, (n, d, aq))
                     if isprime and (d - 1 < n):
@@ -232,9 +230,9 @@ class factorial(CombinatorialFunction):
                     else:
                         fc = self._facmod(n, aq)
 
-                    return S(fc % q)
+                    return Integer(fc % q)
 
-    def _eval_rewrite_as_gamma(self, n, piecewise=True, **kwargs):
+    def _eval_rewrite_as_gamma(self, n, **kwargs):
         from sympy import gamma
         return gamma(n + 1)
 
@@ -266,25 +264,6 @@ class factorial(CombinatorialFunction):
         x = self.args[0]
         if x.is_nonnegative or x.is_noninteger:
             return True
-
-    def _eval_as_leading_term(self, x, cdir=0):
-        from sympy import Order
-        arg = self.args[0]
-        arg_1 = arg.as_leading_term(x)
-        if Order(x, x).contains(arg_1):
-            return S.One
-        if Order(1, x).contains(arg_1):
-            return self.func(arg_1)
-        ####################################################
-        # The correct result here should be 'None'.        #
-        # Indeed arg in not bounded as x tends to 0.       #
-        # Consequently the series expansion does not admit #
-        # the leading term.                                #
-        # For compatibility reasons, the return value here #
-        # is the original function, i.e. factorial(arg),   #
-        # instead of None.                                 #
-        ####################################################
-        return self.func(arg)
 
 class MultiFactorial(CombinatorialFunction):
     pass
@@ -340,11 +319,7 @@ class subfactorial(CombinatorialFunction):
             return S.One
         elif n == 1:
             return S.Zero
-        else:
-            z1, z2 = 1, 0
-            for i in range(2, n + 1):
-                z1, z2 = z2, (i - 1)*(z2 + z1)
-            return z2
+        return (n - 1)*(self._eval(n - 1) + self._eval(n - 2))
 
     @classmethod
     def eval(cls, arg):
@@ -363,16 +338,6 @@ class subfactorial(CombinatorialFunction):
     def _eval_is_integer(self):
         if self.args[0].is_integer and self.args[0].is_nonnegative:
             return True
-
-    def _eval_rewrite_as_factorial(self, arg, **kwargs):
-        from sympy import summation
-        i = Dummy('i')
-        f = S.NegativeOne**i / factorial(i)
-        return factorial(arg) * summation(f, (i, 0, arg))
-
-    def _eval_rewrite_as_gamma(self, arg, piecewise=True, **kwargs):
-        from sympy import exp, gamma, I, lowergamma
-        return ((-1)**(arg + 1)*exp(-I*pi*arg)*lowergamma(arg + 1, -1) + gamma(arg + 1))*exp(-1)
 
     def _eval_rewrite_as_uppergamma(self, arg, **kwargs):
         from sympy import uppergamma
@@ -407,8 +372,7 @@ class factorial2(CombinatorialFunction):
     ========
 
     >>> from sympy import factorial2, var
-    >>> n = var('n')
-    >>> n
+    >>> var('n')
     n
     >>> factorial2(n + 1)
     factorial2(n + 1)
@@ -494,7 +458,7 @@ class factorial2(CombinatorialFunction):
             if n.is_odd:
                 return ((n + 1) / 2).is_even
 
-    def _eval_rewrite_as_gamma(self, n, piecewise=True, **kwargs):
+    def _eval_rewrite_as_gamma(self, n, **kwargs):
         from sympy import gamma, Piecewise, sqrt
         return 2**(n/2)*gamma(n/2 + 1) * Piecewise((1, Eq(Mod(n, 2), 0)),
                 (sqrt(2/pi), Eq(Mod(n, 2), 1)))
@@ -526,8 +490,9 @@ class RisingFactorial(CombinatorialFunction):
     Examples
     ========
 
-    >>> from sympy import rf, Poly
+    >>> from sympy import rf, symbols, factorial, ff, binomial, Poly
     >>> from sympy.abc import x
+    >>> n, k = symbols('n k', integer=True)
     >>> rf(x, 0)
     1
     >>> rf(1, 5)
@@ -537,22 +502,14 @@ class RisingFactorial(CombinatorialFunction):
     >>> rf(Poly(x**3, x), 2)
     Poly(x**6 + 3*x**5 + 3*x**4 + x**3, x, domain='ZZ')
 
-    Rewriting is complicated unless the relationship between
-    the arguments is known, but rising factorial can
-    be rewritten in terms of gamma, factorial and binomial
-    and falling factorial.
+    Rewrite
 
-    >>> from sympy import Symbol, factorial, ff, binomial, gamma
-    >>> n = Symbol('n', integer=True, positive=True)
-    >>> R = rf(n, n + 2)
-    >>> for i in (rf, ff, factorial, binomial, gamma):
-    ...  R.rewrite(i)
-    ...
-    RisingFactorial(n, n + 2)
-    FallingFactorial(2*n + 1, n + 2)
-    factorial(2*n + 1)/factorial(n - 1)
-    binomial(2*n + 1, n + 2)*factorial(n + 2)
-    gamma(2*n + 2)/gamma(n)
+    >>> rf(x, k).rewrite(ff)
+    FallingFactorial(k + x - 1, k)
+    >>> rf(x, k).rewrite(binomial)
+    binomial(k + x - 1, k)*factorial(k)
+    >>> rf(n, k).rewrite(factorial)
+    factorial(k + n - 1)/factorial(n - 1)
 
     See Also
     ========
@@ -576,7 +533,7 @@ class RisingFactorial(CombinatorialFunction):
         elif x is S.One:
             return factorial(k)
         elif k.is_Integer:
-            if k.is_zero:
+            if k is S.Zero:
                 return S.One
             else:
                 if k.is_positive:
@@ -595,7 +552,7 @@ class RisingFactorial(CombinatorialFunction):
                                             "polynomials on one generator")
                             else:
                                 return reduce(lambda r, i:
-                                              r*(x.shift(i)),
+                                              r*(x.shift(i).expand()),
                                               range(0, int(k)), 1)
                         else:
                             return reduce(lambda r, i: r*(x + i),
@@ -614,50 +571,27 @@ class RisingFactorial(CombinatorialFunction):
                                             "polynomials on one generator")
                             else:
                                 return 1/reduce(lambda r, i:
-                                                r*(x.shift(-i)),
+                                                r*(x.shift(-i).expand()),
                                                 range(1, abs(int(k)) + 1), 1)
                         else:
                             return 1/reduce(lambda r, i:
                                             r*(x - i),
                                             range(1, abs(int(k)) + 1), 1)
 
-        if k.is_integer == False:
-            if x.is_integer and x.is_negative:
-                return S.Zero
-
-    def _eval_rewrite_as_gamma(self, x, k, piecewise=True, **kwargs):
-        from sympy import gamma, Piecewise
-        if not piecewise:
-            if (x <= 0) == True:
-                return (-1)**k*gamma(1 - x) / gamma(-k - x + 1)
-            return gamma(x + k) / gamma(x)
-        return Piecewise(
-            (gamma(x + k) / gamma(x), x > 0),
-            ((-1)**k*gamma(1 - x) / gamma(-k - x + 1), True))
+    def _eval_rewrite_as_gamma(self, x, k, **kwargs):
+        from sympy import gamma
+        return gamma(x + k) / gamma(x)
 
     def _eval_rewrite_as_FallingFactorial(self, x, k, **kwargs):
         return FallingFactorial(x + k - 1, k)
 
     def _eval_rewrite_as_factorial(self, x, k, **kwargs):
-        from sympy import Piecewise
         if x.is_integer and k.is_integer:
-            return Piecewise(
-                (factorial(k + x - 1)/factorial(x - 1), x > 0),
-                ((-1)**k*factorial(-x)/factorial(-k - x), True))
+            return factorial(k + x - 1) / factorial(x - 1)
 
     def _eval_rewrite_as_binomial(self, x, k, **kwargs):
         if k.is_integer:
             return factorial(k) * binomial(x + k - 1, k)
-
-    def _eval_rewrite_as_tractable(self, x, k, limitvar=None, **kwargs):
-        from sympy import gamma
-        if limitvar:
-            k_lim = k.subs(limitvar, S.Infinity)
-            if k_lim is S.Infinity:
-                return (gamma(x + k).rewrite('tractable', deep=True) / gamma(x))
-            elif k_lim is S.NegativeInfinity:
-                return ((-1)**k*gamma(1 - x) / gamma(-k - x + 1).rewrite('tractable', deep=True))
-        return self.rewrite(gamma).rewrite('tractable', deep=True)
 
     def _eval_is_integer(self):
         return fuzzy_and((self.args[0].is_integer, self.args[1].is_integer,
@@ -687,37 +621,30 @@ class FallingFactorial(CombinatorialFunction):
     Factorial Factorization and Symbolic Summation", Journal of
     Symbolic Computation, vol. 20, pp. 235-268, 1995.
 
-    >>> from sympy import ff, Poly, Symbol
-    >>> from sympy.abc import x
-    >>> n = Symbol('n', integer=True)
-
+    >>> from sympy import ff, factorial, rf, gamma, polygamma, binomial, symbols, Poly
+    >>> from sympy.abc import x, k
+    >>> n, m = symbols('n m', integer=True)
     >>> ff(x, 0)
     1
     >>> ff(5, 5)
     120
-    >>> ff(x, 5) == x*(x - 1)*(x - 2)*(x - 3)*(x - 4)
+    >>> ff(x, 5) == x*(x-1)*(x-2)*(x-3)*(x-4)
     True
     >>> ff(Poly(x**2, x), 2)
     Poly(x**4 - 2*x**3 + x**2, x, domain='ZZ')
     >>> ff(n, n)
     factorial(n)
 
-    Rewriting is complicated unless the relationship between
-    the arguments is known, but falling factorial can
-    be rewritten in terms of gamma, factorial and binomial
-    and rising factorial.
+    Rewrite
 
-    >>> from sympy import factorial, rf, gamma, binomial, Symbol
-    >>> n = Symbol('n', integer=True, positive=True)
-    >>> F = ff(n, n - 2)
-    >>> for i in (rf, ff, factorial, binomial, gamma):
-    ...  F.rewrite(i)
-    ...
-    RisingFactorial(3, n - 2)
-    FallingFactorial(n, n - 2)
-    factorial(n)/2
-    binomial(n, n - 2)*factorial(n - 2)
-    gamma(n + 1)/2
+    >>> ff(x, k).rewrite(gamma)
+    (-1)**k*gamma(k - x)/gamma(-x)
+    >>> ff(x, k).rewrite(rf)
+    RisingFactorial(-k + x + 1, k)
+    >>> ff(x, m).rewrite(binomial)
+    binomial(x, m)*factorial(m)
+    >>> ff(n, m).rewrite(factorial)
+    factorial(n)/factorial(-m + n)
 
     See Also
     ========
@@ -741,7 +668,7 @@ class FallingFactorial(CombinatorialFunction):
         elif k.is_integer and x == k:
             return factorial(x)
         elif k.is_Integer:
-            if k.is_zero:
+            if k is S.Zero:
                 return S.One
             else:
                 if k.is_positive:
@@ -760,7 +687,7 @@ class FallingFactorial(CombinatorialFunction):
                                             "polynomials on one generator")
                             else:
                                 return reduce(lambda r, i:
-                                              r*(x.shift(-i)),
+                                              r*(x.shift(-i).expand()),
                                               range(0, int(k)), 1)
                         else:
                             return reduce(lambda r, i: r*(x - i),
@@ -778,21 +705,15 @@ class FallingFactorial(CombinatorialFunction):
                                             "polynomials on one generator")
                             else:
                                 return 1/reduce(lambda r, i:
-                                                r*(x.shift(i)),
+                                                r*(x.shift(i).expand()),
                                                 range(1, abs(int(k)) + 1), 1)
                         else:
                             return 1/reduce(lambda r, i: r*(x + i),
                                             range(1, abs(int(k)) + 1), 1)
 
-    def _eval_rewrite_as_gamma(self, x, k, piecewise=True, **kwargs):
-        from sympy import gamma, Piecewise
-        if not piecewise:
-            if (x < 0) == True:
-                return (-1)**k*gamma(k - x) / gamma(-x)
-            return gamma(x + 1) / gamma(x - k + 1)
-        return Piecewise(
-            (gamma(x + 1) / gamma(x - k + 1), x >= 0),
-            ((-1)**k*gamma(k - x) / gamma(-x), True))
+    def _eval_rewrite_as_gamma(self, x, k, **kwargs):
+        from sympy import gamma
+        return (-1)**k*gamma(k - x) / gamma(-x)
 
     def _eval_rewrite_as_RisingFactorial(self, x, k, **kwargs):
         return rf(x - k + 1, k)
@@ -802,21 +723,8 @@ class FallingFactorial(CombinatorialFunction):
             return factorial(k) * binomial(x, k)
 
     def _eval_rewrite_as_factorial(self, x, k, **kwargs):
-        from sympy import Piecewise
         if x.is_integer and k.is_integer:
-            return Piecewise(
-                (factorial(x)/factorial(-k + x), x >= 0),
-                ((-1)**k*factorial(k - x - 1)/factorial(-x - 1), True))
-
-    def _eval_rewrite_as_tractable(self, x, k, limitvar=None, **kwargs):
-        from sympy import gamma
-        if limitvar:
-            k_lim = k.subs(limitvar, S.Infinity)
-            if k_lim is S.Infinity:
-                return ((-1)**k*gamma(k - x).rewrite('tractable', deep=True) / gamma(-x))
-            elif k_lim is S.NegativeInfinity:
-                return (gamma(x + 1) / gamma(x - k + 1).rewrite('tractable', deep=True))
-        return self.rewrite(gamma).rewrite('tractable', deep=True)
+            return factorial(x) / factorial(x - k)
 
     def _eval_is_integer(self):
         return fuzzy_and((self.args[0].is_integer, self.args[1].is_integer,
@@ -995,14 +903,14 @@ class binomial(CombinatorialFunction):
 
             # handle negative integers k or n
             if k < 0:
-                return S.Zero
+                return 0
             if n < 0:
                 n = -n + k - 1
                 res = -1 if k%2 else 1
 
             # non negative integers k and n
             if k > n:
-                return S.Zero
+                return 0
 
             isprime = aq.is_prime
             aq = int(aq)
@@ -1061,7 +969,7 @@ class binomial(CombinatorialFunction):
                             res *= pow(prime, exp, aq)
                             res %= aq
 
-            return S(res % q)
+            return Integer(res % q)
 
     def _eval_expand_func(self, **hints):
         """
@@ -1074,13 +982,13 @@ class binomial(CombinatorialFunction):
             return binomial(*self.args)
 
         k = self.args[1]
-        if (n-k).is_Integer:
+        if k.is_Add and n in k.args:
             k = n - k
 
         if k.is_Integer:
-            if k.is_zero:
+            if k == S.Zero:
                 return S.One
-            elif k.is_negative:
+            elif k < 0:
                 return S.Zero
             else:
                 n, result = self.args[0], 1
@@ -1094,11 +1002,11 @@ class binomial(CombinatorialFunction):
     def _eval_rewrite_as_factorial(self, n, k, **kwargs):
         return factorial(n)/(factorial(k)*factorial(n - k))
 
-    def _eval_rewrite_as_gamma(self, n, k, piecewise=True, **kwargs):
+    def _eval_rewrite_as_gamma(self, n, k, **kwargs):
         from sympy import gamma
         return gamma(n + 1)/(gamma(k + 1)*gamma(n - k + 1))
 
-    def _eval_rewrite_as_tractable(self, n, k, limitvar=None, **kwargs):
+    def _eval_rewrite_as_tractable(self, n, k, **kwargs):
         return self._eval_rewrite_as_gamma(n, k).rewrite('tractable')
 
     def _eval_rewrite_as_FallingFactorial(self, n, k, **kwargs):

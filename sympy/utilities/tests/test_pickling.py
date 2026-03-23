@@ -1,15 +1,16 @@
+import sys
 import inspect
 import copy
 import pickle
 
 from sympy.physics.units import meter
 
-from sympy.testing.pytest import XFAIL, raises
+from sympy.utilities.pytest import XFAIL
 
 from sympy.core.basic import Atom, Basic
 from sympy.core.core import BasicMeta
 from sympy.core.singleton import SingletonRegistry
-from sympy.core.symbol import Str, Dummy, Symbol, Wild
+from sympy.core.symbol import Dummy, Symbol, Wild
 from sympy.core.numbers import (E, I, pi, oo, zoo, nan, Integer,
         Rational, Float)
 from sympy.core.relational import (Equality, GreaterThan, LessThan, Relational,
@@ -24,28 +25,27 @@ from sympy.core.multidimensional import vectorize
 
 from sympy.core.compatibility import HAS_GMPY
 from sympy.utilities.exceptions import SymPyDeprecationWarning
+from sympy.utilities.pytest import ignore_warnings
 
 from sympy import symbols, S
 
 from sympy.external import import_module
 cloudpickle = import_module('cloudpickle')
 
-excluded_attrs = {
-    '_assumptions',  # This is a local cache that isn't automatically filled on creation
-    '_mhash',   # Cached after __hash__ is called but set to None after creation
-    'is_EmptySet',  # Deprecated from SymPy 1.5. This can be removed when is_EmptySet is removed.
-    }
+excluded_attrs = set(
+    ['_assumptions', '_mhash', 'message',
+    # XXX Remove these after deprecation is done for issue #15887
+    '_cache_eigenvects', '_cache_is_diagonalizable']
+    )
 
 
 def check(a, exclude=[], check_attr=True):
     """ Check that pickling and copying round-trips.
     """
-    # Pickling with protocols 0 and 1 is disabled for Basic instances:
-    if isinstance(a, Basic):
-        for protocol in [0, 1]:
-            raises(NotImplementedError, lambda: pickle.dumps(a, protocol))
-
-    protocols = [2, copy.copy, copy.deepcopy, 3, 4]
+    protocols = [0, 1, 2, copy.copy, copy.deepcopy]
+    # Python 2.x doesn't support the third pickling protocol
+    if sys.version_info >= (3,):
+        protocols.extend([3, 4])
     if cloudpickle:
         protocols.extend([cloudpickle])
 
@@ -97,8 +97,6 @@ def test_core_basic():
               SingletonRegistry, S):
         check(c)
 
-def test_core_Str():
-    check(Str('x'))
 
 def test_core_symbol():
     # make the Symbol a unique name that doesn't class with any other
@@ -182,7 +180,9 @@ def test_core_multidimensional():
 
 
 def test_Singletons():
-    protocols = [0, 1, 2, 3, 4]
+    protocols = [0, 1, 2]
+    if sys.version_info >= (3,):
+        protocols.extend([3, 4])
     copiers = [copy.copy, copy.deepcopy]
     copiers += [lambda x: pickle.loads(pickle.dumps(x, proto))
             for proto in protocols]
@@ -197,14 +197,16 @@ def test_Singletons():
 
 
 #================== functions ===================
-from sympy.functions import (Piecewise, lowergamma, acosh, chebyshevu,
-        chebyshevt, ln, chebyshevt_root, legendre, Heaviside, bernoulli, coth,
-        tanh, assoc_legendre, sign, arg, asin, DiracDelta, re, rf, Abs,
-        uppergamma, binomial, sinh, cos, cot, acos, acot, gamma, bell,
-        hermite, harmonic, LambertW, zeta, log, factorial, asinh, acoth, cosh,
-        dirichlet_eta, Eijk, loggamma, erf, ceiling, im, fibonacci,
-        tribonacci, conjugate, tan, chebyshevu_root, floor, atanh, sqrt, sin,
-        atan, ff, lucas, atan2, polygamma, exp)
+from sympy.functions import (Piecewise, lowergamma, acosh,
+        chebyshevu, chebyshevt, ln, chebyshevt_root, binomial, legendre,
+        Heaviside, factorial, bernoulli, coth, tanh, assoc_legendre, sign,
+        arg, asin, DiracDelta, re, rf, Abs, uppergamma, binomial, sinh, Ynm,
+        cos, cot, acos, acot, gamma, bell, hermite, harmonic,
+        LambertW, zeta, log, factorial, asinh, acoth, Znm,
+        cosh, dirichlet_eta, Eijk, loggamma, erf, ceiling, im, fibonacci,
+        tribonacci, conjugate, tan, chebyshevu_root, floor, atanh, sqrt,
+        RisingFactorial, sin, atan, ff, FallingFactorial, lucas, atan2,
+        polygamma, exp)
 
 
 def test_functions():
@@ -299,20 +301,20 @@ def test_physics():
 
 @XFAIL
 def test_plotting():
-    from sympy.plotting.pygletplot.color_scheme import ColorGradient, ColorScheme
-    from sympy.plotting.pygletplot.managed_window import ManagedWindow
+    from sympy.plotting.color_scheme import ColorGradient, ColorScheme
+    from sympy.plotting.managed_window import ManagedWindow
     from sympy.plotting.plot import Plot, ScreenShot
-    from sympy.plotting.pygletplot.plot_axes import PlotAxes, PlotAxesBase, PlotAxesFrame, PlotAxesOrdinate
-    from sympy.plotting.pygletplot.plot_camera import PlotCamera
-    from sympy.plotting.pygletplot.plot_controller import PlotController
-    from sympy.plotting.pygletplot.plot_curve import PlotCurve
-    from sympy.plotting.pygletplot.plot_interval import PlotInterval
-    from sympy.plotting.pygletplot.plot_mode import PlotMode
-    from sympy.plotting.pygletplot.plot_modes import Cartesian2D, Cartesian3D, Cylindrical, \
+    from sympy.plotting.plot_axes import PlotAxes, PlotAxesBase, PlotAxesFrame, PlotAxesOrdinate
+    from sympy.plotting.plot_camera import PlotCamera
+    from sympy.plotting.plot_controller import PlotController
+    from sympy.plotting.plot_curve import PlotCurve
+    from sympy.plotting.plot_interval import PlotInterval
+    from sympy.plotting.plot_mode import PlotMode
+    from sympy.plotting.plot_modes import Cartesian2D, Cartesian3D, Cylindrical, \
         ParametricCurve2D, ParametricCurve3D, ParametricSurface, Polar, Spherical
-    from sympy.plotting.pygletplot.plot_object import PlotObject
-    from sympy.plotting.pygletplot.plot_surface import PlotSurface
-    from sympy.plotting.pygletplot.plot_window import PlotWindow
+    from sympy.plotting.plot_object import PlotObject
+    from sympy.plotting.plot_surface import PlotSurface
+    from sympy.plotting.plot_window import PlotWindow
     for c in (
         ColorGradient, ColorGradient(0.2, 0.4), ColorScheme, ManagedWindow,
         ManagedWindow, Plot, ScreenShot, PlotAxes, PlotAxesBase,
@@ -326,23 +328,20 @@ def test_plotting():
 
 @XFAIL
 def test_plotting2():
-    #from sympy.plotting.color_scheme import ColorGradient
-    from sympy.plotting.pygletplot.color_scheme import ColorScheme
-    #from sympy.plotting.managed_window import ManagedWindow
-    from sympy.plotting.plot import Plot
-    #from sympy.plotting.plot import ScreenShot
-    from sympy.plotting.pygletplot.plot_axes import PlotAxes
-    #from sympy.plotting.plot_axes import PlotAxesBase, PlotAxesFrame, PlotAxesOrdinate
-    #from sympy.plotting.plot_camera import PlotCamera
-    #from sympy.plotting.plot_controller import PlotController
-    #from sympy.plotting.plot_curve import PlotCurve
-    #from sympy.plotting.plot_interval import PlotInterval
-    #from sympy.plotting.plot_mode import PlotMode
-    #from sympy.plotting.plot_modes import Cartesian2D, Cartesian3D, Cylindrical, \
-    #    ParametricCurve2D, ParametricCurve3D, ParametricSurface, Polar, Spherical
-    #from sympy.plotting.plot_object import PlotObject
-    #from sympy.plotting.plot_surface import PlotSurface
-    # from sympy.plotting.plot_window import PlotWindow
+    from sympy.plotting.color_scheme import ColorGradient, ColorScheme
+    from sympy.plotting.managed_window import ManagedWindow
+    from sympy.plotting.plot import Plot, ScreenShot
+    from sympy.plotting.plot_axes import PlotAxes, PlotAxesBase, PlotAxesFrame, PlotAxesOrdinate
+    from sympy.plotting.plot_camera import PlotCamera
+    from sympy.plotting.plot_controller import PlotController
+    from sympy.plotting.plot_curve import PlotCurve
+    from sympy.plotting.plot_interval import PlotInterval
+    from sympy.plotting.plot_mode import PlotMode
+    from sympy.plotting.plot_modes import Cartesian2D, Cartesian3D, Cylindrical, \
+        ParametricCurve2D, ParametricCurve3D, ParametricSurface, Polar, Spherical
+    from sympy.plotting.plot_object import PlotObject
+    from sympy.plotting.plot_surface import PlotSurface
+    from sympy.plotting.plot_window import PlotWindow
     check(ColorScheme("rainbow"))
     check(Plot(1, visible=False))
     check(PlotAxes())
@@ -351,8 +350,7 @@ def test_plotting2():
 from sympy import Poly, ZZ, QQ, lex
 
 def test_pickling_polys_polytools():
-    from sympy.polys.polytools import PurePoly
-    # from sympy.polys.polytools import GroebnerBasis
+    from sympy.polys.polytools import Poly, PurePoly, GroebnerBasis
     x = Symbol('x')
 
     for c in (Poly, Poly(x, x)):
@@ -391,13 +389,12 @@ def test_pickling_polys_rings():
         check(c, exclude=[0, 1], check_attr=False) # TODO: Py3k
 
 def test_pickling_polys_fields():
-    pass
     # NOTE: can't use protocols < 2 because we have to execute __new__ to
     # make sure caching of fields works properly.
 
-    # from sympy.polys.fields import FracField
+    from sympy.polys.fields import FracField
 
-    # field = FracField("x,y,z", ZZ, lex)
+    field = FracField("x,y,z", ZZ, lex)
 
     # TODO: AssertionError: assert id(obj) not in self.memo
     # for c in (FracField, field):
@@ -409,19 +406,19 @@ def test_pickling_polys_fields():
 
 def test_pickling_polys_elements():
     from sympy.polys.domains.pythonrational import PythonRational
-    #from sympy.polys.domains.pythonfinitefield import PythonFiniteField
-    #from sympy.polys.domains.mpelements import MPContext
+    from sympy.polys.domains.pythonfinitefield import PythonFiniteField
+    from sympy.polys.domains.mpelements import MPContext
 
     for c in (PythonRational, PythonRational(1, 7)):
         check(c)
 
-    #gf = PythonFiniteField(17)
+    gf = PythonFiniteField(17)
 
     # TODO: fix pickling of ModularInteger
     # for c in (gf.dtype, gf(5)):
     #     check(c)
 
-    #mp = MPContext()
+    mp = MPContext()
 
     # TODO: fix pickling of RealElement
     # for c in (mp.mpf, mp.mpf(1.0)):
@@ -432,7 +429,7 @@ def test_pickling_polys_elements():
     #     check(c)
 
 def test_pickling_polys_domains():
-    # from sympy.polys.domains.pythonfinitefield import PythonFiniteField
+    from sympy.polys.domains.pythonfinitefield import PythonFiniteField
     from sympy.polys.domains.pythonintegerring import PythonIntegerRing
     from sympy.polys.domains.pythonrationalfield import PythonRationalField
 
@@ -447,7 +444,7 @@ def test_pickling_polys_domains():
         check(c, check_attr=False)
 
     if HAS_GMPY:
-        # from sympy.polys.domains.gmpyfinitefield import GMPYFiniteField
+        from sympy.polys.domains.gmpyfinitefield import GMPYFiniteField
         from sympy.polys.domains.gmpyintegerring import GMPYIntegerRing
         from sympy.polys.domains.gmpyrationalfield import GMPYRationalField
 
@@ -461,11 +458,11 @@ def test_pickling_polys_domains():
         for c in (GMPYRationalField, GMPYRationalField()):
             check(c, check_attr=False)
 
-    #from sympy.polys.domains.realfield import RealField
-    #from sympy.polys.domains.complexfield import ComplexField
+    from sympy.polys.domains.realfield import RealField
+    from sympy.polys.domains.complexfield import ComplexField
     from sympy.polys.domains.algebraicfield import AlgebraicField
-    #from sympy.polys.domains.polynomialring import PolynomialRing
-    #from sympy.polys.domains.fractionfield import FractionField
+    from sympy.polys.domains.polynomialring import PolynomialRing
+    from sympy.polys.domains.fractionfield import FractionField
     from sympy.polys.domains.expressiondomain import ExpressionDomain
 
     # TODO: fix pickling of RealElement
@@ -498,8 +495,7 @@ def test_pickling_polys_numberfields():
 
 def test_pickling_polys_orderings():
     from sympy.polys.orderings import (LexOrder, GradedLexOrder,
-        ReversedGradedLexOrder, InverseOrder)
-    # from sympy.polys.orderings import ProductOrder
+        ReversedGradedLexOrder, ProductOrder, InverseOrder)
 
     for c in (LexOrder, LexOrder()):
         check(c)
@@ -531,17 +527,14 @@ def test_pickling_polys_monomials():
         check(c)
 
 def test_pickling_polys_errors():
-    from sympy.polys.polyerrors import (HeuristicGCDFailed,
-        HomomorphismFailed, IsomorphismFailed, ExtraneousFactors,
-        EvaluationFailed, RefinementFailed, CoercionFailed, NotInvertible,
-        NotReversible, NotAlgebraic, DomainError, PolynomialError,
-        UnificationFailed, GeneratorsError, GeneratorsNeeded,
-        UnivariatePolynomialError, MultivariatePolynomialError, OptionError,
-        FlagError)
-    # from sympy.polys.polyerrors import (ExactQuotientFailed,
-    #         OperationNotSupported, ComputationFailed, PolificationFailed)
+    from sympy.polys.polyerrors import (ExactQuotientFailed, OperationNotSupported,
+        HeuristicGCDFailed, HomomorphismFailed, IsomorphismFailed, ExtraneousFactors,
+        EvaluationFailed, RefinementFailed, CoercionFailed, NotInvertible, NotReversible,
+        NotAlgebraic, DomainError, PolynomialError, UnificationFailed, GeneratorsError,
+        GeneratorsNeeded, ComputationFailed, UnivariatePolynomialError,
+        MultivariatePolynomialError, PolificationFailed, OptionError, FlagError)
 
-    # x = Symbol('x')
+    x = Symbol('x')
 
     # TODO: TypeError: __init__() takes at least 3 arguments (1 given)
     # for c in (ExactQuotientFailed, ExactQuotientFailed(x, 3*x, ZZ)):
@@ -616,8 +609,8 @@ def test_pickling_polys_errors():
     for c in (FlagError, FlagError()):
         check(c)
 
-#def test_pickling_polys_options():
-    #from sympy.polys.polyoptions import Options
+def test_pickling_polys_options():
+    from sympy.polys.polyoptions import Options
 
     # TODO: fix pickling of `symbols' flag
     # for c in (Options, Options((), dict(domain='ZZ', polys=False))):
@@ -694,6 +687,3 @@ def test_concrete():
 def test_deprecation_warning():
     w = SymPyDeprecationWarning('value', 'feature', issue=12345, deprecated_since_version='1.0')
     check(w)
-
-def test_issue_18438():
-    assert pickle.loads(pickle.dumps(S.Half)) == 1/2
