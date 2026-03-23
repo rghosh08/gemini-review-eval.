@@ -2274,12 +2274,11 @@ def evaluate_deltas(e):
         for d in deltas:
             # If we do something, and there are more deltas, we should recurse
             # to treat the resulting expression properly
-            if d.killable_index.is_Symbol and indices[d.killable_index]:
+            if indices[d.killable_index]:
                 e = e.subs(d.killable_index, d.preferred_index)
                 if len(deltas) > 1:
                     return evaluate_deltas(e)
-            elif (d.preferred_index.is_Symbol and indices[d.preferred_index]
-                  and d.indices_contain_equal_information):
+            elif indices[d.preferred_index] and d.indices_contain_equal_information:
                 e = e.subs(d.preferred_index, d.killable_index)
                 if len(deltas) > 1:
                     return evaluate_deltas(e)
@@ -2543,7 +2542,7 @@ def _get_ordered_dummies(mul, verbose=False):
             mask[d] = '1'
         else:
             mask[d] = '2'
-    dum_repr = {d: __kprint(d) for d in all_dums}
+    dum_repr = dict([ (d, __kprint(d)) for d in all_dums ])
 
     def _key(d):
         dumstruct = [ fac for fac in fac_dum if d in fac_dum[fac] ]

@@ -249,11 +249,11 @@ class PropKB(KB):
 
         >>> l.tell(x | y)
         >>> l.clauses
-        [x | y]
+        [Or(x, y)]
 
         >>> l.tell(y)
         >>> l.clauses
-        [y, x | y]
+        [y, Or(x, y)]
         """
         for c in conjuncts(to_cnf(sentence)):
             self.clauses_.add(c)
@@ -289,7 +289,7 @@ class PropKB(KB):
 
         >>> l.tell(x | y)
         >>> l.clauses
-        [x | y]
+        [Or(x, y)]
 
         >>> l.retract(x | y)
         >>> l.clauses

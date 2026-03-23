@@ -33,7 +33,7 @@ def _remove_repeated(inds):
     >>> from sympy.tensor.index_methods import _remove_repeated
     >>> l1 = [1, 2, 3, 2]
     >>> _remove_repeated(l1)
-    ({1, 3}, (2,))
+    (set([1, 3]), (2,))
 
     """
     sum_index = {}
@@ -55,9 +55,9 @@ def _get_indices_Mul(expr, return_dummies=False):
     >>> x = IndexedBase('x')
     >>> y = IndexedBase('y')
     >>> _get_indices_Mul(x[i, k]*y[j, k])
-    ({i, j}, {})
+    (set([i, j]), {})
     >>> _get_indices_Mul(x[i, k]*y[j, k], return_dummies=True)
-    ({i, j}, {}, (k,))
+    (set([i, j]), {}, (k,))
 
     """
 
@@ -112,11 +112,11 @@ def _get_indices_Pow(expr):
     >>> x = IndexedBase('x')
     >>> i, j, k = map(Idx, ['i', 'j', 'k'])
     >>> _get_indices_Pow(exp(A[i, j]*x[j]))
-    ({i}, {})
+    (set([i]), {})
     >>> _get_indices_Pow(Pow(x[i], x[i]))
-    ({i}, {})
+    (set([i]), {})
     >>> _get_indices_Pow(Pow(A[i, j]*x[j], x[i]))
-    ({i}, {})
+    (set([i]), {})
 
     """
     base, exp = expr.as_base_exp()
@@ -151,7 +151,7 @@ def _get_indices_Add(expr):
     >>> x = IndexedBase('x')
     >>> y = IndexedBase('y')
     >>> _get_indices_Add(x[i] + x[k]*y[i, k])
-    ({i}, {})
+    (set([i]), {})
 
     """
 
@@ -200,7 +200,7 @@ def get_indices(expr):
     outer indices.  Else an IndexConformanceException is raised.
 
     >>> get_indices(x[i] + A[i, j]*y[j])
-    ({i}, {})
+    (set([i]), {})
 
     :Exceptions:
 
@@ -216,7 +216,7 @@ def get_indices(expr):
        summed first, so that the following expression is handled gracefully:
 
        >>> get_indices((x[i] + A[i, j]*y[j])*x[j])
-       ({i, j}, {})
+       (set([i, j]), {})
 
        This is correct and may appear convenient, but you need to be careful
        with this as SymPy will happily .expand() the product, if requested.  The
@@ -235,11 +235,10 @@ def get_indices(expr):
         return inds, {}
     elif expr is None:
         return set(), {}
-    elif isinstance(expr, Idx):
-        return {expr}, {}
     elif expr.is_Atom:
         return set(), {}
-
+    elif isinstance(expr, Idx):
+        return set([expr]), {}
 
     # recurse via specialized functions
     else:
@@ -308,9 +307,9 @@ def get_contraction_structure(expr):
     >>> x, y, A = map(IndexedBase, ['x', 'y', 'A'])
     >>> i, j, k, l = map(Idx, ['i', 'j', 'k', 'l'])
     >>> get_contraction_structure(x[i]*y[i] + A[j, j])
-    {(i,): {x[i]*y[i]}, (j,): {A[j, j]}}
+    {(i,): set([x[i]*y[i]]), (j,): set([A[j, j]])}
     >>> get_contraction_structure(x[i]*y[j])
-    {None: {x[i]*y[j]}}
+    {None: set([x[i]*y[j]])}
 
     A multiplication of contracted factors results in nested dicts representing
     the internal contractions.
@@ -322,12 +321,12 @@ def get_contraction_structure(expr):
     In this case, the product has no contractions:
 
     >>> d[None]
-    {x[i, i]*y[j, j]}
+    set([x[i, i]*y[j, j]])
 
     Factors are contracted "first":
 
     >>> sorted(d[x[i, i]*y[j, j]], key=default_sort_key)
-    [{(i,): {x[i, i]}}, {(j,): {y[j, j]}}]
+    [{(i,): set([x[i, i]])}, {(j,): set([y[j, j]])}]
 
     A parenthesized Add object is also returned as a nested dictionary.  The
     term containing the parenthesis is a Mul with a contraction among the
@@ -336,23 +335,23 @@ def get_contraction_structure(expr):
 
     >>> d = get_contraction_structure(x[i]*(y[i] + A[i, j]*x[j]))
     >>> sorted(d.keys(), key=default_sort_key)
-    [(A[i, j]*x[j] + y[i])*x[i], (i,)]
+    [(x[j]*A[i, j] + y[i])*x[i], (i,)]
     >>> d[(i,)]
-    {(A[i, j]*x[j] + y[i])*x[i]}
+    set([(x[j]*A[i, j] + y[i])*x[i]])
     >>> d[x[i]*(A[i, j]*x[j] + y[i])]
-    [{None: {y[i]}, (j,): {A[i, j]*x[j]}}]
+    [{None: set([y[i]]), (j,): set([x[j]*A[i, j]])}]
 
     Powers with contractions in either base or exponent will also be found as
     keys in the dictionary, mapping to a list of results from recursive calls:
 
     >>> d = get_contraction_structure(A[j, j]**A[i, i])
     >>> d[None]
-    {A[j, j]**A[i, i]}
+    set([A[j, j]**A[i, i]])
     >>> nested_contractions = d[A[j, j]**A[i, i]]
     >>> nested_contractions[0]
-    {(j,): {A[j, j]}}
+    {(j,): set([A[j, j]])}
     >>> nested_contractions[1]
-    {(i,): {A[i, i]}}
+    {(i,): set([A[i, i]])}
 
     The description of the contraction structure may appear complicated when
     represented with a string in the above examples, but it is easy to iterate
@@ -374,12 +373,12 @@ def get_contraction_structure(expr):
 
     if isinstance(expr, Indexed):
         junk, key = _remove_repeated(expr.indices)
-        return {key or None: {expr}}
+        return {key or None: set([expr])}
     elif expr.is_Atom:
-        return {None: {expr}}
+        return {None: set([expr])}
     elif expr.is_Mul:
         junk, junk, key = _get_indices_Mul(expr, return_dummies=True)
-        result = {key or None: {expr}}
+        result = {key or None: set([expr])}
         # recurse on every factor
         nested = []
         for fac in expr.args:
@@ -400,7 +399,7 @@ def get_contraction_structure(expr):
         for d in dbase, dexp:
             if not (None in d and len(d) == 1):
                 dicts.append(d)
-        result = {None: {expr}}
+        result = {None: set([expr])}
         if dicts:
             result[expr] = dicts
         return result
@@ -432,13 +431,13 @@ def get_contraction_structure(expr):
             deep = get_contraction_structure(arg)
             if not (None in deep and len(deep) == 1):
                 deeplist.append(deep)
-        d = {None: {expr}}
+        d = {None: set([expr])}
         if deeplist:
             d[expr] = deeplist
         return d
 
     # this test is expensive, so it should be at the end
     elif not expr.has(Indexed):
-        return {None: {expr}}
+        return {None: set([expr])}
     raise NotImplementedError(
         "FIXME: No specialized handling of type %s" % type(expr))

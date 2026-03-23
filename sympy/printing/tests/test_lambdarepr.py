@@ -1,8 +1,7 @@
-from sympy import symbols, sin, Matrix, Interval, Piecewise, Sum, lambdify,Expr
+from sympy import symbols, sin, Matrix, Interval, Piecewise, Sum, lambdify
 from sympy.utilities.pytest import raises
 
-from sympy.printing.lambdarepr import lambdarepr, LambdaPrinter, TensorflowPrinter, NumExprPrinter
-
+from sympy.printing.lambdarepr import lambdarepr
 
 x, y, z = symbols("x,y,z")
 i, a, b = symbols("i,a,b")
@@ -17,13 +16,13 @@ def test_basic():
 
 def test_matrix():
     A = Matrix([[x, y], [y*x, z**2]])
-    assert lambdarepr(A) == "ImmutableDenseMatrix([[x, y], [x*y, z**2]])"
+    assert lambdarepr(A) == "MutableDenseMatrix([[x, y], [x*y, z**2]])"
 
     # Test printing a Matrix that has an element that is printed differently
     # with the LambdaPrinter than in the StrPrinter.
     p = Piecewise((x, True), evaluate=False)
     A = Matrix([p])
-    assert lambdarepr(A) == "ImmutableDenseMatrix([[((x) if (True) else None)]])"
+    assert lambdarepr(A) == "MutableDenseMatrix([[((x) if (True) else None)]])"
 
 
 def test_piecewise():
@@ -148,27 +147,25 @@ def test_piecewise():
         "(True) else None)))))))))))"
 
 
-def test_sum__1():
+def test_sum():
     # In each case, test eval() the lambdarepr() to make sure that
     # it evaluates to the same results as the symbolic expression
+
     s = Sum(x ** i, (i, a, b))
+
     l = lambdarepr(s)
     assert l == "(builtins.sum(x**i for i in range(a, b+1)))"
 
-    args = x, a, b
-    f = lambdify(args, s)
-    v = 2, 3, 8
-    assert f(*v) == s.subs(zip(args, v)).doit()
+    assert (lambdify((x, a, b), s)(2, 3, 8) ==
+            s.subs([(x, 2), (a, 3), (b, 8)]).doit())
 
-def test_sum__2():
     s = Sum(i * x, (i, a, b))
+
     l = lambdarepr(s)
     assert l == "(builtins.sum(i*x for i in range(a, b+1)))"
 
-    args = x, a, b
-    f = lambdify(args, s)
-    v = 2, 3, 8
-    assert f(*v) == s.subs(zip(args, v)).doit()
+    assert (lambdify((x, a, b), s)(2, 3, 8) ==
+            s.subs([(x, 2), (a, 3), (b, 8)]).doit())
 
 
 def test_multiple_sums():
@@ -177,40 +174,8 @@ def test_multiple_sums():
     l = lambdarepr(s)
     assert l == "(builtins.sum(i*x + j for i in range(a, b+1) for j in range(c, d+1)))"
 
-    args = x, a, b, c, d
-    f = lambdify(args, s)
-    vals = 2, 3, 4, 5, 6
-    f_ref = s.subs(zip(args, vals)).doit()
-    f_res = f(*vals)
-    assert f_res == f_ref
-
+    assert (lambdify((x, a, b, c, d), s)(2, 3, 4, 5, 6) ==
+            s.subs([(x, 2), (a, 3), (b, 4), (c, 5), (d, 6)]).doit())
 
 def test_settings():
     raises(TypeError, lambda: lambdarepr(sin(x), method="garbage"))
-
-
-class CustomPrintedObject(Expr):
-    def _lambdacode(self, printer):
-        return 'lambda'
-
-    def _tensorflowcode(self, printer):
-        return 'tensorflow'
-
-    def _numpycode(self, printer):
-        return 'numpy'
-
-    def _numexprcode(self, printer):
-        return 'numexpr'
-
-    def _mpmathcode(self, printer):
-        return 'mpmath'
-
-
-def test_printmethod():
-    # In each case, printmethod is called to test
-    # its working
-
-    obj = CustomPrintedObject()
-    assert LambdaPrinter().doprint(obj) == 'lambda'
-    assert TensorflowPrinter().doprint(obj) == 'tensorflow'
-    assert NumExprPrinter().doprint(obj) == "evaluate('numexpr', truediv=True)"

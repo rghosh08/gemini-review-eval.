@@ -11,7 +11,7 @@ from sympy.utilities import public
 class Ring(Domain):
     """Represents a ring domain. """
 
-    is_Ring = True
+    has_Ring = True
 
     def get_ring(self):
         """Returns a ring associated with ``self``. """

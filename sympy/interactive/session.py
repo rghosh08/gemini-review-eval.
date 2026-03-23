@@ -4,6 +4,7 @@ from __future__ import print_function, division
 
 from distutils.version import LooseVersion as V
 
+from sympy.core.compatibility import range
 from sympy.external import import_module
 from sympy.interactive.printing import init_printing
 
@@ -39,9 +40,6 @@ def _make_message(ipython=True, quiet=False, source=None):
     import sys
     import os
 
-    if quiet:
-        return ""
-
     python_version = "%d.%d.%d" % sys.version_info[:3]
 
     if ipython:
@@ -62,25 +60,26 @@ def _make_message(ipython=True, quiet=False, source=None):
     args = shell_name, sympy_version, python_version, ARCH, ', '.join(info)
     message = "%s console for SymPy %s (Python %s-%s) (%s)\n" % args
 
-    if source is None:
-        source = preexec_source
+    if not quiet:
+        if source is None:
+            source = preexec_source
 
-    _source = ""
+        _source = ""
 
-    for line in source.split('\n')[:-1]:
-        if not line:
-            _source += '\n'
+        for line in source.split('\n')[:-1]:
+            if not line:
+                _source += '\n'
+            else:
+                _source += '>>> ' + line + '\n'
+
+        doc_version = sympy_version
+        if 'dev' in doc_version:
+            doc_version = "dev"
         else:
-            _source += '>>> ' + line + '\n'
+            doc_version = "%s.%s.%s/" % tuple(doc_version.split('.')[:3])
 
-    doc_version = sympy_version
-    if 'dev' in doc_version:
-        doc_version = "dev"
-    else:
-        doc_version = "%s/" % doc_version
-
-    message += '\n' + verbose_message % {'source': _source,
-                                         'version': doc_version}
+        message += '\n' + verbose_message % {'source': _source,
+                                             'version': doc_version}
 
     return message
 
@@ -311,8 +310,7 @@ def init_python_session():
 
 def init_session(ipython=None, pretty_print=True, order=None,
         use_unicode=None, use_latex=None, quiet=False, auto_symbols=False,
-        auto_int_to_Integer=False, str_printer=None, pretty_printer=None,
-        latex_printer=None, argv=[]):
+        auto_int_to_Integer=False, argv=[]):
     """
     Initialize an embedded IPython or Python session. The IPython session is
     initiated with the --pylab option, without the numpy imports, so that
@@ -354,14 +352,6 @@ def init_session(ipython=None, pretty_print=True, order=None,
         if False, printing will initialize for a normal console;
         The default is None, which automatically determines whether we are in
         an ipython instance or not.
-    str_printer: function, optional, default=None
-        A custom string printer function. This should mimic
-        sympy.printing.sstrrepr().
-    pretty_printer: function, optional, default=None
-        A custom pretty printer. This should mimic sympy.printing.pretty().
-    latex_printer: function, optional, default=None
-        A custom LaTeX printer. This should mimic sympy.printing.latex()
-        This should mimic sympy.printing.latex().
     argv: list of arguments for IPython
         See sympy.bin.isympy for options that can be used to initialize IPython.
 
@@ -382,7 +372,7 @@ def init_session(ipython=None, pretty_print=True, order=None,
     sin(x)
     >>> sqrt(5) #doctest: +SKIP
       ___
-    \\/ 5
+    \/ 5
     >>> init_session(pretty_print=False) #doctest: +SKIP
     >>> sqrt(5) #doctest: +SKIP
     sqrt(5)
@@ -416,11 +406,15 @@ def init_session(ipython=None, pretty_print=True, order=None,
                 raise RuntimeError("IPython is not available on this system")
             ip = None
         else:
-            try:
-                from IPython import get_ipython
-                ip = get_ipython()
-            except ImportError:
-                ip = None
+            if V(IPython.__version__) >= '0.11':
+                try:
+                    ip = get_ipython()
+                except NameError:
+                    ip = None
+            else:
+                ip = IPython.ipapi.get()
+                if ip:
+                    ip = ip.IP
         in_ipython = bool(ip)
         if ipython is None:
             ipython = in_ipython
@@ -429,8 +423,9 @@ def init_session(ipython=None, pretty_print=True, order=None,
         ip = init_python_session()
         mainloop = ip.interact
     else:
-        ip = init_ipython_session(argv=argv, auto_symbols=auto_symbols,
-            auto_int_to_Integer=auto_int_to_Integer)
+        if ip is None:
+            ip = init_ipython_session(argv=argv, auto_symbols=auto_symbols,
+                auto_int_to_Integer=auto_int_to_Integer)
 
         if V(IPython.__version__) >= '0.11':
             # runsource is gone, use run_cell instead, which doesn't
@@ -460,17 +455,14 @@ def init_session(ipython=None, pretty_print=True, order=None,
 
     ip.runsource(_preexec_source, symbol='exec')
     init_printing(pretty_print=pretty_print, order=order,
-                  use_unicode=use_unicode, use_latex=use_latex, ip=ip,
-                  str_printer=str_printer, pretty_printer=pretty_printer,
-                  latex_printer=latex_printer)
+        use_unicode=use_unicode, use_latex=use_latex, ip=ip)
 
     message = _make_message(ipython, quiet, _preexec_source)
 
     if not in_ipython:
-        print(message)
-        mainloop()
+        mainloop(message)
         sys.exit('Exiting ...')
     else:
-        print(message)
+        ip.write(message)
         import atexit
-        atexit.register(lambda: print("Exiting ...\n"))
+        atexit.register(lambda ip: ip.write("Exiting ...\n"), ip)

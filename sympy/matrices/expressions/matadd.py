@@ -11,9 +11,9 @@ from sympy.strategies import (rm_id, unpack, flatten, sort, condition,
         exhaust, do_one, glom)
 from sympy.matrices.expressions.matexpr import MatrixExpr, ShapeError, ZeroMatrix
 from sympy.utilities import default_sort_key, sift
-from sympy.core.operations import AssocOp
 
-class MatAdd(MatrixExpr, AssocOp):
+
+class MatAdd(MatrixExpr):
     """A Sum of Matrix Expressions
 
     MatAdd inherits from and operates like SymPy Add
@@ -89,12 +89,12 @@ def merge_explicit(matadd):
     >>> C = Matrix([[1, 2], [3, 4]])
     >>> X = MatAdd(A, B, C)
     >>> pprint(X)
-        [1  0]   [1  2]
-    A + [    ] + [    ]
+    A + [1  0] + [1  2]
+        [    ]   [    ]
         [0  1]   [3  4]
     >>> pprint(merge_explicit(X))
-        [2  2]
-    A + [    ]
+    A + [2  2]
+        [    ]
         [3  5]
     """
     groups = sift(matadd.args, lambda arg: isinstance(arg, MatrixBase))

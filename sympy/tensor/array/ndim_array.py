@@ -1,7 +1,6 @@
 from __future__ import print_function, division
 import collections
-
-from sympy import Basic
+from sympy import Matrix, Integer, sympify
 
 
 class NDimArray(object):
@@ -12,7 +11,7 @@ class NDimArray(object):
 
     Create an N-dim array of zeros:
 
-    >>> from sympy import MutableDenseNDimArray
+    >>> from sympy.tensor.array import MutableDenseNDimArray
     >>> a = MutableDenseNDimArray.zeros(2, 3, 4)
     >>> a
     [[[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]]
@@ -73,7 +72,7 @@ class NDimArray(object):
         real_index = 0
         # check if input index can exist in current indexing
         for i in range(self._rank):
-            if index[i] >= self.shape[i]:
+            if index[i] > self.shape[i]:
                 raise ValueError('Index ' + str(index) + ' out of border')
             real_index = real_index*self.shape[i] + index[i]
 
@@ -87,20 +86,8 @@ class NDimArray(object):
         index.reverse()
         return tuple(index)
 
-    def _check_symbolic_index(self, index):
-        # Check if any index is symbolic:
-        tuple_index = (index if isinstance(index, tuple) else (index,))
-        if any([(isinstance(i, Expr) and (not i.is_number)) for i in tuple_index]):
-            for i, nth_dim in zip(tuple_index, self.shape):
-                if ((i < 0) == True) or ((i >= nth_dim) == True):
-                    raise ValueError("index out of range")
-            from sympy.tensor import Indexed
-            return Indexed(self, *tuple_index)
-        return None
-
     def _setter_iterable_check(self, value):
-        from sympy.matrices.matrices import MatrixBase
-        if isinstance(value, (collections.Iterable, MatrixBase, NDimArray)):
+        if isinstance(value, (collections.Iterable, Matrix, NDimArray)):
             raise NotImplementedError
 
     @classmethod
@@ -121,7 +108,6 @@ class NDimArray(object):
 
     @classmethod
     def _handle_ndarray_creation_inputs(cls, iterable=None, shape=None, **kwargs):
-        from sympy.matrices.matrices import MatrixBase
 
         if shape is None and iterable is None:
             shape = ()
@@ -135,7 +121,7 @@ class NDimArray(object):
             iterable, shape = cls._scan_iterable_shape(iterable)
 
         # Construct N-dim array from a Matrix:
-        elif shape is None and isinstance(iterable, MatrixBase):
+        elif shape is None and isinstance(iterable, Matrix):
             shape = iterable.shape
 
         # Construct N-dim array from another N-dim array:
@@ -147,8 +133,7 @@ class NDimArray(object):
             pass
 
         else:
-            shape = ()
-            iterable = (iterable,)
+            raise TypeError("Data type not understood")
 
         if isinstance(shape, (int, Integer)):
             shape = (shape,)
@@ -164,7 +149,7 @@ class NDimArray(object):
         Examples
         ========
 
-        >>> from sympy import MutableDenseNDimArray
+        >>> from sympy.tensor.array.dense_ndim_array import MutableDenseNDimArray
         >>> a = MutableDenseNDimArray.zeros(3, 3)
         >>> a
         [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
@@ -182,7 +167,7 @@ class NDimArray(object):
         Examples
         ========
 
-        >>> from sympy import MutableDenseNDimArray
+        >>> from sympy.tensor.array.dense_ndim_array import MutableDenseNDimArray
         >>> a = MutableDenseNDimArray.zeros(3, 3)
         >>> a.shape
         (3, 3)
@@ -197,7 +182,7 @@ class NDimArray(object):
         Examples
         ========
 
-        >>> from sympy import MutableDenseNDimArray
+        >>> from sympy.tensor.array.dense_ndim_array import MutableDenseNDimArray
         >>> a = MutableDenseNDimArray.zeros(3,4,5,6,3)
         >>> a.rank()
         5
@@ -212,7 +197,7 @@ class NDimArray(object):
         Examples
         ========
 
-        >>> from sympy import ImmutableDenseNDimArray
+        >>> from sympy.tensor.array import ImmutableDenseNDimArray
         >>> from sympy.abc import x, y
         >>> M = ImmutableDenseNDimArray([[x, y], [1, x*y]])
         >>> M.diff(x)
@@ -227,7 +212,7 @@ class NDimArray(object):
         Examples
         ========
 
-        >>> from sympy import ImmutableDenseNDimArray
+        >>> from sympy.tensor.array import ImmutableDenseNDimArray
         >>> m = ImmutableDenseNDimArray([i*2+j for i in range(2) for j in range(2)], (2, 2))
         >>> m
         [[0, 1], [2, 3]]
@@ -242,7 +227,7 @@ class NDimArray(object):
         Examples
         ========
 
-        >>> from sympy import MutableDenseNDimArray
+        >>> from sympy.tensor.array import MutableDenseNDimArray
         >>> a = MutableDenseNDimArray.zeros(2, 2)
         >>> a
         [[0, 0], [0, 0]]
@@ -257,6 +242,20 @@ class NDimArray(object):
 
         return f(self._loop_size, self.shape, 0, self._loop_size)
 
+        out_str = ''
+
+        # forming output string
+        for i, el in enumerate(self):
+
+            out_str += str(el) + '  '
+            chidx = i+1
+            for sh in reversed(self.shape):
+                if chidx % sh == 0:
+                    out_str += '\n'
+                    chidx //= sh
+
+        return out_str
+
     def __repr__(self):
         return self.__str__()
 
@@ -267,7 +266,7 @@ class NDimArray(object):
         Examples
         ========
 
-        >>> from sympy import MutableDenseNDimArray
+        >>> from sympy.tensor.array import MutableDenseNDimArray
         >>> a = MutableDenseNDimArray([1, 2, 3, 4], (2, 2))
         >>> a
         [[1, 2], [3, 4]]
@@ -308,38 +307,28 @@ class NDimArray(object):
         return type(self)(result_list, self.shape)
 
     def __mul__(self, other):
-        from sympy.matrices.matrices import MatrixBase
-
-        if isinstance(other, (collections.Iterable,NDimArray, MatrixBase)):
-            raise ValueError("scalar expected, use tensorproduct(...) for tensorial product")
+        if isinstance(other, (collections.Iterable,NDimArray, Matrix)):
+            raise ValueError("scalar expected")
         other = sympify(other)
         result_list = [i*other for i in self]
         return type(self)(result_list, self.shape)
 
     def __rmul__(self, other):
-        from sympy.matrices.matrices import MatrixBase
-
-        if isinstance(other, (collections.Iterable,NDimArray, MatrixBase)):
-            raise ValueError("scalar expected, use tensorproduct(...) for tensorial product")
+        if isinstance(other, (collections.Iterable,NDimArray, Matrix)):
+            raise ValueError("scalar expected")
         other = sympify(other)
         result_list = [other*i for i in self]
         return type(self)(result_list, self.shape)
 
     def __div__(self, other):
-        from sympy.matrices.matrices import MatrixBase
-
-        if isinstance(other, (collections.Iterable,NDimArray, MatrixBase)):
+        if isinstance(other, (collections.Iterable,NDimArray, Matrix)):
             raise ValueError("scalar expected")
         other = sympify(other)
         result_list = [i/other for i in self]
         return type(self)(result_list, self.shape)
 
     def __rdiv__(self, other):
-        raise NotImplementedError('unsupported operation on NDimArray')
-
-    def __neg__(self):
-        result_list = [-i for i in self]
-        return type(self)(result_list, self.shape)
+        raise TypeError('unsupported operation on NDimArray')
 
     def __eq__(self, other):
         """
@@ -349,7 +338,7 @@ class NDimArray(object):
         Examples
         ========
 
-        >>> from sympy import MutableDenseNDimArray
+        >>> from sympy.tensor.array import MutableDenseNDimArray
         >>> a = MutableDenseNDimArray.zeros(2, 3)
         >>> b = MutableDenseNDimArray.zeros(2, 3)
         >>> a == b
@@ -367,47 +356,7 @@ class NDimArray(object):
         return (self.shape == other.shape) and (list(self) == list(other))
 
     def __ne__(self, other):
-        return not self == other
+        return not self.__eq__(other)
 
     __truediv__ = __div__
     __rtruediv__ = __rdiv__
-
-    def _eval_diff(self, *args, **kwargs):
-        if kwargs.pop("evaluate", True):
-            return self.diff(*args)
-        else:
-            return Derivative(self, *args, **kwargs)
-
-    def _eval_transpose(self):
-        if self.rank() != 2:
-            raise ValueError("array rank not 2")
-        from .arrayop import permutedims
-        return permutedims(self, (1, 0))
-
-    def transpose(self):
-        return self._eval_transpose()
-
-    def _eval_conjugate(self):
-        return self.func([i.conjugate() for i in self], self.shape)
-
-    def conjugate(self):
-        return self._eval_conjugate()
-
-    def _eval_adjoint(self):
-        return self.transpose().conjugate()
-
-    def adjoint(self):
-        return self._eval_adjoint()
-
-
-class ImmutableNDimArray(NDimArray, Basic):
-    _op_priority = 11.0
-
-    def __hash__(self):
-        return Basic.__hash__(self)
-
-
-from sympy.core.numbers import Integer
-from sympy.core.sympify import sympify
-from sympy.core.function import Derivative
-from sympy.core.expr import Expr

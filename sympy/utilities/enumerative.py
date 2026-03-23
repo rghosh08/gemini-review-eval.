@@ -129,7 +129,7 @@ class PartComponent(object):
 
     def __ne__(self, other):
         """Defined for consistency with __eq__"""
-        return not self == other
+        return not self.__eq__(other)
 
 
 # This function tries to be a faithful implementation of algorithm
@@ -147,7 +147,7 @@ class PartComponent(object):
 # - flag variable x takes on values True/False instead of 1/0
 #
 def multiset_partitions_taocp(multiplicities):
-    """Enumerates partitions of a multiset.
+    """Enumerates partions of a multiset.
 
     Parameters
     ==========
@@ -204,7 +204,7 @@ def multiset_partitions_taocp(multiplicities):
     See Also
     ========
 
-    sympy.utilities.iterables.multiset_partitions: Takes a multiset
+    sympy.utilities.iterables.multiset_partititions: Takes a multiset
         as input and directly yields multiset partitions.  It
         dispatches to a number of functions, including this one, for
         implementation.  Most users will find it more convenient to

@@ -85,10 +85,10 @@ def conserve_mpmath_dps(func):
     import functools
     import mpmath
 
-    def func_wrapper(*args, **kwargs):
+    def func_wrapper():
         dps = mpmath.mp.dps
         try:
-            return func(*args, **kwargs)
+            func()
         finally:
             mpmath.mp.dps = dps
 

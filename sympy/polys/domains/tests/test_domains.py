@@ -11,6 +11,7 @@ from sympy.polys.fields import field
 
 from sympy.polys.polyerrors import (
     UnificationFailed,
+    GeneratorsNeeded,
     GeneratorsError,
     CoercionFailed,
     NotInvertible,
@@ -482,13 +483,11 @@ def test_Domain_convert():
 
 
 def test_PolynomialRing__init():
-    R, = ring("", ZZ)
-    assert ZZ.poly_ring() == R.to_domain()
+    raises(GeneratorsNeeded, lambda: ZZ.poly_ring())
 
 
 def test_FractionField__init():
-    F, = field("", ZZ)
-    assert ZZ.frac_field() == F.to_domain()
+    raises(GeneratorsNeeded, lambda: ZZ.frac_field())
 
 
 def test_inject():
@@ -520,8 +519,6 @@ def test_Domain___eq__():
 
     assert (ZZ.frac_field(x, y) == QQ.frac_field(x, y)) is False
     assert (QQ.frac_field(x, y) == ZZ.frac_field(x, y)) is False
-
-    assert RealField()[x] == RR[x]
 
 
 def test_Domain__algebraic_field():
