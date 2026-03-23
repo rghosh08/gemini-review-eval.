@@ -1,19 +1,20 @@
 from __future__ import print_function, division
 
-from collections import defaultdict
+from collections import MutableMapping, defaultdict
+
+from sympy.core import (Add, Mul, Pow, Integer, Number, NumberSymbol,)
+from sympy.core.numbers import ImaginaryUnit
+from sympy.core.sympify import _sympify
+from sympy.core.rules import Transform
+from sympy.core.logic import fuzzy_or, fuzzy_and
+from sympy.matrices.expressions import MatMul
+
+from sympy.functions.elementary.complexes import Abs
 
 from sympy.assumptions.ask import Q
 from sympy.assumptions.assume import Predicate, AppliedPredicate
-from sympy.core import (Add, Mul, Pow, Integer, Number, NumberSymbol,)
-from sympy.core.compatibility import MutableMapping
-from sympy.core.numbers import ImaginaryUnit
-from sympy.core.logic import fuzzy_or, fuzzy_and
-from sympy.core.rules import Transform
-from sympy.core.sympify import _sympify
-from sympy.functions.elementary.complexes import Abs
 from sympy.logic.boolalg import (Equivalent, Implies, And, Or,
     BooleanFunction, Not)
-from sympy.matrices.expressions import MatMul
 
 # APIs here may be subject to change
 
@@ -95,9 +96,9 @@ class AllArgs(UnevaluatedOnFree):
     >>> x, y = symbols('x y')
     >>> a = AllArgs(Q.positive | Q.negative)
     >>> a
-    AllArgs(Q.negative | Q.positive)
+    AllArgs(Or(Q.negative, Q.positive))
     >>> a.rcall(x*y)
-    (Q.negative(x) | Q.positive(x)) & (Q.negative(y) | Q.positive(y))
+    And(Or(Q.negative(x), Q.positive(x)), Or(Q.negative(y), Q.positive(y)))
     """
 
     def apply(self):
@@ -122,9 +123,9 @@ class AnyArgs(UnevaluatedOnFree):
     >>> x, y = symbols('x y')
     >>> a = AnyArgs(Q.positive & Q.negative)
     >>> a
-    AnyArgs(Q.negative & Q.positive)
+    AnyArgs(And(Q.negative, Q.positive))
     >>> a.rcall(x*y)
-    (Q.negative(x) & Q.positive(x)) | (Q.negative(y) & Q.positive(y))
+    Or(And(Q.negative(x), Q.positive(x)), And(Q.negative(y), Q.positive(y)))
     """
 
     def apply(self):
@@ -152,7 +153,7 @@ class ExactlyOneArg(UnevaluatedOnFree):
     >>> a
     ExactlyOneArg(Q.positive)
     >>> a.rcall(x*y)
-    (Q.positive(x) & ~Q.positive(y)) | (Q.positive(y) & ~Q.positive(x))
+    Or(And(Not(Q.positive(x)), Q.positive(y)), And(Not(Q.positive(y)), Q.positive(x)))
     """
     def apply(self):
         expr = self.expr

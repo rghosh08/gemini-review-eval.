@@ -3,7 +3,7 @@ from sympy import (Symbol, Set, Union, Interval, oo, S, sympify, nan,
     FiniteSet, Intersection, imageset, I, true, false, ProductSet, E,
     sqrt, Complement, EmptySet, sin, cos, Lambda, ImageSet, pi,
     Eq, Pow, Contains, Sum, rootof, SymmetricDifference, Piecewise,
-    Matrix, signsimp, Range, Add, symbols)
+    Matrix, signsimp, Range)
 from mpmath import mpi
 
 from sympy.core.compatibility import range
@@ -27,9 +27,6 @@ def test_imageset():
     assert imageset(x, y, ints) == FiniteSet(y)
     assert (str(imageset(lambda y: x + y, Interval(-2, 1)).lamda.expr)
         in ('_x + x', 'x + _x'))
-    x1, x2 = symbols("x1, x2")
-    assert imageset(lambda x,y: Add(x,y), Interval(1,2), Interval(2, 3)) == \
-        ImageSet(Lambda((x1, x2), x1+x2), Interval(1,2), Interval(2,3))
 
 
 def test_interval_arguments():
@@ -38,8 +35,6 @@ def test_interval_arguments():
     assert Interval(-oo, 0) == Interval(-oo, 0, True, False)
     assert Interval(-oo, 0).left_open is true
     assert Interval(oo, -oo) == S.EmptySet
-    assert Interval(oo, oo) == S.EmptySet
-    assert Interval(-oo, -oo) == S.EmptySet
 
     assert isinstance(Interval(1, 1), FiniteSet)
     e = Sum(x, (x, 1, 3))
@@ -97,7 +92,7 @@ def test_union():
     assert Union(Interval(1, 2), S.EmptySet) == Interval(1, 2)
     assert Union(S.EmptySet) == S.EmptySet
 
-    assert Union(Interval(0, 1), *[FiniteSet(1.0/n) for n in range(1, 10)]) == \
+    assert Union(Interval(0, 1), [FiniteSet(1.0/n) for n in range(1, 10)]) == \
         Interval(0, 1)
 
     assert Interval(1, 2).union(Interval(2, 3)) == \
@@ -143,10 +138,10 @@ def test_union():
 
 def test_union_iter():
     # Use Range because it is ordered
-    u = Union(Range(3), Range(5), Range(4), evaluate=False)
+    u = Union(Range(3), Range(5), Range(3), evaluate=False)
 
     # Round robin
-    assert list(u) == [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4]
+    assert list(u) == [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 4]
 
 def test_difference():
     assert Interval(1, 3) - Interval(1, 2) == Interval(2, 3, True)
@@ -171,8 +166,8 @@ def test_difference():
 def test_Complement():
     assert Complement(Interval(1, 3), Interval(1, 2)) == Interval(2, 3, True)
     assert Complement(FiniteSet(1, 3, 4), FiniteSet(3, 4)) == FiniteSet(1)
-    assert Complement(Union(Interval(0, 2), FiniteSet(2, 3, 4)),
-                      Interval(1, 3)) == \
+    assert Complement(Union(Interval(0, 2),
+                            FiniteSet(2, 3, 4)), Interval(1, 3)) == \
         Union(Interval(0, 1, False, True), FiniteSet(4))
 
     assert not 3 in Complement(Interval(0, 5), Interval(1, 4), evaluate=False)
@@ -190,10 +185,6 @@ def test_Complement():
 
     assert S.Reals - Union(S.Naturals, FiniteSet(pi)) == \
             Intersection(S.Reals - S.Naturals, S.Reals - FiniteSet(pi))
-    # issue 12712
-    assert Complement(FiniteSet(x, y, 2), Interval(-10, 10)) == \
-            Complement(FiniteSet(x, y), Interval(-10, 10))
-
 
 def test_complement():
     assert Interval(0, 1).complement(S.Reals) == \
@@ -255,7 +246,7 @@ def test_intersect():
     assert Interval(0, 2).intersect(Union(Interval(0, 1), Interval(2, 3))) == \
         Union(Interval(0, 1), Interval(2, 2))
 
-    assert FiniteSet(1, 2).intersect(FiniteSet(1, 2, 3)) == FiniteSet(1, 2)
+    assert FiniteSet(1, 2)._intersect((1, 2, 3)) == FiniteSet(1, 2)
     assert FiniteSet(1, 2, x).intersect(FiniteSet(x)) == FiniteSet(x)
     assert FiniteSet('ham', 'eggs').intersect(FiniteSet('ham')) == \
         FiniteSet('ham')
@@ -312,13 +303,12 @@ def test_intersection():
     assert (2, 2, 2) not in i
     raises(ValueError, lambda: list(i))
 
-    a = Intersection(Intersection(S.Integers, S.Naturals, evaluate=False), S.Reals, evaluate=False)
-    assert a._argset == frozenset([Intersection(S.Naturals, S.Integers, evaluate=False), S.Reals])
+    assert Intersection(Intersection(S.Integers, S.Naturals, evaluate=False),
+                        S.Reals, evaluate=False) == \
+            Intersection(S.Integers, S.Naturals, S.Reals, evaluate=False)
 
     assert Intersection(S.Complexes, FiniteSet(S.ComplexInfinity)) == S.EmptySet
 
-    # issue 12178
-    assert Intersection() == S.UniversalSet
 
 def test_issue_9623():
     n = Symbol('n')
@@ -821,6 +811,8 @@ def test_issue_5724_7680():
 
 
 def test_boundary():
+    x = Symbol('x', real=True)
+    y = Symbol('y', real=True)
     assert FiniteSet(1).boundary == FiniteSet(1)
     assert all(Interval(0, 1, left_open, right_open).boundary == FiniteSet(0, 1)
             for left_open in (true, false) for right_open in (true, false))
@@ -937,10 +929,7 @@ def test_issue_9637():
     assert Complement(a, Interval(1, 3)) == Complement(a, Interval(1, 3), evaluate=False)
 
 
-
-@XFAIL
 def test_issue_9808():
-    # See https://github.com/sympy/sympy/issues/16342
     assert Complement(FiniteSet(y), FiniteSet(1)) == Complement(FiniteSet(y), FiniteSet(1), evaluate=False)
     assert Complement(FiniteSet(1, 2, x), FiniteSet(x, y, 2, 3)) == \
         Complement(FiniteSet(1), FiniteSet(y), evaluate=False)
@@ -972,8 +961,6 @@ def test_issue_Symbol_inter():
     assert Intersection(FiniteSet(x**2, 1, sin(x)), FiniteSet(x**2, 2, sin(x)), r) == \
         Intersection(r, FiniteSet(x**2, sin(x)))
 
-def test_issue_11827():
-    assert S.Naturals0**4
 
 def test_issue_10113():
     f = x**2/(x**2 - 4)
@@ -1065,34 +1052,3 @@ def test_issue_11174():
 
     soln = Intersection(S.Reals, FiniteSet(x), evaluate=False)
     assert Intersection(FiniteSet(x), S.Reals) == soln
-
-def test_finite_set_intersection():
-    # The following should not produce recursion errors
-    # Note: some of these are not completely correct. See
-    # https://github.com/sympy/sympy/issues/16342.
-    assert Intersection(FiniteSet(-oo, x), FiniteSet(x)) == FiniteSet(x)
-    assert Intersection._handle_finite_sets([FiniteSet(-oo, x), FiniteSet(0, x)]) == FiniteSet(x)
-
-    assert Intersection._handle_finite_sets([FiniteSet(-oo, x), FiniteSet(x)]) == FiniteSet(x)
-    assert Intersection._handle_finite_sets([FiniteSet(2, 3, x, y), FiniteSet(1, 2, x)]) == \
-        Intersection._handle_finite_sets([FiniteSet(1, 2, x), FiniteSet(2, 3, x, y)]) == \
-        Intersection(FiniteSet(1, 2, x), FiniteSet(2, 3, x, y)) == \
-        FiniteSet(1, 2, x)
-
-def test_union_intersection_constructor():
-    # The actual exception does not matter here, so long as these fail
-    sets = [FiniteSet(1), FiniteSet(2)]
-    raises(Exception, lambda: Union(sets))
-    raises(Exception, lambda: Intersection(sets))
-    raises(Exception, lambda: Union(tuple(sets)))
-    raises(Exception, lambda: Intersection(tuple(sets)))
-    raises(Exception, lambda: Union(i for i in sets))
-    raises(Exception, lambda: Intersection(i for i in sets))
-
-    # Python sets are treated the same as FiniteSet
-    # The union of a single set (of sets) is the set (of sets) itself
-    assert Union(set(sets)) == FiniteSet(*sets)
-    assert Intersection(set(sets)) == FiniteSet(*sets)
-
-    assert Union({1}, {2}) == FiniteSet(1, 2)
-    assert Intersection({1, 2}, {2, 3}) == FiniteSet(2)

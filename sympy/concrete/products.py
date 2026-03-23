@@ -1,13 +1,14 @@
 from __future__ import print_function, division
 
-from sympy.core.compatibility import range
+from sympy.tensor.indexed import Idx
 from sympy.core.mul import Mul
 from sympy.core.singleton import S
+from sympy.core.symbol import symbols
 from sympy.concrete.expr_with_intlimits import ExprWithIntLimits
-from sympy.core.exprtools import factor_terms
 from sympy.functions.elementary.exponential import exp, log
 from sympy.polys import quo, roots
 from sympy.simplify import powsimp
+from sympy.core.compatibility import range
 
 
 class Product(ExprWithIntLimits):
@@ -108,10 +109,10 @@ class Product(ExprWithIntLimits):
     pi**2*Product(1 - pi**2/(4*k**2), (k, 1, n))/2
     >>> Pe = P.doit()
     >>> Pe
-    pi**2*RisingFactorial(1 - pi/2, n)*RisingFactorial(1 + pi/2, n)/(2*factorial(n)**2)
+    pi**2*RisingFactorial(1 + pi/2, n)*RisingFactorial(-pi/2 + 1, n)/(2*factorial(n)**2)
     >>> Pe = Pe.rewrite(gamma)
     >>> Pe
-    pi**2*gamma(n + 1 + pi/2)*gamma(n - pi/2 + 1)/(2*gamma(1 - pi/2)*gamma(1 + pi/2)*gamma(n + 1)**2)
+    pi**2*gamma(n + 1 + pi/2)*gamma(n - pi/2 + 1)/(2*gamma(1 + pi/2)*gamma(-pi/2 + 1)*gamma(n + 1)**2)
     >>> Pe = simplify(Pe)
     >>> Pe
     sin(pi**2/2)*gamma(n + 1 + pi/2)*gamma(n - pi/2 + 1)/gamma(n + 1)**2
@@ -181,8 +182,8 @@ class Product(ExprWithIntLimits):
     .. [1] Michael Karr, "Summation in Finite Terms", Journal of the ACM,
            Volume 28 Issue 2, April 1981, Pages 305-350
            http://dl.acm.org/citation.cfm?doid=322248.322255
-    .. [2] https://en.wikipedia.org/wiki/Multiplication#Capital_Pi_notation
-    .. [3] https://en.wikipedia.org/wiki/Empty_product
+    .. [2] http://en.wikipedia.org/wiki/Multiplication#Capital_Pi_notation
+    .. [3] http://en.wikipedia.org/wiki/Empty_product
     """
 
     __slots__ = ['is_commutative']
@@ -191,7 +192,7 @@ class Product(ExprWithIntLimits):
         obj = ExprWithIntLimits.__new__(cls, function, *symbols, **assumptions)
         return obj
 
-    def _eval_rewrite_as_Sum(self, *args, **kwargs):
+    def _eval_rewrite_as_Sum(self, *args):
         from sympy.concrete.summations import Sum
         return exp(Sum(log(self.function), *self.limits))
 
@@ -206,6 +207,7 @@ class Product(ExprWithIntLimits):
 
     def doit(self, **hints):
         f = self.function
+
         for index, limit in enumerate(self.limits):
             i, a, b = limit
             dif = b - a
@@ -274,9 +276,12 @@ class Product(ExprWithIntLimits):
             return poly.LC()**(n - a + 1) * A * B
 
         elif term.is_Add:
-            factored = factor_terms(term, fraction=True)
-            if factored.is_Mul:
-                return self._eval_product(factored, (k, a, n))
+            p, q = term.as_numer_denom()
+
+            p = self._eval_product(p, (k, a, n))
+            q = self._eval_product(q, (k, a, n))
+
+            return p / q
 
         elif term.is_Mul:
             exclude, include = [], []
@@ -316,7 +321,7 @@ class Product(ExprWithIntLimits):
             else:
                 return f
 
-    def _eval_simplify(self, ratio, measure, rational, inverse):
+    def _eval_simplify(self, ratio, measure):
         from sympy.simplify.simplify import product_simplify
         return product_simplify(self)
 
@@ -351,6 +356,11 @@ class Product(ExprWithIntLimits):
 
         converges.
 
+        References
+        ==========
+
+        .. [1] https://en.wikipedia.org/wiki/Infinite_product
+
         Examples
         ========
 
@@ -364,11 +374,6 @@ class Product(ExprWithIntLimits):
         True
         >>> Product(exp(-n**2), (n, 1, oo)).is_convergent()
         False
-
-        References
-        ==========
-
-        .. [1] https://en.wikipedia.org/wiki/Infinite_product
         """
         from sympy.concrete.summations import Sum
 

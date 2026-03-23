@@ -16,15 +16,12 @@ PRECEDENCE = {
     "Pow": 60,
     "Func": 70,
     "Not": 100,
-    "Atom": 1000,
-    "BitwiseOr": 36,
-    "BitwiseAnd": 38
+    "Atom": 1000
 }
 
 # A dictionary assigning precedence values to certain classes. These values are
 # treated like they were inherited, so not every single class has to be named
 # here.
-# Do not use this with printers other than StrPrinter
 PRECEDENCE_VALUES = {
     "Equivalent": PRECEDENCE["Xor"],
     "Xor": PRECEDENCE["Xor"],
@@ -39,15 +36,9 @@ PRECEDENCE_VALUES = {
     "Function" : PRECEDENCE["Func"],
     "NegativeInfinity": PRECEDENCE["Add"],
     "MatAdd": PRECEDENCE["Add"],
+    "MatMul": PRECEDENCE["Mul"],
     "MatPow": PRECEDENCE["Pow"],
-    "TensAdd": PRECEDENCE["Add"],
-    # As soon as `TensMul` is a subclass of `Mul`, remove this:
-    "TensMul": PRECEDENCE["Mul"],
-    "HadamardProduct": PRECEDENCE["Mul"],
-    "HadamardPower": PRECEDENCE["Pow"],
-    "KroneckerProduct": PRECEDENCE["Mul"],
-    "Equality": PRECEDENCE["Mul"],
-    "Unequality": PRECEDENCE["Mul"],
+    "HadamardProduct": PRECEDENCE["Mul"]
 }
 
 # Sometimes it's not enough to assign a fixed precedence value to a
@@ -100,10 +91,6 @@ def precedence_FracElement(item):
         return PRECEDENCE["Mul"]
 
 
-def precedence_UnevaluatedExpr(item):
-    return precedence(item.args[0])
-
-
 PRECEDENCE_FUNCTIONS = {
     "Integer": precedence_Integer,
     "Mul": precedence_Mul,
@@ -111,14 +98,12 @@ PRECEDENCE_FUNCTIONS = {
     "Float": precedence_Float,
     "PolyElement": precedence_PolyElement,
     "FracElement": precedence_FracElement,
-    "UnevaluatedExpr": precedence_UnevaluatedExpr,
 }
 
 
 def precedence(item):
-    """Returns the precedence of a given object.
-
-    This is the precedence for StrPrinter.
+    """
+    Returns the precedence of a given object.
     """
     if hasattr(item, "precedence"):
         return item.precedence
@@ -136,25 +121,15 @@ def precedence(item):
 
 
 def precedence_traditional(item):
-    """Returns the precedence of a given object according to the
-    traditional rules of mathematics.
-
-    This is the precedence for the LaTeX and pretty printer.
+    """
+    Returns the precedence of a given object according to the traditional rules
+    of mathematics. This is the precedence for the LaTeX and pretty printer.
     """
     # Integral, Sum, Product, Limit have the precedence of Mul in LaTeX,
     # the precedence of Atom for other printers:
-    from sympy import Integral, Sum, Product, Limit, Derivative, Transpose, Adjoint
-    from sympy.core.expr import UnevaluatedExpr
-    from sympy.tensor.functions import TensorProduct
+    from sympy import Integral, Sum, Product, Limit, Derivative
 
-    if isinstance(item, (Integral, Sum, Product, Limit, Derivative, TensorProduct)):
+    if isinstance(item, (Integral, Sum, Product, Limit, Derivative)):
         return PRECEDENCE["Mul"]
-    elif isinstance(item, (Transpose, Adjoint)):
-        return PRECEDENCE["Pow"]
-    elif (item.__class__.__name__ in ("Dot", "Cross", "Gradient", "Divergence",
-                                    "Curl", "Laplacian")):
-        return PRECEDENCE["Mul"]-1
-    elif isinstance(item, UnevaluatedExpr):
-        return precedence_traditional(item.args[0])
     else:
         return precedence(item)

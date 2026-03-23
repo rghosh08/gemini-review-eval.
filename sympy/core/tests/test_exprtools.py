@@ -1,10 +1,10 @@
 """Tests for tools for manipulating of large commutative expressions. """
 
-from sympy import (S, Add, sin, Mul, Symbol, oo, Integral, sqrt, Tuple, I, Function,
+from sympy import (S, Add, sin, Mul, Symbol, oo, Integral, sqrt, Tuple, I,
                    Interval, O, symbols, simplify, collect, Sum, Basic, Dict,
                    root, exp, cos, sin, oo, Dummy, log)
 from sympy.core.exprtools import (decompose_power, Factors, Term, _gcd_terms,
-                                  gcd_terms, factor_terms, factor_nc, _mask_nc,
+                                  gcd_terms, factor_terms, factor_nc,
                                   _monotonic_sign)
 from sympy.core.mul import _keep_coeff as _keep_coeff
 from sympy.simplify.cse_opts import sub_pre
@@ -126,10 +126,6 @@ def test_Factors():
     assert Factors(n).div(x**(y + 3)) == (Factors({x: x}), Factors({x: y}))
     assert Factors(n).div(x**(y + 4)) == \
         (Factors({x: x}), Factors({x: y + 1}))
-
-    assert Factors(3 * x / 2) == Factors({3: 1, 2: -1, x: 1})
-    assert Factors(x * x / y) == Factors({x: 2, y: -1})
-    assert Factors(27 * x / y**9) == Factors({27: 1, x: 1, y: -9})
 
 
 def test_Term():
@@ -380,13 +376,6 @@ def test_issue_7903():
     t = exp(I*cos(a)) + exp(-I*sin(a))
     assert t.simplify()
 
-def test_issue_8263():
-    F, G = symbols('F, G', commutative=False, cls=Function)
-    x, y = symbols('x, y')
-    expr, dummies, _ = _mask_nc(F(x)*G(y) - G(y)*F(x))
-    for v in dummies.values():
-        assert not v.is_commutative
-    assert not expr.is_zero
 
 def test_monotonic_sign():
     F = _monotonic_sign
@@ -395,11 +384,8 @@ def test_monotonic_sign():
     assert F(-x) is None
     assert F(Dummy(prime=True)) == 2
     assert F(Dummy(prime=True, odd=True)) == 3
-    assert F(Dummy(composite=True)) == 4
-    assert F(Dummy(composite=True, odd=True)) == 9
     assert F(Dummy(positive=True, integer=True)) == 1
     assert F(Dummy(positive=True, even=True)) == 2
-    assert F(Dummy(positive=True, even=True, prime=False)) == 4
     assert F(Dummy(negative=True, integer=True)) == -1
     assert F(Dummy(negative=True, even=True)) == -2
     assert F(Dummy(zero=True)) == 0

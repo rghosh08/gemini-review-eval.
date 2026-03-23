@@ -1,29 +1,15 @@
 """Base class for all the objects in SymPy"""
 from __future__ import print_function, division
-from collections import defaultdict
-from itertools import chain
+from collections import Mapping
 
 from .assumptions import BasicMeta, ManagedProperties
 from .cache import cacheit
 from .sympify import _sympify, sympify, SympifyError
 from .compatibility import (iterable, Iterator, ordered,
-    string_types, with_metaclass, zip_longest, range, PY3, Mapping)
+    string_types, with_metaclass, zip_longest, range)
 from .singleton import S
 
 from inspect import getmro
-
-
-def as_Basic(expr):
-    """Return expr as a Basic instance using strict sympify
-    or raise a TypeError; this is just a wrapper to _sympify,
-    raising a TypeError instead of a SympifyError."""
-    from sympy.utilities.misc import func_name
-    try:
-        return _sympify(expr)
-    except SympifyError:
-        raise TypeError(
-            'Argument must be a Basic object, not `%s`' % func_name(
-            expr))
 
 
 class Basic(with_metaclass(ManagedProperties)):
@@ -90,8 +76,6 @@ class Basic(with_metaclass(ManagedProperties)):
     is_Matrix = False
     is_Vector = False
     is_Point = False
-    is_MatAdd = False
-    is_MatMul = False
 
     def __new__(cls, *args):
         obj = object.__new__(cls)
@@ -315,27 +299,33 @@ class Basic(with_metaclass(ManagedProperties)):
 
         from http://docs.python.org/dev/reference/datamodel.html#object.__hash__
         """
+        from sympy import Pow
         if self is other:
             return True
 
-        tself = type(self)
-        tother = type(other)
-        if tself is not tother:
+        from .function import AppliedUndef, UndefinedFunction as UndefFunc
+
+        if isinstance(self, UndefFunc) and isinstance(other, UndefFunc):
+            if self.class_key() == other.class_key():
+                return True
+            else:
+                return False
+        if type(self) is not type(other):
+            # issue 6100 a**1.0 == a like a**2.0 == a**2
+            if isinstance(self, Pow) and self.exp == 1:
+                return self.base == other
+            if isinstance(other, Pow) and other.exp == 1:
+                return self == other.base
             try:
                 other = _sympify(other)
-                tother = type(other)
             except SympifyError:
-                return NotImplemented
+                return False    # sympy != other
 
-            # As long as we have the ordering of classes (sympy.core),
-            # comparing types will be slow in Python 2, because it uses
-            # __cmp__. Until we can remove it
-            # (https://github.com/sympy/sympy/issues/4269), we only compare
-            # types in Python 2 directly if they actually have __ne__.
-            if PY3 or type(tself).__ne__ is not type.__ne__:
-                if tself != tother:
+            if isinstance(self, AppliedUndef) and isinstance(other,
+                                                             AppliedUndef):
+                if self.class_key() != other.class_key():
                     return False
-            elif tself is not tother:
+            elif type(self) is not type(other):
                 return False
 
         return self._hashable_content() == other._hashable_content()
@@ -349,7 +339,7 @@ class Basic(with_metaclass(ManagedProperties)):
 
            but faster
         """
-        return not self == other
+        return not self.__eq__(other)
 
     def dummy_eq(self, other, symbol=None):
         """
@@ -374,60 +364,39 @@ class Basic(with_metaclass(ManagedProperties)):
         False
 
         """
-        s = self.as_dummy()
-        o = _sympify(other)
-        o = o.as_dummy()
+        dummy_symbols = [s for s in self.free_symbols if s.is_Dummy]
 
-        dummy_symbols = [i for i in s.free_symbols if i.is_Dummy]
-
-        if len(dummy_symbols) == 1:
+        if not dummy_symbols:
+            return self == other
+        elif len(dummy_symbols) == 1:
             dummy = dummy_symbols.pop()
         else:
-            return s == o
+            raise ValueError(
+                "only one dummy symbol allowed on the left-hand side")
 
         if symbol is None:
-            symbols = o.free_symbols
+            symbols = other.free_symbols
 
-            if len(symbols) == 1:
+            if not symbols:
+                return self == other
+            elif len(symbols) == 1:
                 symbol = symbols.pop()
             else:
-                return s == o
+                raise ValueError("specify a symbol in which expressions should be compared")
 
         tmp = dummy.__class__()
 
-        return s.subs(dummy, tmp) == o.subs(symbol, tmp)
+        return self.subs(dummy, tmp) == other.subs(symbol, tmp)
 
     # Note, we always use the default ordering (lex) in __str__ and __repr__,
     # regardless of the global setting.  See issue 5487.
     def __repr__(self):
-        """Method to return the string representation.
-        Return the expression as a string.
-        """
         from sympy.printing import sstr
         return sstr(self, order=None)
 
     def __str__(self):
         from sympy.printing import sstr
         return sstr(self, order=None)
-
-    # We don't define _repr_png_ here because it would add a large amount of
-    # data to any notebook containing SymPy expressions, without adding
-    # anything useful to the notebook. It can still enabled manually, e.g.,
-    # for the qtconsole, with init_printing().
-    def _repr_latex_(self):
-        """
-        IPython/Jupyter LaTeX printing
-
-        To change the behavior of this (e.g., pass in some settings to LaTeX),
-        use init_printing(). init_printing() will also enable LaTeX printing
-        for built in numeric types like ints and container types that contain
-        SymPy objects, like lists and dictionaries of expressions.
-        """
-        from sympy.printing.latex import latex
-        s = latex(self, mode='plain')
-        return "$\\displaystyle %s$" % s
-
-    _repr_latex_orig = _repr_latex_
 
     def atoms(self, *types):
         """Returns the atoms that form the current object.
@@ -443,23 +412,26 @@ class Basic(with_metaclass(ManagedProperties)):
            >>> from sympy import I, pi, sin
            >>> from sympy.abc import x, y
            >>> (1 + x + 2*sin(y + I*pi)).atoms()
-           {1, 2, I, pi, x, y}
+           set([1, 2, I, pi, x, y])
 
            If one or more types are given, the results will contain only
            those types of atoms.
 
+           Examples
+           ========
+
            >>> from sympy import Number, NumberSymbol, Symbol
            >>> (1 + x + 2*sin(y + I*pi)).atoms(Symbol)
-           {x, y}
+           set([x, y])
 
            >>> (1 + x + 2*sin(y + I*pi)).atoms(Number)
-           {1, 2}
+           set([1, 2])
 
            >>> (1 + x + 2*sin(y + I*pi)).atoms(Number, NumberSymbol)
-           {1, 2, pi}
+           set([1, 2, pi])
 
            >>> (1 + x + 2*sin(y + I*pi)).atoms(Number, NumberSymbol, I)
-           {1, 2, I, pi}
+           set([1, 2, I, pi])
 
            Note that I (imaginary unit) and zoo (complex infinity) are special
            types of number symbols and are not part of the NumberSymbol class.
@@ -467,7 +439,7 @@ class Basic(with_metaclass(ManagedProperties)):
            The type can be given implicitly, too:
 
            >>> (1 + x + 2*sin(y + I*pi)).atoms(x) # x is a Symbol
-           {x, y}
+           set([x, y])
 
            Be careful to check your assumptions when using the implicit option
            since ``S(1).is_Integer = True`` but ``type(S(1))`` is ``One``, a special type
@@ -476,10 +448,10 @@ class Basic(with_metaclass(ManagedProperties)):
 
            >>> from sympy import S
            >>> (1 + x + 2*sin(y + I*pi)).atoms(S(1))
-           {1}
+           set([1])
 
            >>> (1 + x + 2*sin(y + I*pi)).atoms(S(2))
-           {1, 2}
+           set([1, 2])
 
            Finally, arguments to atoms() can select more than atomic atoms: any
            sympy type (loaded in core/__init__.py) can be listed as an argument
@@ -490,12 +462,12 @@ class Basic(with_metaclass(ManagedProperties)):
            >>> from sympy.core.function import AppliedUndef
            >>> f = Function('f')
            >>> (1 + f(x) + 2*sin(y + I*pi)).atoms(Function)
-           {f(x), sin(y + I*pi)}
+           set([f(x), sin(y + I*pi)])
            >>> (1 + f(x) + 2*sin(y + I*pi)).atoms(AppliedUndef)
-           {f(x)}
+           set([f(x)])
 
            >>> (1 + x + 2*sin(y + I*pi)).atoms(Mul)
-           {I*pi, 2*sin(y + I*pi)}
+           set([I*pi, 2*sin(y + I*pi)])
 
         """
         if types:
@@ -525,60 +497,12 @@ class Basic(with_metaclass(ManagedProperties)):
         return set().union(*[a.free_symbols for a in self.args])
 
     @property
-    def expr_free_symbols(self):
-        return set([])
-
-    def as_dummy(self):
-        """Return the expression with any objects having structurally
-        bound symbols replaced with unique, canonical symbols within
-        the object in which they appear and having only the default
-        assumption for commutativity being True.
-
-        Examples
-        ========
-
-        >>> from sympy import Integral, Symbol
-        >>> from sympy.abc import x, y
-        >>> r = Symbol('r', real=True)
-        >>> Integral(r, (r, x)).as_dummy()
-        Integral(_0, (_0, x))
-        >>> _.variables[0].is_real is None
-        True
-
-        Notes
-        =====
-
-        Any object that has structural dummy variables should have
-        a property, `bound_symbols` that returns a list of structural
-        dummy symbols of the object itself.
-
-        Lambda and Subs have bound symbols, but because of how they
-        are cached, they already compare the same regardless of their
-        bound symbols:
-
-        >>> from sympy import Lambda
-        >>> Lambda(x, x + 1) == Lambda(y, y + 1)
-        True
-        """
-        def can(x):
-            d = {i: i.as_dummy() for i in x.bound_symbols}
-            # mask free that shadow bound
-            x = x.subs(d)
-            c = x.canonical_variables
-            # replace bound
-            x = x.xreplace(c)
-            # undo masking
-            x = x.xreplace(dict((v, k) for k, v in d.items()))
-            return x
-        return self.replace(
-            lambda x: hasattr(x, 'bound_symbols'),
-            lambda x: can(x))
-
-    @property
     def canonical_variables(self):
         """Return a dictionary mapping any variable defined in
-        ``self.bound_symbols`` to Symbols that do not clash
-        with any existing symbol in the expression.
+        ``self.variables`` as underscore-suffixed numbers
+        corresponding to their position in ``self.variables``. Enough
+        underscores are added to ensure that there will be no clash with
+        existing free symbols.
 
         Examples
         ========
@@ -586,25 +510,18 @@ class Basic(with_metaclass(ManagedProperties)):
         >>> from sympy import Lambda
         >>> from sympy.abc import x
         >>> Lambda(x, 2*x).canonical_variables
-        {x: _0}
+        {x: 0_}
         """
-        from sympy.core.symbol import Symbol
-        from sympy.utilities.iterables import numbered_symbols
-        if not hasattr(self, 'bound_symbols'):
+        from sympy import Symbol
+        if not hasattr(self, 'variables'):
             return {}
-        dums = numbered_symbols('_')
-        reps = {}
-        v = self.bound_symbols
-        # this free will include bound symbols that are not part of
-        # self's bound symbols
-        free = set([i.name for i in self.atoms(Symbol) - set(v)])
-        for v in v:
-            d = next(dums)
-            if v.is_Symbol:
-                while v.name == d.name or d.name in free:
-                    d = next(dums)
-            reps[v] = d
-        return reps
+        u = "_"
+        while any(s.name.endswith(u) for s in self.free_symbols):
+            u += "_"
+        name = '%%i%s' % u
+        V = self.variables
+        return dict(list(zip(V, [Symbol(name % i, **v.assumptions0)
+            for i, v in enumerate(V)])))
 
     def rcall(self, *args):
         """Apply on the argument recursively through the expression tree.
@@ -625,8 +542,6 @@ class Basic(with_metaclass(ManagedProperties)):
 
     @staticmethod
     def _recursive_call(expr_to_call, on_args):
-        """Helper for rcall method.
-        """
         from sympy import Symbol
         def the_call_method_is_overridden(expr):
             for cls in getmro(type(expr)):
@@ -679,13 +594,12 @@ class Basic(with_metaclass(ManagedProperties)):
         is_real = self.is_real
         if is_real is False:
             return False
-        if not self.is_number:
+        is_number = self.is_number
+        if is_number is False:
             return False
-        # don't re-eval numbers that are already evaluated since
-        # this will create spurious precision
         n, i = [p.evalf(2) if not p.is_Number else p
             for p in self.as_real_imag()]
-        if not (i.is_Number and n.is_Number):
+        if not i.is_Number or not n.is_Number:
             return False
         if i:
             # if _prec = 1 we can't decide and if not,
@@ -796,10 +710,7 @@ class Basic(with_metaclass(ManagedProperties)):
         """A stub to allow Basic args (like Tuple) to be skipped when computing
         the content and primitive components of an expression.
 
-        See Also
-        ========
-
-        sympy.core.expr.Expr.as_content_primitive
+        See docstring of Expr.as_content_primitive
         """
         return S.One, self
 
@@ -940,19 +851,21 @@ class Basic(with_metaclass(ManagedProperties)):
             raise ValueError("subs accepts either 1 or 2 arguments")
 
         sequence = list(sequence)
-        for i, s in enumerate(sequence):
-            if isinstance(s[0], string_types):
-                # when old is a string we prefer Symbol
-                s = Symbol(s[0]), s[1]
-            try:
-                s = [sympify(_, strict=not isinstance(_, string_types))
-                     for _ in s]
-            except SympifyError:
-                # if it can't be sympified, skip it
-                sequence[i] = None
-                continue
-            # skip if there is no change
-            sequence[i] = None if _aresame(*s) else tuple(s)
+        for i in range(len(sequence)):
+            s = list(sequence[i])
+            for j, si in enumerate(s):
+                try:
+                    si = sympify(si, strict=True)
+                except SympifyError:
+                    if type(si) is str:
+                        si = Symbol(si)
+                    else:
+                        # if it can't be sympified, skip it
+                        sequence[i] = None
+                        break
+                s[j] = si
+            else:
+                sequence[i] = None if _aresame(*s) else tuple(s)
         sequence = list(filter(None, sequence))
 
         if unordered:
@@ -1192,12 +1105,11 @@ class Basic(with_metaclass(ManagedProperties)):
             args = []
             changed = False
             for a in self.args:
-                _xreplace = getattr(a, '_xreplace', None)
-                if _xreplace is not None:
-                    a_xr = _xreplace(rule)
+                try:
+                    a_xr = a._xreplace(rule)
                     args.append(a_xr[0])
                     changed |= a_xr[1]
-                else:
+                except AttributeError:
                     args.append(a)
             args = tuple(args)
             if changed:
@@ -1226,7 +1138,7 @@ class Basic(with_metaclass(ManagedProperties)):
 
         >>> from sympy.sets import Interval
         >>> i = Interval.Lopen(0, 5); i
-        Interval.Lopen(0, 5)
+        (0, 5]
         >>> i.args
         (0, 5, True, False)
         >>> i.has(4)  # there is no "4" in the arguments
@@ -1265,18 +1177,17 @@ class Basic(with_metaclass(ManagedProperties)):
             return any(isinstance(arg, pattern)
             for arg in preorder_traversal(self))
 
-        _has_matcher = getattr(pattern, '_has_matcher', None)
-        if _has_matcher is not None:
-            match = _has_matcher()
+        try:
+            match = pattern._has_matcher()
             return any(match(arg) for arg in preorder_traversal(self))
-        else:
+        except AttributeError:
             return any(arg == pattern for arg in preorder_traversal(self))
 
     def _has_matcher(self):
         """Helper for .has()"""
-        return lambda other: self == other
+        return self.__eq__
 
-    def replace(self, query, value, map=False, simultaneous=True, exact=None):
+    def replace(self, query, value, map=False, simultaneous=True, exact=False):
         """
         Replace matching subexpressions of ``self`` with ``value``.
 
@@ -1339,7 +1250,7 @@ class Basic(with_metaclass(ManagedProperties)):
             Replace subexpressions matching ``pattern`` with the expression
             written in terms of the Wild symbols in ``pattern``.
 
-            >>> a, b = map(Wild, 'ab')
+            >>> a = Wild('a')
             >>> f.replace(sin(a), tan(a))
             log(tan(x)) + tan(tan(x**2))
             >>> f.replace(sin(a), tan(a/2))
@@ -1349,19 +1260,21 @@ class Basic(with_metaclass(ManagedProperties)):
             >>> (x*y).replace(a*x, a)
             y
 
-            Matching is exact by default when more than one Wild symbol
-            is used: matching fails unless the match gives non-zero
-            values for all Wild symbols:
+            When the default value of False is used with patterns that have
+            more than one Wild symbol, non-intuitive results may be obtained:
 
-            >>> (2*x + y).replace(a*x + b, b - a)
-            y - 2
+            >>> b = Wild('b')
             >>> (2*x).replace(a*x + b, b - a)
-            2*x
-
-            When set to False, the results may be non-intuitive:
-
-            >>> (2*x).replace(a*x + b, b - a, exact=False)
             2/x
+
+            For this reason, the ``exact`` option can be used to make the
+            replacement only when the match gives non-zero values for all
+            Wild symbols:
+
+            >>> (2*x + y).replace(a*x + b, b - a, exact=True)
+            y - 2
+            >>> (2*x).replace(a*x + b, b - a, exact=True)
+            2*x
 
         2.2. pattern -> func
             obj.replace(pattern(wild), lambda wild: expr(wild))
@@ -1397,15 +1310,15 @@ class Basic(with_metaclass(ManagedProperties)):
                   using matching rules
 
         """
-        from sympy.core.symbol import Dummy, Wild
+        from sympy.core.symbol import Dummy
         from sympy.simplify.simplify import bottom_up
 
         try:
-            query = _sympify(query)
+            query = sympify(query)
         except SympifyError:
             pass
         try:
-            value = _sympify(value)
+            value = sympify(value)
         except SympifyError:
             pass
         if isinstance(query, type):
@@ -1421,12 +1334,18 @@ class Basic(with_metaclass(ManagedProperties)):
                     "type or a callable")
         elif isinstance(query, Basic):
             _query = lambda expr: expr.match(query)
-            exact = len(query.atoms(Wild)) > 1 if exact is None else exact
 
+            # XXX remove the exact flag and make multi-symbol
+            # patterns use exact=True semantics; to do this the query must
+            # be tested to find out how many Wild symbols are present.
+            # See https://groups.google.com/forum/
+            # ?fromgroups=#!topic/sympy/zPzo5FtRiqI
+            # for a method of inspecting a function to know how many
+            # parameters it has.
             if isinstance(value, Basic):
                 if exact:
                     _value = lambda expr, result: (value.subs(result)
-                        if all(result.values()) else expr)
+                        if all(val for val in result.values()) else expr)
                 else:
                     _value = lambda expr, result: value.subs(result)
             elif callable(value):
@@ -1435,12 +1354,12 @@ class Basic(with_metaclass(ManagedProperties)):
                 # if ``exact`` is True, only accept match if there are no null
                 # values amongst those matched.
                 if exact:
-                    _value = lambda expr, result: (value(**
-                        {str(k)[:-1]: v for k, v in result.items()})
+                    _value = lambda expr, result: (value(**dict([(
+                        str(key)[:-1], val) for key, val in result.items()]))
                         if all(val for val in result.values()) else expr)
                 else:
-                    _value = lambda expr, result: value(**
-                        {str(k)[:-1]: v for k, v in result.items()})
+                    _value = lambda expr, result: value(**dict([(
+                        str(key)[:-1], val) for key, val in result.items()]))
             else:
                 raise TypeError(
                     "given an expression, replace() expects "
@@ -1645,47 +1564,12 @@ class Basic(with_metaclass(ManagedProperties)):
         else:
             args = self.args
 
-        if pattern is None or isinstance(self, pattern):
+        if pattern is None or isinstance(self.func, pattern):
             if hasattr(self, rule):
-                rewritten = getattr(self, rule)(*args, **hints)
+                rewritten = getattr(self, rule)(*args)
                 if rewritten is not None:
                     return rewritten
-
-        return self.func(*args) if hints.get('evaluate', True) else self
-
-    def _accept_eval_derivative(self, s):
-        # This method needs to be overridden by array-like objects
-        return s._visit_eval_derivative_scalar(self)
-
-    def _visit_eval_derivative_scalar(self, base):
-        # Base is a scalar
-        # Types are (base: scalar, self: scalar)
-        return base._eval_derivative(self)
-
-    def _visit_eval_derivative_array(self, base):
-        # Types are (base: array/matrix, self: scalar)
-        # Base is some kind of array/matrix,
-        # it should have `.applyfunc(lambda x: x.diff(self)` implemented:
-        return base._eval_derivative(self)
-
-    def _eval_derivative_n_times(self, s, n):
-        # This is the default evaluator for derivatives (as called by `diff`
-        # and `Derivative`), it will attempt a loop to derive the expression
-        # `n` times by calling the corresponding `_eval_derivative` method,
-        # while leaving the derivative unevaluated if `n` is symbolic.  This
-        # method should be overridden if the object has a closed form for its
-        # symbolic n-th derivative.
-        from sympy import Integer
-        if isinstance(n, (int, Integer)):
-            obj = self
-            for i in range(n):
-                obj2 = obj._accept_eval_derivative(s)
-                if obj == obj2 or obj2 is None:
-                    break
-                obj = obj2
-            return obj2
-        else:
-            return None
+        return self.func(*args)
 
     def rewrite(self, *args, **hints):
         """ Rewrite functions in terms of other functions.
@@ -1734,10 +1618,7 @@ class Basic(with_metaclass(ManagedProperties)):
             if isinstance(args[-1], string_types):
                 rule = '_eval_rewrite_as_' + args[-1]
             else:
-                try:
-                    rule = '_eval_rewrite_as_' + args[-1].__name__
-                except:
-                    rule = '_eval_rewrite_as_' + args[-1].__class__.__name__
+                rule = '_eval_rewrite_as_' + args[-1].__name__
 
             if not pattern:
                 return self._eval_rewrite(None, rule, **hints)
@@ -1745,43 +1626,12 @@ class Basic(with_metaclass(ManagedProperties)):
                 if iterable(pattern[0]):
                     pattern = pattern[0]
 
-                pattern = [p for p in pattern if self.has(p)]
+                pattern = [p.__class__ for p in pattern if self.has(p)]
 
                 if pattern:
                     return self._eval_rewrite(tuple(pattern), rule, **hints)
                 else:
                     return self
-
-    _constructor_postprocessor_mapping = {}
-
-    @classmethod
-    def _exec_constructor_postprocessors(cls, obj):
-        # WARNING: This API is experimental.
-
-        # This is an experimental API that introduces constructor
-        # postprosessors for SymPy Core elements. If an argument of a SymPy
-        # expression has a `_constructor_postprocessor_mapping` attribute, it will
-        # be interpreted as a dictionary containing lists of postprocessing
-        # functions for matching expression node names.
-
-        clsname = obj.__class__.__name__
-        postprocessors = defaultdict(list)
-        for i in obj.args:
-            try:
-                postprocessor_mappings = (
-                    Basic._constructor_postprocessor_mapping[cls].items()
-                    for cls in type(i).mro()
-                    if cls in Basic._constructor_postprocessor_mapping
-                )
-                for k, v in chain.from_iterable(postprocessor_mappings):
-                    postprocessors[k].extend([j for j in v if j not in postprocessors[k]])
-            except TypeError:
-                pass
-
-        for f in postprocessors.get(clsname, []):
-            obj = f(obj)
-
-        return obj
 
 
 class Atom(Basic):
@@ -1817,7 +1667,7 @@ class Atom(Basic):
     def sort_key(self, order=None):
         return self.class_key(), (1, (str(self),)), S.One.sort_key(), S.One
 
-    def _eval_simplify(self, ratio, measure, rational, inverse):
+    def _eval_simplify(self, ratio, measure):
         return self
 
     @property
@@ -1859,14 +1709,15 @@ def _aresame(a, b):
                     return False
             else:
                 return False
-    return True
+    else:
+        return True
 
 
-def _atomic(e, recursive=False):
+def _atomic(e):
     """Return atom-like quantities as far as substitution is
     concerned: Derivatives, Functions and Symbols. Don't
     return any 'atoms' that are inside such quantities unless
-    they also appear outside, too, unless `recursive` is True.
+    they also appear outside, too.
 
     Examples
     ========
@@ -1876,22 +1727,20 @@ def _atomic(e, recursive=False):
     >>> from sympy.core.basic import _atomic
     >>> f = Function('f')
     >>> _atomic(x + y)
-    {x, y}
+    set([x, y])
     >>> _atomic(x + f(y))
-    {x, f(y)}
+    set([x, f(y)])
     >>> _atomic(Derivative(f(x), x) + cos(x) + y)
-    {y, cos(x), Derivative(f(x), x)}
+    set([y, cos(x), Derivative(f(x), x)])
 
     """
     from sympy import Derivative, Function, Symbol
     pot = preorder_traversal(e)
     seen = set()
-    if isinstance(e, Basic):
-        free = getattr(e, "free_symbols", None)
-        if free is None:
-            return {e}
-    else:
-        return set()
+    try:
+        free = e.free_symbols
+    except AttributeError:
+        return {e}
     atoms = set()
     for p in pot:
         if p in seen:
@@ -1901,8 +1750,7 @@ def _atomic(e, recursive=False):
         if isinstance(p, Symbol) and p in free:
             atoms.add(p)
         elif isinstance(p, (Derivative, Function)):
-            if not recursive:
-                pot.skip()
+            pot.skip()
             atoms.add(p)
     return atoms
 

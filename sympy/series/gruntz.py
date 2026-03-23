@@ -118,25 +118,27 @@ debug this function to figure out the exact problem.
 """
 from __future__ import print_function, division
 
-from sympy import cacheit
-from sympy.core import Basic, S, oo, I, Dummy, Wild, Mul
-from sympy.core.compatibility import reduce
+from sympy.core import Basic, S, oo, Symbol, I, Dummy, Wild, Mul
 from sympy.functions import log, exp
 from sympy.series.order import Order
-from sympy.simplify.powsimp import powsimp, powdenest
-from sympy.utilities.misc import debug_decorator as debug
+from sympy.simplify.powsimp import powsimp
+from sympy import cacheit
+
+from sympy.core.compatibility import reduce
+
 from sympy.utilities.timeutils import timethis
 timeit = timethis('gruntz')
 
+from sympy.utilities.misc import debug_decorator as debug
 
 
 def compare(a, b, x):
     """Returns "<" if a<b, "=" for a == b, ">" for a>b"""
     # log(exp(...)) must always be simplified here for termination
     la, lb = log(a), log(b)
-    if isinstance(a, Basic) and isinstance(a, exp):
+    if isinstance(a, Basic) and a.func is exp:
         la = a.args[0]
-    if isinstance(b, Basic) and isinstance(b, exp):
+    if isinstance(b, Basic) and b.func is exp:
         lb = b.args[0]
 
     c = limitinf(la/lb, x)
@@ -187,7 +189,7 @@ class SubsSet(dict):
         {d3: exp(x-d2)}.
 
     The function rewrite uses all this information to correctly rewrite our
-    expression in terms of w. In this case w can be chosen to be exp(-x),
+    expression in terms of w. In this case w can be choosen to be exp(-x),
     i.e. d2. The correct rewriting then is::
 
         exp(-w)/w + 1/w + x.
@@ -204,9 +206,8 @@ class SubsSet(dict):
         return dict.__getitem__(self, key)
 
     def do_subs(self, e):
-        """Substitute the variables with expressions"""
         for expr, var in self.items():
-            e = e.xreplace({var: expr})
+            e = e.subs(var, expr)
         return e
 
     def meets(self, s2):
@@ -220,16 +221,15 @@ class SubsSet(dict):
         for expr, var in s2.items():
             if expr in self:
                 if exps:
-                    exps = exps.xreplace({var: res[expr]})
+                    exps = exps.subs(var, res[expr])
                 tr[var] = res[expr]
             else:
                 res[expr] = var
         for var, rewr in s2.rewrites.items():
-            res.rewrites[var] = rewr.xreplace(tr)
+            res.rewrites[var] = rewr.subs(tr)
         return res, exps
 
     def copy(self):
-        """Create a shallow copy of SubsSet"""
         r = SubsSet()
         r.rewrites = self.rewrites.copy()
         for expr, var in self.items():
@@ -260,20 +260,18 @@ def mrv(e, x):
         return mrv_max1(s1, s2, e.func(i, e1, e2), x)
     elif e.is_Pow:
         b, e = e.as_base_exp()
-        if b == 1:
-            return SubsSet(), b
         if e.has(x):
             return mrv(exp(e * log(b)), x)
         else:
             s, expr = mrv(b, x)
             return s, expr**e
-    elif isinstance(e, log):
+    elif e.func is log:
         s, expr = mrv(e.args[0], x)
         return s, log(expr)
-    elif isinstance(e, exp):
+    elif e.func is exp:
         # We know from the theory of this algorithm that exp(log(...)) may always
         # be simplified here, and doing so is vital for termination.
-        if isinstance(e.args[0], log):
+        if e.args[0].func is log:
             return mrv(e.args[0].args[0], x)
         # if a product has an infinite factor the result will be
         # infinite if there is no zero, otherwise NaN; here, we
@@ -361,7 +359,7 @@ def sign(e, x):
         e <  0 for x sufficiently large ... -1
 
     The result of this function is currently undefined if e changes sign
-    arbitrarily often for arbitrarily large x (e.g. sin(x)).
+    arbitarily often for arbitrarily large x (e.g. sin(x)).
 
     Note that this returns zero only if e is *constantly* zero
     for x sufficiently large. [If e is constant, of course, this is just
@@ -388,7 +386,7 @@ def sign(e, x):
         if not sa:
             return 0
         return sa * sign(b, x)
-    elif isinstance(e, exp):
+    elif e.func is exp:
         return 1
     elif e.is_Pow:
         s = sign(e.base, x)
@@ -396,7 +394,7 @@ def sign(e, x):
             return 1
         if e.exp.is_Integer:
             return s**e.exp
-    elif isinstance(e, log):
+    elif e.func is log:
         return sign(e.args[0] - 1, x)
 
     # if all else fails, do it the hard way
@@ -409,7 +407,7 @@ def sign(e, x):
 @cacheit
 def limitinf(e, x):
     """Limit e(x) for x-> oo"""
-    # rewrite e in terms of tractable functions only
+    #rewrite e in terms of tractable functions only
     e = e.rewrite('tractable', deep=True)
 
     if not e.has(x):
@@ -431,7 +429,7 @@ def limitinf(e, x):
         if c0.match(I*Wild("a", exclude=[I])):
             return c0*oo
         s = sign(c0, x)
-        # the leading term shouldn't be 0:
+        #the leading term shouldn't be 0:
         if s == 0:
             raise ValueError("Leading term should not be 0")
         return s*oo
@@ -442,14 +440,14 @@ def limitinf(e, x):
 def moveup2(s, x):
     r = SubsSet()
     for expr, var in s.items():
-        r[expr.xreplace({x: exp(x)})] = var
+        r[expr.subs(x, exp(x))] = var
     for var, expr in s.rewrites.items():
-        r.rewrites[var] = s.rewrites[var].xreplace({x: exp(x)})
+        r.rewrites[var] = s.rewrites[var].subs(x, exp(x))
     return r
 
 
 def moveup(l, x):
-    return [e.xreplace({x: exp(x)}) for e in l]
+    return [e.subs(x, exp(x)) for e in l]
 
 
 @debug
@@ -463,9 +461,6 @@ def calculate_series(e, x, logx=None):
 
     for t in e.lseries(x, logx=logx):
         t = cancel(t)
-
-        if t.has(exp) and t.has(log):
-            t = powdenest(t)
 
         if t.simplify():
             break
@@ -491,7 +486,7 @@ def mrv_leadterm(e, x):
             raise ValueError("e0 should be 0")
         return c0, e0
     if x in Omega:
-        # move the whole omega up (exponentiate each term):
+        #move the whole omega up (exponentiate each term):
         Omega_up = moveup2(Omega, x)
         e_up = moveup([e], x)[0]
         exps_up = moveup([exps], x)[0]
@@ -564,9 +559,9 @@ def rewrite(e, Omega, x, wsym):
         raise TypeError("Omega should be an instance of SubsSet")
     if len(Omega) == 0:
         raise ValueError("Length can not be 0")
-    # all items in Omega must be exponentials
+    #all items in Omega must be exponentials
     for t in Omega.keys():
-        if not isinstance(t, exp):
+        if not t.func is exp:
             raise ValueError("Value should be exp")
     rewrites = Omega.rewrites
     Omega = list(Omega.items())
@@ -582,7 +577,7 @@ def rewrite(e, Omega, x, wsym):
             raise NotImplementedError('Result depends on the sign of %s' % sig)
     if sig == 1:
         wsym = 1/wsym  # if g goes to oo, substitute 1/w
-    # O2 is a list, which results by rewriting each item in Omega using "w"
+    #O2 is a list, which results by rewriting each item in Omega using "w"
     O2 = []
     denominators = []
     for f, var in Omega:
@@ -591,25 +586,25 @@ def rewrite(e, Omega, x, wsym):
             denominators.append(c.q)
         arg = f.args[0]
         if var in rewrites:
-            if not isinstance(rewrites[var], exp):
+            if not rewrites[var].func is exp:
                 raise ValueError("Value should be exp")
             arg = rewrites[var].args[0]
         O2.append((var, exp((arg - c*g.args[0]).expand())*wsym**c))
 
-    # Remember that Omega contains subexpressions of "e". So now we find
-    # them in "e" and substitute them for our rewriting, stored in O2
+    #Remember that Omega contains subexpressions of "e". So now we find
+    #them in "e" and substitute them for our rewriting, stored in O2
 
     # the following powsimp is necessary to automatically combine exponentials,
-    # so that the .xreplace() below succeeds:
+    # so that the .subs() below succeeds:
     # TODO this should not be necessary
     f = powsimp(e, deep=True, combine='exp')
     for a, b in O2:
-        f = f.xreplace({a: b})
+        f = f.subs(a, b)
 
     for _, var in Omega:
         assert not f.has(var)
 
-    # finally compute the logarithm of w (logw).
+    #finally compute the logarithm of w (logw).
     logw = g.args[0]
     if sig == 1:
         logw = -logw  # log(w)->log(1/w)=-log(w)
@@ -617,7 +612,7 @@ def rewrite(e, Omega, x, wsym):
     # Some parts of sympy have difficulty computing series expansions with
     # non-integral exponents. The following heuristic improves the situation:
     exponent = reduce(ilcm, denominators, 1)
-    f = f.xreplace({wsym: wsym**exponent})
+    f = f.subs(wsym, wsym**exponent)
     logw /= exponent
 
     return f, logw
@@ -637,10 +632,10 @@ def gruntz(e, z, z0, dir="+"):
     file. It relies heavily on the series expansion. Most frequently, gruntz()
     is only used if the faster limit() function (which uses heuristics) fails.
     """
-    if not z.is_symbol:
+    if not z.is_Symbol:
         raise NotImplementedError("Second argument must be a Symbol")
 
-    # convert all limits to the limit z->oo; sign of z is handled in limitinf
+    #convert all limits to the limit z->oo; sign of z is handled in limitinf
     r = None
     if z0 == oo:
         r = limitinf(e, z)

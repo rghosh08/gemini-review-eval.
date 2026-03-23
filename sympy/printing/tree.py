@@ -27,7 +27,7 @@ def pprint_nodes(subtrees):
             else:
                 r += "  %s\n" % a
         return r
-    if not subtrees:
+    if len(subtrees) == 0:
         return ""
     f = ""
     for a in subtrees[:-1]:
@@ -44,7 +44,7 @@ def print_node(node):
     """
     s = "%s: %s\n" % (node.__class__.__name__, str(node))
     d = node._assumptions
-    if d:
+    if len(d) > 0:
         for a in sorted(d):
             v = d[a]
             if v is None:
@@ -59,11 +59,7 @@ def tree(node):
 
     It uses print_node() together with pprint_nodes() on node.args recursively.
 
-    See Also
-    ========
-
-    print_tree
-
+    See also: print_tree()
     """
     subtrees = []
     for arg in node.args:
@@ -90,10 +86,8 @@ def print_tree(node):
     | commutative: True
     | complex: True
     | even: True
-    | finite: True
     | hermitian: True
     | imaginary: False
-    | infinite: False
     | integer: True
     | irrational: False
     | noninteger: False
@@ -106,10 +100,8 @@ def print_tree(node):
       commutative: True
       complex: True
       even: False
-      finite: True
       hermitian: True
       imaginary: False
-      infinite: False
       integer: True
       irrational: False
       noninteger: False
@@ -120,10 +112,6 @@ def print_tree(node):
       transcendental: False
       zero: False
 
-    See Also
-    ========
-
-    tree
-
+    See also: tree()
     """
     print(tree(node))

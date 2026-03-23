@@ -1,7 +1,5 @@
 Plane
 -----
 
-.. module:: sympy.geometry.plane
-
-.. autoclass:: Plane
+.. automodule:: sympy.geometry.plane
    :members:

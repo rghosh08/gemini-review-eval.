@@ -2,24 +2,26 @@
 
 """Functions example
 
-Demonstrates functions defined in SymPy.
+Demonstrates sympy defined functions.
 """
 
-from sympy import pprint, Symbol, log, exp
+import sympy
+from sympy import pprint
+
 
 def main():
-    a = Symbol('a')
-    b = Symbol('b')
-    e = log((a + b)**5)
+    a = sympy.Symbol('a')
+    b = sympy.Symbol('b')
+    e = sympy.log((a + b)**5)
     print()
     pprint(e)
     print('\n')
 
-    e = exp(e)
+    e = sympy.exp(e)
     pprint(e)
     print('\n')
 
-    e = log(exp((a + b)**5))
+    e = sympy.log(sympy.exp((a + b)**5))
     pprint(e)
     print
 

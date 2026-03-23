@@ -44,7 +44,7 @@ which initial conditions for the integrand are stored. Sometimes this gives an a
 For instance:
 
 >>> expr_to_holonomic(sin(x)).integrate(x).to_expr()
-1 - cos(x)
+-cos(x) + 1
 >>> sin(x).integrate(x)
 -cos(x)
 

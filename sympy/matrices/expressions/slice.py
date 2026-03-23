@@ -16,7 +16,7 @@ def normalize(i, parentsize):
         i.append(1)
     start, stop, step = i
     start = start or 0
-    if stop is None:
+    if stop == None:
         stop = parentsize
     if (start < 0) == True:
         start += parentsize
@@ -37,7 +37,7 @@ class MatrixSlice(MatrixExpr):
 
     >>> from sympy import MatrixSlice, ImmutableMatrix
     >>> M = ImmutableMatrix(4, 4, range(16))
-    >>> M
+    >>> print(M)
     Matrix([
     [ 0,  1,  2,  3],
     [ 4,  5,  6,  7],
@@ -45,7 +45,7 @@ class MatrixSlice(MatrixExpr):
     [12, 13, 14, 15]])
 
     >>> B = MatrixSlice(M, (0, 2), (2, 4))
-    >>> ImmutableMatrix(B)
+    >>> print(ImmutableMatrix(B))
     Matrix([
     [2, 3],
     [6, 7]])
@@ -76,10 +76,9 @@ class MatrixSlice(MatrixExpr):
         cols = cols if self.colslice[2] == 1 else floor(cols/self.colslice[2])
         return rows, cols
 
-    def _entry(self, i, j, **kwargs):
+    def _entry(self, i, j):
         return self.parent._entry(i*self.rowslice[2] + self.rowslice[0],
-                                  j*self.colslice[2] + self.colslice[0],
-                                  **kwargs)
+                                  j*self.colslice[2] + self.colslice[0])
 
     @property
     def on_diag(self):

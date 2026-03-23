@@ -2,11 +2,12 @@
 
 from __future__ import print_function, division
 
+from sympy.polys.domains.rationalfield import RationalField
 from sympy.polys.domains.groundtypes import (
     GMPYRational, SymPyRational,
-    gmpy_numer, gmpy_denom, gmpy_factorial,
+    gmpy_numer, gmpy_denom, gmpy_factorial, gmpy_qdiv,
 )
-from sympy.polys.domains.rationalfield import RationalField
+
 from sympy.polys.polyerrors import CoercionFailed
 from sympy.utilities import public
 
@@ -39,7 +40,7 @@ class GMPYRationalField(RationalField):
             return GMPYRational(a.p, a.q)
         elif a.is_Float:
             from sympy.polys.domains import RR
-            return GMPYRational(*map(int, RR.to_rational(a)))
+            return GMPYRational(*RR.to_rational(a))
         else:
             raise CoercionFailed("expected `Rational` object, got %s" % a)
 
@@ -61,15 +62,15 @@ class GMPYRationalField(RationalField):
 
     def from_RealField(K1, a, K0):
         """Convert a mpmath `mpf` object to `dtype`. """
-        return GMPYRational(*map(int, K0.to_rational(a)))
+        return GMPYRational(*K0.to_rational(a))
 
     def exquo(self, a, b):
         """Exact quotient of `a` and `b`, implies `__div__`.  """
-        return GMPYRational(a) / GMPYRational(b)
+        return GMPYRational(gmpy_qdiv(a, b))
 
     def quo(self, a, b):
         """Quotient of `a` and `b`, implies `__div__`. """
-        return GMPYRational(a) / GMPYRational(b)
+        return GMPYRational(gmpy_qdiv(GMPYRational(a), GMPYRational(b)))
 
     def rem(self, a, b):
         """Remainder of `a` and `b`, implies nothing.  """
@@ -77,7 +78,7 @@ class GMPYRationalField(RationalField):
 
     def div(self, a, b):
         """Division of `a` and `b`, implies `__div__`. """
-        return GMPYRational(a) / GMPYRational(b), self.zero
+        return GMPYRational(gmpy_qdiv(a, b)), self.zero
 
     def numer(self, a):
         """Returns numerator of `a`. """

@@ -10,8 +10,5 @@ Calculus
 .. automodule:: sympy.calculus.singularities
     :members:
 
-.. automodule:: sympy.calculus.finite_diff
-    :members:
-
-.. automodule:: sympy.calculus.util
+.. automodule :: sympy.calculus.finite_diff
     :members:

@@ -15,7 +15,7 @@ assumptions
 .. automodule:: sympy.core.assumptions
 
 cache
------
+-------
 .. module:: sympy.core.cache
 
 cacheit
@@ -46,7 +46,7 @@ singleton
 
 S
 ^
-.. autoclass:: sympy.core.singleton.SingletonRegistry
+.. autoclass:: S
    :members:
 
 expr
@@ -56,11 +56,6 @@ expr
 Expr
 ----
 .. autoclass:: Expr
-   :members:
-
-UnevaluatedExpr
----------------
-.. autoclass:: UnevaluatedExpr
    :members:
 
 AtomicExpr
@@ -223,12 +218,6 @@ GoldenRatio
 ^^^^^^^^^^^
 
 .. autoclass:: GoldenRatio
-   :members:
-
-TribonacciConstant
-^^^^^^^^^^^^^^^^^^
-
-.. autoclass:: TribonacciConstant
    :members:
 
 power
@@ -403,14 +392,14 @@ Function
 
    >>> e = (f(x) + cos(x) + 2)
    >>> e.atoms(Function)
-   {f(x), cos(x)}
+   set([f(x), cos(x)])
 
    If you just want the function you defined, not SymPy functions, the
    thing to search for is AppliedUndef:
 
    >>> from sympy.core.function import AppliedUndef
    >>> e.atoms(AppliedUndef)
-   {f(x)}
+   set([f(x)])
 
 Subs
 ^^^^

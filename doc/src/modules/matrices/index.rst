@@ -12,7 +12,6 @@ Contents:
    :maxdepth: 2
 
    matrices.rst
-   common.rst
    dense.rst
    sparse.rst
    immutablematrices.rst
