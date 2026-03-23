@@ -2,7 +2,7 @@ from __future__ import print_function, division
 
 __all__ = ['LagrangesMethod']
 
-from sympy import diff, zeros, Matrix, eye, sympify
+from sympy.core.backend import diff, zeros, Matrix, eye, sympify
 from sympy.physics.vector import dynamicsymbols, ReferenceFrame
 from sympy.physics.mechanics.functions import (find_dynamicsymbols, msubs,
         _f_list_parser)
@@ -10,9 +10,6 @@ from sympy.physics.mechanics.linearize import Linearizer
 from sympy.utilities import default_sort_key
 from sympy.utilities.exceptions import SymPyDeprecationWarning
 from sympy.utilities.iterables import iterable
-import warnings
-
-warnings.simplefilter("always", SymPyDeprecationWarning)
 
 
 class LagrangesMethod(object):
@@ -31,16 +28,20 @@ class LagrangesMethod(object):
     Attributes
     ==========
 
+    q, u : Matrix
+        Matrices of the generalized coordinates and speeds
+    forcelist : iterable
+        Iterable of (Point, vector) or (ReferenceFrame, vector) tuples
+        describing the forces on the system.
+    bodies : iterable
+        Iterable containing the rigid bodies and particles of the system.
     mass_matrix : Matrix
         The system's mass matrix
-
     forcing : Matrix
         The system's forcing vector
-
     mass_matrix_full : Matrix
         The "mass matrix" for the qdot's, qdoubledot's, and the
         lagrange multipliers (lam)
-
     forcing_full : Matrix
         The forcing vector for the qdot's, qdoubledot's and
         lagrange multipliers (lam)
@@ -76,7 +77,7 @@ class LagrangesMethod(object):
     with the Vectors representing the nonconservative forces or torques.
 
         >>> Pa = Particle('Pa', P, m)
-        >>> Pa.set_potential_energy(k * q**2 / 2.0)
+        >>> Pa.potential_energy = k * q**2 / 2.0
         >>> L = Lagrangian(N, Pa)
         >>> fl = [(P, -b * qd * N.x)]
 
@@ -100,19 +101,19 @@ class LagrangesMethod(object):
     Please refer to the docstrings on each method for more details.
     """
 
-    def __init__(self, Lagrangian, qs, coneqs=None, forcelist=None,
-            frame=None, hol_coneqs=None, nonhol_coneqs=None):
+    def __init__(self, Lagrangian, qs, coneqs=None, forcelist=None, bodies=None,
+                 frame=None, hol_coneqs=None, nonhol_coneqs=None):
         """Supply the following for the initialization of LagrangesMethod
 
         Lagrangian : Sympifyable
 
-        qs: array_like
+        qs : array_like
             The generalized coordinates
 
-        hol_coneqs: array_like, optional
+        hol_coneqs : array_like, optional
             The holonomic constraint equations
 
-        nonhol_coneqs: array_like, optional
+        nonhol_coneqs : array_like, optional
             The nonholonomic constraint equations
 
         forcelist : iterable, optional
@@ -120,6 +121,10 @@ class LagrangesMethod(object):
             tuples which represent the force at a point or torque on a frame.
             This feature is primarily to account for the nonconservative forces
             and/or moments.
+
+        bodies : iterable, optional
+            Takes an iterable containing the rigid bodies and particles of the
+            system.
 
         frame : ReferenceFrame, optional
             Supply the inertial frame. This is used to determine the
@@ -137,9 +142,10 @@ class LagrangesMethod(object):
         forcelist = forcelist if forcelist else []
         if not iterable(forcelist):
             raise TypeError('Force pairs must be supplied in an iterable.')
-        self.forcelist = forcelist
+        self._forcelist = forcelist
         if frame and not isinstance(frame, ReferenceFrame):
             raise TypeError('frame must be a valid ReferenceFrame')
+        self._bodies = bodies
         self.inertial = frame
 
         self.lam_vec = Matrix()
@@ -153,7 +159,7 @@ class LagrangesMethod(object):
         if not iterable(qs):
             raise TypeError('Generalized coordinates must be an iterable')
         self._q = Matrix(qs)
-        self._qdots = self._q.diff(dynamicsymbols._t)
+        self._qdots = self.q.diff(dynamicsymbols._t)
         self._qdoubledots = self._qdots.diff(dynamicsymbols._t)
 
         # Deal with constraint equations
@@ -179,7 +185,7 @@ class LagrangesMethod(object):
 
         qds = self._qdots
         qdd_zero = dict((i, 0) for i in self._qdoubledots)
-        n = len(self._q)
+        n = len(self.q)
 
         # Internally we represent the EOM as four terms:
         # EOM = term1 - term2 - term3 - term4 = 0
@@ -189,7 +195,7 @@ class LagrangesMethod(object):
         self._term1 = self._term1.diff(dynamicsymbols._t).T
 
         # Second term
-        self._term2 = self._L.jacobian(self._q).T
+        self._term2 = self._L.jacobian(self.q).T
 
         # Third term
         if self.coneqs:
@@ -211,10 +217,9 @@ class LagrangesMethod(object):
         if self.forcelist:
             N = self.inertial
             self._term4 = zeros(n, 1)
-            flist = zip(*_f_list_parser(self.forcelist, N))
             for i, qd in enumerate(qds):
-                for obj, force in self.forcelist:
-                    self._term4[i] = sum(v.diff(qd, N) & f for (v, f) in flist)
+                flist = zip(*_f_list_parser(self.forcelist, N))
+                self._term4[i] = sum(v.diff(qd, N) & f for (v, f) in flist)
         else:
             self._term4 = zeros(n, 1)
 
@@ -254,7 +259,7 @@ class LagrangesMethod(object):
 
         if self.eom is None:
             raise ValueError('Need to compute the equations of motion first')
-        n = len(self._q)
+        n = len(self.q)
         m = len(self.coneqs)
         row1 = eye(n).row_join(zeros(n, n + m))
         row2 = zeros(n, n).row_join(self.mass_matrix)
@@ -299,7 +304,7 @@ class LagrangesMethod(object):
 
         # Compose vectors
         t = dynamicsymbols._t
-        q = self._q
+        q = self.q
         u = self._qdots
         ud = u.diff(t)
         # Get vector of lagrange multipliers
@@ -452,3 +457,19 @@ class LagrangesMethod(object):
             self._rhs = (self.mass_matrix_full.inv(inv_method,
                          try_block_diag=True) * self.forcing_full)
         return self._rhs
+
+    @property
+    def q(self):
+        return self._q
+
+    @property
+    def u(self):
+        return self._qdots
+
+    @property
+    def bodies(self):
+        return self._bodies
+
+    @property
+    def forcelist(self):
+        return self._forcelist
