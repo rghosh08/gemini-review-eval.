@@ -9,25 +9,26 @@ http://www.emba.uvm.edu/~ddummit/quintics/quintics.nb
 
 """
 
+from __future__ import print_function, division
 
-from sympy.core import Symbol
-from sympy.core.evalf import N
-from sympy.core.numbers import I, Rational
-from sympy.functions import sqrt
+from sympy.core import S, Symbol
+from sympy.core.numbers import I
 from sympy.polys.polytools import Poly
+from sympy.core.evalf import N
+from sympy.functions import sqrt
 from sympy.utilities import public
 
 x = Symbol('x')
 
 @public
-class PolyQuintic:
+class PolyQuintic(object):
     """Special functions for solvable quintics"""
     def __init__(self, poly):
         _, _, self.p, self.q, self.r, self.s = poly.all_coeffs()
-        self.zeta1 = Rational(-1, 4) + (sqrt(5)/4) + I*sqrt((sqrt(5)/8) + Rational(5, 8))
-        self.zeta2 = (-sqrt(5)/4) - Rational(1, 4) + I*sqrt((-sqrt(5)/8) + Rational(5, 8))
-        self.zeta3 = (-sqrt(5)/4) - Rational(1, 4) - I*sqrt((-sqrt(5)/8) + Rational(5, 8))
-        self.zeta4 = Rational(-1, 4) + (sqrt(5)/4) - I*sqrt((sqrt(5)/8) + Rational(5, 8))
+        self.zeta1 = S(-1)/4 + (sqrt(5)/4) + I*sqrt((sqrt(5)/8) + S(5)/8)
+        self.zeta2 = (-sqrt(5)/4) - S(1)/4 + I*sqrt((-sqrt(5)/8) + S(5)/8)
+        self.zeta3 = (-sqrt(5)/4) - S(1)/4 - I*sqrt((-sqrt(5)/8) + S(5)/8)
+        self.zeta4 = S(-1)/4 + (sqrt(5)/4) - I*sqrt((sqrt(5)/8) + S(5)/8)
 
     @property
     def f20(self):
@@ -154,13 +155,13 @@ class PolyQuintic:
         return F
 
     def l0(self, theta):
-        F = self.F
+        p, q, r, s, F = self.p, self.q, self.r, self.s, self.F
         a = self.a
         l0 = Poly(a, x).eval(theta)/F
         return l0
 
     def T(self, theta, d):
-        F = self.F
+        p, q, r, s, F = self.p, self.q, self.r, self.s, self.F
         T = [0]*5
         b = self.b
         # Note that the order of sublists of the b's has been reversed compared to the paper
@@ -171,14 +172,14 @@ class PolyQuintic:
         return T
 
     def order(self, theta, d):
-        F = self.F
+        p, q, r, s, F = self.p, self.q, self.r, self.s, self.F
         o = self.o
         order = Poly(o, x).eval(theta)/(d*F)
         return N(order)
 
     def uv(self, theta, d):
         c = self.c
-        u = self.q*Rational(-25, 2)
+        u = S(-25*self.q/2)
         v = Poly(c, x).eval(theta)/(2*d*self.F)
         return N(u), N(v)
 

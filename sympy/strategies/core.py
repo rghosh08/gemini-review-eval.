@@ -1,4 +1,7 @@
 """ Generic SymPy-Independent Strategies """
+from __future__ import print_function, division
+
+from sympy.core.compatibility import get_function_name
 
 identity = lambda x: x
 
@@ -6,7 +9,7 @@ def exhaust(rule):
     """ Apply a rule repeatedly until it has no effect """
     def exhaustive_rl(expr):
         new, old = rule(expr), expr
-        while new != old:
+        while(new != old):
             new, old = rule(new), new
         return new
     return exhaustive_rl
@@ -29,7 +32,7 @@ def condition(cond, rule):
         if cond(expr):
             return rule(expr)
         else:
-            return expr
+            return      expr
     return conditioned_rl
 
 def chain(*rules):
@@ -51,7 +54,7 @@ def debug(rule, file=None):
         expr = args[0]
         result = rule(*args, **kwargs)
         if result != expr:
-            file.write("Rule: %s\n" % rule.__name__)
+            file.write("Rule: %s\n" % get_function_name(rule))
             file.write("In:   %s\nOut:  %s\n\n"%(expr, result))
         return result
     return debug_rl
@@ -66,12 +69,12 @@ def null_safe(rule):
             return result
     return null_safe_rl
 
-def tryit(rule, exception):
+def tryit(rule):
     """ Return original expr if rule raises exception """
     def try_rl(expr):
         try:
             return rule(expr)
-        except exception:
+        except Exception:
             return expr
     return try_rl
 
@@ -92,7 +95,9 @@ def switch(key, ruledict):
         return rl(expr)
     return switch_rl
 
-def minimize(*rules, objective=identity):
+identity = lambda x: x
+
+def minimize(*rules, **kwargs):
     """ Select result of rules that minimizes objective
 
     >>> from sympy.strategies import minimize
@@ -107,6 +112,7 @@ def minimize(*rules, objective=identity):
     5
     """
 
+    objective = kwargs.get('objective', identity)
     def minrule(expr):
         return min([rule(expr) for rule in rules], key=objective)
     return minrule

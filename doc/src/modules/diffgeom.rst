@@ -1,6 +1,5 @@
-=====================
-Differential Geometry
-=====================
+Differential Geometry Module
+============================
 
 .. module:: sympy.diffgeom
 
@@ -16,9 +15,6 @@ Base Class Reference
    :members:
 
 .. autoclass:: CoordSystem
-   :members:
-
-.. autoclass:: CoordinateSymbol
    :members:
 
 .. autoclass:: Point

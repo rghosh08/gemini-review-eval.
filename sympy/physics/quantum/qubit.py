@@ -6,12 +6,13 @@ Todo:
 * Update tests.
 """
 
+from __future__ import print_function, division
 
 import math
 
-from sympy import Integer, log, Mul, Add, Pow, conjugate, S
+from sympy import Integer, log, Mul, Add, Pow, conjugate
 from sympy.core.basic import sympify
-from sympy.core.compatibility import SYMPY_INTS
+from sympy.core.compatibility import string_types, range
 from sympy.matrices import Matrix, zeros
 from sympy.printing.pretty.stringpict import prettyForm
 
@@ -59,7 +60,7 @@ class QubitState(State):
             return args[0].qubit_values
 
         # Turn strings into tuple of strings
-        if len(args) == 1 and isinstance(args[0], str):
+        if len(args) == 1 and isinstance(args[0], string_types):
             args = tuple(args[0])
 
         args = sympify(args)
@@ -190,7 +191,7 @@ class Qubit(QubitState, Ket):
     def _represent_ZGate(self, basis, **options):
         """Represent this qubits in the computational basis (ZGate).
         """
-        _format = options.get('format', 'sympy')
+        format = options.get('format', 'sympy')
         n = 1
         definite_state = 0
         for it in reversed(self.qubit_values):
@@ -198,12 +199,12 @@ class Qubit(QubitState, Ket):
             n = n*2
         result = [0]*(2**self.dimension)
         result[int(definite_state)] = 1
-        if _format == 'sympy':
+        if format == 'sympy':
             return Matrix(result)
-        elif _format == 'numpy':
+        elif format == 'numpy':
             import numpy as np
             return np.matrix(result, dtype='complex').transpose()
-        elif _format == 'scipy.sparse':
+        elif format == 'scipy.sparse':
             from scipy import sparse
             return sparse.csr_matrix(result, dtype='complex').transpose()
 
@@ -281,21 +282,10 @@ class IntQubitState(QubitState):
     """A base class for qubits that work with binary representations."""
 
     @classmethod
-    def _eval_args(cls, args, nqubits=None):
+    def _eval_args(cls, args):
         # The case of a QubitState instance
         if len(args) == 1 and isinstance(args[0], QubitState):
             return QubitState._eval_args(args)
-        # otherwise, args should be integer
-        elif not all(isinstance(a, (int, Integer)) for a in args):
-            raise ValueError('values must be integers, got (%s)' % (tuple(type(a) for a in args),))
-        # use nqubits if specified
-        if nqubits is not None:
-            if not isinstance(nqubits, (int, Integer)):
-                raise ValueError('nqubits must be an integer, got (%s)' % type(nqubits))
-            if len(args) != 1:
-                raise ValueError(
-                    'too many positional arguments (%s). should be (number, nqubits=n)' % (args,))
-            return cls._eval_args_with_nqubits(args[0], nqubits)
         # For a single argument, we construct the binary representation of
         # that integer with the minimal number of bits.
         if len(args) == 1 and args[0] > 1:
@@ -306,18 +296,14 @@ class IntQubitState(QubitState):
         # For two numbers, the second number is the number of bits
         # on which it is expressed, so IntQubit(0,5) == |00000>.
         elif len(args) == 2 and args[1] > 1:
-            return cls._eval_args_with_nqubits(args[0], args[1])
+            need = bitcount(abs(args[0]))
+            if args[1] < need:
+                raise ValueError(
+                    'cannot represent %s with %s bits' % (args[0], args[1]))
+            qubit_values = [(args[0] >> i) & 1 for i in reversed(range(args[1]))]
+            return QubitState._eval_args(qubit_values)
         else:
             return QubitState._eval_args(args)
-
-    @classmethod
-    def _eval_args_with_nqubits(cls, number, nqubits):
-        need = bitcount(abs(number))
-        if nqubits < need:
-            raise ValueError(
-                'cannot represent %s with %s bits' % (number, nqubits))
-        qubit_values = [(number >> i) & 1 for i in reversed(range(nqubits))]
-        return QubitState._eval_args(qubit_values)
 
     def as_int(self):
         """Return the numerical value of the qubit."""
@@ -355,17 +341,9 @@ class IntQubit(IntQubitState, Qubit):
     values : int, tuple
         If a single argument, the integer we want to represent in the qubit
         values. This integer will be represented using the fewest possible
-        number of qubits.
-        If a pair of integers and the second value is more than one, the first
-        integer gives the integer to represent in binary form and the second
-        integer gives the number of qubits to use.
-        List of zeros and ones is also accepted to generate qubit by bit pattern.
-
-    nqubits : int
-        The integer that represents the number of qubits.
-        This number should be passed with keyword ``nqubits=N``.
-        You can use this in order to avoid ambiguity of Qubit-style tuple of bits.
-        Please see the example below for more details.
+        number of qubits. If a pair of integers, the first integer gives the
+        integer to represent in binary form and the second integer gives
+        the number of qubits to use.
 
     Examples
     ========
@@ -394,21 +372,6 @@ class IntQubit(IntQubitState, Qubit):
 
         >>> Qubit(q)
         |101>
-
-    Please note that ``IntQubit`` also accepts a ``Qubit``-style list of bits.
-    So, the code below yields qubits 3, not a single bit ``1``.
-
-        >>> IntQubit(1, 1)
-        |3>
-
-    To avoid ambiguity, use ``nqubits`` parameter.
-    Use of this keyword is recommended especially when you provide the values by variables.
-
-        >>> IntQubit(1, nqubits=1)
-        |1>
-        >>> a = 1
-        >>> IntQubit(a, nqubits=1)
-        |1>
     """
     @classmethod
     def dual_class(self):
@@ -445,6 +408,7 @@ def matrix_to_qubit(matrix):
     Represent a state and then go back to its qubit form:
 
         >>> from sympy.physics.quantum.qubit import matrix_to_qubit, Qubit
+        >>> from sympy.physics.quantum.gate import Z
         >>> from sympy.physics.quantum.represent import represent
         >>> q = Qubit('01')
         >>> matrix_to_qubit(represent(q))
@@ -511,7 +475,7 @@ def matrix_to_density(mat):
     args = [[matrix_to_qubit(Matrix(
         [vector, ])), x[0]] for x in eigen for vector in x[2] if x[0] != 0]
     if (len(args) == 0):
-        return S.Zero
+        return 0
     else:
         return Density(*args)
 
@@ -554,7 +518,7 @@ def measure_all(qubit, format='sympy', normalize=True):
     ========
 
         >>> from sympy.physics.quantum.qubit import Qubit, measure_all
-        >>> from sympy.physics.quantum.gate import H
+        >>> from sympy.physics.quantum.gate import H, X, Y, Z
         >>> from sympy.physics.quantum.qapply import qapply
 
         >>> c = H(0)*H(1)*Qubit('00')
@@ -577,17 +541,17 @@ def measure_all(qubit, format='sympy', normalize=True):
         for i in range(size):
             if m[i] != 0.0:
                 results.append(
-                    (Qubit(IntQubit(i, nqubits=nqubits)), m[i]*conjugate(m[i]))
+                    (Qubit(IntQubit(i, nqubits)), m[i]*conjugate(m[i]))
                 )
         return results
     else:
         raise NotImplementedError(
-            "This function cannot handle non-sympy matrix formats yet"
+            "This function can't handle non-sympy matrix formats yet"
         )
 
 
 def measure_partial(qubit, bits, format='sympy', normalize=True):
-    """Perform a partial ensemble measure on the specified qubits.
+    """Perform a partial ensemble measure on the specifed qubits.
 
     Parameters
     ==========
@@ -612,7 +576,7 @@ def measure_partial(qubit, bits, format='sympy', normalize=True):
     ========
 
         >>> from sympy.physics.quantum.qubit import Qubit, measure_partial
-        >>> from sympy.physics.quantum.gate import H
+        >>> from sympy.physics.quantum.gate import H, X, Y, Z
         >>> from sympy.physics.quantum.qapply import qapply
 
         >>> c = H(0)*H(1)*Qubit('00')
@@ -624,7 +588,7 @@ def measure_partial(qubit, bits, format='sympy', normalize=True):
     """
     m = qubit_to_matrix(qubit, format)
 
-    if isinstance(bits, (SYMPY_INTS, Integer)):
+    if isinstance(bits, (int, Integer)):
         bits = (int(bits),)
 
     if format == 'sympy':
@@ -657,7 +621,7 @@ def measure_partial(qubit, bits, format='sympy', normalize=True):
         return output
     else:
         raise NotImplementedError(
-            "This function cannot handle non-sympy matrix formats yet"
+            "This function can't handle non-sympy matrix formats yet"
         )
 
 
@@ -705,7 +669,7 @@ def measure_partial_oneshot(qubit, bits, format='sympy'):
                 return matrix_to_qubit(outcome.normalized())
     else:
         raise NotImplementedError(
-            "This function cannot handle non-sympy matrix formats yet"
+            "This function can't handle non-sympy matrix formats yet"
         )
 
 
@@ -800,5 +764,5 @@ def measure_all_oneshot(qubit, format='sympy'):
         return Qubit(IntQubit(result, int(math.log(max(m.shape), 2) + .1)))
     else:
         raise NotImplementedError(
-            "This function cannot handle non-sympy matrix formats yet"
+            "This function can't handle non-sympy matrix formats yet"
         )

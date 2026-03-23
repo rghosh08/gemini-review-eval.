@@ -6,6 +6,8 @@ TODO:
 * Document default basis functionality.
 """
 
+from __future__ import print_function, division
+
 from sympy import Add, Expr, I, integrate, Mul, Pow
 from sympy.physics.quantum.dagger import Dagger
 from sympy.physics.quantum.commutator import Commutator
@@ -97,7 +99,7 @@ def represent(expr, **options):
     ========
 
     Here we subclass ``Operator`` and ``Ket`` to create the z-spin operator
-    and its spin 1/2 up eigenstate. By defining the ``_represent_SzOp``
+    and its spin 1/2 up eigenstate. By definining the ``_represent_SzOp``
     method, the ket can be represented in the z-spin basis.
 
     >>> from sympy.physics.quantum import Operator, represent, Ket
@@ -169,14 +171,7 @@ def represent(expr, **options):
         base, exp = expr.as_base_exp()
         if format == 'numpy' or format == 'scipy.sparse':
             exp = _sympy_to_scalar(exp)
-        base = represent(base, **options)
-        # scipy.sparse doesn't support negative exponents
-        # and warns when inverting a matrix in csr format.
-        if format == 'scipy.sparse' and exp < 0:
-            from scipy.sparse.linalg import inv
-            exp = - exp
-            base = inv(base.tocsc()).tocsr()
-        return base ** exp
+        return represent(base, **options)**exp
     elif isinstance(expr, TensorProduct):
         new_args = [represent(arg, **options) for arg in expr.args]
         return TensorProduct(*new_args)
@@ -192,13 +187,13 @@ def represent(expr, **options):
         return A*B + B*A
     elif isinstance(expr, InnerProduct):
         return represent(Mul(expr.bra, expr.ket), **options)
-    elif not isinstance(expr, (Mul, OuterProduct)):
+    elif not (isinstance(expr, Mul) or isinstance(expr, OuterProduct)):
         # For numpy and scipy.sparse, we can only handle numerical prefactors.
         if format == 'numpy' or format == 'scipy.sparse':
             return _sympy_to_scalar(expr)
         return expr
 
-    if not isinstance(expr, (Mul, OuterProduct)):
+    if not (isinstance(expr, Mul) or isinstance(expr, OuterProduct)):
         raise TypeError('Mul expected, got: %r' % expr)
 
     if "index" in options:
@@ -304,7 +299,7 @@ def rep_expectation(expr, **options):
     Examples
     ========
 
-    >>> from sympy.physics.quantum.cartesian import XOp, PxOp, PxKet
+    >>> from sympy.physics.quantum.cartesian import XOp, XKet, PxOp, PxKet
     >>> from sympy.physics.quantum.represent import rep_expectation
     >>> rep_expectation(XOp())
     x_1*DiracDelta(x_1 - x_2)
@@ -409,7 +404,7 @@ def integrate_result(orig_expr, result, **options):
     return result
 
 
-def get_basis(expr, *, basis=None, replace_none=True, **options):
+def get_basis(expr, **options):
     """
     Returns a basis state instance corresponding to the basis specified in
     options=s. If no basis is specified, the function tries to form a default
@@ -460,6 +455,9 @@ def get_basis(expr, *, basis=None, replace_none=True, **options):
 
     """
 
+    basis = options.pop("basis", None)
+    replace_none = options.pop("replace_none", True)
+
     if basis is None and not replace_none:
         return None
 
@@ -467,7 +465,7 @@ def get_basis(expr, *, basis=None, replace_none=True, **options):
         if isinstance(expr, KetBase):
             return _make_default(expr.__class__)
         elif isinstance(expr, BraBase):
-            return _make_default(expr.dual_class())
+            return _make_default((expr.dual_class()))
         elif isinstance(expr, Operator):
             state_inst = operators_to_state(expr)
             return (state_inst if state_inst is not None else None)
@@ -491,12 +489,9 @@ def get_basis(expr, *, basis=None, replace_none=True, **options):
 
 
 def _make_default(expr):
-    # XXX: Catching TypeError like this is a bad way of distinguishing
-    # instances from classes. The logic using this function should be
-    # rewritten somehow.
     try:
         expr = expr()
-    except TypeError:
+    except Exception:
         return expr
 
     return expr

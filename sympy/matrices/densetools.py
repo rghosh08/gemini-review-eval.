@@ -4,12 +4,8 @@ The dense matrix is stored as a list of lists
 
 """
 
-from sympy.utilities.exceptions import SymPyDeprecationWarning
+from sympy.core.compatibility import range
 
-SymPyDeprecationWarning(
-    feature="densetools",
-    issue=12695,
-    deprecated_since_version="1.1").warn()
 
 def trace(matlist, K):
     """
@@ -96,13 +92,10 @@ def conjugate_row(row, K):
     """
     result = []
     for r in row:
-        conj = getattr(r, 'conjugate', None)
-        if conj is not None:
-            conjrow = conj()
-        else:
-            conjrow = r
-        result.append(conjrow)
-
+        try:
+            result.append(r.conjugate())
+        except AttributeError:
+            result.append(r)
     return result
 
 
@@ -228,10 +221,11 @@ def rowmul(matlist, index, k,  K):
     return matlist
 
 
-def rowadd(matlist, index1, index2, k, K):
+def rowadd(matlist, index1, index2 , k, K):
     """
     Adds the index1 row with index2 row which in turn is multiplied by k
     """
+    result = []
     for i in range(len(matlist[index1])):
         matlist[index1][i] = (matlist[index1][i] + k*matlist[index2][i])
     return matlist

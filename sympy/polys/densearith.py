@@ -1,5 +1,6 @@
 """Arithmetics for dense recursive polynomials in ``K[x]`` or ``K[X]``. """
 
+from __future__ import print_function, division
 
 from sympy.polys.densebasic import (
     dup_slice,
@@ -9,7 +10,9 @@ from sympy.polys.densebasic import (
     dmp_zero_p, dmp_zero,
     dmp_one_p, dmp_one,
     dmp_ground, dmp_zeros)
+
 from sympy.polys.polyerrors import (ExactQuotientFailed, PolynomialDivisionFailed)
+from sympy.core.compatibility import range
 
 def dup_add_term(f, c, i, K):
     """
@@ -317,7 +320,7 @@ def dup_quo_ground(f, c, K):
     if not f:
         return f
 
-    if K.is_Field:
+    if K.has_Field:
         return [ K.quo(cf, c) for cf in f ]
     else:
         return [ cf // c for cf in f ]
@@ -937,7 +940,7 @@ def dup_pow(f, n, K):
     if not n:
         return [K.one]
     if n < 0:
-        raise ValueError("Cannot raise polynomial to a negative power")
+        raise ValueError("can't raise polynomial to a negative power")
     if n == 1 or not f or f == [K.one]:
         return f
 
@@ -977,7 +980,7 @@ def dmp_pow(f, n, u, K):
     if not n:
         return dmp_one(u, K)
     if n < 0:
-        raise ValueError("Cannot raise polynomial to a negative power")
+        raise ValueError("can't raise polynomial to a negative power")
     if n == 1 or dmp_zero_p(f, u) or dmp_one_p(f, u, K):
         return f
 
@@ -1447,12 +1450,6 @@ def dup_ff_div(f, g, K):
 
         if dr < dg:
             break
-        elif dr == _dr and not K.is_Exact:
-            # remove leading term created by rounding error
-            r = dup_strip(r[1:])
-            dr = dup_degree(r)
-            if dr < dg:
-                break
         elif not (dr < _dr):
             raise PolynomialDivisionFailed(f, g, K)
 
@@ -1530,7 +1527,7 @@ def dup_div(f, g, K):
     (1/2*x + 1, 5)
 
     """
-    if K.is_Field:
+    if K.has_Field:
         return dup_ff_div(f, g, K)
     else:
         return dup_rr_div(f, g, K)
@@ -1623,7 +1620,7 @@ def dmp_div(f, g, u, K):
     (1/2*x + 1/2*y - 1/2, -y + 1)
 
     """
-    if K.is_Field:
+    if K.has_Field:
         return dmp_ff_div(f, g, u, K)
     else:
         return dmp_rr_div(f, g, u, K)

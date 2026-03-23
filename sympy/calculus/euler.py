@@ -4,7 +4,7 @@ Euler-Lagrange Equations for given Lagrangian.
 """
 from itertools import combinations_with_replacement
 from sympy import Function, sympify, diff, Eq, S, Symbol, Derivative
-from sympy.core.compatibility import iterable
+from sympy.core.compatibility import (iterable, range)
 
 
 def euler_equations(L, funcs=(), vars=()):
@@ -52,17 +52,17 @@ def euler_equations(L, funcs=(), vars=()):
     >>> t = Symbol('t')
     >>> L = (x(t).diff(t))**2/2 - x(t)**2/2
     >>> euler_equations(L, x(t), t)
-    [Eq(-x(t) - Derivative(x(t), (t, 2)), 0)]
+    [Eq(-x(t) - Derivative(x(t), t, t), 0)]
     >>> u = Function('u')
     >>> x = Symbol('x')
     >>> L = (u(t, x).diff(t))**2/2 - (u(t, x).diff(x))**2/2
     >>> euler_equations(L, u(t, x), [t, x])
-    [Eq(-Derivative(u(t, x), (t, 2)) + Derivative(u(t, x), (x, 2)), 0)]
+    [Eq(-Derivative(u(t, x), t, t) + Derivative(u(t, x), x, x), 0)]
 
     References
     ==========
 
-    .. [1] https://en.wikipedia.org/wiki/Euler%E2%80%93Lagrange_equation
+    .. [1] http://en.wikipedia.org/wiki/Euler%E2%80%93Lagrange_equation
 
     """
 
@@ -87,10 +87,10 @@ def euler_equations(L, funcs=(), vars=()):
 
     for f in funcs:
         if not vars == f.args:
-            raise ValueError("Variables %s do not match args: %s" % (vars, f))
+            raise ValueError("Variables %s don't match args: %s" % (vars, f))
 
-    order = max([len(d.variables) for d in L.atoms(Derivative)
-                        if d.expr in funcs] + [0])
+    order = max(len(d.variables) for d in L.atoms(Derivative)
+                if d.expr in funcs)
 
     eqns = []
     for f in funcs:
@@ -98,8 +98,6 @@ def euler_equations(L, funcs=(), vars=()):
         for i in range(1, order + 1):
             for p in combinations_with_replacement(vars, i):
                 eq = eq + S.NegativeOne**i*diff(L, diff(f, *p), *p)
-        new_eq = Eq(eq, 0)
-        if isinstance(new_eq, Eq):
-            eqns.append(new_eq)
+        eqns.append(Eq(eq))
 
     return eqns

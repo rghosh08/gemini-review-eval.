@@ -1,7 +1,9 @@
+from __future__ import print_function, division
+
 from sympy import Expr, sympify, Symbol, Matrix
 from sympy.printing.pretty.stringpict import prettyForm
 from sympy.core.containers import Tuple
-from sympy.core.compatibility import is_sequence
+from sympy.core.compatibility import is_sequence, string_types
 
 from sympy.physics.quantum.dagger import Dagger
 from sympy.physics.quantum.matrixutils import (
@@ -59,7 +61,7 @@ def __qsympify_sequence_helper(seq):
     if not is_sequence(seq):
         if isinstance(seq, Matrix):
             return seq
-        elif isinstance(seq, str):
+        elif isinstance(seq, string_types):
             return Symbol(seq)
         else:
             return sympify(seq)
@@ -87,18 +89,18 @@ class QExpr(Expr):
     # derive from args.
 
     # The Hilbert space a quantum Object belongs to.
-    __slots__ = ('hilbert_space')
+    __slots__ = ['hilbert_space']
 
     is_commutative = False
 
     # The separator used in printing the label.
-    _label_separator = ''
+    _label_separator = u''
 
     @property
     def free_symbols(self):
         return {self}
 
-    def __new__(cls, *args, **kwargs):
+    def __new__(cls, *args, **old_assumptions):
         """Construct a new quantum object.
 
         Parameters
@@ -127,10 +129,10 @@ class QExpr(Expr):
         """
 
         # First compute args and call Expr.__new__ to create the instance
-        args = cls._eval_args(args, **kwargs)
+        args = cls._eval_args(args)
         if len(args) == 0:
-            args = cls._eval_args(tuple(cls.default_args()), **kwargs)
-        inst = Expr.__new__(cls, *args)
+            args = cls._eval_args(tuple(cls.default_args()))
+        inst = Expr.__new__(cls, *args, **old_assumptions)
         # Now set the slots on the instance
         inst.hilbert_space = cls._eval_hilbert_space(args)
         return inst
@@ -178,7 +180,7 @@ class QExpr(Expr):
         of arguments to be run through the constructor.
 
         NOTE: Any classes that override this MUST return a tuple of arguments.
-        Should be overridden by subclasses to specify the default arguments for kets and operators
+        Should be overidden by subclasses to specify the default arguments for kets and operators
         """
         raise NotImplementedError("No default arguments for this class!")
 
@@ -224,8 +226,8 @@ class QExpr(Expr):
     def _print_sequence_pretty(self, seq, sep, printer, *args):
         pform = printer._print(seq[0], *args)
         for item in seq[1:]:
-            pform = prettyForm(*pform.right(sep))
-            pform = prettyForm(*pform.right(printer._print(item, *args)))
+            pform = prettyForm(*pform.right((sep)))
+            pform = prettyForm(*pform.right((printer._print(item, *args))))
         return pform
 
     # Utilities for printing: these operate prettyForm objects
@@ -320,6 +322,25 @@ class QExpr(Expr):
     def doit(self, **kw_args):
         return self
 
+    def _eval_rewrite(self, pattern, rule, **hints):
+        if hints.get('deep', False):
+            args = [ a._eval_rewrite(pattern, rule, **hints)
+                    for a in self.args ]
+        else:
+            args = self.args
+
+        # TODO: Make Basic.rewrite use hints in evaluating
+        # self.rule(*args, **hints), not having hints breaks spin state
+        # (un)coupling on rewrite
+        if pattern is None or isinstance(self, pattern):
+            if hasattr(self, rule):
+                rewritten = getattr(self, rule)(*args, **hints)
+
+                if rewritten is not None:
+                    return rewritten
+
+        return self
+
     #-------------------------------------------------------------------------
     # Represent
     #-------------------------------------------------------------------------
@@ -327,7 +348,7 @@ class QExpr(Expr):
     def _represent_default_basis(self, **options):
         raise NotImplementedError('This object does not have a default basis')
 
-    def _represent(self, *, basis=None, **options):
+    def _represent(self, **options):
         """Represent this object in a given basis.
 
         This method dispatches to the actual methods that perform the
@@ -343,7 +364,7 @@ class QExpr(Expr):
             def _represent_Position(self, basis, **options):
 
         Usually, basis object will be instances of Operator subclasses, but
-        there is a chance we will relax this in the future to accommodate other
+        there is a chance we will relax this in the future to accomodate other
         types of basis sets that are not associated with an operator.
 
         If the ``format`` option is given it can be ("sympy", "numpy",
@@ -361,6 +382,7 @@ class QExpr(Expr):
             the representation, such as the number of basis functions to
             be used.
         """
+        basis = options.pop('basis', None)
         if basis is None:
             result = self._represent_default_basis(**options)
         else:
@@ -412,6 +434,6 @@ def dispatch_method(self, basename, arg, **options):
         if result is not None:
             return result
     raise NotImplementedError(
-        "%s.%s cannot handle: %r" %
+        "%s.%s can't handle: %r" %
         (self.__class__.__name__, basename, arg)
     )

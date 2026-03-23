@@ -1,7 +1,4 @@
-"""Implicit plotting module for SymPy.
-
-Explanation
-===========
+"""Implicit plotting module for SymPy
 
 The module implements a data series called ImplicitSeries which is used by
 ``Plot`` class to plot implicit plots for different backends. The module,
@@ -14,20 +11,19 @@ algorithm.
 
 See Also
 ========
-
 sympy.plotting.plot
 
 References
 ==========
-
-.. [1] Jeffrey Allen Tupper. Reliable Two-Dimensional Graphing Methods for
+- Jeffrey Allen Tupper. Reliable Two-Dimensional Graphing Methods for
 Mathematical Formulae with Two Free Variables.
 
-.. [2] Jeffrey Allen Tupper. Graphing Equations with Generalized Interval
+- Jeffrey Allen Tupper. Graphing Equations with Generalized Interval
 Arithmetic. Master's thesis. University of Toronto, 1996
 
 """
 
+from __future__ import print_function, division
 
 from .plot import BaseSeries, Plot
 from .experimental_lambdify import experimental_lambdify, vectorized_lambdify
@@ -50,7 +46,7 @@ class ImplicitSeries(BaseSeries):
     def __init__(self, expr, var_start_end_x, var_start_end_y,
             has_equality, use_interval_math, depth, nb_of_points,
             line_color):
-        super().__init__()
+        super(ImplicitSeries, self).__init__()
         self.expr = sympify(expr)
         self.var_x = sympify(var_start_end_x[0])
         self.start_x = float(var_start_end_x[1])
@@ -81,11 +77,8 @@ class ImplicitSeries(BaseSeries):
         xinterval = interval(self.start_x, self.end_x)
         yinterval = interval(self.start_y, self.end_y)
         try:
-            func(xinterval, yinterval)
+            temp = func(xinterval, yinterval)
         except AttributeError:
-            # XXX: AttributeError("'list' object has no attribute 'is_real'")
-            # That needs fixing somehow - we shouldn't be catching
-            # AttributeError here.
             if self.use_interval_math:
                 warnings.warn("Adaptive meshing could not be applied to the"
                             " expression. Using uniform meshing.")
@@ -207,8 +200,7 @@ class ImplicitSeries(BaseSeries):
 
 
 @doctest_depends_on(modules=('matplotlib',))
-def plot_implicit(expr, x_var=None, y_var=None, adaptive=True, depth=0,
-                  points=300, line_color="blue", show=True, **kwargs):
+def plot_implicit(expr, x_var=None, y_var=None, **kwargs):
     """A plot function to plot implicit equations / inequalities.
 
     Arguments
@@ -225,19 +217,16 @@ def plot_implicit(expr, x_var=None, y_var=None, adaptive=True, depth=0,
 
     The following keyword arguments can also be used:
 
-    - ``adaptive`` Boolean. The default value is set to True. It has to be
+    - ``adaptive``. Boolean. The default value is set to True. It has to be
         set to False if you want to use a mesh grid.
 
     - ``depth`` integer. The depth of recursion for adaptive mesh grid.
         Default value is 0. Takes value in the range (0, 4).
 
     - ``points`` integer. The number of points if adaptive mesh grid is not
-        used. Default value is 300.
+        used. Default value is 200.
 
-    - ``show`` Boolean. Default value is True. If set to False, the plot will
-        not be shown. See ``Plot`` for further information.
-
-    - ``title`` string. The title for the plot.
+    - ``title`` string .The title for the plot.
 
     - ``xlabel`` string. The label for the x-axis
 
@@ -247,7 +236,6 @@ def plot_implicit(expr, x_var=None, y_var=None, adaptive=True, depth=0,
 
     - ``line_color``: float or string. Specifies the color for the plot.
         See ``Plot`` to see how to set color for the plots.
-        Default value is "Blue"
 
     plot_implicit, by default, uses interval arithmetic to plot functions. If
     the expression cannot be plotted using interval arithmetic, it defaults to
@@ -261,94 +249,48 @@ def plot_implicit(expr, x_var=None, y_var=None, adaptive=True, depth=0,
 
     Plot expressions:
 
-    .. plot::
-        :context: reset
-        :format: doctest
-        :include-source: True
+    >>> from sympy import plot_implicit, cos, sin, symbols, Eq, And
+    >>> x, y = symbols('x y')
 
-        >>> from sympy import plot_implicit, symbols, Eq, And
-        >>> x, y = symbols('x y')
+    Without any ranges for the symbols in the expression
 
-    Without any ranges for the symbols in the expression:
+    >>> p1 = plot_implicit(Eq(x**2 + y**2, 5))
 
-    .. plot::
-        :context: close-figs
-        :format: doctest
-        :include-source: True
+    With the range for the symbols
 
-        >>> p1 = plot_implicit(Eq(x**2 + y**2, 5))
+    >>> p2 = plot_implicit(Eq(x**2 + y**2, 3),
+    ...         (x, -3, 3), (y, -3, 3))
 
-    With the range for the symbols:
+    With depth of recursion as argument.
 
-    .. plot::
-        :context: close-figs
-        :format: doctest
-        :include-source: True
+    >>> p3 = plot_implicit(Eq(x**2 + y**2, 5),
+    ...         (x, -4, 4), (y, -4, 4), depth = 2)
 
-        >>> p2 = plot_implicit(
-        ...     Eq(x**2 + y**2, 3), (x, -3, 3), (y, -3, 3))
+    Using mesh grid and not using adaptive meshing.
 
-    With depth of recursion as argument:
+    >>> p4 = plot_implicit(Eq(x**2 + y**2, 5),
+    ...         (x, -5, 5), (y, -2, 2), adaptive=False)
 
-    .. plot::
-        :context: close-figs
-        :format: doctest
-        :include-source: True
+    Using mesh grid with number of points as input.
 
-        >>> p3 = plot_implicit(
-        ...     Eq(x**2 + y**2, 5), (x, -4, 4), (y, -4, 4), depth = 2)
+    >>> p5 = plot_implicit(Eq(x**2 + y**2, 5),
+    ...         (x, -5, 5), (y, -2, 2),
+    ...         adaptive=False, points=400)
 
-    Using mesh grid and not using adaptive meshing:
+    Plotting regions.
 
-    .. plot::
-        :context: close-figs
-        :format: doctest
-        :include-source: True
+    >>> p6 = plot_implicit(y > x**2)
 
-        >>> p4 = plot_implicit(
-        ...     Eq(x**2 + y**2, 5), (x, -5, 5), (y, -2, 2),
-        ...     adaptive=False)
+    Plotting Using boolean conjunctions.
 
-    Using mesh grid without using adaptive meshing with number of points
-    specified:
-
-    .. plot::
-        :context: close-figs
-        :format: doctest
-        :include-source: True
-
-        >>> p5 = plot_implicit(
-        ...     Eq(x**2 + y**2, 5), (x, -5, 5), (y, -2, 2),
-        ...     adaptive=False, points=400)
-
-    Plotting regions:
-
-    .. plot::
-        :context: close-figs
-        :format: doctest
-        :include-source: True
-
-        >>> p6 = plot_implicit(y > x**2)
-
-    Plotting Using boolean conjunctions:
-
-    .. plot::
-        :context: close-figs
-        :format: doctest
-        :include-source: True
-
-        >>> p7 = plot_implicit(And(y > x, y > -x))
+    >>> p7 = plot_implicit(And(y > x, y > -x))
 
     When plotting an expression with a single variable (y - 1, for example),
     specify the x or the y variable explicitly:
 
-    .. plot::
-        :context: close-figs
-        :format: doctest
-        :include-source: True
+    >>> p8 = plot_implicit(y - 1, y_var=y)
+    >>> p9 = plot_implicit(x - 1, x_var=x)
 
-        >>> p8 = plot_implicit(y - 1, y_var=y)
-        >>> p9 = plot_implicit(x - 1, x_var=x)
     """
     has_equality = False  # Represents whether the expression contains an Equality,
                      #GreaterThan or LessThan
@@ -406,6 +348,10 @@ def plot_implicit(expr, x_var=None, y_var=None, adaptive=True, depth=0,
             xyvar.append(undeclared.pop())
     var_start_end_y = _range_tuple(xyvar[1])
 
+    use_interval = kwargs.pop('adaptive', True)
+    nb_of_points = kwargs.pop('points', 300)
+    depth = kwargs.pop('depth', 0)
+    line_color = kwargs.pop('line_color', "blue")
     #Check whether the depth is greater than 4 or less than 0.
     if depth > 4:
         depth = 4
@@ -413,8 +359,9 @@ def plot_implicit(expr, x_var=None, y_var=None, adaptive=True, depth=0,
         depth = 0
 
     series_argument = ImplicitSeries(expr, var_start_end_x, var_start_end_y,
-                                    has_equality, adaptive, depth,
-                                    points, line_color)
+                                    has_equality, use_interval, depth,
+                                    nb_of_points, line_color)
+    show = kwargs.pop('show', True)
 
     #set the x and y limits
     kwargs['xlim'] = tuple(float(x) for x in var_start_end_x[1:])

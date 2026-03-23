@@ -106,7 +106,7 @@ class BosonOp(Operator):
         if self.is_annihilation:
             return r'{%s}' % str(self.name)
         else:
-            return r'{{%s}^\dagger}' % str(self.name)
+            return r'{{%s}^\dag}' % str(self.name)
 
     def _print_contents(self, printer, *args):
         if self.is_annihilation:
@@ -120,7 +120,7 @@ class BosonOp(Operator):
         if self.is_annihilation:
             return pform
         else:
-            return pform**prettyForm('\N{DAGGER}')
+            return pform**prettyForm(u'\N{DAGGER}')
 
 
 class BosonFockKet(Ket):

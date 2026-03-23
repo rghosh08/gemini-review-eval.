@@ -1,10 +1,12 @@
-from sympy.core.backend import (symbols, Matrix, cos, sin, atan, sqrt,
-    Rational, _simplify_matrix)
-from sympy import solve, simplify, sympify
+from __future__ import division
+import warnings
+from sympy.core.backend import symbols, Matrix, cos, sin, atan, sqrt
+from sympy import solve, simplify
 from sympy.physics.mechanics import dynamicsymbols, ReferenceFrame, Point,\
     dot, cross, inertia, KanesMethod, Particle, RigidBody, Lagrangian,\
     LagrangesMethod
-from sympy.testing.pytest import slow
+from sympy.utilities.pytest import slow
+from sympy.utilities.exceptions import SymPyDeprecationWarning
 
 
 @slow
@@ -75,15 +77,17 @@ def test_linearize_rolling_disc_kane():
     KM = KanesMethod(N, [q1, q2, q3, q4, q5], [u1, u2, u3], kd_eqs=kindiffs,
             q_dependent=[q6], configuration_constraints=f_c,
             u_dependent=[u4, u5, u6], velocity_constraints=f_v)
-    (fr, fr_star) = KM.kanes_equations(BL, FL)
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", category=SymPyDeprecationWarning)
+        (fr, fr_star) = KM.kanes_equations(FL, BL)
 
     # Test generalized form equations
     linearizer = KM.to_linearizer()
     assert linearizer.f_c == f_c
     assert linearizer.f_v == f_v
-    assert linearizer.f_a == f_v.diff(t).subs(KM.kindiffdict())
+    assert linearizer.f_a == f_v.diff(t)
     sol = solve(linearizer.f_0 + linearizer.f_1, qd)
-    for qi in qdots.keys():
+    for qi in qd:
         assert sol[qi] == qdots[qi]
     assert simplify(linearizer.f_2 + linearizer.f_3 - fr - fr_star) == Matrix([0, 0, 0])
 
@@ -117,7 +121,7 @@ def test_linearize_rolling_disc_kane():
                     [0, 0, 0, 0, 0, 0, 1, 0],
                     [sin(q1)*q3d, 0, 0, 0, 0, -sin(q1), -cos(q1), 0],
                     [-cos(q1)*q3d, 0, 0, 0, 0, cos(q1), -sin(q1), 0],
-                    [0, Rational(4, 5), 0, 0, 0, 0, 0, 6*q3d/5],
+                    [0, 4/5, 0, 0, 0, 0, 0, 6*q3d/5],
                     [0, 0, 0, 0, 0, 0, 0, 0],
                     [0, 0, 0, 0, 0, -2*q3d, 0, 0]])
     B_sol = Matrix([])
@@ -127,7 +131,7 @@ def test_linearize_rolling_disc_kane():
     assert B.subs(upright_nominal) == B_sol
 
     # Check eigenvalues at critical speed are all zero:
-    assert sympify(A.subs(upright_nominal).subs(q3d, 1/sqrt(3))).eigenvals() == {0: 8}
+    assert A.subs(upright_nominal).subs(q3d, 1/sqrt(3)).eigenvals() == {0: 8}
 
 def test_linearize_pendulum_kane_minimal():
     q1 = dynamicsymbols('q1')                     # angle of pendulum
@@ -158,10 +162,12 @@ def test_linearize_pendulum_kane_minimal():
 
     # Solve for eom with kanes method
     KM = KanesMethod(N, q_ind=[q1], u_ind=[u1], kd_eqs=kde)
-    (fr, frstar) = KM.kanes_equations([pP], [(P, R)])
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", category=SymPyDeprecationWarning)
+        (fr, frstar) = KM.kanes_equations([(P, R)], [pP])
 
     # Linearize
-    A, B, inp_vec = KM.linearize(A_and_B=True, simplify=True)
+    A, B, inp_vec = KM.linearize(A_and_B=True, new_method=True, simplify=True)
 
     assert A == Matrix([[0, 1], [-9.8*cos(q1)/L, 0]])
     assert B == Matrix([])
@@ -217,7 +223,9 @@ def test_linearize_pendulum_kane_nonminimal():
     KM = KanesMethod(N, q_ind=[q2], u_ind=[u2], q_dependent=[q1],
             u_dependent=[u1], configuration_constraints=f_c,
             velocity_constraints=f_v, acceleration_constraints=f_a, kd_eqs=kde)
-    (fr, frstar) = KM.kanes_equations([pP], [(P, R)])
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", category=SymPyDeprecationWarning)
+        (fr, frstar) = KM.kanes_equations([(P, R)], [pP])
 
     # Set the operating point to be straight down, and non-moving
     q_op = {q1: L, q2: 0}
@@ -225,7 +233,7 @@ def test_linearize_pendulum_kane_nonminimal():
     ud_op = {u1d: 0, u2d: 0}
 
     A, B, inp_vec = KM.linearize(op_point=[q_op, u_op, ud_op], A_and_B=True,
-                                 simplify=True)
+            new_method=True, simplify=True)
 
     assert A.expand() == Matrix([[0, 1], [-9.8/L, 0]])
     assert B == Matrix([])
@@ -258,7 +266,7 @@ def test_linearize_pendulum_lagrange_minimal():
     # Linearize
     A, B, inp_vec = LM.linearize([q1], [q1d], A_and_B=True)
 
-    assert _simplify_matrix(A) == Matrix([[0, 1], [-9.8*cos(q1)/L, 0]])
+    assert A == Matrix([[0, 1], [-9.8*cos(q1)/L, 0]])
     assert B == Matrix([])
 
 def test_linearize_pendulum_lagrange_nonminimal():
@@ -291,7 +299,7 @@ def test_linearize_pendulum_lagrange_nonminimal():
     # Perform the Linearization
     A, B, inp_vec = LM.linearize([q2], [q2d], [q1], [q1d],
             op_point=op_point, A_and_B=True)
-    assert _simplify_matrix(A) == Matrix([[0, 1], [-9.8/L, 0]])
+    assert A == Matrix([[0, 1], [-9.8/L, 0]])
     assert B == Matrix([])
 
 def test_linearize_rolling_disc_lagrange():

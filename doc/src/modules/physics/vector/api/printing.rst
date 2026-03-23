@@ -2,10 +2,10 @@
 Printing (Docstrings)
 =====================
 
-init_vprinting
-==============
+init_printing
+=============
 
-.. autofunction:: sympy.physics.vector.printing.init_vprinting
+.. autofunction:: sympy.physics.vector.printing.init_printing
 
 vprint
 ======

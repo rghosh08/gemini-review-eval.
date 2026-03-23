@@ -31,14 +31,12 @@ The module uses numpy for speed which cannot be achieved with mpmath.
 # A It will not affect most of the plots. The interval arithmetic
 # module based suffers the same problems as that of floating point
 # arithmetic.
+from __future__ import print_function, division
 
-from sympy.core.logic import fuzzy_and
 from sympy.simplify.simplify import nsimplify
 
-from .interval_membership import intervalMembership
 
-
-class interval:
+class interval(object):
     """ Represents an interval containing floating points as start and
     end of the interval
     The is_valid variable tracks whether the interval obtained as the
@@ -51,13 +49,22 @@ class interval:
             the function's argument interval is partly in the domain of the
             function
 
-    A comparison between an interval and a real number, or a
-    comparison between two intervals may return ``intervalMembership``
-    of two 3-valued logic values.
+    The comparison of two intervals returns a tuple of two 3-valued logic
+    values.
+
+    The first value determines the comparison as follows:
+    - True: If the comparison is True throughout the intervals.
+    - False: If the comparison is False throughout the intervals.
+    - None: If the comparison is True for some part of the intervals.
+
+    The second value is determined as follows:
+    - True: If both the intervals in comparison are valid.
+    - False: If at least one of the intervals is False, else
+    - None
     """
 
-    def __init__(self, *args, is_valid=True, **kwargs):
-        self.is_valid = is_valid
+    def __init__(self, *args, **kwargs):
+        self.is_valid = kwargs.pop('is_valid', True)
         if len(args) == 1:
             if isinstance(args[0], interval):
                 self.start, self.end = args[0].start, args[0].end
@@ -93,30 +100,35 @@ class interval:
     def __lt__(self, other):
         if isinstance(other, (int, float)):
             if self.end < other:
-                return intervalMembership(True, self.is_valid)
+                return (True, self.is_valid)
             elif self.start > other:
-                return intervalMembership(False, self.is_valid)
+                return (False, self.is_valid)
             else:
-                return intervalMembership(None, self.is_valid)
+                return (None, self.is_valid)
 
         elif isinstance(other, interval):
-            valid = fuzzy_and([self.is_valid, other.is_valid])
+            if self.is_valid is False or other.is_valid is False:
+                valid = False
+            elif self.is_valid is None or other.is_valid is None:
+                valid = None
+            else:
+                valid = True
             if self.end < other. start:
-                return intervalMembership(True, valid)
+                return (True, valid)
             if self.start > other.end:
-                return intervalMembership(False, valid)
-            return intervalMembership(None, valid)
+                return (False, valid)
+            return (None, valid)
         else:
             return NotImplemented
 
     def __gt__(self, other):
         if isinstance(other, (int, float)):
             if self.start > other:
-                return intervalMembership(True, self.is_valid)
+                return (True, self.is_valid)
             elif self.end < other:
-                return intervalMembership(False, self.is_valid)
+                return (False, self.is_valid)
             else:
-                return intervalMembership(None, self.is_valid)
+                return (None, self.is_valid)
         elif isinstance(other, interval):
             return other.__lt__(self)
         else:
@@ -125,69 +137,84 @@ class interval:
     def __eq__(self, other):
         if isinstance(other, (int, float)):
             if self.start == other and self.end == other:
-                return intervalMembership(True, self.is_valid)
+                return (True, self.is_valid)
             if other in self:
-                return intervalMembership(None, self.is_valid)
+                return (None, self.is_valid)
             else:
-                return intervalMembership(False, self.is_valid)
+                return (False, self.is_valid)
 
         if isinstance(other, interval):
-            valid = fuzzy_and([self.is_valid, other.is_valid])
-            if self.start == other.start and self.end == other.end:
-                return intervalMembership(True, valid)
-            elif self.__lt__(other)[0] is not None:
-                return intervalMembership(False, valid)
+            if self.is_valid is False or other.is_valid is False:
+                valid = False
+            elif self.is_valid is None or other.is_valid is None:
+                valid = None
             else:
-                return intervalMembership(None, valid)
+                valid = True
+            if self.start == other.start and self.end == other.end:
+                return (True, valid)
+            elif self.__lt__(other)[0] is not None:
+                return (False, valid)
+            else:
+                return (None, valid)
         else:
             return NotImplemented
 
     def __ne__(self, other):
         if isinstance(other, (int, float)):
             if self.start == other and self.end == other:
-                return intervalMembership(False, self.is_valid)
+                return (False, self.is_valid)
             if other in self:
-                return intervalMembership(None, self.is_valid)
+                return (None, self.is_valid)
             else:
-                return intervalMembership(True, self.is_valid)
+                return (True, self.is_valid)
 
         if isinstance(other, interval):
-            valid = fuzzy_and([self.is_valid, other.is_valid])
+            if self.is_valid is False or other.is_valid is False:
+                valid = False
+            elif self.is_valid is None or other.is_valid is None:
+                valid = None
+            else:
+                valid = True
             if self.start == other.start and self.end == other.end:
-                return intervalMembership(False, valid)
+                return (False, valid)
             if not self.__lt__(other)[0] is None:
-                return intervalMembership(True, valid)
-            return intervalMembership(None, valid)
+                return (True, valid)
+            return (None, valid)
         else:
             return NotImplemented
 
     def __le__(self, other):
         if isinstance(other, (int, float)):
             if self.end <= other:
-                return intervalMembership(True, self.is_valid)
+                return (True, self.is_valid)
             if self.start > other:
-                return intervalMembership(False, self.is_valid)
+                return (False, self.is_valid)
             else:
-                return intervalMembership(None, self.is_valid)
+                return (None, self.is_valid)
 
         if isinstance(other, interval):
-            valid = fuzzy_and([self.is_valid, other.is_valid])
+            if self.is_valid is False or other.is_valid is False:
+                valid = False
+            elif self.is_valid is None or other.is_valid is None:
+                valid = None
+            else:
+                valid = True
             if self.end <= other.start:
-                return intervalMembership(True, valid)
+                return (True, valid)
             if self.start > other.end:
-                return intervalMembership(False, valid)
-            return intervalMembership(None, valid)
+                return (False, valid)
+            return (None, valid)
         else:
             return NotImplemented
 
     def __ge__(self, other):
         if isinstance(other, (int, float)):
             if self.start >= other:
-                return intervalMembership(True, self.is_valid)
+                return (True, self.is_valid)
             elif self.end < other:
-                return intervalMembership(False, self.is_valid)
+                return (False, self.is_valid)
             else:
-                return intervalMembership(None, self.is_valid)
+                return (None, self.is_valid)
         elif isinstance(other, interval):
             return other.__le__(self)
 
@@ -203,8 +230,12 @@ class interval:
         elif isinstance(other, interval):
             start = self.start + other.start
             end = self.end + other.end
-            valid = fuzzy_and([self.is_valid, other.is_valid])
-            return interval(start, end, is_valid=valid)
+            if self.is_valid and other.is_valid:
+                return interval(start, end)
+            elif self.is_valid is False or other.is_valid is False:
+                return interval(start, end, is_valid=False)
+            else:
+                return interval(start, end, is_valid=None)
         else:
             return NotImplemented
 
@@ -219,8 +250,12 @@ class interval:
         elif isinstance(other, interval):
             start = self.start - other.end
             end = self.end - other.start
-            valid = fuzzy_and([self.is_valid, other.is_valid])
-            return interval(start, end, is_valid=valid)
+            if self.is_valid and other.is_valid:
+                return interval(self.start - other.end, self.end - other.start)
+            elif self.is_valid is False or other.is_valid is False:
+                return interval(start, end, is_valid=False)
+            else:
+                return interval(start, end, is_valid=None)
         else:
             return NotImplemented
 
@@ -268,16 +303,16 @@ class interval:
         else:
             return self.start <= other.start and other.end <= self.end
 
-    def __rtruediv__(self, other):
+    def __rdiv__(self, other):
         if isinstance(other, (int, float)):
             other = interval(other)
-            return other.__truediv__(self)
+            return other.__div__(self)
         elif isinstance(other, interval):
-            return other.__truediv__(self)
+            return other.__div__(self)
         else:
             return NotImplemented
 
-    def __truediv__(self, other):
+    def __div__(self, other):
         # Both None and False are handled
         if not self.is_valid:
             # Don't divide as the value is not valid
@@ -317,6 +352,9 @@ class interval:
                 return interval(start, end)
         else:
             return NotImplemented
+
+    __truediv__ = __div__
+    __rtruediv__ = __rdiv__
 
     def __pow__(self, other):
         # Implements only power to an integer.

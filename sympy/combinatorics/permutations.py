@@ -1,21 +1,16 @@
+from __future__ import print_function, division
+
 import random
 from collections import defaultdict
-from collections.abc import Iterable
-from functools import reduce
 
-from sympy.core.parameters import global_parameters
-from sympy.core.basic import Atom
-from sympy.core.expr import Expr
-from sympy.core.compatibility import \
-    is_sequence, as_int
-from sympy.core.numbers import Integer
-from sympy.core.sympify import _sympify
-from sympy.matrices import zeros
-from sympy.polys.polytools import lcm
+from sympy.core import Basic
+from sympy.core.compatibility import is_sequence, reduce, range, as_int
 from sympy.utilities.iterables import (flatten, has_variety, minlex,
     has_dups, runs)
+from sympy.polys.polytools import lcm
+from sympy.matrices import zeros
 from mpmath.libmp.libintmath import ifac
-from sympy.multipledispatch import dispatch
+
 
 def _af_rmul(a, b):
     """
@@ -26,6 +21,7 @@ def _af_rmul(a, b):
     ========
 
     >>> from sympy.combinatorics.permutations import _af_rmul, Permutation
+    >>> Permutation.print_cyclic = False
 
     >>> a, b = [1, 0, 2], [0, 2, 1]
     >>> _af_rmul(a, b)
@@ -44,7 +40,6 @@ def _af_rmul(a, b):
 
     See Also
     ========
-
     rmul, _af_rmuln
     """
     return [a[i] for i in b]
@@ -59,6 +54,7 @@ def _af_rmuln(*abc):
     ========
 
     >>> from sympy.combinatorics.permutations import _af_rmul, Permutation
+    >>> Permutation.print_cyclic = False
 
     >>> a, b = [1, 0, 2], [0, 2, 1]
     >>> _af_rmul(a, b)
@@ -76,7 +72,6 @@ def _af_rmuln(*abc):
 
     See Also
     ========
-
     rmul, _af_rmul
     """
     a = abc
@@ -114,9 +109,6 @@ def _af_rmuln(*abc):
 def _af_parity(pi):
     """
     Computes the parity of a permutation in array form.
-
-    Explanation
-    ===========
 
     The parity of a permutation reflects the parity of the
     number of inversions in the permutation, i.e., the
@@ -174,7 +166,6 @@ def _af_invert(a):
         inv_form[ai] = i
     return inv_form
 
-
 def _af_pow(a, n):
     """
     Routine for finding powers of a permutation.
@@ -183,6 +174,7 @@ def _af_pow(a, n):
     ========
 
     >>> from sympy.combinatorics.permutations import Permutation, _af_pow
+    >>> Permutation.print_cyclic = False
     >>> p = Permutation([2, 0, 3, 1])
     >>> p.order()
     4
@@ -218,7 +210,6 @@ def _af_pow(a, n):
                 n = n // 2
     return b
 
-
 def _af_commutes_with(a, b):
     """
     Checks if the two permutations with array forms
@@ -242,9 +233,6 @@ def _af_commutes_with(a, b):
 class Cycle(dict):
     """
     Wrapper around dict which provides the functionality of a disjoint cycle.
-
-    Explanation
-    ===========
 
     A cycle shows the rule to use to move subsets of elements to obtain
     a permutation. The Cycle class is more flexible than Permutation in
@@ -317,10 +305,13 @@ class Cycle(dict):
     """
     def __missing__(self, arg):
         """Enter arg into dictionary and return arg."""
-        return as_int(arg)
+        arg = as_int(arg)
+        self[arg] = arg
+        return arg
 
     def __iter__(self):
-        yield from self.list()
+        for i in self.list():
+            yield i
 
     def __call__(self, *other):
         """Return product of cycles processed from R to L.
@@ -329,6 +320,7 @@ class Cycle(dict):
         ========
 
         >>> from sympy.combinatorics.permutations import Cycle as C
+        >>> from sympy.combinatorics.permutations import Permutation as Perm
         >>> C(1, 2)(2, 3)
         (1 3 2)
 
@@ -361,6 +353,8 @@ class Cycle(dict):
         ========
 
         >>> from sympy.combinatorics.permutations import Cycle
+        >>> from sympy.combinatorics.permutations import Permutation
+        >>> Permutation.print_cyclic = False
         >>> p = Cycle(2, 3)(4, 5)
         >>> p.list()
         [0, 1, 3, 2, 5, 4]
@@ -467,8 +461,7 @@ class Cycle(dict):
     def copy(self):
         return Cycle(self)
 
-
-class Permutation(Atom):
+class Permutation(Basic):
     """
     A permutation, alternatively known as an 'arrangement number' or 'ordering'
     is an arrangement of the elements of an ordered list into a one-to-one
@@ -481,8 +474,7 @@ class Permutation(Atom):
     original ordering, not the elements (a, b, etc...) themselves.
 
     >>> from sympy.combinatorics import Permutation
-    >>> from sympy.interactive import init_printing
-    >>> init_printing(perm_cyclic=False, pretty_print=False)
+    >>> Permutation.print_cyclic = False
 
     Permutations Notation
     =====================
@@ -534,28 +526,19 @@ class Permutation(Atom):
     -----------------------
 
     In disjoint cycle notation, only the elements that have shifted are
-    indicated.
+    indicated. In the above case, the 2 and 1 switched places. This can
+    be entered in two ways:
 
-    For example, [1, 3, 2, 0] can be represented as (0, 1, 3)(2).
-    This can be understood from the 2 line format of the given permutation.
-    In the 2-line form,
-    [0    1    2   3]
-    [1    3    2   0]
-
-    The element in the 0th position is 1, so 0 -> 1. The element in the 1st
-    position is three, so 1 -> 3. And the element in the third position is again
-    0, so 3 -> 0. Thus, 0 -> 1 -> 3 -> 0, and 2 -> 2. Thus, this can be represented
-    as 2 cycles: (0, 1, 3)(2).
-    In common notation, singular cycles are not explicitly written as they can be
-    inferred implicitly.
+    >>> Permutation(1, 2) == Permutation([[1, 2]]) == p
+    True
 
     Only the relative ordering of elements in a cycle matter:
 
     >>> Permutation(1,2,3) == Permutation(2,3,1) == Permutation(3,1,2)
     True
 
-    The disjoint cycle notation is convenient when representing
-    permutations that have several cycles in them:
+    The disjoint cycle notation is convenient when representing permutations
+    that have several cycles in them:
 
     >>> Permutation(1, 2)(3, 5) == Permutation([[1, 2], [3, 5]])
     True
@@ -567,31 +550,6 @@ class Permutation(Atom):
     Permutation([0, 3, 2, 1])
     >>> _ == Permutation([[1, 2]])*Permutation([[1, 3]])*Permutation([[2, 3]])
     True
-
-        Caution: when the cycles have common elements between them then the order
-        in which the permutations are applied matters. This module applies
-        the permutations from *left to right*.
-
-        >>> Permutation(1, 2)(2, 3) == Permutation([(1, 2), (2, 3)])
-        True
-        >>> Permutation(1, 2)(2, 3).list()
-        [0, 3, 1, 2]
-
-        In the above case, (1,2) is computed before (2,3).
-        As 0 -> 0, 0 -> 0, element in position 0 is 0.
-        As 1 -> 2, 2 -> 3, element in position 1 is 3.
-        As 2 -> 1, 1 -> 1, element in position 2 is 1.
-        As 3 -> 3, 3 -> 2, element in position 3 is 2.
-
-        If the first and second elements had been
-        swapped first, followed by the swapping of the second
-        and third, the result would have been [0, 2, 3, 1].
-        If, you want to apply the cycles in the conventional
-        right to left order, call the function with arguments in reverse order
-        as demonstrated below:
-
-        >>> Permutation([(1, 2), (2, 3)][::-1]).list()
-        [0, 2, 3, 1]
 
     Entering a singleton in a permutation is a way to indicate the size of the
     permutation. The ``size`` keyword can also be used.
@@ -624,7 +582,7 @@ class Permutation(Atom):
     trigger an error. For this reason, it is better to start the cycle
     with the singleton:
 
-    The following fails because there is no element 3:
+    The following fails because there is is no element 3:
 
     >>> Permutation(1, 2)(3)
     Traceback (most recent call last):
@@ -676,17 +634,17 @@ class Permutation(Atom):
 
     There are a few things to note about how Permutations are printed.
 
-    1) If you prefer one form (array or cycle) over another, you can set
-    ``init_printing`` with the ``perm_cyclic`` flag.
+    1) If you prefer one form (array or cycle) over another, you can set that
+    with the print_cyclic flag.
 
-    >>> from sympy import init_printing
-    >>> p = Permutation(1, 2)(4, 5)(3, 4)
-    >>> p
+    >>> Permutation(1, 2)(4, 5)(3, 4)
     Permutation([0, 2, 1, 4, 5, 3])
+    >>> p = _
 
-    >>> init_printing(perm_cyclic=True, pretty_print=False)
+    >>> Permutation.print_cyclic = True
     >>> p
     (1 2)(3 4 5)
+    >>> Permutation.print_cyclic = False
 
     2) Regardless of the setting, a list of elements in the array for cyclic
     form can be obtained and either of those can be copied and supplied as
@@ -702,7 +660,6 @@ class Permutation(Atom):
     3) Printing is economical in that as little as possible is printed while
     retaining all information about the size of the permutation:
 
-    >>> init_printing(perm_cyclic=False, pretty_print=False)
     >>> Permutation([1, 0, 2, 3])
     Permutation([1, 0, 2, 3])
     >>> Permutation([1, 0, 2, 3], size=20)
@@ -711,10 +668,10 @@ class Permutation(Atom):
     Permutation([1, 0, 2, 4, 3], size=20)
 
     >>> p = Permutation([1, 0, 2, 3])
-    >>> init_printing(perm_cyclic=True, pretty_print=False)
+    >>> Permutation.print_cyclic = True
     >>> p
     (3)(0 1)
-    >>> init_printing(perm_cyclic=False, pretty_print=False)
+    >>> Permutation.print_cyclic = False
 
     The 2 was not printed but it is still there as can be seen with the
     array_form and size methods:
@@ -791,7 +748,7 @@ class Permutation(Atom):
     Permutations:
 
     >>> p(['zero', 'one', 'four', 'two'])
-    ['one', 'zero', 'four', 'two']
+     ['one', 'zero', 'four', 'two']
     >>> p('zo42')
     ['o', 'z', '4', '2']
 
@@ -800,56 +757,6 @@ class Permutation(Atom):
 
     >>> Permutation.from_sequence('SymPy')
     Permutation([1, 3, 2, 0, 4])
-
-    Checking if a Permutation is contained in a Group
-    =================================================
-
-    Generally if you have a group of permutations G on n symbols, and
-    you're checking if a permutation on less than n symbols is part
-    of that group, the check will fail.
-
-    Here is an example for n=5 and we check if the cycle
-    (1,2,3) is in G:
-
-    >>> from sympy import init_printing
-    >>> init_printing(perm_cyclic=True, pretty_print=False)
-    >>> from sympy.combinatorics import Cycle, Permutation
-    >>> from sympy.combinatorics.perm_groups import PermutationGroup
-    >>> G = PermutationGroup(Cycle(2, 3)(4, 5), Cycle(1, 2, 3, 4, 5))
-    >>> p1 = Permutation(Cycle(2, 5, 3))
-    >>> p2 = Permutation(Cycle(1, 2, 3))
-    >>> a1 = Permutation(Cycle(1, 2, 3).list(6))
-    >>> a2 = Permutation(Cycle(1, 2, 3)(5))
-    >>> a3 = Permutation(Cycle(1, 2, 3),size=6)
-    >>> for p in [p1,p2,a1,a2,a3]: p, G.contains(p)
-    ((2 5 3), True)
-    ((1 2 3), False)
-    ((5)(1 2 3), True)
-    ((5)(1 2 3), True)
-    ((5)(1 2 3), True)
-
-    The check for p2 above will fail.
-
-    Checking if p1 is in G works because SymPy knows
-    G is a group on 5 symbols, and p1 is also on 5 symbols
-    (its largest element is 5).
-
-    For ``a1``, the ``.list(6)`` call will extend the permutation to 5
-    symbols, so the test will work as well. In the case of ``a2`` the
-    permutation is being extended to 5 symbols by using a singleton,
-    and in the case of ``a3`` it's extended through the constructor
-    argument ``size=6``.
-
-    There is another way to do this, which is to tell the ``contains``
-    method that the number of symbols the group is on doesn't need to
-    match perfectly the number of symbols for the permutation:
-
-    >>> G.contains(p2,strict=False)
-    True
-
-    This can be via the ``strict`` argument to the ``contains`` method,
-    and SymPy will try to extend the permutation on its own and then
-    perform the containment check.
 
     See Also
     ========
@@ -877,9 +784,9 @@ class Permutation(Atom):
            Concrete Mathematics: A Foundation for Computer Science, 2nd ed.
            Reading, MA: Addison-Wesley, 1994.
 
-    .. [6] https://en.wikipedia.org/wiki/Permutation#Product_and_inverse
+    .. [6] http://en.wikipedia.org/wiki/Permutation#Product_and_inverse
 
-    .. [7] https://en.wikipedia.org/wiki/Lehmer_code
+    .. [7] http://en.wikipedia.org/wiki/Lehmer_code
 
     """
 
@@ -891,7 +798,7 @@ class Permutation(Atom):
     _size = None
     _rank = None
 
-    def __new__(cls, *args, size=None, **kwargs):
+    def __new__(cls, *args, **kwargs):
         """
         Constructor for the Permutation object from a list or a
         list of lists in which all elements of the permutation may
@@ -901,8 +808,7 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> from sympy.interactive import init_printing
-        >>> init_printing(perm_cyclic=False, pretty_print=False)
+        >>> Permutation.print_cyclic = False
 
         Permutations entered in array-form are left unaltered:
 
@@ -938,6 +844,7 @@ class Permutation(Atom):
         >>> _.array_form
         [0, 4, 3, 5, 1, 2, 6, 7, 8, 9]
         """
+        size = kwargs.pop('size', None)
         if size is not None:
             size = int(size)
 
@@ -950,21 +857,19 @@ class Permutation(Atom):
         #g) (Permutation) = adjust size or return copy
         ok = True
         if not args:  # a
-            return cls._af_new(list(range(size or 0)))
+            return _af_new(list(range(size or 0)))
         elif len(args) > 1:  # c
-            return cls._af_new(Cycle(*args).list(size))
+            return _af_new(Cycle(*args).list(size))
         if len(args) == 1:
             a = args[0]
-            if isinstance(a, cls):  # g
+            if isinstance(a, Perm):  # g
                 if size is None or size == a.size:
                     return a
-                return cls(a.array_form, size=size)
+                return Perm(a.array_form, size=size)
             if isinstance(a, Cycle):  # f
-                return cls._af_new(a.list(size))
+                return _af_new(a.list(size))
             if not is_sequence(a):  # b
-                if size is not None and a + 1 > size:
-                    raise ValueError('size is too small when max is %s' % a)
-                return cls._af_new(list(range(a + 1)))
+                return _af_new(list(range(a + 1)))
             if has_variety(is_sequence(ai) for ai in a):
                 ok = False
         else:
@@ -972,6 +877,7 @@ class Permutation(Atom):
         if not ok:
             raise ValueError("Permutation argument must be a list of ints, "
                              "a list of lists, Permutation or Cycle.")
+
 
         # safe to assume args are valid; this also makes a copy
         # of the args
@@ -989,16 +895,18 @@ class Permutation(Atom):
         # counting starts from 1.
 
         temp = flatten(args)
-        if has_dups(temp) and not is_cycle:
-            raise ValueError('there were repeated elements.')
+        if has_dups(temp):
+            if is_cycle:
+                raise ValueError('there were repeated elements; to resolve '
+                'cycles use Cycle%s.' % ''.join([str(tuple(c)) for c in args]))
+            else:
+                raise ValueError('there were repeated elements.')
         temp = set(temp)
 
-        if not is_cycle:
-            if temp != set(range(len(temp))):
-                raise ValueError('Integers 0 through %s must be present.' %
-                max(temp))
-            if size is not None and temp and max(temp) + 1 > size:
-                raise ValueError('max element should not exceed %s' % (size - 1))
+        if not is_cycle and \
+                any(i not in temp for i in range(len(temp))):
+            raise ValueError("Integers 0 through %s must be present." %
+                             max(temp))
 
         if is_cycle:
             # it's not necessarily canonical so we won't store
@@ -1014,11 +922,14 @@ class Permutation(Atom):
             # might split a cycle and lead to an invalid aform
             # but do allow the permutation size to be increased
             aform.extend(list(range(len(aform), size)))
+        size = len(aform)
+        obj = Basic.__new__(cls, aform)
+        obj._array_form = aform
+        obj._size = size
+        return obj
 
-        return cls._af_new(aform)
-
-    @classmethod
-    def _af_new(cls, perm):
+    @staticmethod
+    def _af_new(perm):
         """A method to produce a Permutation object from a list;
         the list is bound to the _array_form attribute, so it must
         not be modified; this method is meant for internal use only;
@@ -1030,15 +941,14 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Perm
-        >>> from sympy.interactive import init_printing
-        >>> init_printing(perm_cyclic=False, pretty_print=False)
-        >>> a = [2, 1, 3, 0]
+        >>> Perm.print_cyclic = False
+        >>> a = [2,1,3,0]
         >>> p = Perm._af_new(a)
         >>> p
         Permutation([2, 1, 3, 0])
 
         """
-        p = super().__new__(cls)
+        p = Basic.__new__(Perm, perm)
         p._array_form = perm
         p._size = len(perm)
         return p
@@ -1056,6 +966,7 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
+        >>> Permutation.print_cyclic = False
         >>> p = Permutation([[2, 0], [3, 1]])
         >>> p.array_form
         [2, 3, 0, 1]
@@ -1068,6 +979,30 @@ class Permutation(Atom):
         """
         return self._array_form[:]
 
+    def __repr__(self):
+        from sympy.combinatorics.permutations import Permutation, Cycle
+        if Permutation.print_cyclic:
+            if not self.size:
+                return 'Permutation()'
+            # before taking Cycle notation, see if the last element is
+            # a singleton and move it to the head of the string
+            s = Cycle(self)(self.size - 1).__repr__()[len('Cycle'):]
+            last = s.rfind('(')
+            if not last == 0 and ',' not in s[last:]:
+                s = s[last:] + s[:last]
+            return 'Permutation%s' %s
+        else:
+            s = self.support()
+            if not s:
+                if self.size < 5:
+                    return 'Permutation(%s)' % str(self.array_form)
+                return 'Permutation([], size=%s)' % self.size
+            trim = str(self.array_form[:s[-1] + 1]) + ', size=%s' % self.size
+            use = full = str(self.array_form)
+            if len(trim) < len(full):
+                use = trim
+            return 'Permutation(%s)' % use
+
     def list(self, size=None):
         """Return the permutation as an explicit list, possibly
         trimming unmoved elements if size is less than the maximum
@@ -1078,6 +1013,7 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
+        >>> Permutation.print_cyclic = False
         >>> p = Permutation(2, 3)(4, 5)
         >>> p.list()
         [0, 1, 3, 2, 5, 4]
@@ -1118,6 +1054,7 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
+        >>> Permutation.print_cyclic = False
         >>> p = Permutation([0, 3, 1, 2])
         >>> p.cyclic_form
         [[1, 3, 2]]
@@ -1146,7 +1083,7 @@ class Permutation(Atom):
                     unchecked[j] = False
                 if len(cycle) > 1:
                     cyclic_form.append(cycle)
-                    assert cycle == list(minlex(cycle))
+                    assert cycle == list(minlex(cycle, is_set=True))
         cyclic_form.sort()
         self._cyclic_form = cyclic_form[:]
         return cyclic_form
@@ -1163,7 +1100,8 @@ class Permutation(Atom):
         [[0], [1, 2]]
         """
         need = set(range(self.size)) - set(flatten(self.cyclic_form))
-        rv = self.cyclic_form + [[i] for i in need]
+        rv = self.cyclic_form
+        rv.extend([[i] for i in need])
         rv.sort()
         return rv
 
@@ -1212,6 +1150,7 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
+        >>> Permutation.print_cyclic = False
         >>> I = Permutation([0, 1, 2, 3])
         >>> a = Permutation([2, 1, 3, 0])
         >>> I + a.rank() == a
@@ -1224,7 +1163,7 @@ class Permutation(Atom):
 
         """
         rank = (self.rank() + other) % self.cardinality
-        rv = self.unrank_lex(self.size, rank)
+        rv = Perm.unrank_lex(self.size, rank)
         rv._rank = rank
         return rv
 
@@ -1249,7 +1188,8 @@ class Permutation(Atom):
         Examples
         ========
 
-        >>> from sympy.combinatorics.permutations import Permutation
+        >>> from sympy.combinatorics.permutations import _af_rmul, Permutation
+        >>> Permutation.print_cyclic = False
 
         >>> a, b = [1, 0, 2], [0, 2, 1]
         >>> a = Permutation(a); b = Permutation(b)
@@ -1283,14 +1223,14 @@ class Permutation(Atom):
             rv = args[i]*rv
         return rv
 
-    @classmethod
-    def rmul_with_af(cls, *args):
+    @staticmethod
+    def rmul_with_af(*args):
         """
         same as rmul, but the elements of args are Permutation objects
         which have _array_form
         """
         a = [x._array_form for x in args]
-        rv = cls._af_new(_af_rmuln(*a))
+        rv = _af_new(_af_rmuln(*a))
         return rv
 
     def mul_inv(self, other):
@@ -1299,12 +1239,11 @@ class Permutation(Atom):
         """
         a = _af_invert(self._array_form)
         b = other._array_form
-        return self._af_new(_af_rmul(a, b))
+        return _af_new(_af_rmul(a, b))
 
     def __rmul__(self, other):
-        """This is needed to coerce other to Permutation in rmul."""
-        cls = type(self)
-        return cls(other)*self
+        """This is needed to coerse other to Permutation in rmul."""
+        return Perm(other)*self
 
     def __mul__(self, other):
         """
@@ -1314,6 +1253,7 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import _af_rmul, Permutation
+        >>> Permutation.print_cyclic = False
 
         >>> a, b = [1, 0, 2], [0, 2, 1]
         >>> a = Permutation(a); b = Permutation(b)
@@ -1333,8 +1273,6 @@ class Permutation(Atom):
         It is acceptable for the arrays to have different lengths; the shorter
         one will be padded to match the longer one:
 
-        >>> from sympy.interactive import init_printing
-        >>> init_printing(perm_cyclic=False, pretty_print=False)
         >>> b*Permutation([1, 0])
         Permutation([1, 2, 0])
         >>> Permutation([1, 0])*b
@@ -1358,9 +1296,6 @@ class Permutation(Atom):
         (1 3 2)
 
         """
-        from sympy.combinatorics.perm_groups import PermutationGroup, Coset
-        if isinstance(other, PermutationGroup):
-            return Coset(self, other, dir='-')
         a = self.array_form
         # __rmul__ makes sure the other is a Permutation
         b = other.array_form
@@ -1369,7 +1304,7 @@ class Permutation(Atom):
         else:
             b.extend(list(range(len(b), len(a))))
             perm = [b[i] for i in a] + b[len(a):]
-        return self._af_new(perm)
+        return _af_new(perm)
 
     def commutes_with(self, other):
         """
@@ -1399,19 +1334,18 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> from sympy.interactive import init_printing
-        >>> init_printing(perm_cyclic=False, pretty_print=False)
-        >>> p = Permutation([2, 0, 3, 1])
+        >>> Permutation.print_cyclic = False
+        >>> p = Permutation([2,0,3,1])
         >>> p.order()
         4
         >>> p**4
         Permutation([0, 1, 2, 3])
         """
-        if isinstance(n, Permutation):
+        if type(n) == Perm:
             raise NotImplementedError(
                 'p**p is not defined; do you mean p^p (conjugate)?')
         n = int(n)
-        return self._af_new(_af_pow(self.array_form, n))
+        return _af_new(_af_pow(self.array_form, n))
 
     def __rxor__(self, i):
         """Return self(i) when ``i`` is an int.
@@ -1433,9 +1367,6 @@ class Permutation(Atom):
     def __xor__(self, h):
         """Return the conjugate permutation ``~h*self*h` `.
 
-        Explanation
-        ===========
-
         If ``a`` and ``b`` are conjugates, ``a = h*b*~h`` and
         ``b = ~h*a*h`` and both have the same cycle structure.
 
@@ -1443,6 +1374,7 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
+        >>> Permutation.print_cyclic = True
         >>> p = Permutation(1, 2, 9)
         >>> q = Permutation(6, 9, 8)
         >>> p*q != q*p
@@ -1508,14 +1440,11 @@ class Permutation(Atom):
         p = self._array_form
         for i in range(self.size):
             a[h[i]] = h[p[i]]
-        return self._af_new(a)
+        return _af_new(a)
 
     def transpositions(self):
         """
         Return the permutation decomposed into a list of transpositions.
-
-        Explanation
-        ===========
 
         It is always possible to express a permutation as the product of
         transpositions, see [1]
@@ -1536,7 +1465,7 @@ class Permutation(Atom):
         References
         ==========
 
-        .. [1] https://en.wikipedia.org/wiki/Transposition_%28mathematics%29#Properties
+        1. http://en.wikipedia.org/wiki/Transposition_%28mathematics%29#Properties
 
         """
         a = self.cyclic_form
@@ -1560,6 +1489,7 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics import Permutation
+        >>> Permutation.print_cyclic = True
 
         >>> Permutation.from_sequence('SymPy')
         (4)(0 1 3)
@@ -1585,9 +1515,7 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> from sympy.interactive import init_printing
-        >>> init_printing(perm_cyclic=False, pretty_print=False)
-        >>> p = Permutation([[2, 0], [3, 1]])
+        >>> p = Permutation([[2,0], [3,1]])
         >>> ~p
         Permutation([2, 3, 0, 1])
         >>> _ == p**-1
@@ -1595,7 +1523,7 @@ class Permutation(Atom):
         >>> p*~p == ~p*p == Permutation([0, 1, 2, 3])
         True
         """
-        return self._af_new(_af_invert(self._array_form))
+        return _af_new(_af_invert(self._array_form))
 
     def __iter__(self):
         """Yield elements from array form.
@@ -1607,11 +1535,8 @@ class Permutation(Atom):
         >>> list(Permutation(range(3)))
         [0, 1, 2]
         """
-        yield from self.array_form
-
-    def __repr__(self):
-        from sympy.printing.repr import srepr
-        return srepr(self)
+        for i in self.array_form:
+            yield i
 
     def __call__(self, *i):
         """
@@ -1639,20 +1564,18 @@ class Permutation(Atom):
         # gets called a lot and should be fast
         if len(i) == 1:
             i = i[0]
-            if not isinstance(i, Iterable):
-                i = as_int(i)
-                if i < 0 or i > self.size:
-                    raise TypeError(
-                        "{} should be an integer between 0 and {}"
-                        .format(i, self.size-1))
+            try:
+                # P(1)
                 return self._array_form[i]
-            # P([a, b, c])
-            if len(i) != self.size:
-                raise TypeError(
-                    "{} should have the length {}.".format(i, self.size))
-            return [i[j] for j in self._array_form]
-        # P(1, 2, 3)
-        return self*Permutation(Cycle(*i), size=self.size)
+            except TypeError:
+                try:
+                    # P([a, b, c])
+                    return [i[j] for j in self._array_form]
+                except Exception:
+                    raise TypeError('unrecognized argument')
+        else:
+            # P(1, 2, 3)
+            return self*Permutation(Cycle(*i), size=self.size)
 
     def atoms(self):
         """
@@ -1668,55 +1591,6 @@ class Permutation(Atom):
         {0, 1, 2, 3, 4, 5}
         """
         return set(self.array_form)
-
-    def apply(self, i):
-        r"""Apply the permutation to an expression.
-
-        Parameters
-        ==========
-
-        i : Expr
-            It should be an integer between $0$ and $n-1$ where $n$
-            is the size of the permutation.
-
-            If it is a symbol or a symbolic expression that can
-            have integer values, an ``AppliedPermutation`` object
-            will be returned which can represent an unevaluated
-            function.
-
-        Notes
-        =====
-
-        Any permutation can be defined as a bijective function
-        $\sigma : \{ 0, 1, \dots, n-1 \} \rightarrow \{ 0, 1, \dots, n-1 \}$
-        where $n$ denotes the size of the permutation.
-
-        The definition may even be extended for any set with distinctive
-        elements, such that the permutation can even be applied for
-        real numbers or such, however, it is not implemented for now for
-        computational reasons and the integrity with the group theory
-        module.
-
-        This function is similar to the ``__call__`` magic, however,
-        ``__call__`` magic already has some other applications like
-        permuting an array or attatching new cycles, which would
-        not always be mathematically consistent.
-
-        This also guarantees that the return type is a SymPy integer,
-        which guarantees the safety to use assumptions.
-        """
-        i = _sympify(i)
-        if i.is_integer is False:
-            raise NotImplementedError("{} should be an integer.".format(i))
-
-        n = self.size
-        if (i < 0) == True or (i >= n) == True:
-            raise NotImplementedError(
-                "{} should be an integer between 0 and {}".format(i, n-1))
-
-        if i.is_Integer:
-            return Integer(self._array_form[i])
-        return AppliedPermutation(self, i)
 
     def next_lex(self):
         """
@@ -1759,7 +1633,7 @@ class Permutation(Atom):
                 perm[j], perm[i] = perm[i], perm[j]
                 i += 1
                 j -= 1
-        return self._af_new(perm)
+        return _af_new(perm)
 
     @classmethod
     def unrank_nonlex(self, n, r):
@@ -1771,8 +1645,7 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> from sympy.interactive import init_printing
-        >>> init_printing(perm_cyclic=False, pretty_print=False)
+        >>> Permutation.print_cyclic = False
         >>> Permutation.unrank_nonlex(4, 5)
         Permutation([2, 0, 3, 1])
         >>> Permutation.unrank_nonlex(4, -1)
@@ -1792,7 +1665,7 @@ class Permutation(Atom):
         n = int(n)
         r = r % ifac(n)
         _unrank1(n, r, id_perm)
-        return self._af_new(id_perm)
+        return _af_new(id_perm)
 
     def rank_nonlex(self, inv_perm=None):
         """
@@ -1839,8 +1712,7 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> from sympy.interactive import init_printing
-        >>> init_printing(perm_cyclic=False, pretty_print=False)
+        >>> Permutation.print_cyclic = False
         >>> p = Permutation([2, 0, 3, 1]); p.rank_nonlex()
         5
         >>> p = p.next_nonlex(); p
@@ -1856,7 +1728,7 @@ class Permutation(Atom):
         r = self.rank_nonlex()
         if r == ifac(self.size) - 1:
             return None
-        return self.unrank_nonlex(self.size, r + 1)
+        return Perm.unrank_nonlex(self.size, r + 1)
 
     def rank(self):
         """
@@ -1918,9 +1790,6 @@ class Permutation(Atom):
     def parity(self):
         """
         Computes the parity of a permutation.
-
-        Explanation
-        ===========
 
         The parity of a permutation reflects the parity of the
         number of inversions in the permutation, i.e., the
@@ -2035,10 +1904,6 @@ class Permutation(Atom):
         is_Singleton
         """
         return self.size == 0
-
-    @property
-    def is_identity(self):
-        return self.is_Identity
 
     @property
     def is_Identity(self):
@@ -2166,15 +2031,17 @@ class Permutation(Atom):
         """
         Computes the number of inversions of a permutation.
 
-        Explanation
-        ===========
-
         An inversion is where i > j but p[i] < p[j].
 
         For small length of p, it iterates over all i and j
         values and calculates the number of inversions.
         For large length of p, it uses a variation of merge
         sort to calculate the number of inversions.
+
+        References
+        ==========
+
+        [1] http://www.cp.eng.chula.ac.th/~piak/teaching/algo/algo2008/count-inv.htm
 
         Examples
         ========
@@ -2190,12 +2057,6 @@ class Permutation(Atom):
         ========
 
         descents, ascents, min, max
-
-        References
-        ==========
-
-        .. [1] http://www.cp.eng.chula.ac.th/~piak/teaching/algo/algo2008/count-inv.htm
-
         """
         inversions = 0
         a = self.array_form
@@ -2223,7 +2084,7 @@ class Permutation(Atom):
         return inversions
 
     def commutator(self, x):
-        """Return the commutator of ``self`` and ``x``: ``~x*~self*x*self``
+        """Return the commutator of self and x: ``~x*~self*x*self``
 
         If f and g are part of a group, G, then the commutator of f and g
         is the group identity iff f and g commute, i.e. fg == gf.
@@ -2232,8 +2093,7 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> from sympy.interactive import init_printing
-        >>> init_printing(perm_cyclic=False, pretty_print=False)
+        >>> Permutation.print_cyclic = False
         >>> p = Permutation([0, 2, 3, 1])
         >>> x = Permutation([2, 0, 3, 1])
         >>> c = p.commutator(x); c
@@ -2255,7 +2115,7 @@ class Permutation(Atom):
         References
         ==========
 
-        https://en.wikipedia.org/wiki/Commutator
+        http://en.wikipedia.org/wiki/Commutator
         """
 
         a = self.array_form
@@ -2269,7 +2129,7 @@ class Permutation(Atom):
         invb = [None]*n
         for i in range(n):
             invb[b[i]] = i
-        return self._af_new([a[b[inva[i]]] for i in invb])
+        return _af_new([a[b[inva[i]]] for i in invb])
 
     def signature(self):
         """
@@ -2313,8 +2173,7 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> from sympy.interactive import init_printing
-        >>> init_printing(perm_cyclic=False, pretty_print=False)
+        >>> Permutation.print_cyclic = False
         >>> p = Permutation([3, 1, 5, 2, 4, 0])
         >>> p.order()
         4
@@ -2359,6 +2218,7 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics import Permutation
+        >>> Permutation.print_cyclic = True
         >>> Permutation(3).cycle_structure
         {1: 4}
         >>> Permutation(0, 4, 3)(1, 2)(5, 6).cycle_structure
@@ -2467,16 +2327,16 @@ class Permutation(Atom):
         >>> while p:
         ...     print('%s %s %s' % (p, p.inversion_vector(), p.rank()))
         ...     p = p.next_lex()
-        (2) [0, 0] 0
-        (1 2) [0, 1] 1
-        (2)(0 1) [1, 0] 2
-        (0 1 2) [1, 1] 3
-        (0 2 1) [2, 0] 4
-        (0 2) [2, 1] 5
+        ...
+        Permutation([0, 1, 2]) [0, 0] 0
+        Permutation([0, 2, 1]) [0, 1] 1
+        Permutation([1, 0, 2]) [1, 0] 2
+        Permutation([1, 2, 0]) [1, 1] 3
+        Permutation([2, 0, 1]) [2, 0] 4
+        Permutation([2, 1, 0]) [2, 1] 5
 
         See Also
         ========
-
         from_inversion_vector
         """
         self_array_form = self.array_form
@@ -2534,7 +2394,7 @@ class Permutation(Atom):
         return rank
 
     @classmethod
-    def unrank_trotterjohnson(cls, size, rank):
+    def unrank_trotterjohnson(self, size, rank):
         """
         Trotter Johnson permutation unranking. See [4] section 2.4.
 
@@ -2542,8 +2402,6 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> from sympy.interactive import init_printing
-        >>> init_printing(perm_cyclic=False, pretty_print=False)
         >>> Permutation.unrank_trotterjohnson(5, 10)
         Permutation([0, 3, 1, 2, 4])
 
@@ -2569,7 +2427,7 @@ class Permutation(Atom):
                     perm[i] = perm[i - 1]
                 perm[k] = j - 1
             r2 = r1
-        return cls._af_new(perm)
+        return _af_new(perm)
 
     def next_trotterjohnson(self):
         """
@@ -2583,8 +2441,7 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> from sympy.interactive import init_printing
-        >>> init_printing(perm_cyclic=False, pretty_print=False)
+        >>> Permutation.print_cyclic = False
         >>> p = Permutation([3, 0, 2, 1])
         >>> p.rank_trotterjohnson()
         4
@@ -2624,7 +2481,7 @@ class Permutation(Atom):
                     done = True
         if m == 0:
             return None
-        return self._af_new(pi)
+        return _af_new(pi)
 
     def get_precedence_matrix(self):
         """
@@ -2635,8 +2492,6 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> from sympy.interactive import init_printing
-        >>> init_printing(perm_cyclic=False, pretty_print=False)
         >>> p = Permutation.josephus(3, 6, 1)
         >>> p
         Permutation([2, 5, 3, 1, 4, 0])
@@ -2664,9 +2519,6 @@ class Permutation(Atom):
     def get_precedence_distance(self, other):
         """
         Computes the precedence distance between two permutations.
-
-        Explanation
-        ===========
 
         Suppose p and p' represent n jobs. The precedence metric
         counts the number of times a job j is preceded by job i
@@ -2705,9 +2557,6 @@ class Permutation(Atom):
     def get_adjacency_matrix(self):
         """
         Computes the adjacency matrix of a permutation.
-
-        Explanation
-        ===========
 
         If job i is adjacent to job j in a permutation p
         then we set m[i, j] = 1 where m is the adjacency
@@ -2748,9 +2597,6 @@ class Permutation(Atom):
     def get_adjacency_distance(self, other):
         """
         Computes the adjacency distance between two permutations.
-
-        Explanation
-        ===========
 
         This metric counts the number of times a pair i,j of jobs is
         adjacent in both p and p'. If n_adj is this quantity then
@@ -2819,7 +2665,7 @@ class Permutation(Atom):
         return sum([abs(a[i] - b[i]) for i in range(len(a))])
 
     @classmethod
-    def josephus(cls, m, n, s=1):
+    def josephus(self, m, n, s=1):
         """Return as a permutation the shuffling of range(n) using the Josephus
         scheme in which every m-th item is selected until all have been chosen.
         The returned permutation has elements listed by the order in which they
@@ -2851,9 +2697,9 @@ class Permutation(Atom):
         References
         ==========
 
-        .. [1] https://en.wikipedia.org/wiki/Flavius_Josephus
-        .. [2] https://en.wikipedia.org/wiki/Josephus_problem
-        .. [3] http://www.wou.edu/~burtonl/josephus.html
+        1. http://en.wikipedia.org/wiki/Flavius_Josephus
+        2. http://en.wikipedia.org/wiki/Josephus_problem
+        3. http://www.wou.edu/~burtonl/josephus.html
 
         """
         from collections import deque
@@ -2865,10 +2711,10 @@ class Permutation(Atom):
                 Q.append(Q.popleft())
             perm.append(Q.popleft())
         perm.extend(list(Q))
-        return cls(perm)
+        return Perm(perm)
 
     @classmethod
-    def from_inversion_vector(cls, inversion):
+    def from_inversion_vector(self, inversion):
         """
         Calculates the permutation from the inversion vector.
 
@@ -2876,8 +2722,7 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> from sympy.interactive import init_printing
-        >>> init_printing(perm_cyclic=False, pretty_print=False)
+        >>> Permutation.print_cyclic = False
         >>> Permutation.from_inversion_vector([3, 2, 1, 0, 0])
         Permutation([3, 2, 1, 0, 4, 5])
 
@@ -2893,10 +2738,10 @@ class Permutation(Atom):
         except IndexError:
             raise ValueError("The inversion vector is not valid.")
         perm.extend(N)
-        return cls._af_new(perm)
+        return _af_new(perm)
 
     @classmethod
-    def random(cls, n):
+    def random(self, n):
         """
         Generates a random permutation of length ``n``.
 
@@ -2912,10 +2757,10 @@ class Permutation(Atom):
         """
         perm_array = list(range(n))
         random.shuffle(perm_array)
-        return cls._af_new(perm_array)
+        return _af_new(perm_array)
 
     @classmethod
-    def unrank_lex(cls, size, rank):
+    def unrank_lex(self, size, rank):
         """
         Lexicographic permutation unranking.
 
@@ -2923,8 +2768,7 @@ class Permutation(Atom):
         ========
 
         >>> from sympy.combinatorics.permutations import Permutation
-        >>> from sympy.interactive import init_printing
-        >>> init_printing(perm_cyclic=False, pretty_print=False)
+        >>> Permutation.print_cyclic = False
         >>> a = Permutation.unrank_lex(5, 10)
         >>> a.rank()
         10
@@ -2947,77 +2791,12 @@ class Permutation(Atom):
                 if perm_array[j] > d - 1:
                     perm_array[j] += 1
             psize = new_psize
-        return cls._af_new(perm_array)
+        return _af_new(perm_array)
 
-    def resize(self, n):
-        """Resize the permutation to the new size ``n``.
-
-        Parameters
-        ==========
-
-        n : int
-            The new size of the permutation.
-
-        Raises
-        ======
-
-        ValueError
-            If the permutation cannot be resized to the given size.
-            This may only happen when resized to a smaller size than
-            the original.
-
-        Examples
-        ========
-
-        >>> from sympy.combinatorics.permutations import Permutation
-
-        Increasing the size of a permutation:
-
-        >>> p = Permutation(0, 1, 2)
-        >>> p = p.resize(5)
-        >>> p
-        (4)(0 1 2)
-
-        Decreasing the size of the permutation:
-
-        >>> p = p.resize(4)
-        >>> p
-        (3)(0 1 2)
-
-        If resizing to the specific size breaks the cycles:
-
-        >>> p.resize(2)
-        Traceback (most recent call last):
-        ...
-        ValueError: The permutation cannot be resized to 2 because the
-        cycle (0, 1, 2) may break.
-        """
-        aform = self.array_form
-        l = len(aform)
-        if n > l:
-            aform += list(range(l, n))
-            return Permutation._af_new(aform)
-
-        elif n < l:
-            cyclic_form = self.full_cyclic_form
-            new_cyclic_form = []
-            for cycle in cyclic_form:
-                cycle_min = min(cycle)
-                cycle_max = max(cycle)
-                if cycle_min <= n-1:
-                    if cycle_max > n-1:
-                        raise ValueError(
-                            "The permutation cannot be resized to {} "
-                            "because the cycle {} may break."
-                            .format(n, tuple(cycle)))
-
-                    new_cyclic_form.append(cycle)
-            return Permutation(new_cyclic_form)
-
-        return self
-
-    # XXX Deprecated flag
-    print_cyclic = None
+    # global flag to control how permutations are printed
+    # when True, Permutation([0, 2, 1, 3]) -> Cycle(1, 2)
+    # when False, Permutation([0, 2, 1, 3]) -> Permutation([0, 2, 1])
+    print_cyclic = True
 
 
 def _merge(arr, temp, left, mid, right):
@@ -3054,53 +2833,3 @@ def _merge(arr, temp, left, mid, right):
 
 Perm = Permutation
 _af_new = Perm._af_new
-
-
-class AppliedPermutation(Expr):
-    """A permutation applied to a symbolic variable.
-
-    Parameters
-    ==========
-
-    perm : Permutation
-    x : Expr
-
-    Examples
-    ========
-
-    >>> from sympy import Symbol
-    >>> from sympy.combinatorics import Permutation
-
-    Creating a symbolic permutation function application:
-
-    >>> x = Symbol('x')
-    >>> p = Permutation(0, 1, 2)
-    >>> p.apply(x)
-    AppliedPermutation((0 1 2), x)
-    >>> _.subs(x, 1)
-    2
-    """
-    def __new__(cls, perm, x, evaluate=None):
-        if evaluate is None:
-            evaluate = global_parameters.evaluate
-
-        perm = _sympify(perm)
-        x = _sympify(x)
-
-        if not isinstance(perm, Permutation):
-            raise ValueError("{} must be a Permutation instance."
-                .format(perm))
-
-        if evaluate:
-            if x.is_Integer:
-                return perm.apply(x)
-
-        obj = super().__new__(cls, perm, x)
-        return obj
-
-
-@dispatch(Permutation, Permutation)
-def _eval_is_eq(lhs, rhs):
-    if lhs._size != rhs._size:
-        return None
-    return lhs._array_form == rhs._array_form

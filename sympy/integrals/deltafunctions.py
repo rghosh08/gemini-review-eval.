@@ -1,3 +1,5 @@
+from __future__ import print_function, division
+
 from sympy.core import Mul
 from sympy.functions import DiracDelta, Heaviside
 from sympy.core.compatibility import default_sort_key
@@ -9,9 +11,6 @@ def change_mul(node, x):
 
        Rearranges the operands of a product, bringing to front any simple
        DiracDelta expression.
-
-       Explanation
-       ===========
 
        If no simple DiracDelta expression was found, then all the DiracDelta
        expressions are simplified (using DiracDelta.expand(diracdelta=True, wrt=x)).
@@ -53,19 +52,19 @@ def change_mul(node, x):
     sorted_args.extend(nc)
 
     for arg in sorted_args:
-        if arg.is_Pow and isinstance(arg.base, DiracDelta):
+        if arg.is_Pow and arg.base.func is DiracDelta:
             new_args.append(arg.func(arg.base, arg.exp - 1))
             arg = arg.base
-        if dirac is None and (isinstance(arg, DiracDelta) and arg.is_simple(x)):
+        if dirac is None and (arg.func is DiracDelta and arg.is_simple(x)):
             dirac = arg
         else:
             new_args.append(arg)
     if not dirac:  # there was no simple dirac
         new_args = []
         for arg in sorted_args:
-            if isinstance(arg, DiracDelta):
+            if arg.func is DiracDelta:
                 new_args.append(arg.expand(diracdelta=True, wrt=x))
-            elif arg.is_Pow and isinstance(arg.base, DiracDelta):
+            elif arg.is_Pow and arg.base.func is DiracDelta:
                 new_args.append(arg.func(arg.base.expand(diracdelta=True, wrt=x), arg.exp))
             else:
                 new_args.append(arg)
@@ -80,9 +79,6 @@ def change_mul(node, x):
 def deltaintegrate(f, x):
     """
     deltaintegrate(f, x)
-
-    Explanation
-    ===========
 
     The idea for integration is the following:
 
@@ -121,7 +117,7 @@ def deltaintegrate(f, x):
 
         >>> from sympy.abc import x, y, z
         >>> from sympy.integrals.deltafunctions import deltaintegrate
-        >>> from sympy import sin, cos, DiracDelta
+        >>> from sympy import sin, cos, DiracDelta, Heaviside
         >>> deltaintegrate(x*sin(x)*cos(x)*DiracDelta(x - 1), x)
         sin(1)*cos(1)*Heaviside(x - 1)
         >>> deltaintegrate(y**2*DiracDelta(x - z)*DiracDelta(y - z), y)
@@ -188,7 +184,7 @@ def deltaintegrate(f, x):
                 m = 0
                 while n >= 0:
                     r = (-1)**n*rest_mult.diff(x, n).subs(x, point)
-                    if r.is_zero:
+                    if r is S.Zero:
                         n -= 1
                         m += 1
                     else:
@@ -197,6 +193,6 @@ def deltaintegrate(f, x):
                         else:
                             return r*DiracDelta(x,m-1)
                 # In some very weak sense, x=0 is still a singularity,
-                # but we hope will not be of any practical consequence.
+                # but we hope will not be of any practial consequence.
                 return S.Zero
     return None

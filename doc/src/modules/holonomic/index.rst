@@ -1,8 +1,8 @@
 .. _holonomic-docs:
 
-=========
-Holonomic
-=========
+===================
+Holonomic Functions
+===================
 
 .. automodule:: sympy.holonomic
 
@@ -17,4 +17,3 @@ Contents
    operations.rst
    convert.rst
    uses.rst
-   internal.rst

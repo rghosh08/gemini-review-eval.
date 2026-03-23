@@ -1,36 +1,24 @@
-from sympy.core import Function, S, sympify
-from sympy.utilities.iterables import sift
+from __future__ import print_function, division
+
+from sympy.core import S, sympify
 from sympy.core.add import Add
 from sympy.core.containers import Tuple
-from sympy.core.compatibility import ordered
 from sympy.core.operations import LatticeOp, ShortCircuit
-from sympy.core.function import (Application, Lambda,
-    ArgumentIndexError)
+from sympy.core.function import Application, Lambda, ArgumentIndexError
 from sympy.core.expr import Expr
-from sympy.core.mod import Mod
 from sympy.core.mul import Mul
 from sympy.core.numbers import Rational
 from sympy.core.power import Pow
-from sympy.core.relational import Eq, Relational
+from sympy.core.relational import Equality
 from sympy.core.singleton import Singleton
 from sympy.core.symbol import Dummy
 from sympy.core.rules import Transform
+from sympy.core.compatibility import as_int, with_metaclass, range
 from sympy.core.logic import fuzzy_and, fuzzy_or, _torf
-from sympy.logic.boolalg import And, Or
+from sympy.functions.elementary.integers import floor
+from sympy.logic.boolalg import And
 
-def _minmax_as_Piecewise(op, *args):
-    # helper for Min/Max rewrite as Piecewise
-    from sympy.functions.elementary.piecewise import Piecewise
-    ec = []
-    for i, a in enumerate(args):
-        c = []
-        for j in range(i + 1, len(args)):
-            c.append(Relational(a, args[j], op))
-        ec.append((a, And(*c)))
-    return Piecewise(*ec)
-
-
-class IdentityFunction(Lambda, metaclass=Singleton):
+class IdentityFunction(with_metaclass(Singleton, Lambda)):
     """
     The identity function
 
@@ -44,16 +32,13 @@ class IdentityFunction(Lambda, metaclass=Singleton):
 
     """
 
-    _symbol = Dummy('x')
-
-    @property
-    def signature(self):
-        return Tuple(self._symbol)
-
-    @property
-    def expr(self):
-        return self._symbol
-
+    def __new__(cls):
+        from sympy.sets.sets import FiniteSet
+        x = Dummy('x')
+        #construct "by hand" to avoid infinite loop
+        obj = Expr.__new__(cls, Tuple(x), x)
+        obj.nargs = FiniteSet(1)
+        return obj
 
 Id = S.IdentityFunction
 
@@ -62,21 +47,15 @@ Id = S.IdentityFunction
 ###############################################################################
 
 
-def sqrt(arg, evaluate=None):
-    """Returns the principal square root.
+def sqrt(arg):
+    """The square root function
 
-    Parameters
-    ==========
-
-    evaluate : bool, optional
-        The parameter determines if the expression should be evaluated.
-        If ``None``, its value is taken from
-        ``global_parameters.evaluate``.
+    sqrt(x) -> Returns the principal square root of x.
 
     Examples
     ========
 
-    >>> from sympy import sqrt, Symbol, S
+    >>> from sympy import sqrt, Symbol
     >>> x = Symbol('x')
 
     >>> sqrt(x)
@@ -121,22 +100,6 @@ def sqrt(arg, evaluate=None):
     >>> [rootof(x**2-3,i) for i in (0,1)]
     [-sqrt(3), sqrt(3)]
 
-    Although ``sqrt`` is printed, there is no ``sqrt`` function so looking for
-    ``sqrt`` in an expression will fail:
-
-    >>> from sympy.utilities.misc import func_name
-    >>> func_name(sqrt(x))
-    'Pow'
-    >>> sqrt(x).has(sqrt)
-    Traceback (most recent call last):
-      ...
-    sympy.core.sympify.SympifyError: SympifyError: <function sqrt at 0x10e8900d0>
-
-    To find ``sqrt`` look for ``Pow`` with an exponent of ``1/2``:
-
-    >>> (x + 1/sqrt(x)).find(lambda i: i.is_Pow and abs(i.exp) is S.Half)
-    {1/sqrt(x)}
-
     See Also
     ========
 
@@ -145,23 +108,16 @@ def sqrt(arg, evaluate=None):
     References
     ==========
 
-    .. [1] https://en.wikipedia.org/wiki/Square_root
-    .. [2] https://en.wikipedia.org/wiki/Principal_value
+    .. [1] http://en.wikipedia.org/wiki/Square_root
+    .. [2] http://en.wikipedia.org/wiki/Principal_value
     """
     # arg = sympify(arg) is handled by Pow
-    return Pow(arg, S.Half, evaluate=evaluate)
+    return Pow(arg, S.Half)
 
 
-def cbrt(arg, evaluate=None):
-    """Returns the principal cube root.
-
-    Parameters
-    ==========
-
-    evaluate : bool, optional
-        The parameter determines if the expression should be evaluated.
-        If ``None``, its value is taken from
-        ``global_parameters.evaluate``.
+def cbrt(arg):
+    """This function computes the principial cube root of `arg`, so
+    it's just a shortcut for `arg**Rational(1, 3)`.
 
     Examples
     ========
@@ -202,27 +158,17 @@ def cbrt(arg, evaluate=None):
     References
     ==========
 
-    * https://en.wikipedia.org/wiki/Cube_root
-    * https://en.wikipedia.org/wiki/Principal_value
+    * http://en.wikipedia.org/wiki/Cube_root
+    * http://en.wikipedia.org/wiki/Principal_value
 
     """
-    return Pow(arg, Rational(1, 3), evaluate=evaluate)
+    return Pow(arg, Rational(1, 3))
 
 
-def root(arg, n, k=0, evaluate=None):
-    r"""Returns the *k*-th *n*-th root of ``arg``.
+def root(arg, n, k=0):
+    """root(x, n, k) -> Returns the k-th n-th root of x, defaulting to the
+    principle root (k=0).
 
-    Parameters
-    ==========
-
-    k : int, optional
-        Should be an integer in $\{0, 1, ..., n-1\}$.
-        Defaults to the principal root if $0$.
-
-    evaluate : bool, optional
-        The parameter determines if the expression should be evaluated.
-        If ``None``, its value is taken from
-        ``global_parameters.evaluate``.
 
     Examples
     ========
@@ -251,7 +197,7 @@ def root(arg, n, k=0, evaluate=None):
     The following examples show the roots of unity for n
     equal 2, 3 and 4:
 
-    >>> from sympy import rootof
+    >>> from sympy import rootof, I
 
     >>> [rootof(x**2 - 1, i) for i in range(2)]
     [-1, 1]
@@ -271,7 +217,7 @@ def root(arg, n, k=0, evaluate=None):
     >>> root(-8, 3)
     2*(-1)**(1/3)
 
-    The real_root function can be used to either make the principal
+    The real_root function can be used to either make the principle
     result real (or simply to return the real root directly):
 
     >>> from sympy import real_root
@@ -296,41 +242,30 @@ def root(arg, n, k=0, evaluate=None):
     References
     ==========
 
-    * https://en.wikipedia.org/wiki/Square_root
-    * https://en.wikipedia.org/wiki/Real_root
-    * https://en.wikipedia.org/wiki/Root_of_unity
-    * https://en.wikipedia.org/wiki/Principal_value
+    * http://en.wikipedia.org/wiki/Square_root
+    * http://en.wikipedia.org/wiki/Real_root
+    * http://en.wikipedia.org/wiki/Root_of_unity
+    * http://en.wikipedia.org/wiki/Principal_value
     * http://mathworld.wolfram.com/CubeRoot.html
 
     """
     n = sympify(n)
     if k:
-        return Mul(Pow(arg, S.One/n, evaluate=evaluate), S.NegativeOne**(2*k/n), evaluate=evaluate)
-    return Pow(arg, 1/n, evaluate=evaluate)
+        return Pow(arg, S.One/n)*S.NegativeOne**(2*k/n)
+    return Pow(arg, 1/n)
 
 
-def real_root(arg, n=None, evaluate=None):
-    """Return the real *n*'th-root of *arg* if possible.
-
-    Parameters
-    ==========
-
-    n : int or None, optional
-        If *n* is ``None``, then all instances of
-        ``(-n)**(1/odd)`` will be changed to ``-n**(1/odd)``.
-        This will only create a real root of a principal root.
-        The presence of other factors may cause the result to not be
-        real.
-
-    evaluate : bool, optional
-        The parameter determines if the expression should be evaluated.
-        If ``None``, its value is taken from
-        ``global_parameters.evaluate``.
+def real_root(arg, n=None):
+    """Return the real nth-root of arg if possible. If n is omitted then
+    all instances of (-n)**(1/odd) will be changed to -n**(1/odd); this
+    will only create a real root of a principle root -- the presence of
+    other factors may cause the result to not be real.
 
     Examples
     ========
 
-    >>> from sympy import root, real_root
+    >>> from sympy import root, real_root, Rational
+    >>> from sympy.abc import x, n
 
     >>> real_root(-8, 3)
     -2
@@ -339,13 +274,14 @@ def real_root(arg, n=None, evaluate=None):
     >>> real_root(_)
     -2
 
-    If one creates a non-principal root and applies real_root, the
+    If one creates a non-principle root and applies real_root, the
     result will not be real (so use with caution):
 
     >>> root(-8, 3, 2)
     -2*(-1)**(2/3)
     >>> real_root(_)
     -2*(-1)**(2/3)
+
 
     See Also
     ========
@@ -354,15 +290,24 @@ def real_root(arg, n=None, evaluate=None):
     sympy.core.power.integer_nthroot
     root, sqrt
     """
-    from sympy.functions.elementary.complexes import Abs, im, sign
-    from sympy.functions.elementary.piecewise import Piecewise
+    from sympy import im, Piecewise
     if n is not None:
-        return Piecewise(
-            (root(arg, n, evaluate=evaluate), Or(Eq(n, S.One), Eq(n, S.NegativeOne))),
-            (Mul(sign(arg), root(Abs(arg), n, evaluate=evaluate), evaluate=evaluate),
-            And(Eq(im(arg), S.Zero), Eq(Mod(n, 2), S.One))),
-            (root(arg, n, evaluate=evaluate), True))
-    rv = sympify(arg)
+        try:
+            n = as_int(n)
+            arg = sympify(arg)
+            if arg.is_positive or arg.is_negative:
+                rv = root(arg, n)
+            else:
+                raise ValueError
+        except ValueError:
+            return root(arg, n)*Piecewise(
+                (S.One, ~Equality(im(arg), 0)),
+                (Pow(S.NegativeOne, S.One/n)**(2*floor(n/2)), And(
+                    Equality(n % 2, 1),
+                    arg < 0)),
+                (S.One, True))
+    else:
+        rv = sympify(arg)
     n1pow = Transform(lambda x: -(-x.base)**x.exp,
                       lambda x:
                       x.is_Pow and
@@ -378,174 +323,36 @@ def real_root(arg, n=None, evaluate=None):
 
 class MinMaxBase(Expr, LatticeOp):
     def __new__(cls, *args, **assumptions):
-        evaluate = assumptions.pop('evaluate', True)
+        if not args:
+            raise ValueError("The Max/Min functions must have arguments.")
+
         args = (sympify(arg) for arg in args)
 
         # first standard filter, for cls.zero and cls.identity
         # also reshape Max(a, Max(b, c)) to Max(a, b, c)
+        try:
+            _args = frozenset(cls._new_args_filter(args))
+        except ShortCircuit:
+            return cls.zero
 
-        if evaluate:
-            try:
-                args = frozenset(cls._new_args_filter(args))
-            except ShortCircuit:
-                return cls.zero
-        else:
-            args = frozenset(args)
+        # second filter
+        # variant I: remove ones which can be removed
+        # args = cls._collapse_arguments(set(_args), **assumptions)
 
-        if evaluate:
-            # remove redundant args that are easily identified
-            args = cls._collapse_arguments(args, **assumptions)
-            # find local zeros
-            args = cls._find_localzeros(args, **assumptions)
+        # variant II: find local zeros
+        args = cls._find_localzeros(set(_args), **assumptions)
 
         if not args:
             return cls.identity
-
-        if len(args) == 1:
-            return list(args).pop()
-
-        # base creation
-        _args = frozenset(args)
-        obj = Expr.__new__(cls, *ordered(_args), **assumptions)
-        obj._argset = _args
-        return obj
-
-    @classmethod
-    def _collapse_arguments(cls, args, **assumptions):
-        """Remove redundant args.
-
-        Examples
-        ========
-
-        >>> from sympy import Min, Max
-        >>> from sympy.abc import a, b, c, d, e
-
-        Any arg in parent that appears in any
-        parent-like function in any of the flat args
-        of parent can be removed from that sub-arg:
-
-        >>> Min(a, Max(b, Min(a, c, d)))
-        Min(a, Max(b, Min(c, d)))
-
-        If the arg of parent appears in an opposite-than parent
-        function in any of the flat args of parent that function
-        can be replaced with the arg:
-
-        >>> Min(a, Max(b, Min(c, d, Max(a, e))))
-        Min(a, Max(b, Min(a, c, d)))
-        """
-        from sympy.simplify.simplify import walk
-
-        if not args:
-            return args
-        args = list(ordered(args))
-        if cls == Min:
-            other = Max
+        elif len(args) == 1:
+            return args.pop()
         else:
-            other = Min
-
-        # find global comparable max of Max and min of Min if a new
-        # value is being introduced in these args at position 0 of
-        # the ordered args
-        if args[0].is_number:
-            sifted = mins, maxs = [], []
-            for i in args:
-                for v in walk(i, Min, Max):
-                    if v.args[0].is_comparable:
-                        sifted[isinstance(v, Max)].append(v)
-            small = Min.identity
-            for i in mins:
-                v = i.args[0]
-                if v.is_number and (v < small) == True:
-                    small = v
-            big = Max.identity
-            for i in maxs:
-                v = i.args[0]
-                if v.is_number and (v > big) == True:
-                    big = v
-            # at the point when this function is called from __new__,
-            # there may be more than one numeric arg present since
-            # local zeros have not been handled yet, so look through
-            # more than the first arg
-            if cls == Min:
-                for i in range(len(args)):
-                    if not args[i].is_number:
-                        break
-                    if (args[i] < small) == True:
-                        small = args[i]
-            elif cls == Max:
-                for i in range(len(args)):
-                    if not args[i].is_number:
-                        break
-                    if (args[i] > big) == True:
-                        big = args[i]
-            T = None
-            if cls == Min:
-                if small != Min.identity:
-                    other = Max
-                    T = small
-            elif big != Max.identity:
-                other = Min
-                T = big
-            if T is not None:
-                # remove numerical redundancy
-                for i in range(len(args)):
-                    a = args[i]
-                    if isinstance(a, other):
-                        a0 = a.args[0]
-                        if ((a0 > T) if other == Max else (a0 < T)) == True:
-                            args[i] = cls.identity
-
-        # remove redundant symbolic args
-        def do(ai, a):
-            if not isinstance(ai, (Min, Max)):
-                return ai
-            cond = a in ai.args
-            if not cond:
-                return ai.func(*[do(i, a) for i in ai.args],
-                    evaluate=False)
-            if isinstance(ai, cls):
-                return ai.func(*[do(i, a) for i in ai.args if i != a],
-                    evaluate=False)
-            return a
-        for i, a in enumerate(args):
-            args[i + 1:] = [do(ai, a) for ai in args[i + 1:]]
-
-        # factor out common elements as for
-        # Min(Max(x, y), Max(x, z)) -> Max(x, Min(y, z))
-        # and vice versa when swapping Min/Max -- do this only for the
-        # easy case where all functions contain something in common;
-        # trying to find some optimal subset of args to modify takes
-        # too long
-
-        def factor_minmax(args):
-            is_other = lambda arg: isinstance(arg, other)
-            other_args, remaining_args = sift(args, is_other, binary=True)
-            if not other_args:
-                return args
-
-            # Min(Max(x, y, z), Max(x, y, u, v)) -> {x,y}, ({z}, {u,v})
-            arg_sets = [set(arg.args) for arg in other_args]
-            common = set.intersection(*arg_sets)
-            if not common:
-                return args
-
-            new_other_args = list(common)
-            arg_sets_diff = [arg_set - common for arg_set in arg_sets]
-
-            # If any set is empty after removing common then all can be
-            # discarded e.g. Min(Max(a, b, c), Max(a, b)) -> Max(a, b)
-            if all(arg_sets_diff):
-                other_args_diff = [other(*s, evaluate=False) for s in arg_sets_diff]
-                new_other_args.append(cls(*other_args_diff, evaluate=False))
-
-            other_args_factored = other(*new_other_args, evaluate=False)
-            return remaining_args + [other_args_factored]
-
-        if len(args) > 1:
-            args = factor_minmax(args)
-
-        return args
+            # base creation
+            # XXX should _args be made canonical with sorting?
+            _args = frozenset(args)
+            obj = Expr.__new__(cls, _args, **assumptions)
+            obj._argset = _args
+            return obj
 
     @classmethod
     def _new_args_filter(cls, arg_sequence):
@@ -559,9 +366,7 @@ class MinMaxBase(Expr, LatticeOp):
         for arg in arg_sequence:
 
             # pre-filter, checking comparability of arguments
-            if not isinstance(arg, Expr) or arg.is_extended_real is False or (
-                    arg.is_number and
-                    not arg.is_comparable):
+            if (not isinstance(arg, Expr)) or (arg.is_real is False) or (arg is S.ComplexInfinity):
                 raise ValueError("The argument '%s' is not comparable." % arg)
 
             if arg == cls.zero:
@@ -569,7 +374,8 @@ class MinMaxBase(Expr, LatticeOp):
             elif arg == cls.identity:
                 continue
             elif arg.func == cls:
-                yield from arg.args
+                for x in arg.args:
+                    yield x
             else:
                 yield arg
 
@@ -638,7 +444,7 @@ class MinMaxBase(Expr, LatticeOp):
         for a in self.args:
             i += 1
             da = a.diff(s)
-            if da.is_zero:
+            if da is S.Zero:
                 continue
             try:
                 df = self.fdiff(i)
@@ -647,17 +453,9 @@ class MinMaxBase(Expr, LatticeOp):
             l.append(df * da)
         return Add(*l)
 
-    def _eval_rewrite_as_Abs(self, *args, **kwargs):
-        from sympy.functions.elementary.complexes import Abs
-        s = (args[0] + self.func(*args[1:]))/2
-        d = abs(args[0] - self.func(*args[1:]))/2
-        return (s + d if isinstance(self, Max) else s - d).rewrite(Abs)
-
-    def evalf(self, n=15, **options):
-        return self.func(*[a.evalf(n, **options) for a in self.args])
-
-    def n(self, *args, **kwargs):
-        return self.evalf(*args, **kwargs)
+    def evalf(self, prec=None, **options):
+        return self.func(*[a.evalf(prec, **options) for a in self.args])
+    n = evalf
 
     _eval_is_algebraic = lambda s: _torf(i.is_algebraic for i in s.args)
     _eval_is_antihermitian = lambda s: _torf(i.is_antihermitian for i in s.args)
@@ -682,7 +480,6 @@ class MinMaxBase(Expr, LatticeOp):
     _eval_is_prime = lambda s: _torf(i.is_prime for i in s.args)
     _eval_is_rational = lambda s: _torf(i.is_rational for i in s.args)
     _eval_is_real = lambda s: _torf(i.is_real for i in s.args)
-    _eval_is_extended_real = lambda s: _torf(i.is_extended_real for i in s.args)
     _eval_is_transcendental = lambda s: _torf(i.is_transcendental for i in s.args)
     _eval_is_zero = lambda s: _torf(i.is_zero for i in s.args)
 
@@ -715,12 +512,12 @@ class Max(MinMaxBase, Application):
     ========
 
     >>> from sympy import Max, Symbol, oo
-    >>> from sympy.abc import x, y, z
+    >>> from sympy.abc import x, y
     >>> p = Symbol('p', positive=True)
     >>> n = Symbol('n', negative=True)
 
-    >>> Max(x, -2)
-    Max(-2, x)
+    >>> Max(x, -2)                  #doctest: +SKIP
+    Max(x, -2)
     >>> Max(x, -2).subs(x, 3)
     3
     >>> Max(p, -2)
@@ -729,9 +526,9 @@ class Max(MinMaxBase, Application):
     Max(x, y)
     >>> Max(x, y) == Max(y, x)
     True
-    >>> Max(x, Max(y, z))
+    >>> Max(x, Max(y, z))           #doctest: +SKIP
     Max(x, y, z)
-    >>> Max(n, 8, p, 7, -oo)
+    >>> Max(n, 8, p, 7, -oo)        #doctest: +SKIP
     Max(8, p)
     >>> Max (1, x, oo)
     oo
@@ -763,8 +560,8 @@ class Max(MinMaxBase, Application):
     References
     ==========
 
-    .. [1] https://en.wikipedia.org/wiki/Directed_complete_partial_order
-    .. [2] https://en.wikipedia.org/wiki/Lattice_%28order%29
+    .. [1] http://en.wikipedia.org/wiki/Directed_complete_partial_order
+    .. [2] http://en.wikipedia.org/wiki/Lattice_%28order%29
 
     See Also
     ========
@@ -786,13 +583,10 @@ class Max(MinMaxBase, Application):
         else:
             raise ArgumentIndexError(self, argindex)
 
-    def _eval_rewrite_as_Heaviside(self, *args, **kwargs):
+    def _eval_rewrite_as_Heaviside(self, *args):
         from sympy import Heaviside
         return Add(*[j*Mul(*[Heaviside(j - i) for i in args if i!=j]) \
                 for j in args])
-
-    def _eval_rewrite_as_Piecewise(self, *args, **kwargs):
-        return _minmax_as_Piecewise('>=', *args)
 
     def _eval_is_positive(self):
         return fuzzy_or(a.is_positive for a in self.args)
@@ -818,16 +612,16 @@ class Min(MinMaxBase, Application):
     >>> p = Symbol('p', positive=True)
     >>> n = Symbol('n', negative=True)
 
-    >>> Min(x, -2)
-    Min(-2, x)
+    >>> Min(x, -2)                  #doctest: +SKIP
+    Min(x, -2)
     >>> Min(x, -2).subs(x, 3)
     -2
     >>> Min(p, -3)
     -3
-    >>> Min(x, y)
+    >>> Min(x, y)                   #doctest: +SKIP
     Min(x, y)
-    >>> Min(n, 8, p, -7, p, oo)
-    Min(-7, n)
+    >>> Min(n, 8, p, -7, p, oo)     #doctest: +SKIP
+    Min(n, -7)
 
     See Also
     ========
@@ -849,13 +643,10 @@ class Min(MinMaxBase, Application):
         else:
             raise ArgumentIndexError(self, argindex)
 
-    def _eval_rewrite_as_Heaviside(self, *args, **kwargs):
+    def _eval_rewrite_as_Heaviside(self, *args):
         from sympy import Heaviside
         return Add(*[j*Mul(*[Heaviside(i-j) for i in args if i!=j]) \
                 for j in args])
-
-    def _eval_rewrite_as_Piecewise(self, *args, **kwargs):
-        return _minmax_as_Piecewise('<=', *args)
 
     def _eval_is_positive(self):
         return fuzzy_and(a.is_positive for a in self.args)

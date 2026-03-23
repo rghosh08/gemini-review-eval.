@@ -1,12 +1,13 @@
-from io import StringIO
-
-from sympy.core import S, symbols, Eq, pi, Catalan, EulerGamma, Function
-from sympy import Piecewise
+from sympy.core import (S, symbols, Eq, pi, Catalan, EulerGamma, Lambda,
+                        Dummy, Function)
+from sympy.core.compatibility import StringIO
+from sympy import erf, Integral, Piecewise
 from sympy import Equality
 from sympy.matrices import Matrix, MatrixSymbol
 from sympy.utilities.codegen import OctaveCodeGen, codegen, make_routine
-from sympy.testing.pytest import raises
-from sympy.testing.pytest import XFAIL
+from sympy.utilities.pytest import raises
+from sympy.utilities.lambdify import implemented_function
+from sympy.utilities.pytest import XFAIL
 import sympy
 
 
@@ -72,9 +73,9 @@ def test_m_numbersymbol():
     source = result[1]
     expected = (
         "function out1 = test()\n"
-        "  out1 = pi^%s;\n"
+        "  out1 = pi^0.915965594177219;\n"
         "end\n"
-    ) % Catalan.evalf(17)
+    )
     assert source == expected
 
 
@@ -188,7 +189,7 @@ def test_complicated_m_codegen():
 
 def test_m_output_arg_mixed_unordered():
     # named outputs are alphabetical, unnamed output appear in the given order
-    from sympy import sin, cos
+    from sympy import sin, cos, tan
     a = symbols("a")
     name_expr = ("foo", [cos(2*x), Equality(y, sin(x)), cos(x), Equality(a, sin(2*x))])
     result, = codegen(name_expr, "Octave", header=False, empty=False)
@@ -206,7 +207,7 @@ def test_m_output_arg_mixed_unordered():
 
 
 def test_m_piecewise_():
-    pw = Piecewise((0, x < -1), (x**2, x <= 1), (-x+2, x > 1), (1, True), evaluate=False)
+    pw = Piecewise((0, x < -1), (x**2, x <= 1), (-x+2, x > 1), (1, True))
     name_expr = ("pwtest", pw)
     result, = codegen(name_expr, "Octave", header=False, empty=False)
     source = result[1]
@@ -214,7 +215,7 @@ def test_m_piecewise_():
         "function out1 = pwtest(x)\n"
         "  out1 = ((x < -1).*(0) + (~(x < -1)).*( ...\n"
         "  (x <= 1).*(x.^2) + (~(x <= 1)).*( ...\n"
-        "  (x > 1).*(2 - x) + (~(x > 1)).*(1))));\n"
+        "  (x > 1).*(-x + 2) + (~(x > 1)).*(1))));\n"
         "end\n"
     )
     assert source == expected
@@ -346,7 +347,8 @@ def test_m_matrix_output_autoname_2():
         "  out1 = x + y;\n"
         "  out2 = [2*x 2*y 2*z];\n"
         "  out3 = [x; y; z];\n"
-        "  out4 = [x y; z 16];\n"
+        "  out4 = [x  y;\n"
+        "  z 16];\n"
         "end\n"
     )
     assert source == expected

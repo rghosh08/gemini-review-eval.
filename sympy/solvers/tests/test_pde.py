@@ -3,7 +3,7 @@ from sympy import (Derivative as D, Eq, exp, sin,
 from sympy.core import S
 from sympy.solvers.pde import (pde_separate, pde_separate_add, pde_separate_mul,
     pdsolve, classify_pde, checkpdesol)
-from sympy.testing.pytest import raises
+from sympy.utilities.pytest import raises
 
 
 a, b, c, x, y = symbols('a b c x y')
@@ -17,14 +17,6 @@ def test_pde_separate_add():
     assert res == [D(X(x), x)*exp(-X(x)), D(T(t), t)*exp(T(t))]
 
 
-def test_pde_separate():
-    x, y, z, t = symbols("x,y,z,t")
-    F, T, X, Y, Z, u = map(Function, 'FTXYZu')
-
-    eq = Eq(D(u(x, t), x), D(u(x, t), t)*exp(u(x, t)))
-    raises(ValueError, lambda: pde_separate(eq, u(x, t), [X(x), T(t)], 'div'))
-
-
 def test_pde_separate_mul():
     x, y, z, t = symbols("x,y,z,t")
     c = Symbol("C", real=True)
@@ -33,7 +25,7 @@ def test_pde_separate_mul():
     r, theta, z = symbols('r,theta,z')
 
     # Something simple :)
-    eq = Eq(D(F(x, y, z), x) + D(F(x, y, z), y) + D(F(x, y, z), z), 0)
+    eq = Eq(D(F(x, y, z), x) + D(F(x, y, z), y) + D(F(x, y, z), z))
 
     # Duplicate arguments in functions
     raises(
@@ -56,7 +48,7 @@ def test_pde_separate_mul():
 
     # Laplace equation in cylindrical coords
     eq = Eq(1/r * D(Phi(r, theta, z), r) + D(Phi(r, theta, z), r, 2) +
-            1/r**2 * D(Phi(r, theta, z), theta, 2) + D(Phi(r, theta, z), z, 2), 0)
+            1/r**2 * D(Phi(r, theta, z), theta, 2) + D(Phi(r, theta, z), z, 2))
     # Separate z
     res = pde_separate_mul(eq, Phi(r, theta, z), [Z(z), u(theta, r)])
     assert res == [D(Z(z), z, z)/Z(z),
@@ -231,4 +223,4 @@ def test_pdsolve_variable_coeff():
 
     eq = exp(2*x)*(u.diff(y)) + y*u - u
     sol = pdsolve(eq, hint='1st_linear_variable_coeff')
-    assert sol == Eq(u, F(x)*exp(-y*(y - 2)*exp(-2*x)/2))
+    assert sol == Eq(u, exp((-y**2 + 2*y + 2*F(x))*exp(-2*x)/2))

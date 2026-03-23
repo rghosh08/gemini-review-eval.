@@ -7,37 +7,31 @@ Math object where possible.
 
 """
 
-from typing import Any, Dict
+from __future__ import print_function, division
 
 from sympy.core import S
+from sympy.codegen.ast import Assignment
 from sympy.printing.codeprinter import CodePrinter
-from sympy.printing.precedence import precedence, PRECEDENCE
+from sympy.printing.precedence import precedence
+from sympy.core.compatibility import string_types, range
 
 
 # dictionary mapping sympy function to (argument_conditions, Javascript_function).
 # Used in JavascriptCodePrinter._print_Function(self)
 known_functions = {
     'Abs': 'Math.abs',
+    'sin': 'Math.sin',
+    'cos': 'Math.cos',
+    'tan': 'Math.tan',
     'acos': 'Math.acos',
-    'acosh': 'Math.acosh',
     'asin': 'Math.asin',
-    'asinh': 'Math.asinh',
     'atan': 'Math.atan',
     'atan2': 'Math.atan2',
-    'atanh': 'Math.atanh',
     'ceiling': 'Math.ceil',
-    'cos': 'Math.cos',
-    'cosh': 'Math.cosh',
-    'exp': 'Math.exp',
     'floor': 'Math.floor',
-    'log': 'Math.log',
-    'Max': 'Math.max',
-    'Min': 'Math.min',
     'sign': 'Math.sign',
-    'sin': 'Math.sin',
-    'sinh': 'Math.sinh',
-    'tan': 'Math.tan',
-    'tanh': 'Math.tanh',
+    'exp': 'Math.exp',
+    'log': 'Math.log',
 }
 
 
@@ -50,12 +44,11 @@ class JavascriptCodePrinter(CodePrinter):
     _default_settings = {
         'order': None,
         'full_prec': 'auto',
-        'precision': 17,
+        'precision': 15,
         'user_functions': {},
         'human': True,
-        'allow_unknown_functions': False,
-        'contract': True,
-    }  # type: Dict[str, Any]
+        'contract': True
+    }
 
     def __init__(self, settings={}):
         CodePrinter.__init__(self, settings)
@@ -70,10 +63,10 @@ class JavascriptCodePrinter(CodePrinter):
         return "%s;" % codestring
 
     def _get_comment(self, text):
-        return "// {}".format(text)
+        return "// {0}".format(text)
 
     def _declare_number_const(self, name, value):
-        return "var {} = {};".format(name, value.evalf(self._settings['precision']))
+        return "var {0} = {1};".format(name, value)
 
     def _format_code(self, lines):
         return self.indent_code(lines)
@@ -101,8 +94,6 @@ class JavascriptCodePrinter(CodePrinter):
             return '1/%s' % (self.parenthesize(expr.base, PREC))
         elif expr.exp == 0.5:
             return 'Math.sqrt(%s)' % self._print(expr.base)
-        elif expr.exp == S.One/3:
-            return 'Math.cbrt(%s)' % self._print(expr.base)
         else:
             return 'Math.pow(%s, %s)' % (self._print(expr.base),
                                  self._print(expr.exp))
@@ -110,24 +101,6 @@ class JavascriptCodePrinter(CodePrinter):
     def _print_Rational(self, expr):
         p, q = int(expr.p), int(expr.q)
         return '%d/%d' % (p, q)
-
-    def _print_Mod(self, expr):
-        num, den = expr.args
-        PREC = precedence(expr)
-        snum, sden = [self.parenthesize(arg, PREC) for arg in expr.args]
-        # % is remainder (same sign as numerator), not modulo (same sign as
-        # denominator), in js. Hence, % only works as modulo if both numbers
-        # have the same sign
-        if (num.is_nonnegative and den.is_nonnegative or
-            num.is_nonpositive and den.is_nonpositive):
-            return f"{snum} % {sden}"
-        return f"(({snum} % {sden}) + {sden}) % {sden}"
-
-    def _print_Relational(self, expr):
-        lhs_code = self._print(expr.lhs)
-        rhs_code = self._print(expr.rhs)
-        op = expr.rel_op
-        return "{} {} {}".format(lhs_code, op, rhs_code)
 
     def _print_Indexed(self, expr):
         # calculate index for 1d array
@@ -155,7 +128,6 @@ class JavascriptCodePrinter(CodePrinter):
         return 'Number.NEGATIVE_INFINITY'
 
     def _print_Piecewise(self, expr):
-        from sympy.codegen.ast import Assignment
         if expr.args[-1].cond != True:
             # We need the last conditional to be a True, otherwise the resulting
             # function may not return a result.
@@ -188,14 +160,13 @@ class JavascriptCodePrinter(CodePrinter):
             return ": ".join(ecpairs) + last_line + " ".join([")"*len(ecpairs)])
 
     def _print_MatrixElement(self, expr):
-        return "{}[{}]".format(self.parenthesize(expr.parent,
-            PRECEDENCE["Atom"], strict=True),
-            expr.j + expr.i*expr.parent.shape[1])
+        return "{0}[{1}]".format(expr.parent, expr.j +
+                expr.i*expr.parent.shape[1])
 
     def indent_code(self, code):
         """Accepts a string of code or a list of code lines"""
 
-        if isinstance(code, str):
+        if isinstance(code, string_types):
             code_lines = self.indent_code(code.splitlines(True))
             return ''.join(code_lines)
 

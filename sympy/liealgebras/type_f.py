@@ -1,5 +1,7 @@
+from sympy.core import Rational
+from sympy.core.compatibility import range
 from .cartan_type import Standard_Cartan
-from sympy.core.backend import Matrix, Rational
+from sympy.matrices import Matrix
 
 
 class TypeF(Standard_Cartan):
@@ -25,7 +27,7 @@ class TypeF(Standard_Cartan):
 
 
     def basic_root(self, i, j):
-        """Generate roots with 1 in ith position and -1 in jth position
+        """Generate roots with 1 in ith position and -1 in jth postion
 
         """
 
@@ -58,7 +60,7 @@ class TypeF(Standard_Cartan):
         """
 
         if i < 3:
-            return self.basic_root(i-1, i)
+            return basic_root(i-1, i)
         if i == 3:
             root = [0]*4
             root[3] = 1

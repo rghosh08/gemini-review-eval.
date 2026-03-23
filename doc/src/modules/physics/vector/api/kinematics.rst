@@ -1,5 +1,3 @@
-.. _kinematics:
-
 =======================
 Kinematics (Docstrings)
 =======================

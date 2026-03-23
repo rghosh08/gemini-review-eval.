@@ -20,19 +20,15 @@ R3 are currently the only ambient spaces implemented.
 
 """
 
-from sympy.core.basic import Basic
+from __future__ import division, print_function
+
 from sympy.core.compatibility import is_sequence
 from sympy.core.containers import Tuple
-from sympy.core.evalf import EvalfMixin
+from sympy.core.basic import Basic
 from sympy.core.sympify import sympify
 from sympy.functions import cos, sin
 from sympy.matrices import eye
-from sympy.multipledispatch import dispatch
 from sympy.sets import Set
-from sympy.sets.handlers.intersection import intersection_sets
-from sympy.sets.handlers.union import union_sets
-from sympy.utilities.misc import func_name
-
 
 # How entities are ordered; used by __cmp__ in GeometryEntity
 ordering_of_classes = [
@@ -59,7 +55,7 @@ ordering_of_classes = [
 ]
 
 
-class GeometryEntity(Basic, EvalfMixin):
+class GeometryEntity(Basic):
     """The base class for all geometrical entities.
 
     This class doesn't represent any particular geometric entity, it only
@@ -104,12 +100,11 @@ class GeometryEntity(Basic, EvalfMixin):
         raise NotImplementedError()
 
     def __getnewargs__(self):
-        """Returns a tuple that will be passed to __new__ on unpickling."""
         return tuple(self.args)
 
     def __ne__(self, o):
         """Test inequality of two geometrical entities."""
-        return not self == o
+        return not self.__eq__(o)
 
     def __new__(cls, *args, **kwargs):
         # Points are sequences, but they should not
@@ -124,12 +119,10 @@ class GeometryEntity(Basic, EvalfMixin):
         return Basic.__new__(cls, *args)
 
     def __radd__(self, a):
-        """Implementation of reverse add method."""
         return a.__add__(self)
 
-    def __rtruediv__(self, a):
-        """Implementation of reverse division method."""
-        return a.__truediv__(self)
+    def __rdiv__(self, a):
+        return a.__div__(self)
 
     def __repr__(self):
         """String representation of a GeometryEntity that can be evaluated
@@ -137,11 +130,9 @@ class GeometryEntity(Basic, EvalfMixin):
         return type(self).__name__ + repr(self.args)
 
     def __rmul__(self, a):
-        """Implementation of reverse multiplication method."""
         return a.__mul__(self)
 
     def __rsub__(self, a):
-        """Implementation of reverse subtraction method."""
         return a.__sub__(self)
 
     def __str__(self):
@@ -170,9 +161,6 @@ class GeometryEntity(Basic, EvalfMixin):
         except (NotImplementedError, TypeError):
             # if we have no SVG representation, return None so IPython
             # will fall back to the next representation
-            return None
-
-        if not all(x.is_number and x.is_finite for x in bounds):
             return None
 
         svg_top = '''<svg xmlns="http://www.w3.org/2000/svg"
@@ -221,12 +209,12 @@ class GeometryEntity(Basic, EvalfMixin):
             # will fall back to the next representation
             return None
 
-        view_box = "{} {} {} {}".format(xmin, ymin, dx, dy)
-        transform = "matrix(1,0,0,-1,0,{})".format(ymax + ymin)
+        view_box = "{0} {1} {2} {3}".format(xmin, ymin, dx, dy)
+        transform = "matrix(1,0,0,-1,0,{0})".format(ymax + ymin)
         svg_top = svg_top.format(view_box, width, height)
 
         return svg_top + (
-            '<g transform="{}">{}</g></svg>'
+            '<g transform="{0}">{1}</g></svg>'
             ).format(transform, svg)
 
     def _svg(self, scale_factor=1., fill_color="#66cc99"):
@@ -294,20 +282,16 @@ class GeometryEntity(Basic, EvalfMixin):
             return self.encloses_point(o)
         elif isinstance(o, Segment):
             return all(self.encloses_point(x) for x in o.points)
-        elif isinstance(o, (Ray, Line)):
+        elif isinstance(o, Ray) or isinstance(o, Line):
             return False
         elif isinstance(o, Ellipse):
-            return self.encloses_point(o.center) and \
-                self.encloses_point(
-                Point(o.center.x + o.hradius, o.center.y)) and \
-                not self.intersection(o)
+            return self.encloses_point(o.center) and not self.intersection(o) and self.encloses_point(Point(o.center.x+o.hradius,o.center.y))
         elif isinstance(o, Polygon):
             if isinstance(o, RegularPolygon):
                 if not self.encloses_point(o.center):
                     return False
             return all(self.encloses_point(v) for v in o.vertices)
         raise NotImplementedError()
-
     def equals(self, o):
         return self == o
 
@@ -356,43 +340,17 @@ class GeometryEntity(Basic, EvalfMixin):
         raise NotImplementedError()
 
     def reflect(self, line):
-        """
-        Reflects an object across a line.
-
-        Parameters
-        ==========
-
-        line: Line
-
-        Examples
-        ========
-
-        >>> from sympy import pi, sqrt, Line, RegularPolygon
-        >>> l = Line((0, pi), slope=sqrt(2))
-        >>> pent = RegularPolygon((1, 2), 1, 5)
-        >>> rpent = pent.reflect(l)
-        >>> rpent
-        RegularPolygon(Point2D(-2*sqrt(2)*pi/3 - 1/3 + 4*sqrt(2)/3, 2/3 + 2*sqrt(2)/3 + 2*pi/3), -1, 5, -atan(2*sqrt(2)) + 3*pi/5)
-
-        >>> from sympy import pi, Line, Circle, Point
-        >>> l = Line((0, pi), slope=1)
-        >>> circ = Circle(Point(0, 0), 5)
-        >>> rcirc = circ.reflect(l)
-        >>> rcirc
-        Circle(Point2D(-pi, pi), -5)
-
-        """
         from sympy import atan, Point, Dummy, oo
 
         g = self
         l = line
         o = Point(0, 0)
-        if l.slope.is_zero:
+        if l.slope == 0:
             y = l.args[0].y
             if not y:  # x-axis
                 return g.scale(y=-1)
             reps = [(p, p.translate(y=2*(y - p.y))) for p in g.atoms(Point)]
-        elif l.slope is oo:
+        elif l.slope == oo:
             x = l.args[0].x
             if not x:  # y-axis
                 return g.scale(x=-1)
@@ -463,7 +421,7 @@ class GeometryEntity(Basic, EvalfMixin):
         Triangle(Point2D(1, 0), Point2D(-1/2, sqrt(3)/2), Point2D(-1/2, -sqrt(3)/2))
         >>> t.scale(2)
         Triangle(Point2D(2, 0), Point2D(-1, sqrt(3)/2), Point2D(-1, -sqrt(3)/2))
-        >>> t.scale(2, 2)
+        >>> t.scale(2,2)
         Triangle(Point2D(2, 0), Point2D(-1, sqrt(3)), Point2D(-1, -sqrt(3)))
 
         """
@@ -491,7 +449,8 @@ class GeometryEntity(Basic, EvalfMixin):
         >>> t.translate(2)
         Triangle(Point2D(3, 0), Point2D(3/2, sqrt(3)/2), Point2D(3/2, -sqrt(3)/2))
         >>> t.translate(2, 2)
-        Triangle(Point2D(3, 2), Point2D(3/2, sqrt(3)/2 + 2), Point2D(3/2, 2 - sqrt(3)/2))
+        Triangle(Point2D(3, 2), Point2D(3/2, sqrt(3)/2 + 2),
+            Point2D(3/2, -sqrt(3)/2 + 2))
 
         """
         newargs = []
@@ -501,37 +460,6 @@ class GeometryEntity(Basic, EvalfMixin):
             else:
                 newargs.append(a)
         return self.func(*newargs)
-
-    def parameter_value(self, other, t):
-        """Return the parameter corresponding to the given point.
-        Evaluating an arbitrary point of the entity at this parameter
-        value will return the given point.
-
-        Examples
-        ========
-
-        >>> from sympy import Line, Point
-        >>> from sympy.abc import t
-        >>> a = Point(0, 0)
-        >>> b = Point(2, 2)
-        >>> Line(a, b).parameter_value((1, 1), t)
-        {t: 1/2}
-        >>> Line(a, b).arbitrary_point(t).subs(_)
-        Point2D(1, 1)
-        """
-        from sympy.geometry.point import Point
-        from sympy.core.symbol import Dummy
-        from sympy.solvers.solvers import solve
-        if not isinstance(other, GeometryEntity):
-            other = Point(other, dim=self.ambient_dimension)
-        if not isinstance(other, Point):
-            raise ValueError("other must be a point")
-        T = Dummy('t', real=True)
-        sol = solve(self.arbitrary_point(T) - other, T, dict=True)
-        if not sol:
-            raise ValueError("Given point is not on %s" % func_name(self))
-        return {t: sol[0][T]}
-
 
 class GeometrySet(GeometryEntity, Set):
     """Parent class of all GeometryEntity that are also Sets
@@ -545,50 +473,47 @@ class GeometrySet(GeometryEntity, Set):
 
         return self.__contains__(other)
 
-@dispatch(GeometrySet, Set)  # type:ignore # noqa:F811
-def union_sets(self, o): # noqa:F811
-    """ Returns the union of self and o
-    for use with sympy.sets.Set, if possible. """
+    def _union(self, o):
+        """ Returns the union of self and o
+        for use with sympy.sets.Set, if possible. """
 
-    from sympy.sets import Union, FiniteSet
+        from sympy.sets import Union, FiniteSet
 
-    # if its a FiniteSet, merge any points
-    # we contain and return a union with the rest
-    if o.is_FiniteSet:
-        other_points = [p for p in o if not self._contains(p)]
-        if len(other_points) == len(o):
-            return None
-        return Union(self, FiniteSet(*other_points))
-    if self._contains(o):
-        return self
-    return None
-
-
-@dispatch(GeometrySet, Set)  # type: ignore # noqa:F811
-def intersection_sets(self, o): # noqa:F811
-    """ Returns a sympy.sets.Set of intersection objects,
-    if possible. """
-
-    from sympy.sets import FiniteSet, Union
-    from sympy.geometry import Point
-
-    try:
-        # if o is a FiniteSet, find the intersection directly
-        # to avoid infinite recursion
+        # if its a FiniteSet, merge any points
+        # we contain and return a union with the rest
         if o.is_FiniteSet:
-            inter = FiniteSet(*(p for p in o if self.contains(p)))
-        else:
-            inter = self.intersection(o)
-    except NotImplementedError:
-        # sympy.sets.Set.reduce expects None if an object
-        # doesn't know how to simplify
+            other_points = [p for p in o if not self._contains(p)]
+            if len(other_points) == len(o):
+                return None
+            return Union(self, FiniteSet(*other_points))
+        if self._contains(o):
+            return self
         return None
 
-    # put the points in a FiniteSet
-    points = FiniteSet(*[p for p in inter if isinstance(p, Point)])
-    non_points = [p for p in inter if not isinstance(p, Point)]
+    def _intersect(self, o):
+        """ Returns a sympy.sets.Set of intersection objects,
+        if possible. """
 
-    return Union(*(non_points + [points]))
+        from sympy.sets import Set, FiniteSet, Union
+        from sympy.geometry import Point
+
+        try:
+            # if o is a FiniteSet, find the intersection directly
+            # to avoid infinite recursion
+            if o.is_FiniteSet:
+                inter = FiniteSet(*(p for p in o if self.contains(p)))
+            else:
+                inter = self.intersection(o)
+        except NotImplementedError:
+            # sympy.sets.Set.reduce expects None if an object
+            # doesn't know how to simplify
+            return None
+
+        # put the points in a FiniteSet
+        points = FiniteSet(*[p for p in inter if isinstance(p, Point)])
+        non_points = [p for p in inter if not isinstance(p, Point)]
+
+        return Union(*(non_points + [points]))
 
 def translate(x, y):
     """Return the matrix to translate a 2-D point by x and y."""

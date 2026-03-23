@@ -1,8 +1,7 @@
 .. _functions:
 
-=========
-Functions
-=========
+Functions Module
+****************
 
 .. module:: sympy.functions
 

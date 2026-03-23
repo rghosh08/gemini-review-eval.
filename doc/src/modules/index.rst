@@ -3,8 +3,6 @@
 SymPy Modules Reference
 =======================
 
-.. module:: sympy
-
 Because every feature of SymPy must have a test case, when you are not sure how
 to use something, just look into the ``tests/`` directories, find that feature
 and read the tests for it, that will tell you everything you need to know.
@@ -18,52 +16,47 @@ access any SymPy module, or use the list below:
 .. toctree::
    :maxdepth: 2
 
-   abc.rst
-   algebras.rst
-   assumptions/index.rst
-   calculus/index.rst
-   categories.rst
-   codegen.rst
-   combinatorics/index.rst
-   concrete.rst
    core.rst
+   combinatorics/index.rst
+   ntheory.rst
    crypto.rst
-   diffgeom.rst
-   solvers/diophantine.rst
-   discrete.rst
+   concrete.rst
    evalf.rst
+   codegen.rst
+   numeric-computation.rst
    functions/index.rst
    geometry/index.rst
    holonomic/index.rst
-   solvers/inequalities.rst
    integrals/integrals.rst
-   integrals/g-functions.rst
-   interactive.rst
    liealgebras/index.rst
    logic.rst
    matrices/index.rst
-   ntheory.rst
-   numeric-computation.rst
-   solvers/ode.rst
-   parsing.rst
-   solvers/pde.rst
-   physics/index.rst
-   plotting.rst
    polys/index.rst
    printing.rst
+   plotting.rst
+   assumptions/index.rst
    rewriting.rst
    series/index.rst
    sets.rst
-   simplify/index.rst
-   solvers/solvers.rst
-   solvers/solveset.rst
+   simplify/simplify.rst
+   simplify/hyperexpand.rst
    stats.rst
+   solvers/ode.rst
+   solvers/pde.rst
+   solvers/solvers.rst
+   solvers/diophantine.rst
+   solvers/inequalities.rst
+   solvers/solveset.rst
    tensor/index.rst
-   testing/index.rst
    utilities/index.rst
+   parsing.rst
+   calculus/index.rst
+   physics/index.rst
+   categories.rst
+   diffgeom.rst
    vector/index.rst
 
-Contributions to Docs
+Contributions to docs
 ---------------------
 
 All contributions are welcome. If you'd like to improve something, look into

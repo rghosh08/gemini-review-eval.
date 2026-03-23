@@ -1,11 +1,14 @@
+from __future__ import print_function, division
+
 from .cartan_type import Standard_Cartan
-from sympy.core.backend import eye
+from sympy.core.compatibility import range
+from sympy.matrices import eye
 
 class TypeB(Standard_Cartan):
 
     def __new__(cls, n):
         if n < 2:
-            raise ValueError("n cannot be less than 2")
+            raise ValueError("n can not be less than 2")
         return Standard_Cartan.__new__(cls, "B", n)
 
     def dimension(self):
@@ -26,7 +29,7 @@ class TypeB(Standard_Cartan):
         """
         This is a method just to generate roots
         with a 1 iin the ith position and a -1
-        in the jth position.
+        in the jth postion.
 
         """
         root = [0]*self.n

@@ -9,6 +9,8 @@ TODO:
   AntiCommutator, represent, apply_operators.
 """
 
+from __future__ import print_function, division
+
 from sympy import Derivative, Expr, Integer, oo, Mul, expand, Add
 from sympy.printing.pretty.stringpict import prettyForm
 from sympy.physics.quantum.dagger import Dagger
@@ -49,7 +51,7 @@ class Operator(QExpr):
     Create an operator and examine its attributes::
 
         >>> from sympy.physics.quantum import Operator
-        >>> from sympy import I
+        >>> from sympy import symbols, I
         >>> A = Operator('A')
         >>> A
         A
@@ -67,7 +69,7 @@ class Operator(QExpr):
         >>> C
         2*A**2 + I*B
 
-    Operators do not commute::
+    Operators don't commute::
 
         >>> A.is_commutative
         False
@@ -92,8 +94,8 @@ class Operator(QExpr):
     References
     ==========
 
-    .. [1] https://en.wikipedia.org/wiki/Operator_%28physics%29
-    .. [2] https://en.wikipedia.org/wiki/Observable
+    .. [1] http://en.wikipedia.org/wiki/Operator_%28physics%29
+    .. [2] http://en.wikipedia.org/wiki/Observable
     """
 
     @classmethod
@@ -107,7 +109,7 @@ class Operator(QExpr):
     _label_separator = ','
 
     def _print_operator_name(self, printer, *args):
-        return self.__class__.__name__
+        return printer._print(self.__class__.__name__, *args)
 
     _print_operator_name_latex = _print_operator_name
 
@@ -132,7 +134,7 @@ class Operator(QExpr):
             label_pform = prettyForm(
                 *label_pform.parens(left='(', right=')')
             )
-            pform = prettyForm(*pform.right(label_pform))
+            pform = prettyForm(*pform.right((label_pform)))
             return pform
 
     def _print_contents_latex(self, printer, *args):
@@ -271,7 +273,7 @@ class IdentityOperator(Operator):
         return (oo,)
 
     def __init__(self, *args, **hints):
-        if not len(args) in (0, 1):
+        if not len(args) in [0, 1]:
             raise ValueError('0 or 1 parameters expected, got %s' % args)
 
         self.N = args[0] if (len(args) == 1 and args[0]) else oo
@@ -305,7 +307,7 @@ class IdentityOperator(Operator):
 
     def __mul__(self, other):
 
-        if isinstance(other, (Operator, Dagger)):
+        if isinstance(other, Operator):
             return other
 
         return Mul(self, other)
@@ -382,7 +384,7 @@ class OuterProduct(Operator):
     References
     ==========
 
-    .. [1] https://en.wikipedia.org/wiki/Outer_product
+    .. [1] http://en.wikipedia.org/wiki/Outer_product
     """
     is_commutative = False
 
@@ -456,7 +458,7 @@ class OuterProduct(Operator):
         return OuterProduct(Dagger(self.bra), Dagger(self.ket))
 
     def _sympystr(self, printer, *args):
-        return printer._print(self.ket) + printer._print(self.bra)
+        return str(self.ket) + str(self.bra)
 
     def _sympyrepr(self, printer, *args):
         return '%s(%s,%s)' % (self.__class__.__name__,
@@ -577,7 +579,7 @@ class DifferentialOperator(Operator):
     @property
     def expr(self):
         """
-        Returns the arbitrary expression which is to have the Wavefunction
+        Returns the arbitary expression which is to have the Wavefunction
         substituted into it
 
         Examples
@@ -638,5 +640,5 @@ class DifferentialOperator(Operator):
         label_pform = prettyForm(
             *label_pform.parens(left='(', right=')')
         )
-        pform = prettyForm(*pform.right(label_pform))
+        pform = prettyForm(*pform.right((label_pform)))
         return pform

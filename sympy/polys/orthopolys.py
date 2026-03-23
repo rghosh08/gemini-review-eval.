@@ -1,15 +1,22 @@
 """Efficient functions for generating orthogonal polynomials. """
 
+from __future__ import print_function, division
 
 from sympy import Dummy
+
+from sympy.utilities import public
+
 from sympy.polys.constructor import construct_domain
+from sympy.polys.polytools import Poly, PurePoly
+from sympy.polys.polyclasses import DMP
+
 from sympy.polys.densearith import (
     dup_mul, dup_mul_ground, dup_lshift, dup_sub, dup_add
 )
+
 from sympy.polys.domains import ZZ, QQ
-from sympy.polys.polyclasses import DMP
-from sympy.polys.polytools import Poly, PurePoly
-from sympy.utilities import public
+
+from sympy.core.compatibility import range
 
 
 def dup_jacobi(n, a, b, K):
@@ -30,27 +37,10 @@ def dup_jacobi(n, a, b, K):
 
 
 @public
-def jacobi_poly(n, a, b, x=None, polys=False):
-    """Generates Jacobi polynomial of degree `n` in `x`.
-
-    Parameters
-    ==========
-
-    n : int
-        `n` decides the degree of polynomial
-    a
-        Lower limit of minimal domain for the list of
-        coefficients.
-    b
-        Upper limit of minimal domain for the list of
-        coefficients.
-    x : optional
-    polys : bool, optional
-        ``polys=True`` returns an expression, otherwise
-        (default) returns an expression.
-    """
+def jacobi_poly(n, a, b, x=None, **args):
+    """Generates Jacobi polynomial of degree `n` in `x`. """
     if n < 0:
-        raise ValueError("Cannot generate Jacobi polynomial of degree %s" % n)
+        raise ValueError("can't generate Jacobi polynomial of degree %s" % n)
 
     K, v = construct_domain([a, b], field=True)
     poly = DMP(dup_jacobi(int(n), v[0], v[1], K), K)
@@ -60,7 +50,10 @@ def jacobi_poly(n, a, b, x=None, polys=False):
     else:
         poly = PurePoly.new(poly, Dummy('x'))
 
-    return poly if polys else poly.as_expr()
+    if not args.get('polys', False):
+        return poly.as_expr()
+    else:
+        return poly
 
 
 def dup_gegenbauer(n, a, K):
@@ -77,25 +70,11 @@ def dup_gegenbauer(n, a, K):
     return seq[n]
 
 
-def gegenbauer_poly(n, a, x=None, polys=False):
-    """Generates Gegenbauer polynomial of degree `n` in `x`.
-
-    Parameters
-    ==========
-
-    n : int
-        `n` decides the degree of polynomial
-    x : optional
-    a
-        Decides minimal domain for the list of
-        coefficients.
-    polys : bool, optional
-        ``polys=True`` returns an expression, otherwise
-        (default) returns an expression.
-    """
+def gegenbauer_poly(n, a, x=None, **args):
+    """Generates Gegenbauer polynomial of degree `n` in `x`. """
     if n < 0:
         raise ValueError(
-            "Cannot generate Gegenbauer polynomial of degree %s" % n)
+            "can't generate Gegenbauer polynomial of degree %s" % n)
 
     K, a = construct_domain(a, field=True)
     poly = DMP(dup_gegenbauer(int(n), a, K), K)
@@ -105,7 +84,10 @@ def gegenbauer_poly(n, a, x=None, polys=False):
     else:
         poly = PurePoly.new(poly, Dummy('x'))
 
-    return poly if polys else poly.as_expr()
+    if not args.get('polys', False):
+        return poly.as_expr()
+    else:
+        return poly
 
 
 def dup_chebyshevt(n, K):
@@ -120,22 +102,11 @@ def dup_chebyshevt(n, K):
 
 
 @public
-def chebyshevt_poly(n, x=None, polys=False):
-    """Generates Chebyshev polynomial of the first kind of degree `n` in `x`.
-
-    Parameters
-    ==========
-
-    n : int
-        `n` decides the degree of polynomial
-    x : optional
-    polys : bool, optional
-        ``polys=True`` returns an expression, otherwise
-        (default) returns an expression.
-    """
+def chebyshevt_poly(n, x=None, **args):
+    """Generates Chebyshev polynomial of the first kind of degree `n` in `x`. """
     if n < 0:
         raise ValueError(
-            "Cannot generate 1st kind Chebyshev polynomial of degree %s" % n)
+            "can't generate 1st kind Chebyshev polynomial of degree %s" % n)
 
     poly = DMP(dup_chebyshevt(int(n), ZZ), ZZ)
 
@@ -144,7 +115,10 @@ def chebyshevt_poly(n, x=None, polys=False):
     else:
         poly = PurePoly.new(poly, Dummy('x'))
 
-    return poly if polys else poly.as_expr()
+    if not args.get('polys', False):
+        return poly.as_expr()
+    else:
+        return poly
 
 
 def dup_chebyshevu(n, K):
@@ -159,22 +133,11 @@ def dup_chebyshevu(n, K):
 
 
 @public
-def chebyshevu_poly(n, x=None, polys=False):
-    """Generates Chebyshev polynomial of the second kind of degree `n` in `x`.
-
-    Parameters
-    ==========
-
-    n : int
-        `n` decides the degree of polynomial
-    x : optional
-    polys : bool, optional
-        ``polys=True`` returns an expression, otherwise
-        (default) returns an expression.
-    """
+def chebyshevu_poly(n, x=None, **args):
+    """Generates Chebyshev polynomial of the second kind of degree `n` in `x`. """
     if n < 0:
         raise ValueError(
-            "Cannot generate 2nd kind Chebyshev polynomial of degree %s" % n)
+            "can't generate 2nd kind Chebyshev polynomial of degree %s" % n)
 
     poly = DMP(dup_chebyshevu(int(n), ZZ), ZZ)
 
@@ -183,7 +146,10 @@ def chebyshevu_poly(n, x=None, polys=False):
     else:
         poly = PurePoly.new(poly, Dummy('x'))
 
-    return poly if polys else poly.as_expr()
+    if not args.get('polys', False):
+        return poly.as_expr()
+    else:
+        return poly
 
 
 def dup_hermite(n, K):
@@ -202,21 +168,10 @@ def dup_hermite(n, K):
 
 
 @public
-def hermite_poly(n, x=None, polys=False):
-    """Generates Hermite polynomial of degree `n` in `x`.
-
-    Parameters
-    ==========
-
-    n : int
-        `n` decides the degree of polynomial
-    x : optional
-    polys : bool, optional
-        ``polys=True`` returns an expression, otherwise
-        (default) returns an expression.
-    """
+def hermite_poly(n, x=None, **args):
+    """Generates Hermite polynomial of degree `n` in `x`. """
     if n < 0:
-        raise ValueError("Cannot generate Hermite polynomial of degree %s" % n)
+        raise ValueError("can't generate Hermite polynomial of degree %s" % n)
 
     poly = DMP(dup_hermite(int(n), ZZ), ZZ)
 
@@ -225,7 +180,10 @@ def hermite_poly(n, x=None, polys=False):
     else:
         poly = PurePoly.new(poly, Dummy('x'))
 
-    return poly if polys else poly.as_expr()
+    if not args.get('polys', False):
+        return poly.as_expr()
+    else:
+        return poly
 
 
 def dup_legendre(n, K):
@@ -242,21 +200,10 @@ def dup_legendre(n, K):
 
 
 @public
-def legendre_poly(n, x=None, polys=False):
-    """Generates Legendre polynomial of degree `n` in `x`.
-
-    Parameters
-    ==========
-
-    n : int
-        `n` decides the degree of polynomial
-    x : optional
-    polys : bool, optional
-        ``polys=True`` returns an expression, otherwise
-        (default) returns an expression.
-    """
+def legendre_poly(n, x=None, **args):
+    """Generates Legendre polynomial of degree `n` in `x`. """
     if n < 0:
-        raise ValueError("Cannot generate Legendre polynomial of degree %s" % n)
+        raise ValueError("can't generate Legendre polynomial of degree %s" % n)
 
     poly = DMP(dup_legendre(int(n), QQ), QQ)
 
@@ -265,7 +212,10 @@ def legendre_poly(n, x=None, polys=False):
     else:
         poly = PurePoly.new(poly, Dummy('x'))
 
-    return poly if polys else poly.as_expr()
+    if not args.get('polys', False):
+        return poly.as_expr()
+    else:
+        return poly
 
 
 def dup_laguerre(n, alpha, K):
@@ -282,24 +232,10 @@ def dup_laguerre(n, alpha, K):
 
 
 @public
-def laguerre_poly(n, x=None, alpha=None, polys=False):
-    """Generates Laguerre polynomial of degree `n` in `x`.
-
-    Parameters
-    ==========
-
-    n : int
-        `n` decides the degree of polynomial
-    x : optional
-    alpha
-        Decides minimal domain for the list
-        of coefficients.
-    polys : bool, optional
-        ``polys=True`` returns an expression, otherwise
-        (default) returns an expression.
-    """
+def laguerre_poly(n, x=None, alpha=None, **args):
+    """Generates Laguerre polynomial of degree `n` in `x`. """
     if n < 0:
-        raise ValueError("Cannot generate Laguerre polynomial of degree %s" % n)
+        raise ValueError("can't generate Laguerre polynomial of degree %s" % n)
 
     if alpha is not None:
         K, alpha = construct_domain(
@@ -314,7 +250,10 @@ def laguerre_poly(n, x=None, alpha=None, polys=False):
     else:
         poly = PurePoly.new(poly, Dummy('x'))
 
-    return poly if polys else poly.as_expr()
+    if not args.get('polys', False):
+        return poly.as_expr()
+    else:
+        return poly
 
 
 def dup_spherical_bessel_fn(n, K):
@@ -339,7 +278,7 @@ def dup_spherical_bessel_fn_minus(n, K):
     return seq[n]
 
 
-def spherical_bessel_fn(n, x=None, polys=False):
+def spherical_bessel_fn(n, x=None, **args):
     """
     Coefficients for the spherical Bessel functions.
 
@@ -350,16 +289,6 @@ def spherical_bessel_fn(n, x=None, polys=False):
     fn(0, z) = 1/z
     fn(1, z) = 1/z**2
     fn(n-1, z) + fn(n+1, z) == (2*n+1)/z * fn(n, z)
-
-    Parameters
-    ==========
-
-    n : int
-        `n` decides the degree of polynomial
-    x : optional
-    polys : bool, optional
-        ``polys=True`` returns an expression, otherwise
-        (default) returns an expression.
 
     Examples
     ========
@@ -390,4 +319,7 @@ def spherical_bessel_fn(n, x=None, polys=False):
     else:
         poly = PurePoly.new(poly, 1/Dummy('x'))
 
-    return poly if polys else poly.as_expr()
+    if not args.get('polys', False):
+        return poly.as_expr()
+    else:
+        return poly

@@ -1,3 +1,5 @@
+from __future__ import print_function, division
+
 '''
 Use llvmlite to create executable functions from Sympy expressions
 
@@ -20,16 +22,13 @@ if llvmlite:
     llvm.initialize_native_asmprinter()
 
 
-__doctest_requires__ = {('llvm_callable'): ['llvmlite']}
-
-
 class LLVMJitPrinter(Printer):
     '''Convert expressions to LLVM IR'''
     def __init__(self, module, builder, fn, *args, **kwargs):
         self.func_arg_map = kwargs.pop("func_arg_map", {})
         if not llvmlite:
             raise ImportError("llvmlite is required for LLVMJITPrinter")
-        super().__init__(*args, **kwargs)
+        super(LLVMJitPrinter, self).__init__(*args, **kwargs)
         self.fp_type = ll.DoubleType()
         self.module = module
         self.builder = builder
@@ -40,7 +39,7 @@ class LLVMJitPrinter(Printer):
     def _add_tmp_var(self, name, value):
         self.tmp_var[name] = value
 
-    def _print_Number(self, n):
+    def _print_Number(self, n, **kwargs):
         return ll.Constant(self.fp_type, float(n))
 
     def _print_Integer(self, expr):
@@ -112,7 +111,7 @@ class LLVMJitPrinter(Printer):
 # handle a variable number of parameters.
 class LLVMJitCallbackPrinter(LLVMJitPrinter):
     def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+        super(LLVMJitCallbackPrinter, self).__init__(*args, **kwargs)
 
     def _print_Indexed(self, expr):
         array, idx = self.func_arg_map[expr.base]
@@ -146,7 +145,7 @@ link_names = set()
 current_link_suffix = 0
 
 
-class LLVMJitCode:
+class LLVMJitCode(object):
     def __init__(self, signature):
         self.signature = signature
         self.fp_type = ll.DoubleType()
@@ -282,14 +281,15 @@ class LLVMJitCode:
             print("Assembly")
             print(target_machine.emit_assembly(llmod))
 
-        fptr = exe_eng.get_function_address(self.link_name)
+        fptr = exe_eng.get_pointer_to_function(
+            llmod.get_function(self.link_name))
 
         return fptr
 
 
 class LLVMJitCodeCallback(LLVMJitCode):
     def __init__(self, signature):
-        super().__init__(signature)
+        super(LLVMJitCodeCallback, self).__init__(signature)
 
     def _create_param_dict(self, func_args):
         for i, a in enumerate(func_args):
@@ -325,7 +325,7 @@ class LLVMJitCodeCallback(LLVMJitCode):
         return strmod
 
 
-class CodeSignature:
+class CodeSignature(object):
     def __init__(self, ret_type):
         self.ret_type = ret_type
         self.arg_ctypes = []
@@ -366,7 +366,6 @@ def llvm_callable(args, expr, callback_type=None):
 
     Parameters
     ==========
-
     args : List of Symbol
         Arguments to the generated function.  Usually the free symbols in
         the expression.  Currently each one is assumed to convert to
@@ -382,12 +381,10 @@ def llvm_callable(args, expr, callback_type=None):
 
     Returns
     =======
-
     Compiled function that can evaluate the expression.
 
     Examples
     ========
-
     >>> import sympy.printing.llvmjitcode as jit
     >>> from sympy.abc import a
     >>> e = a*a + a + 1
@@ -427,15 +424,15 @@ def llvm_callable(args, expr, callback_type=None):
     The 'cubature' callback handles multiple expressions (set `fdim`
     to match in the integration call.)
     >>> import sympy.printing.llvmjitcode as jit
-    >>> from sympy import cse
+    >>> from sympy import cse, exp
     >>> from sympy.abc import x,y
     >>> e1 = x*x + y*y
     >>> e2 = 4*(x*x + y*y) + 8.0
-    >>> after_cse = cse([e1,e2])
+    >>> after_cse = cse([e1, e2])
     >>> after_cse
-    ([(x0, x**2), (x1, y**2)], [x0 + x1, 4*x0 + 4*x1 + 8.0])
-    >>> j1 = jit.llvm_callable([x,y], after_cse) # doctest: +SKIP
-    >>> j1(1.0, 2.0)                             # doctest: +SKIP
+    ([(x0, x**2 + y**2)], [x0, 4*x0 + 8.0])
+    >>> j1 = jit.llvm_callable([x,y], after_cse)
+    >>> j1(1.0, 2.0)
     (5.0, 28.0)
     '''
 
@@ -446,7 +443,7 @@ def llvm_callable(args, expr, callback_type=None):
 
     arg_ctypes = []
     if callback_type is None:
-        for _ in args:
+        for arg in args:
             arg_ctype = ctypes.c_double
             arg_ctypes.append(arg_ctype)
     elif callback_type == 'scipy.integrate' or callback_type == 'scipy.integrate.test':

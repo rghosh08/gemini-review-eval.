@@ -1,8 +1,7 @@
 from sympy.core.basic import Basic
 from sympy import (sympify, eye, sin, cos, rot_axis1, rot_axis2,
-                   rot_axis3, ImmutableMatrix as Matrix)
+                   rot_axis3, ImmutableMatrix as Matrix, Symbol)
 from sympy.core.cache import cacheit
-from sympy.core.symbol import Str
 import sympy.vector
 
 
@@ -29,7 +28,8 @@ class AxisOrienter(Orienter):
             raise TypeError("axis should be a Vector")
         angle = sympify(angle)
 
-        obj = super().__new__(cls, angle, axis)
+        obj = super(AxisOrienter, cls).__new__(cls, angle,
+                                               axis)
         obj._angle = angle
         obj._axis = axis
 
@@ -53,10 +53,10 @@ class AxisOrienter(Orienter):
         Examples
         ========
 
-        >>> from sympy.vector import CoordSys3D
+        >>> from sympy.vector import CoordSysCartesian
         >>> from sympy import symbols
         >>> q1 = symbols('q1')
-        >>> N = CoordSys3D('N')
+        >>> N = CoordSysCartesian('N')
         >>> from sympy.vector import AxisOrienter
         >>> orienter = AxisOrienter(q1, N.i + 2 * N.j)
         >>> B = N.orient_new('B', (orienter, ))
@@ -74,7 +74,7 @@ class AxisOrienter(Orienter):
         Parameters
         ==========
 
-        system : CoordSys3D
+        system : CoordSysCartesian
             The coordinate system wrt which the rotation matrix
             is to be computed
         """
@@ -105,9 +105,6 @@ class ThreeAngleOrienter(Orienter):
     """
 
     def __new__(cls, angle1, angle2, angle3, rot_order):
-        if isinstance(rot_order, Str):
-            rot_order = rot_order.name
-
         approved_orders = ('123', '231', '312', '132', '213',
                            '321', '121', '131', '212', '232',
                            '313', '323', '')
@@ -137,8 +134,8 @@ class ThreeAngleOrienter(Orienter):
                              _rot(a1, angle1))
         parent_orient = parent_orient.T
 
-        obj = super().__new__(
-            cls, angle1, angle2, angle3, Str(rot_order))
+        obj = super(ThreeAngleOrienter, cls).__new__(
+            cls, angle1, angle2, angle3, Symbol(original_rot_order))
         obj._angle1 = angle1
         obj._angle2 = angle2
         obj._angle3 = angle3
@@ -182,7 +179,7 @@ class BodyOrienter(ThreeAngleOrienter):
         successive simple rotations.
 
         Body fixed rotations include both Euler Angles and
-        Tait-Bryan Angles, see https://en.wikipedia.org/wiki/Euler_angles.
+        Tait-Bryan Angles, see http://en.wikipedia.org/wiki/Euler_angles.
 
         Parameters
         ==========
@@ -196,10 +193,10 @@ class BodyOrienter(ThreeAngleOrienter):
         Examples
         ========
 
-        >>> from sympy.vector import CoordSys3D, BodyOrienter
+        >>> from sympy.vector import CoordSysCartesian, BodyOrienter
         >>> from sympy import symbols
         >>> q1, q2, q3 = symbols('q1 q2 q3')
-        >>> N = CoordSys3D('N')
+        >>> N = CoordSysCartesian('N')
 
         A 'Body' fixed rotation is described by three angles and
         three body-fixed rotation axes. To orient a coordinate system D
@@ -268,10 +265,10 @@ class SpaceOrienter(ThreeAngleOrienter):
         Examples
         ========
 
-        >>> from sympy.vector import CoordSys3D, SpaceOrienter
+        >>> from sympy.vector import CoordSysCartesian, SpaceOrienter
         >>> from sympy import symbols
         >>> q1, q2, q3 = symbols('q1 q2 q3')
-        >>> N = CoordSys3D('N')
+        >>> N = CoordSysCartesian('N')
 
         To orient a coordinate system D with respect to N, each
         sequential rotation is always about N's orthogonal unit vectors.
@@ -321,7 +318,7 @@ class QuaternionOrienter(Orienter):
                                   q2 ** 2 + q3 ** 2]]))
         parent_orient = parent_orient.T
 
-        obj = super().__new__(cls, q0, q1, q2, q3)
+        obj = super(QuaternionOrienter, cls).__new__(cls, q0, q1, q2, q3)
         obj._q0 = q0
         obj._q1 = q1
         obj._q2 = q2
@@ -332,7 +329,7 @@ class QuaternionOrienter(Orienter):
 
     def __init__(self, angle1, angle2, angle3, rot_order):
         """
-        Quaternion orientation orients the new CoordSys3D with
+        Quaternion orientation orients the new CoordSysCartesian with
         Quaternions, defined as a finite rotation about lambda, a unit
         vector, by some amount theta.
 
@@ -357,10 +354,10 @@ class QuaternionOrienter(Orienter):
         Examples
         ========
 
-        >>> from sympy.vector import CoordSys3D
+        >>> from sympy.vector import CoordSysCartesian
         >>> from sympy import symbols
         >>> q0, q1, q2, q3 = symbols('q0 q1 q2 q3')
-        >>> N = CoordSys3D('N')
+        >>> N = CoordSysCartesian('N')
         >>> from sympy.vector import QuaternionOrienter
         >>> q_orienter = QuaternionOrienter(q0, q1, q2, q3)
         >>> B = N.orient_new('B', (q_orienter, ))

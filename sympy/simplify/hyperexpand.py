@@ -56,26 +56,30 @@ It is described in great(er) detail in the Sphinx documentation.
 # o Deciding if one index quadruple is reachable from another is tricky. For
 #   this reason, we use hand-built routines to match and instantiate formulas.
 #
+from __future__ import print_function, division
+
 from collections import defaultdict
 from itertools import product
 
 from sympy import SYMPY_DEBUG
 from sympy.core import (S, Dummy, symbols, sympify, Tuple, expand, I, pi, Mul,
-    EulerGamma, oo, zoo, expand_func, Add, nan, Expr, Rational)
-from sympy.core.compatibility import default_sort_key, reduce
+    EulerGamma, oo, zoo, expand_func, Add, nan, Expr)
 from sympy.core.mod import Mod
+from sympy.core.compatibility import default_sort_key, range
+from sympy.utilities.iterables import sift
 from sympy.functions import (exp, sqrt, root, log, lowergamma, cos,
         besseli, gamma, uppergamma, expint, erf, sin, besselj, Ei, Ci, Si, Shi,
         sinh, cosh, Chi, fresnels, fresnelc, polar_lift, exp_polar, floor, ceiling,
         rf, factorial, lerchphi, Piecewise, re, elliptic_k, elliptic_e)
-from sympy.functions.elementary.complexes import polarify, unpolarify
 from sympy.functions.special.hyper import (hyper, HyperRep_atanh,
         HyperRep_power1, HyperRep_power2, HyperRep_log1, HyperRep_asin1,
         HyperRep_asin2, HyperRep_sqrts1, HyperRep_sqrts2, HyperRep_log2,
         HyperRep_cosasin, HyperRep_sinasin, meijerg)
-from sympy.polys import poly, Poly
+from sympy.simplify import simplify
+from sympy.functions.elementary.complexes import polarify, unpolarify
 from sympy.simplify.powsimp import powdenest
-from sympy.utilities.iterables import sift
+from sympy.polys import poly, Poly
+from sympy.series import residue
 
 # function to define "buckets"
 def _mod1(x):
@@ -119,7 +123,7 @@ def add_formulae(formulae):
     # 2F1
     addb((a, a - S.Half), (2*a, ),
          Matrix([HyperRep_power2(a, z),
-                 HyperRep_power2(a + S.Half, z)/2]),
+                 HyperRep_power2(a + S(1)/2, z)/2]),
          Matrix([[1, 0]]),
          Matrix([[(a - S.Half)*z/(1 - z), (S.Half - a)*z/(1 - z)],
                  [a/(1 - z), a*(z - 2)/(1 - z)]]))
@@ -129,13 +133,13 @@ def add_formulae(formulae):
     addb((S.Half, 1), (S('3/2'), ),
          Matrix([HyperRep_atanh(z), 1]),
          Matrix([[1, 0]]),
-         Matrix([[Rational(-1, 2), 1/(1 - z)/2], [0, 0]]))
+         Matrix([[-S(1)/2, 1/(1 - z)/2], [0, 0]]))
     addb((S.Half, S.Half), (S('3/2'), ),
-         Matrix([HyperRep_asin1(z), HyperRep_power1(Rational(-1, 2), z)]),
+         Matrix([HyperRep_asin1(z), HyperRep_power1(-S(1)/2, z)]),
          Matrix([[1, 0]]),
-         Matrix([[Rational(-1, 2), S.Half], [0, z/(1 - z)/2]]))
+         Matrix([[-S(1)/2, S(1)/2], [0, z/(1 - z)/2]]))
     addb((a, S.Half + a), (S.Half, ),
-         Matrix([HyperRep_sqrts1(-a, z), -HyperRep_sqrts2(-a - S.Half, z)]),
+         Matrix([HyperRep_sqrts1(-a, z), -HyperRep_sqrts2(-a - S(1)/2, z)]),
          Matrix([[1, 0]]),
          Matrix([[0, -a],
                  [z*(-2*a - 1)/2/(1 - z), S.Half - z*(-2*a - 1)/(1 - z)]]))
@@ -155,25 +159,25 @@ def add_formulae(formulae):
     addb([S.Half, S.Half], [S.One],
          Matrix([elliptic_k(z), elliptic_e(z)]),
          Matrix([[2/pi, 0]]),
-         Matrix([[Rational(-1, 2), -1/(2*z-2)],
-                 [Rational(-1, 2), S.Half]]))
-    addb([Rational(-1, 2), S.Half], [S.One],
+         Matrix([[-S.Half, -1/(2*z-2)],
+                 [-S.Half, S.Half]]))
+    addb([-S.Half, S.Half], [S.One],
          Matrix([elliptic_k(z), elliptic_e(z)]),
          Matrix([[0, 2/pi]]),
-         Matrix([[Rational(-1, 2), -1/(2*z-2)],
-                 [Rational(-1, 2), S.Half]]))
+         Matrix([[-S.Half, -1/(2*z-2)],
+                 [-S.Half, S.Half]]))
 
     # 3F2
-    addb([Rational(-1, 2), 1, 1], [S.Half, 2],
+    addb([-S.Half, 1, 1], [S.Half, 2],
          Matrix([z*HyperRep_atanh(z), HyperRep_log1(z), 1]),
-         Matrix([[Rational(-2, 3), -S.One/(3*z), Rational(2, 3)]]),
-         Matrix([[S.Half, 0, z/(1 - z)/2],
+         Matrix([[-S(2)/3, -S(1)/(3*z), S(2)/3]]),
+         Matrix([[S(1)/2, 0, z/(1 - z)/2],
                  [0, 0, z/(z - 1)],
                  [0, 0, 0]]))
     # actually the formula for 3/2 is much nicer ...
-    addb([Rational(-1, 2), 1, 1], [2, 2],
-         Matrix([HyperRep_power1(S.Half, z), HyperRep_log2(z), 1]),
-         Matrix([[Rational(4, 9) - 16/(9*z), 4/(3*z), 16/(9*z)]]),
+    addb([-S.Half, 1, 1], [2, 2],
+         Matrix([HyperRep_power1(S(1)/2, z), HyperRep_log2(z), 1]),
+         Matrix([[S(4)/9 - 16/(9*z), 4/(3*z), 16/(9*z)]]),
          Matrix([[z/2/(z - 1), 0, 0], [1/(2*(z - 1)), 0, S.Half], [0, 0, 0]]))
 
     # 1F1
@@ -192,17 +196,17 @@ def add_formulae(formulae):
          Matrix([[1, 0]]),
          Matrix([[-a, 1], [0, z]]))
     # This one is redundant.
-    add([Rational(-1, 2)], [S.Half], exp(z) - sqrt(pi*z)*(-I)*erf(I*sqrt(z)))
+    add([-S.Half], [S.Half], exp(z) - sqrt(pi*z)*(-I)*erf(I*sqrt(z)))
 
     # Added to get nice results for Laplace transform of Fresnel functions
     # http://functions.wolfram.com/07.22.03.6437.01
     # Basic rule
-    #add([1], [Rational(3, 4), Rational(5, 4)],
+    #add([1], [S(3)/4, S(5)/4],
     #    sqrt(pi) * (cos(2*sqrt(polar_lift(-1)*z))*fresnelc(2*root(polar_lift(-1)*z,4)/sqrt(pi)) +
     #                sin(2*sqrt(polar_lift(-1)*z))*fresnels(2*root(polar_lift(-1)*z,4)/sqrt(pi)))
     #    / (2*root(polar_lift(-1)*z,4)))
     # Manually tuned rule
-    addb([1], [Rational(3, 4), Rational(5, 4)],
+    addb([1], [S(3)/4, S(5)/4],
          Matrix([ sqrt(pi)*(I*sinh(2*sqrt(z))*fresnels(2*root(z, 4)*exp(I*pi/4)/sqrt(pi))
                             + cosh(2*sqrt(z))*fresnelc(2*root(z, 4)*exp(I*pi/4)/sqrt(pi)))
                   * exp(-I*pi/4)/(2*root(z, 4)),
@@ -211,18 +215,18 @@ def add_formulae(formulae):
                   *exp(-I*pi/4)/2,
                   1 ]),
          Matrix([[1, 0, 0]]),
-         Matrix([[Rational(-1, 4),              1, Rational(1, 4)],
-                 [              z, Rational(1, 4),              0],
-                 [              0,              0,              0]]))
+         Matrix([[-S(1)/4, 1,      S(1)/4],
+                 [ z,      S(1)/4, 0     ],
+                 [ 0,      0,      0     ]]))
 
     # 2F2
-    addb([S.Half, a], [Rational(3, 2), a + 1],
+    addb([S.Half, a], [S(3)/2, a + 1],
          Matrix([a/(2*a - 1)*(-I)*sqrt(pi/z)*erf(I*sqrt(z)),
                  a/(2*a - 1)*(polar_lift(-1)*z)**(-a)*
                  lowergamma(a, polar_lift(-1)*z),
                  a/(2*a - 1)*exp(z)]),
          Matrix([[1, -1, 0]]),
-         Matrix([[Rational(-1, 2), 0, 1], [0, -a, 1], [0, 0, z]]))
+         Matrix([[-S.Half, 0, 1], [0, -a, 1], [0, 0, z]]))
     # We make a "basis" of four functions instead of three, and give EulerGamma
     # an extra slot (it could just be a coefficient to 1). The advantage is
     # that this way Polys will not see multivariate polynomials (it treats
@@ -240,7 +244,7 @@ def add_formulae(formulae):
          Matrix([[1, 0]]), Matrix([[0, 1], [z, (1 - b)]]))
 
     # 0F3
-    x = 4*z**Rational(1, 4)
+    x = 4*z**(S(1)/4)
 
     def fp(a, z):
         return besseli(a, x) + besselj(a, x)
@@ -250,15 +254,15 @@ def add_formulae(formulae):
 
     # TODO branching
     addb([], [S.Half, a, a + S.Half],
-         Matrix([fp(2*a - 1, z), fm(2*a, z)*z**Rational(1, 4),
-                 fm(2*a - 1, z)*sqrt(z), fp(2*a, z)*z**Rational(3, 4)])
+         Matrix([fp(2*a - 1, z), fm(2*a, z)*z**(S(1)/4),
+                 fm(2*a - 1, z)*sqrt(z), fp(2*a, z)*z**(S(3)/4)])
          * 2**(-2*a)*gamma(2*a)*z**((1 - 2*a)/4),
          Matrix([[1, 0, 0, 0]]),
          Matrix([[0, 1, 0, 0],
-                 [0, S.Half - a, 1, 0],
-                 [0, 0, S.Half, 1],
+                 [0, S(1)/2 - a, 1, 0],
+                 [0, 0, S(1)/2, 1],
                  [z, 0, 0, 1 - a]]))
-    x = 2*(4*z)**Rational(1, 4)*exp_polar(I*pi/4)
+    x = 2*(4*z)**(S(1)/4)*exp_polar(I*pi/4)
     addb([], [a, a + S.Half, 2*a],
          (2*sqrt(polar_lift(-1)*z))**(1 - 2*a)*gamma(2*a)**2 *
          Matrix([besselj(2*a - 1, x)*besseli(2*a - 1, x),
@@ -268,17 +272,17 @@ def add_formulae(formulae):
                  x**3*(besseli(2*a, x)*besselj(2*a - 1, x)
                        + besseli(2*a - 1, x)*besselj(2*a, x))]),
          Matrix([[1, 0, 0, 0]]),
-         Matrix([[0, Rational(1, 4), 0, 0],
-                 [0, (1 - 2*a)/2, Rational(-1, 2), 0],
-                 [0, 0, 1 - 2*a, Rational(1, 4)],
+         Matrix([[0, S(1)/4, 0, 0],
+                 [0, (1 - 2*a)/2, -S(1)/2, 0],
+                 [0, 0, 1 - 2*a, S(1)/4],
                  [-32*z, 0, 0, 1 - a]]))
 
     # 1F2
     addb([a], [a - S.Half, 2*a],
          Matrix([z**(S.Half - a)*besseli(a - S.Half, sqrt(z))**2,
                  z**(1 - a)*besseli(a - S.Half, sqrt(z))
-                 *besseli(a - Rational(3, 2), sqrt(z)),
-                 z**(Rational(3, 2) - a)*besseli(a - Rational(3, 2), sqrt(z))**2]),
+                 *besseli(a - S(3)/2, sqrt(z)),
+                 z**(S(3)/2 - a)*besseli(a - S(3)/2, sqrt(z))**2]),
          Matrix([[-gamma(a + S.Half)**2/4**(S.Half - a),
                  2*gamma(a - S.Half)*gamma(a + S.Half)/4**(1 - a),
                  0]]),
@@ -290,20 +294,20 @@ def add_formulae(formulae):
                           + besseli(1 - b, sqrt(z))*besseli(b, sqrt(z))),
                  besseli(-b, sqrt(z))*besseli(b, sqrt(z))]),
          Matrix([[1, 0, 0]]),
-         Matrix([[b - 1, S.Half, 0],
+         Matrix([[b - 1, S(1)/2, 0],
                  [z, 0, z],
-                 [0, S.Half, -b]]))
-    addb([S.Half], [Rational(3, 2), Rational(3, 2)],
+                 [0, S(1)/2, -b]]))
+    addb([S(1)/2], [S(3)/2, S(3)/2],
          Matrix([Shi(2*sqrt(z))/2/sqrt(z), sinh(2*sqrt(z))/2/sqrt(z),
                  cosh(2*sqrt(z))]),
          Matrix([[1, 0, 0]]),
-         Matrix([[Rational(-1, 2), S.Half, 0], [0, Rational(-1, 2), S.Half], [0, 2*z, 0]]))
+         Matrix([[-S.Half, S.Half, 0], [0, -S.Half, S.Half], [0, 2*z, 0]]))
 
     # FresnelS
     # Basic rule
-    #add([Rational(3, 4)], [Rational(3, 2),Rational(7, 4)], 6*fresnels( exp(pi*I/4)*root(z,4)*2/sqrt(pi) ) / ( pi * (exp(pi*I/4)*root(z,4)*2/sqrt(pi))**3 ) )
+    #add([S(3)/4], [S(3)/2,S(7)/4], 6*fresnels( exp(pi*I/4)*root(z,4)*2/sqrt(pi) ) / ( pi * (exp(pi*I/4)*root(z,4)*2/sqrt(pi))**3 ) )
     # Manually tuned rule
-    addb([Rational(3, 4)], [Rational(3, 2), Rational(7, 4)],
+    addb([S(3)/4], [S(3)/2, S(7)/4],
          Matrix(
              [ fresnels(
                  exp(
@@ -314,15 +318,15 @@ def add_formulae(formulae):
                sinh(2*sqrt(z))/sqrt(z),
                cosh(2*sqrt(z)) ]),
          Matrix([[6, 0, 0]]),
-         Matrix([[Rational(-3, 4),  Rational(1, 16), 0],
-                 [ 0,      Rational(-1, 2),  1],
+         Matrix([[-S(3)/4,  S(1)/16, 0],
+                 [ 0,      -S(1)/2,  1],
                  [ 0,       z,       0]]))
 
     # FresnelC
     # Basic rule
-    #add([Rational(1, 4)], [S.Half,Rational(5, 4)], fresnelc( exp(pi*I/4)*root(z,4)*2/sqrt(pi) ) / ( exp(pi*I/4)*root(z,4)*2/sqrt(pi) ) )
+    #add([S(1)/4], [S(1)/2,S(5)/4], fresnelc( exp(pi*I/4)*root(z,4)*2/sqrt(pi) ) / ( exp(pi*I/4)*root(z,4)*2/sqrt(pi) ) )
     # Manually tuned rule
-    addb([Rational(1, 4)], [S.Half, Rational(5, 4)],
+    addb([S(1)/4], [S(1)/2, S(5)/4],
          Matrix(
              [ sqrt(
                  pi)*exp(
@@ -331,9 +335,9 @@ def add_formulae(formulae):
                cosh(2*sqrt(z)),
                sinh(2*sqrt(z))*sqrt(z) ]),
          Matrix([[1, 0, 0]]),
-         Matrix([[Rational(-1, 4),  Rational(1, 4), 0     ],
+         Matrix([[-S(1)/4,  S(1)/4, 0     ],
                  [ 0,       0,      1     ],
-                 [ 0,       z,      S.Half]]))
+                 [ 0,       z,      S(1)/2]]))
 
     # 2F3
     # XXX with this five-parameter formula is pretty slow with the current
@@ -346,18 +350,18 @@ def add_formulae(formulae):
                  sqrt(z)*besseli(b - 1, sqrt(z))*besseli(2*a - b + 1, sqrt(z)),
                  besseli(b, sqrt(z))*besseli(2*a - b + 1, sqrt(z))]),
          Matrix([[1, 0, 0, 0]]),
-         Matrix([[0, S.Half, S.Half, 0],
+         Matrix([[0, S(1)/2, S(1)/2, 0],
                  [z/2, 1 - b, 0, z/2],
                  [z/2, 0, b - 2*a, z/2],
-                 [0, S.Half, S.Half, -2*a]]))
+                 [0, S(1)/2, S(1)/2, -2*a]]))
     # (C/f above comment about eulergamma in the basis).
-    addb([1, 1], [2, 2, Rational(3, 2)],
+    addb([1, 1], [2, 2, S(3)/2],
          Matrix([Chi(2*sqrt(z)) - log(2*sqrt(z)),
                  cosh(2*sqrt(z)), sqrt(z)*sinh(2*sqrt(z)), 1, EulerGamma]),
          Matrix([[1/z, 0, 0, 0, -1/z]]),
-         Matrix([[0, S.Half, 0, Rational(-1, 2), 0],
+         Matrix([[0, S(1)/2, 0, -S(1)/2, 0],
                  [0, 0, 1, 0, 0],
-                 [0, z, S.Half, 0, 0],
+                 [0, z, S(1)/2, 0, 0],
                  [0, 0, 0, 0, 0],
                  [0, 0, 0, 0, 0]]))
 
@@ -421,34 +425,34 @@ def add_meijerg_formulae(formulae):
         if _mod1((u - v).simplify()) == 0:
             if _mod1((v - w).simplify()) == 0:
                 return
-            sig = (S.Half, S.Half, S.Zero)
+            sig = (S(1)/2, S(1)/2, S(0))
             x1, x2, y = u, v, w
         else:
             if _mod1((x - u).simplify()) == 0:
-                sig = (S.Half, S.Zero, S.Half)
+                sig = (S(1)/2, S(0), S(1)/2)
                 x1, y, x2 = u, v, w
             else:
-                sig = (S.Zero, S.Half, S.Half)
+                sig = (S(0), S(1)/2, S(1)/2)
                 y, x1, x2 = u, v, w
 
         if (_mod1((x - x1).simplify()) != 0 or
             _mod1((x - x2).simplify()) != 0 or
-            _mod1((x - y).simplify()) != S.Half or
+            _mod1((x - y).simplify()) != S(1)/2 or
                 x - x1 > 0 or x - x2 > 0):
             return
 
-        return {a: x}, G_Function([x], [], [x - S.Half + t for t in sig], [])
+        return {a: x}, G_Function([x], [], [x - S(1)/2 + t for t in sig], [])
 
     s = sin(2*sqrt(z))
     c_ = cos(2*sqrt(z))
     S_ = Si(2*sqrt(z)) - pi/2
     C = Ci(2*sqrt(z))
-    add([a], [], [a, a, a - S.Half], [],
-        Matrix([sqrt(pi)*z**(a - S.Half)*(c_*S_ - s*C),
+    add([a], [], [a, a, a - S(1)/2], [],
+        Matrix([sqrt(pi)*z**(a - S(1)/2)*(c_*S_ - s*C),
                 sqrt(pi)*z**a*(s*S_ + c_*C),
                 sqrt(pi)*z**a]),
         Matrix([[-2, 0, 0]]),
-        Matrix([[a - S.Half, -1, 0], [z, a, S.Half], [0, 0, a]]),
+        Matrix([[a - S(1)/2, -1, 0], [z, a, S(1)/2], [0, 0, a]]),
         detect_3113)
 
 
@@ -458,8 +462,6 @@ def make_simp(z):
     def simp(expr):
         """ Efficiently simplify the rational function ``expr``. """
         numer, denom = expr.as_numer_denom()
-        numer = numer.expand()
-        # denom = denom.expand()  # is this needed?
         c, numer, denom = poly(numer, z).cancel(poly(denom, z))
         return c * numer.as_expr() / denom.as_expr()
 
@@ -477,7 +479,7 @@ class Hyper_Function(Expr):
     """ A generalized hypergeometric function. """
 
     def __new__(cls, ap, bq):
-        obj = super().__new__(cls)
+        obj = super(Hyper_Function, cls).__new__(cls)
         obj.ap = Tuple(*list(map(expand, ap)))
         obj.bq = Tuple(*list(map(expand, bq)))
         return obj
@@ -500,7 +502,7 @@ class Hyper_Function(Expr):
         return sum(bool(x.is_integer and x.is_negative) for x in self.ap)
 
     def _hashable_content(self):
-        return super()._hashable_content() + (self.ap,
+        return super(Hyper_Function, self)._hashable_content() + (self.ap,
                 self.bq)
 
     def __call__(self, arg):
@@ -509,9 +511,6 @@ class Hyper_Function(Expr):
     def build_invariants(self):
         """
         Compute the invariant vector.
-
-        Explanation
-        ===========
 
         The invariant vector is:
             (gamma, ((s1, n1), ..., (sk, nk)), ((t1, m1), ..., (tr, mr)))
@@ -524,12 +523,9 @@ class Hyper_Function(Expr):
         If the index pair contains parameters, then this is not truly an
         invariant, since the parameters cannot be sorted uniquely mod1.
 
-        Examples
-        ========
-
         >>> from sympy.simplify.hyperexpand import Hyper_Function
         >>> from sympy import S
-        >>> ap = (S.Half, S.One/3, S(-1)/2, -2)
+        >>> ap = (S(1)/2, S(1)/3, S(-1)/2, -2)
         >>> bq = (1, 2)
 
         Here gamma = 1,
@@ -580,9 +576,6 @@ class Hyper_Function(Expr):
         """
         Decide if ``self`` is a suitable origin.
 
-        Explanation
-        ===========
-
         A function is a suitable origin iff:
         * none of the ai equals bj + n, with n a non-negative integer
         * none of the ai is zero
@@ -609,7 +602,7 @@ class G_Function(Expr):
     """ A Meijer G-function. """
 
     def __new__(cls, an, ap, bm, bq):
-        obj = super().__new__(cls)
+        obj = super(G_Function, cls).__new__(cls)
         obj.an = Tuple(*list(map(expand, an)))
         obj.ap = Tuple(*list(map(expand, ap)))
         obj.bm = Tuple(*list(map(expand, bm)))
@@ -621,7 +614,7 @@ class G_Function(Expr):
         return (self.an, self.ap, self.bm, self.bq)
 
     def _hashable_content(self):
-        return super()._hashable_content() + self.args
+        return super(G_Function, self)._hashable_content() + self.args
 
     def __call__(self, z):
         return meijerg(self.an, self.ap, self.bm, self.bq, z)
@@ -629,9 +622,6 @@ class G_Function(Expr):
     def compute_buckets(self):
         """
         Compute buckets for the fours sets of parameters.
-
-        Explanation
-        ===========
 
         We guarantee that any two equal Mod objects returned are actually the
         same, and that the buckets are sorted by real part (an and bq
@@ -642,7 +632,7 @@ class G_Function(Expr):
 
         >>> from sympy.simplify.hyperexpand import G_Function
         >>> from sympy.abc import y
-        >>> from sympy import S
+        >>> from sympy import S, symbols
 
         >>> a, b = [1, 3, 2, S(3)/2], [1 + y, y, 2, y + 3]
         >>> G_Function(a, b, [2], [y]).compute_buckets()
@@ -671,12 +661,9 @@ class G_Function(Expr):
 # Dummy variable.
 _x = Dummy('x')
 
-class Formula:
+class Formula(object):
     """
     This class represents hypergeometric formulae.
-
-    Explanation
-    ===========
 
     Its data members are:
     - z, the argument
@@ -684,9 +671,6 @@ class Formula:
     - symbols, the free symbols (parameters) in the formula
     - func, the function
     - B, C, M (see _compute_basis)
-
-    Examples
-    ========
 
     >>> from sympy.abc import a, b, z
     >>> from sympy.simplify.hyperexpand import Formula, Hyper_Function
@@ -743,7 +727,7 @@ class Formula:
 
     @property
     def closed_form(self):
-        return reduce(lambda s,m: s+m[0]*m[1], zip(self.C, self.B), S.Zero)
+        return (self.C*self.B)[0]
 
     def find_instantiations(self, func):
         """
@@ -770,7 +754,7 @@ class Formula:
         base_repl = [dict(list(zip(self.symbols, values)))
                 for values in product(*symbol_values)]
         abuckets, bbuckets = [sift(params, _mod1) for params in [ap, bq]]
-        a_inv, b_inv = [{a: len(vals) for a, vals in bucket.items()}
+        a_inv, b_inv = [dict((a, len(vals)) for a, vals in bucket.items())
                 for bucket in [abuckets, bbuckets]]
         critical_values = [[0] for _ in self.symbols]
         result = []
@@ -808,7 +792,7 @@ class Formula:
 
 
 
-class FormulaCollection:
+class FormulaCollection(object):
     """ A collection of formulae to use as origins. """
 
     def __init__(self):
@@ -834,9 +818,6 @@ class FormulaCollection:
         """
         Given the suitable target ``func``, try to find an origin in our
         knowledge base.
-
-        Examples
-        ========
 
         >>> from sympy.simplify.hyperexpand import (FormulaCollection,
         ...     Hyper_Function)
@@ -880,11 +861,11 @@ class FormulaCollection:
                     f.C.subs(repl), f.M.subs(repl))
             if not any(e.has(S.NaN, oo, -oo, zoo) for e in [f2.B, f2.M, f2.C]):
                 return f2
+        else:
+            return None
 
-        return None
 
-
-class MeijerFormula:
+class MeijerFormula(object):
     """
     This class represents a Meijer G-function formula.
 
@@ -907,7 +888,7 @@ class MeijerFormula:
 
     @property
     def closed_form(self):
-        return reduce(lambda s,m: s+m[0]*m[1], zip(self.C, self.B), S.Zero)
+        return (self.C*self.B)[0]
 
     def try_instantiate(self, func):
         """
@@ -925,7 +906,7 @@ class MeijerFormula:
                                  self.M.subs(subs), None)
 
 
-class MeijerFormulaCollection:
+class MeijerFormulaCollection(object):
     """
     This class holds a collection of meijer g formulae.
     """
@@ -948,12 +929,9 @@ class MeijerFormulaCollection:
                 return res
 
 
-class Operator:
+class Operator(object):
     """
     Base class for operators to be applied to our functions.
-
-    Explanation
-    ===========
 
     These operators are differential operators. They are by convention
     expressed in the variable D = z*d/dz (although this base class does
@@ -962,7 +940,7 @@ class Operator:
     *not* blindly differentiate but instead use a different representation
     of the z*d/dz operator (see make_derivative_operator).
 
-    To subclass from this, define a __init__ method that initializes a
+    To subclass from this, define a __init__ method that initalises a
     self._poly variable. This variable stores a polynomial. By convention
     the generator is z*d/dz, and acts to the right of all coefficients.
 
@@ -978,9 +956,6 @@ class Operator:
     def apply(self, obj, op):
         """
         Apply ``self`` to the object ``obj``, where the generator is ``op``.
-
-        Examples
-        ========
 
         >>> from sympy.simplify.hyperexpand import Operator
         >>> from sympy.polys.polytools import Poly
@@ -1059,7 +1034,7 @@ class UnShiftA(Operator):
         A = Dummy('A')
         n = D = Poly(ai*A - ai, A)
         for b in bq:
-            n *= D + (b - 1).as_poly(A)
+            n *= (D + b - 1)
 
         b0 = -n.nth(0)
         if b0 == 0:
@@ -1101,7 +1076,7 @@ class UnShiftB(Operator):
         D = Poly((bi - 1)*B - bi + 1, B)
         n = Poly(z, B)
         for a in ap:
-            n *= (D + a.as_poly(B))
+            n *= (D + a)
 
         b0 = n.nth(0)
         if b0 == 0:
@@ -1364,12 +1339,12 @@ class ReduceOrder(Operator):
         n = ai - bj
         if not n.is_Integer or n < 0:
             return None
-        if bj.is_integer and bj.is_nonpositive:
+        if bj.is_integer and bj <= 0:
             return None
 
         expr = Operator.__new__(cls)
 
-        p = S.One
+        p = S(1)
         for k in range(n):
             p *= (_x + bj + k)/(bj + k)
 
@@ -1391,7 +1366,7 @@ class ReduceOrder(Operator):
 
         expr = Operator.__new__(cls)
 
-        p = S.One
+        p = S(1)
         for k in range(n):
             p *= (sign*_x + a + k)
 
@@ -1448,9 +1423,6 @@ def reduce_order(func):
     """
     Given the hypergeometric function ``func``, find a sequence of operators to
     reduces order as much as possible.
-
-    Explanation
-    ===========
 
     Return (newfunc, [operators]), where applying the operators to the
     hypergeometric function newfunc yields func.
@@ -1527,9 +1499,6 @@ def devise_plan(target, origin, z):
     Devise a plan (consisting of shift and un-shift operators) to be applied
     to the hypergeometric function ``target`` to yield ``origin``.
     Returns a list of operators.
-
-    Examples
-    ========
 
     >>> from sympy.simplify.hyperexpand import devise_plan, Hyper_Function
     >>> from sympy.abc import z
@@ -1662,14 +1631,14 @@ def devise_plan(target, origin, z):
 def try_shifted_sum(func, z):
     """ Try to recognise a hypergeometric sum that starts from k > 0. """
     abuckets, bbuckets = sift(func.ap, _mod1), sift(func.bq, _mod1)
-    if len(abuckets[S.Zero]) != 1:
+    if len(abuckets[S(0)]) != 1:
         return None
-    r = abuckets[S.Zero][0]
+    r = abuckets[S(0)][0]
     if r <= 0:
         return None
-    if not S.Zero in bbuckets:
+    if not S(0) in bbuckets:
         return None
-    l = list(bbuckets[S.Zero])
+    l = list(bbuckets[S(0)])
     l.sort()
     k = l[0]
     if k <= 0:
@@ -1712,8 +1681,8 @@ def try_polynomial(func, z):
     """ Recognise polynomial cases. Returns None if not such a case.
         Requires order to be fully reduced. """
     abuckets, bbuckets = sift(func.ap, _mod1), sift(func.bq, _mod1)
-    a0 = abuckets[S.Zero]
-    b0 = bbuckets[S.Zero]
+    a0 = abuckets[S(0)]
+    b0 = bbuckets[S(0)]
     a0.sort()
     b0.sort()
     al0 = [x for x in a0 if x <= 0]
@@ -1726,7 +1695,7 @@ def try_polynomial(func, z):
 
     a = al0[-1]
     fac = 1
-    res = S.One
+    res = S(1)
     for n in Tuple(*list(range(-a))):
         fac *= z
         fac /= n + 1
@@ -1765,15 +1734,15 @@ def try_lerchphi(func):
         bbuckets.pop(key, None)
     if bbuckets != {}:
         return None
-    if not S.Zero in abuckets:
+    if not S(0) in abuckets:
         return None
-    aints, bints = paired[S.Zero]
+    aints, bints = paired[S(0)]
     # Account for the additional n! in denominator
-    paired[S.Zero] = (aints, bints + [1])
+    paired[S(0)] = (aints, bints + [1])
 
     t = Dummy('t')
-    numer = S.One
-    denom = S.One
+    numer = S(1)
+    denom = S(1)
     for key, (avalue, bvalue) in paired.items():
         if len(avalue) != len(bvalue):
             return None
@@ -1845,7 +1814,7 @@ def try_lerchphi(func):
         for k in range(monomials[-1][1]):
             mon[k + 1] = z*mon[k].diff(z)
     for a, n in monomials:
-        coeffs.setdefault(S.One, []).append(a*mon[n])
+        coeffs.setdefault(S(1), []).append(a*mon[n])
     for a, l in terms.items():
         for c, k in l:
             coeffs.setdefault(lerchphi(z, k, a), []).append(c)
@@ -1854,9 +1823,9 @@ def try_lerchphi(func):
             deriv[lerchphi(z, k, a)] = [(-a, lerchphi(z, k, a)),
                                         (1, lerchphi(z, k - 1, a))]
         deriv[lerchphi(z, 1, a)] = [(-a, lerchphi(z, 1, a)),
-                                    (1/(1 - z), S.One)]
+                                    (1/(1 - z), S(1))]
     trans = {}
-    for n, b in enumerate([S.One] + list(deriv.keys())):
+    for n, b in enumerate([S(1)] + list(deriv.keys())):
         trans[b] = n
     basis = [expand_func(b) for (b, _) in sorted(list(trans.items()),
                                                  key=lambda x:x[1])]
@@ -1946,7 +1915,6 @@ def hyperexpand_special(ap, bq, z):
     z = unpolarify(z)
     if z == 0:
         return S.One
-    from sympy.simplify.simplify import simplify
     if p == 2 and q == 1:
         # 2F1
         a, b, c = ap + bq
@@ -1975,18 +1943,13 @@ def _hyperexpand(func, z, ops0=[], z0=Dummy('z0'), premult=1, prem=0,
     """
     Try to find an expression for the hypergeometric function ``func``.
 
-    Explanation
-    ===========
-
-    The result is expressed in terms of a dummy variable ``z0``. Then it
-    is multiplied by ``premult``. Then ``ops0`` is applied.
-    ``premult`` must be a*z**prem for some a independent of ``z``.
+    The result is expressed in terms of a dummy variable z0. Then it
+    is multiplied by premult. Then ops0 is applied.
+    premult must be a*z**prem for some a independent of z.
     """
 
-    if z.is_zero:
+    if z is S.Zero:
         return S.One
-
-    from sympy.simplify.simplify import simplify
 
     z = polarify(z, subs=False)
     if rewrite == 'default':
@@ -2002,8 +1965,8 @@ def _hyperexpand(func, z, ops0=[], z0=Dummy('z0'), premult=1, prem=0,
 
         if premult == 1:
             C = C.applyfunc(make_simp(z0))
-        r = reduce(lambda s,m: s+m[0]*m[1], zip(C, f.B.subs(f.z, z0)), S.Zero)*premult
-        res = r.subs(z0, z)
+        r = C*f.B.subs(f.z, z0)*premult
+        res = r[0].subs(z0, z)
         if rewrite:
             res = res.rewrite(rewrite)
         return res
@@ -2035,7 +1998,7 @@ def _hyperexpand(func, z, ops0=[], z0=Dummy('z0'), premult=1, prem=0,
         return unpolarify(simplify(p).subs(z0, z))
 
     # Try to recognise a shifted sum.
-    p = S.Zero
+    p = S(0)
     res = try_shifted_sum(func, z0)
     if res is not None:
         func, nops, p = res
@@ -2082,18 +2045,12 @@ def devise_plan_meijer(fro, to, z):
     """
     Find operators to convert G-function ``fro`` into G-function ``to``.
 
-    Explanation
-    ===========
-
-    It is assumed that ``fro`` and ``to`` have the same signatures, and that in fact
+    It is assumed that fro and to have the same signatures, and that in fact
     any corresponding pair of parameters differs by integers, and a direct path
     is possible. I.e. if there are parameters a1 b1 c1  and a2 b2 c2 it is
     assumed that a1 can be shifted to a2, etc. The only thing this routine
     determines is the order of shifts to apply, nothing clever will be tried.
-    It is also assumed that ``fro`` is suitable.
-
-    Examples
-    ========
+    It is also assumed that fro is suitable.
 
     >>> from sympy.simplify.hyperexpand import (devise_plan_meijer,
     ...                                         G_Function)
@@ -2284,19 +2241,18 @@ def _meijergexpand(func, z0, allow_hyper=False, rewrite='default',
     def do_slater(an, bm, ap, bq, z, zfinal):
         # zfinal is the value that will eventually be substituted for z.
         # We pass it to _hyperexpand to improve performance.
-        from sympy.series import residue
         func = G_Function(an, bm, ap, bq)
         _, pbm, pap, _ = func.compute_buckets()
         if not can_do(pbm, pap):
-            return S.Zero, False
+            return S(0), False
 
         cond = len(an) + len(ap) < len(bm) + len(bq)
         if len(an) + len(ap) == len(bm) + len(bq):
             cond = abs(z) < 1
         if cond is False:
-            return S.Zero, False
+            return S(0), False
 
-        res = S.Zero
+        res = S(0)
         for m in pbm:
             if len(pbm[m]) == 1:
                 bh = pbm[m][0]
@@ -2314,7 +2270,7 @@ def _meijergexpand(func, z0, allow_hyper=False, rewrite='default',
                 nap = [1 + bh - a for a in list(an) + list(ap)]
                 nbq = [1 + bh - b for b in list(bo) + list(bq)]
 
-                k = polar_lift(S.NegativeOne**(len(ap) - len(bm)))
+                k = polar_lift(S(-1)**(len(ap) - len(bm)))
                 harg = k*zfinal
                 # NOTE even though k "is" +-1, this has to be t/k instead of
                 #      t*k ... we are using polar numbers for consistency!
@@ -2340,7 +2296,7 @@ def _meijergexpand(func, z0, allow_hyper=False, rewrite='default',
                 s = Dummy('s')
                 integrand = z**s
                 for b in bm:
-                    if not Mod(b, 1) and b.is_Number:
+                    if not Mod(b, 1):
                         b = int(round(b))
                     integrand *= gamma(b - s)
                 for a in an:
@@ -2360,7 +2316,7 @@ def _meijergexpand(func, z0, allow_hyper=False, rewrite='default',
 
                 # Now the hypergeometric term.
                 au = b_ + lu
-                k = polar_lift(S.NegativeOne**(len(ao) + len(bo) + 1))
+                k = polar_lift(S(-1)**(len(ao) + len(bo) + 1))
                 harg = k*zfinal
                 premult = (t/k)**au
                 nap = [1 + au - a for a in list(an) + list(ap)] + [1]
@@ -2369,9 +2325,9 @@ def _meijergexpand(func, z0, allow_hyper=False, rewrite='default',
                 hyp = _hyperexpand(Hyper_Function(nap, nbq), harg, ops,
                                    t, premult, au, rewrite=None)
 
-                C = S.NegativeOne**(lu)/factorial(lu)
+                C = S(-1)**(lu)/factorial(lu)
                 for i in range(u):
-                    C *= S.NegativeOne**di[i]/rf(lu - li[i] + 1, di[i])
+                    C *= S(-1)**di[i]/rf(lu - li[i] + 1, di[i])
                 for a in an:
                     C *= gamma(1 - a + au)
                 for b in bo:

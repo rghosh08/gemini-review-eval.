@@ -1,17 +1,19 @@
 """Known matrices related to physics"""
 
+from __future__ import print_function, division
+
 from sympy import Matrix, I, pi, sqrt
 from sympy.functions import exp
-from sympy.core.decorators import deprecated
+from sympy.core.compatibility import range
 
 
 def msigma(i):
-    r"""Returns a Pauli matrix `\sigma_i` with ``i=1,2,3``.
+    r"""Returns a Pauli matrix `\sigma_i` with `i=1,2,3`
 
     References
     ==========
 
-    .. [1] https://en.wikipedia.org/wiki/Pauli_matrices
+    .. [1] http://en.wikipedia.org/wiki/Pauli_matrices
 
     Examples
     ========
@@ -76,9 +78,6 @@ def mgamma(mu, lower=False):
     r"""Returns a Dirac gamma matrix `\gamma^\mu` in the standard
     (Dirac) representation.
 
-    Explanation
-    ===========
-
     If you want `\gamma_\mu`, use ``gamma(mu, True)``.
 
     We use a convention:
@@ -90,7 +89,7 @@ def mgamma(mu, lower=False):
     References
     ==========
 
-    .. [1] https://en.wikipedia.org/wiki/Gamma_matrices
+    .. [1] http://en.wikipedia.org/wiki/Gamma_matrices
 
     Examples
     ========
@@ -103,7 +102,7 @@ def mgamma(mu, lower=False):
     [ 0, -1, 0, 0],
     [-1,  0, 0, 0]])
     """
-    if not mu in (0, 1, 2, 3, 5):
+    if not mu in [0, 1, 2, 3, 5]:
         raise IndexError("Invalid Dirac index")
     if mu == 0:
         mat = (
@@ -155,14 +154,25 @@ minkowski_tensor = Matrix( (
     (0, 0, 0, -1)
 ))
 
-
-@deprecated(issue=20246, useinstead="DFT(n).as_mutable(), DFT(n), DFT(n).as_explicit()",
-            deprecated_since_version="1.9")
 def mdft(n):
     r"""
-    Deprecated. Use DFT from sympy.matrices.expressions.fourier instead.
+    Returns an expression of a discrete Fourier transform as a matrix multiplication.
+    It is an n X n matrix.
 
-    To get identical behavior to ``mdft(n)``, use ``DFT(n).as_mutable()``.
+    References
+    ==========
+
+    .. [1] https://en.wikipedia.org/wiki/DFT_matrix
+
+    Examples
+    ========
+
+    >>> from sympy.physics.matrices import mdft
+    >>> mdft(3)
+    Matrix([
+    [sqrt(3)/3,                sqrt(3)/3,                sqrt(3)/3],
+    [sqrt(3)/3, sqrt(3)*exp(-2*I*pi/3)/3, sqrt(3)*exp(-4*I*pi/3)/3],
+    [sqrt(3)/3, sqrt(3)*exp(-4*I*pi/3)/3, sqrt(3)*exp(-8*I*pi/3)/3]])
     """
     mat = [[None for x in range(n)] for y in range(n)]
     base = exp(-2*pi*I/n)
