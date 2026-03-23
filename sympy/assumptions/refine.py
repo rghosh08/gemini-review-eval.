@@ -1,6 +1,4 @@
-from __future__ import print_function, division
-
-from sympy.core import S, Add, Expr, Basic
+from sympy.core import S, Add
 from sympy.assumptions import Q, ask
 from sympy.core.logic import fuzzy_not
 
@@ -16,25 +14,18 @@ def refine(expr, assumptions=True):
     Examples
     ========
 
-        >>> from sympy import Symbol, refine, sqrt, Q
-        >>> x = Symbol('x', real=True)
-        >>> refine(sqrt(x**2))
+        >>> from sympy import refine, sqrt, Q
+        >>> from sympy.abc import x
+        >>> refine(sqrt(x**2), Q.real(x))
         Abs(x)
-        >>> x = Symbol('x', positive=True)
-        >>> refine(sqrt(x**2))
+        >>> refine(sqrt(x**2), Q.positive(x))
         x
 
     """
-    if not isinstance(expr, Basic):
-        return expr
     if not expr.is_Atom:
         args = [refine(arg, assumptions) for arg in expr.args]
         # TODO: this will probably not work with Integral or Polynomial
         expr = expr.func(*args)
-    if hasattr(expr, '_eval_refine'):
-        ref_expr = expr._eval_refine()
-        if ref_expr is not None:
-            return ref_expr
     name = expr.__class__.__name__
     handler = handlers_dict.get(name, None)
     if handler is None:
@@ -42,9 +33,33 @@ def refine(expr, assumptions=True):
     new_expr = handler(expr, assumptions)
     if (new_expr is None) or (expr == new_expr):
         return expr
-    if not isinstance(new_expr, Expr):
-        return new_expr
     return refine(new_expr, assumptions)
+
+
+def refine_abs(expr, assumptions):
+    """
+    Handler for the absolute value.
+
+    Examples
+    ========
+
+    >>> from sympy import Symbol, Q, refine, Abs
+    >>> from sympy.assumptions.refine import refine_abs
+    >>> from sympy.abc import x
+    >>> refine_abs(Abs(x), Q.real(x))
+    >>> refine_abs(Abs(x), Q.positive(x))
+    x
+    >>> refine_abs(Abs(x), Q.negative(x))
+    -x
+
+    """
+    arg = expr.args[0]
+    if ask(Q.real(arg), assumptions) and \
+            fuzzy_not(ask(Q.negative(arg), assumptions)):
+        # if it's nonnegative
+        return arg
+    if ask(Q.negative(arg), assumptions):
+        return -arg
 
 
 def refine_Pow(expr, assumptions):
@@ -73,12 +88,7 @@ def refine_Pow(expr, assumptions):
 
     """
     from sympy.core import Pow, Rational
-    from sympy.functions.elementary.complexes import Abs
     from sympy.functions import sign
-    if isinstance(expr.base, Abs):
-        if ask(Q.real(expr.base.args[0]), assumptions) and \
-                ask(Q.even(expr.exp), assumptions):
-            return expr.base.args[0] ** expr.exp
     if ask(Q.real(expr.base), assumptions):
         if expr.base.is_number:
             if ask(Q.even(expr.exp), assumptions):
@@ -91,8 +101,6 @@ def refine_Pow(expr, assumptions):
 
         if expr.base is S.NegativeOne:
             if expr.exp.is_Add:
-
-                old = expr
 
                 # For powers of (-1) we can remove
                 #  - even terms
@@ -122,95 +130,37 @@ def refine_Pow(expr, assumptions):
 
                 if new_coeff != coeff or len(terms) < initial_number_of_terms:
                     terms.add(new_coeff)
-                    expr = expr.base**(Add(*terms))
-
-                # Handle (-1)**((-1)**n/2 + m/2)
-                e2 = 2*expr.exp
-                if ask(Q.even(e2), assumptions):
-                    if e2.could_extract_minus_sign():
-                        e2 *= expr.base
-                if e2.is_Add:
-                    i, p = e2.as_two_terms()
-                    if p.is_Pow and p.base is S.NegativeOne:
-                        if ask(Q.integer(p.exp), assumptions):
-                            i = (i + 1)/2
-                            if ask(Q.even(i), assumptions):
-                                return expr.base**p.exp
-                            elif ask(Q.odd(i), assumptions):
-                                return expr.base**(p.exp + 1)
-                            else:
-                                return expr.base**(p.exp + i)
-
-                if old != expr:
-                    return expr
+                    return expr.base**(Add(*terms))
 
 
-def refine_atan2(expr, assumptions):
+def refine_exp(expr, assumptions):
     """
-    Handler for the atan2 function
+    Handler for exponential function.
 
-    Examples
-    ========
-
-    >>> from sympy import Symbol, Q, refine, atan2
-    >>> from sympy.assumptions.refine import refine_atan2
-    >>> from sympy.abc import x, y
-    >>> refine_atan2(atan2(y,x), Q.real(y) & Q.positive(x))
-    atan(y/x)
-    >>> refine_atan2(atan2(y,x), Q.negative(y) & Q.negative(x))
-    atan(y/x) - pi
-    >>> refine_atan2(atan2(y,x), Q.positive(y) & Q.negative(x))
-    atan(y/x) + pi
-    >>> refine_atan2(atan2(y,x), Q.zero(y) & Q.negative(x))
-    pi
-    >>> refine_atan2(atan2(y,x), Q.positive(y) & Q.zero(x))
-    pi/2
-    >>> refine_atan2(atan2(y,x), Q.negative(y) & Q.zero(x))
-    -pi/2
-    >>> refine_atan2(atan2(y,x), Q.zero(y) & Q.zero(x))
-    nan
-    """
-    from sympy.functions.elementary.trigonometric import atan
-    from sympy.core import S
-    y, x = expr.args
-    if ask(Q.real(y) & Q.positive(x), assumptions):
-        return atan(y / x)
-    elif ask(Q.negative(y) & Q.negative(x), assumptions):
-        return atan(y / x) - S.Pi
-    elif ask(Q.positive(y) & Q.negative(x), assumptions):
-        return atan(y / x) + S.Pi
-    elif ask(Q.zero(y) & Q.negative(x), assumptions):
-        return S.Pi
-    elif ask(Q.positive(y) & Q.zero(x), assumptions):
-        return S.Pi/2
-    elif ask(Q.negative(y) & Q.zero(x), assumptions):
-        return -S.Pi/2
-    elif ask(Q.zero(y) & Q.zero(x), assumptions):
-        return S.NaN
-    else:
-        return expr
-
-
-def refine_Relational(expr, assumptions):
-    """
-    Handler for Relational
-
-    >>> from sympy.assumptions.refine import refine_Relational
-    >>> from sympy.assumptions.ask import Q
+    >>> from sympy import Symbol, Q, exp, I, pi
+    >>> from sympy.assumptions.refine import refine_exp
     >>> from sympy.abc import x
-    >>> refine_Relational(x<0, ~Q.is_true(x<0))
-    False
-    """
-    return ask(Q.is_true(expr), assumptions)
+    >>> refine_exp(exp(pi*I*2*x), Q.real(x))
+    >>> refine_exp(exp(pi*I*2*x), Q.integer(x))
+    1
 
+    """
+    arg = expr.args[0]
+    if arg.is_Mul:
+        coeff = arg.as_coefficient(S.Pi*S.ImaginaryUnit)
+        if coeff:
+            if ask(Q.integer(2*coeff), assumptions):
+                if ask(Q.even(coeff), assumptions):
+                    return S.One
+                elif ask(Q.odd(coeff), assumptions):
+                    return S.NegativeOne
+                elif ask(Q.even(coeff + S.Half), assumptions):
+                    return -S.ImaginaryUnit
+                elif ask(Q.odd(coeff + S.Half), assumptions):
+                    return S.ImaginaryUnit
 
 handlers_dict = {
+    'Abs': refine_abs,
     'Pow': refine_Pow,
-    'atan2': refine_atan2,
-    'Equality': refine_Relational,
-    'Unequality': refine_Relational,
-    'GreaterThan': refine_Relational,
-    'LessThan': refine_Relational,
-    'StrictGreaterThan': refine_Relational,
-    'StrictLessThan': refine_Relational
+    'exp': refine_exp,
 }

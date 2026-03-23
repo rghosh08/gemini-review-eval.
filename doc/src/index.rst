@@ -6,7 +6,7 @@ Welcome to SymPy's documentation!
 =================================
 
 `SymPy <http://sympy.org>`_ is a Python library for symbolic mathematics.
-If you are new to SymPy, start with the :ref:`Tutorial <tutorial>`.
+If you are new to SymPy, start with the Tutorial.
 
 This is the central page for all of SymPy's documentation.
 
@@ -17,7 +17,7 @@ Contents:
    :maxdepth: 2
 
    install.rst
-   tutorial/index.rst
+   tutorial/tutorial.en.rst
    gotchas.rst
    guide.rst
    modules/index.rst
@@ -25,4 +25,10 @@ Contents:
    wiki.rst
    outreach.rst
    aboutus.rst
-   special_topics/index.rst
+
+If something cannot be easily accessed from this page, it's a bug (`please
+report it`_).
+
+This documentation is maintained with docutils, so you might see some comments in the form #doctest:... . You can safely ignore them.
+
+.. _please report it: http://code.google.com/p/sympy/issues/list

@@ -19,41 +19,36 @@ access any SymPy module, or use this contens:
    core.rst
    combinatorics/index.rst
    ntheory.rst
-   crypto.rst
    concrete.rst
    evalf.rst
-   numeric-computation.rst
    functions/index.rst
+   geometry.rst
    galgebra/index.rst
-   geometry/index.rst
+   galgebra/GA/GAsympy.rst
+   galgebra/latex_ex/latex_ex.rst
    integrals/integrals.rst
-   liealgebras/index.rst
    logic.rst
    matrices/index.rst
+   mpmath/index.rst
    polys/index.rst
    printing.rst
    plotting.rst
    assumptions/index.rst
    rewriting.rst
-   series/index.rst
+   series.rst
    sets.rst
    simplify/simplify.rst
    simplify/hyperexpand.rst
+   statistics.rst
    stats.rst
    solvers/ode.rst
-   solvers/pde.rst
    solvers/solvers.rst
-   solvers/diophantine.rst
-   solvers/inequalities.rst
-   solvers/solveset.rst
    tensor/index.rst
    utilities/index.rst
    parsing.rst
-   calculus/index.rst
    physics/index.rst
    categories.rst
    diffgeom.rst
-   vector/index.rst
 
 Contributions to docs
 ---------------------

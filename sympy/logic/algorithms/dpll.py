@@ -7,12 +7,10 @@ References:
   - http://en.wikipedia.org/wiki/DPLL_algorithm
   - http://bioinformatics.louisville.edu/ouyang/MingOuyangThesis.pdf
 """
-from __future__ import print_function, division
-
-from sympy.core.compatibility import range
-from sympy import default_sort_key
+from sympy.core import Symbol
+from sympy import Predicate
 from sympy.logic.boolalg import Or, Not, conjuncts, disjuncts, to_cnf, \
-    to_int_repr, _find_predicates
+    to_int_repr
 from sympy.logic.inference import pl_true, literal_symbol
 
 
@@ -20,7 +18,7 @@ def dpll_satisfiable(expr):
     """
     Check satisfiability of a propositional sentence.
     It returns a model rather than True when it succeeds
-
+    >>> from sympy import symbols
     >>> from sympy.abc import A, B
     >>> from sympy.logic.algorithms.dpll import dpll_satisfiable
     >>> dpll_satisfiable(A & ~B)
@@ -29,11 +27,9 @@ def dpll_satisfiable(expr):
     False
 
     """
-    clauses = conjuncts(to_cnf(expr))
-    if False in clauses:
-        return False
-    symbols = sorted(_find_predicates(expr), key=default_sort_key)
+    symbols = list(expr.atoms(Symbol, Predicate))
     symbols_int_repr = set(range(1, len(symbols) + 1))
+    clauses = conjuncts(to_cnf(expr))
     clauses_int_repr = to_int_repr(clauses, symbols)
     result = dpll_int_repr(clauses_int_repr, symbols_int_repr, {})
     if not result:
@@ -251,7 +247,7 @@ def find_pure_symbol_int_repr(symbols, unknown_clauses):
     (1, True)
 
     """
-    all_symbols = set().union(*unknown_clauses)
+    all_symbols = reduce(set.union, unknown_clauses, set())
     found_pos = all_symbols.intersection(symbols)
     found_neg = all_symbols.intersection([-s for s in symbols])
     for p in found_pos:

@@ -1,7 +1,5 @@
-from __future__ import print_function, division
-
-from sympy.core import Mul, sympify
-from sympy.strategies import unpack, flatten, condition, exhaust, do_one
+from sympy.core import Mul, Basic, sympify
+from sympy.strategies import unpack, flatten, sort, condition, exhaust, do_one
 
 from sympy.matrices.expressions.matexpr import MatrixExpr, ShapeError
 
@@ -10,8 +8,7 @@ def hadamard_product(*matrices):
     Return the elementwise (aka Hadamard) product of matrices.
 
     Examples
-    ========
-
+    --------
     >>> from sympy.matrices import hadamard_product, MatrixSymbol
     >>> A = MatrixSymbol('A', 2, 3)
     >>> B = MatrixSymbol('B', 2, 3)
@@ -20,7 +17,7 @@ def hadamard_product(*matrices):
     >>> hadamard_product(A, B)
     A.*B
     >>> hadamard_product(A, B)[0, 1]
-    A[0, 1]*B[0, 1]
+    A_01*B_01
     """
     if not matrices:
         raise TypeError("Empty Hadamard product is undefined")
@@ -48,7 +45,7 @@ class HadamardProduct(MatrixExpr):
     is_HadamardProduct = True
 
     def __new__(cls, *args, **kwargs):
-        args = list(map(sympify, args))
+        args = map(sympify, args)
         check = kwargs.get('check'   , True)
         if check:
             validate(*args)
@@ -62,8 +59,8 @@ class HadamardProduct(MatrixExpr):
         return Mul(*[arg._entry(i, j) for arg in self.args])
 
     def _eval_transpose(self):
-        from sympy.matrices.expressions.transpose import transpose
-        return HadamardProduct(*list(map(transpose, self.args)))
+        from transpose import Transpose
+        return HadamardProduct(*[Transpose(arg) for arg in self.args])
 
     def doit(self, **ignored):
         return canonicalize(self)
@@ -77,7 +74,8 @@ def validate(*args):
             raise ShapeError("Matrices %s and %s are not aligned" % (A, B))
 
 rules = (unpack,
-         flatten)
+         flatten,
+         sort(str))
 
 canonicalize = exhaust(condition(lambda x: isinstance(x, HadamardProduct),
                                  do_one(*rules)))

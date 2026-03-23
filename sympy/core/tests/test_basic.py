@@ -4,9 +4,7 @@ of Basic or Atom."""
 from sympy.core.basic import Basic, Atom, preorder_traversal
 from sympy.core.singleton import S, Singleton
 from sympy.core.symbol import symbols
-from sympy.core.compatibility import default_sort_key, with_metaclass
-
-from sympy import sin, Lambda, Q
+from sympy.core.compatibility import default_sort_key
 
 from sympy.utilities.pytest import raises
 
@@ -19,6 +17,7 @@ b21 = Basic(b2, b1)
 
 def test_structure():
     assert b21.args == (b2, b1)
+    assert tuple(b21.iter_basic_args()) == b21.args
     assert b21.func(*b21.args) == b21
     assert bool(b1)
 
@@ -98,28 +97,26 @@ def test_xreplace():
 
 
 def test_Singleton():
-    global instantiated
-    instantiated = 0
+    global instanciated
+    instanciated = 0
 
-    class MySingleton(with_metaclass(Singleton, Basic)):
+    class MySingleton(Basic):
+        __metaclass__ = Singleton
+
         def __new__(cls):
-            global instantiated
-            instantiated += 1
+            global instanciated
+            instanciated += 1
             return Basic.__new__(cls)
 
-    assert instantiated == 0
-    MySingleton() # force instantiation
-    assert instantiated == 1
+    assert instanciated == 1
     assert MySingleton() is not Basic()
     assert MySingleton() is MySingleton()
     assert S.MySingleton is MySingleton()
-    assert instantiated == 1
+    assert instanciated == 1
 
     class MySingleton_sub(MySingleton):
         pass
-    assert instantiated == 1
-    MySingleton_sub()
-    assert instantiated == 2
+    assert instanciated == 2
     assert MySingleton_sub() is not MySingleton()
     assert MySingleton_sub() is MySingleton_sub()
 
@@ -151,54 +148,3 @@ def test_sorted_args():
     x = symbols('x')
     assert b21._sorted_args == b21.args
     raises(AttributeError, lambda: x._sorted_args)
-
-def test_call():
-    x, y = symbols('x y')
-    # See the long history of this in issues 5026 and 5105.
-
-    raises(TypeError, lambda: sin(x)({ x : 1, sin(x) : 2}))
-    raises(TypeError, lambda: sin(x)(1))
-
-    # No effect as there are no callables
-    assert sin(x).rcall(1) == sin(x)
-    assert (1 + sin(x)).rcall(1) == 1 + sin(x)
-
-    # Effect in the pressence of callables
-    l = Lambda(x, 2*x)
-    assert (l + x).rcall(y) == 2*y + x
-    assert (x**l).rcall(2) == x**4
-    # TODO UndefinedFunction does not subclass Expr
-    #f = Function('f')
-    #assert (2*f)(x) == 2*f(x)
-
-    assert (Q.real & Q.positive).rcall(x) == Q.real(x) & Q.positive(x)
-
-def test_literal_evalf_is_number_is_zero_is_comparable():
-    from sympy.integrals.integrals import Integral
-    from sympy.core.symbol import symbols
-    from sympy.core.function import Function
-    from sympy.functions.elementary.trigonometric import cos, sin
-    x = symbols('x')
-    f = Function('f')
-
-    # the following should not be changed without a lot of dicussion
-    # `foo.is_number` should be equivalent to `not foo.free_symbols`
-    # it should not attempt anything fancy; see is_zero, is_constant
-    # and equals for more rigorous tests.
-    assert f(1).is_number is True
-    i = Integral(0, (x, x, x))
-    # expressions that are symbolically 0 can be difficult to prove
-    # so in case there is some easy way to know if something is 0
-    # it should appear in the is_zero property for that object;
-    # if is_zero is true evalf should always be able to compute that
-    # zero
-    assert i.n() == 0
-    assert i.is_zero
-    assert i.is_number is False
-    assert i.evalf(2, strict=False) == 0
-
-    # issue 10268
-    n = sin(1)**2 + cos(1)**2 - 1
-    assert n.is_comparable is False
-    assert n.n(2).is_comparable is False
-    assert n.n(2).n(2).is_comparable

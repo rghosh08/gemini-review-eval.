@@ -1,21 +1,15 @@
-========================
-Geometric Algebra Module
-========================
+==================================
+Geometric Algebra Module Docstring
+==================================
 
-.. automodule:: sympy.galgebra
+.. automodule: sympy.galgebra
 
-Documentation for Geometric Algebra module.
+Documentation for Geometric Algebra module
 
 Contents:
 
 .. toctree::
    :maxdepth: 2
 
-   ga.rst
-   manifold.rst
-   vector.rst
-   precedence.rst
-   printing.rst
-   ncutil.rst
-   stringarrays.rst
-   debug.rst
+   GA.rst
+   latex_ex.rst

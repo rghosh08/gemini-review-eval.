@@ -1,26 +1,21 @@
 """ Branching Strategies to Traverse a Tree """
 
-from __future__ import print_function, division
+from sympy.strategies.util import new, is_leaf
+from core import chain, identity, do_one
+from sympy.core.compatibility import product
 
-from itertools import product
-
-from sympy.strategies.util import basic_fns
-from .core import chain, identity, do_one
-
-def top_down(brule, fns=basic_fns):
+def top_down(brule):
     """ Apply a rule down a tree running it on the top nodes first """
-    return chain(do_one(brule, identity),
-                 lambda expr: sall(top_down(brule, fns), fns)(expr))
+    return chain(do_one(brule, identity), lambda expr: sall(top_down(brule))(expr))
 
-def sall(brule, fns=basic_fns):
+def sall(brule):
     """ Strategic all - apply rule to args """
-    op, new, children, leaf = map(fns.get, ('op', 'new', 'children', 'leaf'))
     def all_rl(expr):
-        if leaf(expr):
+        if is_leaf(expr):
             yield expr
         else:
-            myop = op(expr)
-            argss = product(*map(brule, children(expr)))
+            op = type(expr)
+            argss = product(*map(brule, expr.args))
             for args in argss:
-                yield new(myop, *args)
+                yield new(op, *args)
     return all_rl

@@ -1,9 +1,6 @@
 """Simple Harmonic Oscillator 1-Dimension"""
 
-from __future__ import print_function, division
-
 from sympy import sqrt, I, Symbol, Integer, S
-from sympy.core.compatibility import u, range
 from sympy.physics.quantum.constants import hbar
 from sympy.physics.quantum.operator import Operator
 from sympy.physics.quantum.state import Bra, Ket, State
@@ -40,7 +37,7 @@ class RaisingOp(SHOOp):
 
     When a^dagger acts on a state it raises the state up by one. Taking
     the adjoint of a^dagger returns 'a', the Lowering Operator. a^dagger
-    can be rewritten in terms of position and momentum. We can represent
+    can be rewritten in terms of postion and momentum. We can represent
     a^dagger as a matrix, which will be its default basis.
 
     Parameters
@@ -53,7 +50,7 @@ class RaisingOp(SHOOp):
     Examples
     ========
 
-    Create a Raising Operator and rewrite it in terms of position and
+    Create a Raising Operator and rewrite it in terms of positon and
     momentum, and show that taking its adjoint returns 'a':
 
         >>> from sympy.physics.quantum.sho1d import RaisingOp
@@ -96,11 +93,10 @@ class RaisingOp(SHOOp):
         >>> from sympy.physics.quantum.represent import represent
         >>> ad = RaisingOp('a')
         >>> represent(ad, basis=N, ndim=4, format='sympy')
-        Matrix([
-        [0,       0,       0, 0],
-        [1,       0,       0, 0],
-        [0, sqrt(2),       0, 0],
-        [0,       0, sqrt(3), 0]])
+        [0,       0,       0, 0]
+        [1,       0,       0, 0]
+        [0, sqrt(2),       0, 0]
+        [0,       0, sqrt(3), 0]
 
     """
 
@@ -125,7 +121,7 @@ class RaisingOp(SHOOp):
         return self._represent_NumberOp(None, **options)
 
     def _represent_XOp(self, basis, **options):
-        # This logic is good but the underlying position
+        # This logic is good but the underlying positon
         # representation logic is broken.
         # temp = self.rewrite('xp').doit()
         # result = represent(temp, basis=X)
@@ -157,7 +153,7 @@ class RaisingOp(SHOOp):
     def _print_contents_pretty(self, printer, *args):
         from sympy.printing.pretty.stringpict import prettyForm
         pform = printer._print(self.args[0], *args)
-        pform = pform**prettyForm(u('\N{DAGGER}'))
+        pform = pform**prettyForm(u'\u2020')
         return pform
 
     def _print_contents_latex(self, printer, *args):
@@ -182,7 +178,7 @@ class LoweringOp(SHOOp):
     Examples
     ========
 
-    Create a Lowering Operator and rewrite it in terms of position and
+    Create a Lowering Operator and rewrite it in terms of positon and
     momentum, and show that taking its adjoint returns a^dagger:
 
         >>> from sympy.physics.quantum.sho1d import LoweringOp
@@ -235,11 +231,10 @@ class LoweringOp(SHOOp):
         >>> from sympy.physics.quantum.represent import represent
         >>> a = LoweringOp('a')
         >>> represent(a, basis=N, ndim=4, format='sympy')
-        Matrix([
-        [0, 1,       0,       0],
-        [0, 0, sqrt(2),       0],
-        [0, 0,       0, sqrt(3)],
-        [0, 0,       0,       0]])
+        [0, 1,       0,       0]
+        [0, 0, sqrt(2),       0]
+        [0, 0,       0, sqrt(3)]
+        [0, 0,       0,       0]
 
     """
 
@@ -267,7 +262,7 @@ class LoweringOp(SHOOp):
         return self._represent_NumberOp(None, **options)
 
     def _represent_XOp(self, basis, **options):
-        # This logic is good but the underlying position
+        # This logic is good but the underlying positon
         # representation logic is broken.
         # temp = self.rewrite('xp').doit()
         # result = represent(temp, basis=X)
@@ -354,11 +349,10 @@ class NumberOp(SHOOp):
         >>> from sympy.physics.quantum.represent import represent
         >>> N = NumberOp('N')
         >>> represent(N, basis=N, ndim=4, format='sympy')
-        Matrix([
-        [0, 0, 0, 0],
-        [0, 1, 0, 0],
-        [0, 0, 2, 0],
-        [0, 0, 0, 3]])
+        [0, 0, 0, 0]
+        [0, 1, 0, 0]
+        [0, 0, 2, 0]
+        [0, 0, 0, 3]
 
     """
 
@@ -388,7 +382,7 @@ class NumberOp(SHOOp):
         return self._represent_NumberOp(None, **options)
 
     def _represent_XOp(self, basis, **options):
-        # This logic is good but the underlying position
+        # This logic is good but the underlying positon
         # representation logic is broken.
         # temp = self.rewrite('xp').doit()
         # result = represent(temp, basis=X)
@@ -468,11 +462,10 @@ class Hamiltonian(SHOOp):
 
         >>> H = Hamiltonian('H')
         >>> represent(H, basis=N, ndim=4, format='sympy')
-        Matrix([
-        [hbar*omega/2,              0,              0,              0],
-        [           0, 3*hbar*omega/2,              0,              0],
-        [           0,              0, 5*hbar*omega/2,              0],
-        [           0,              0,              0, 7*hbar*omega/2]])
+        [hbar*omega/2,              0,              0,              0]
+        [           0, 3*hbar*omega/2,              0,              0]
+        [           0,              0, 5*hbar*omega/2,              0]
+        [           0,              0,              0, 7*hbar*omega/2]
 
     """
 
@@ -495,7 +488,7 @@ class Hamiltonian(SHOOp):
         return self._represent_NumberOp(None, **options)
 
     def _represent_XOp(self, basis, **options):
-        # This logic is good but the underlying position
+        # This logic is good but the underlying positon
         # representation logic is broken.
         # temp = self.rewrite('xp').doit()
         # result = represent(temp, basis=X)
@@ -513,7 +506,7 @@ class Hamiltonian(SHOOp):
                 value = float(value)
             matrix[i,i] = value
         if format == 'scipy.sparse':
-            matrix = matrix.tocsr()
+            matirx = matrix.tocsr()
         return hbar*omega*matrix
 
 #------------------------------------------------------------------------------
@@ -573,11 +566,10 @@ class SHOKet(SHOState, Ket):
         >>> k = SHOKet(3)
         >>> N = NumberOp('N')
         >>> represent(k, basis=N, ndim=4)
-        Matrix([
-        [0],
-        [0],
-        [0],
-        [1]])
+        [0]
+        [0]
+        [0]
+        [1]
 
     """
 
@@ -646,7 +638,7 @@ class SHOBra(SHOState, Bra):
         >>> b = SHOBra(3)
         >>> N = NumberOp('N')
         >>> represent(b, basis=N, ndim=4)
-        Matrix([[0, 0, 0, 1]])
+        [0, 0, 0, 1]
 
     """
 
@@ -660,7 +652,7 @@ class SHOBra(SHOState, Bra):
     def _represent_NumberOp(self, basis, **options):
         ndim_info = options.get('ndim', 4)
         format = options.get('format', 'sympy')
-        options['spmatrix'] = 'lil'
+        opitons['spmatrix'] = 'lil'
         vector = matrix_zeros(1, ndim_info, **options)
         if isinstance(self.n, Integer):
             if self.n >= ndim_info:

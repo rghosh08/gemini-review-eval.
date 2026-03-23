@@ -11,10 +11,19 @@ Heaviside
 .. autoclass:: sympy.functions.special.delta_functions.Heaviside
    :members:
 
-Gamma, Beta and related Functions
----------------------------------
-.. module:: sympy.functions.special.gamma_functions
+beta
+----
 
+.. autofunction:: sympy.functions.special.gamma_functions.beta
+
+erf
+---
+
+.. autoclass:: sympy.functions.special.error_functions.erf
+   :members:
+
+Gamma and Related Functions
+---------------------------
 .. autoclass:: sympy.functions.special.gamma_functions.gamma
    :members:
 .. autoclass:: sympy.functions.special.gamma_functions.loggamma
@@ -27,21 +36,19 @@ Gamma, Beta and related Functions
    :members:
 .. autoclass:: sympy.functions.special.gamma_functions.lowergamma
    :members:
-.. module:: sympy.functions.special.beta_functions
-.. autoclass:: sympy.functions.special.beta_functions.beta
-   :members:
 
-Error Functions and Fresnel Integrals
--------------------------------------
+Special Cases of the Incomplete Gamma Functions
+-----------------------------------------------
 .. module:: sympy.functions.special.error_functions
 
-.. autoclass:: sympy.functions.special.error_functions.erf
-.. autoclass:: sympy.functions.special.error_functions.erfc
-.. autoclass:: sympy.functions.special.error_functions.erfi
-.. autoclass:: sympy.functions.special.error_functions.erf2
-.. autoclass:: sympy.functions.special.error_functions.erfinv
-.. autoclass:: sympy.functions.special.error_functions.erfcinv
-.. autoclass:: sympy.functions.special.error_functions.erf2inv
+.. autoclass:: erf
+.. autoclass:: Ei
+.. autoclass:: expint
+.. autofunction:: E1
+.. autoclass:: Si
+.. autoclass:: Ci
+.. autoclass:: Shi
+.. autoclass:: Chi
 
 .. autoclass:: sympy.functions.special.error_functions.FresnelIntegral
    :members:
@@ -49,30 +56,14 @@ Error Functions and Fresnel Integrals
 .. autoclass:: fresnels
 .. autoclass:: fresnelc
 
-Exponential, Logarithmic and Trigonometric Integrals
-----------------------------------------------------
-
-.. autoclass:: Ei
-.. autoclass:: expint
-.. autofunction:: E1
-.. autoclass:: li
-.. autoclass:: Li
-.. autoclass:: Si
-.. autoclass:: Ci
-.. autoclass:: Shi
-.. autoclass:: Chi
-
 Bessel Type Functions
 ---------------------
-
-.. module:: sympy.functions.special.bessel
 
 .. autoclass:: sympy.functions.special.bessel.BesselBase
    :members:
 
 .. autoclass:: sympy.functions.special.bessel.besselj
 .. autoclass:: sympy.functions.special.bessel.bessely
-.. _besseli:
 .. autoclass:: sympy.functions.special.bessel.besseli
 .. autoclass:: sympy.functions.special.bessel.besselk
 .. autoclass:: sympy.functions.special.bessel.hankel1
@@ -81,17 +72,6 @@ Bessel Type Functions
 .. autoclass:: sympy.functions.special.bessel.yn
 
 .. autofunction:: sympy.functions.special.bessel.jn_zeros
-
-Airy Functions
---------------
-
-.. autoclass:: sympy.functions.special.bessel.AiryBase
-   :members:
-
-.. autoclass:: sympy.functions.special.bessel.airyai
-.. autoclass:: sympy.functions.special.bessel.airybi
-.. autoclass:: sympy.functions.special.bessel.airyaiprime
-.. autoclass:: sympy.functions.special.bessel.airybiprime
 
 B-Splines
 ---------
@@ -107,7 +87,6 @@ Riemann Zeta and Related Functions
 .. autoclass:: dirichlet_eta
 .. autoclass:: polylog
 .. autoclass:: lerchphi
-.. autoclass:: stieltjes
 
 Hypergeometric Functions
 ------------------------
@@ -116,27 +95,6 @@ Hypergeometric Functions
 
 .. autoclass:: sympy.functions.special.hyper.meijerg
    :members:
-
-Elliptic integrals
-------------------
-.. module:: sympy.functions.special.elliptic_integrals
-
-.. autoclass:: elliptic_k
-.. autoclass:: elliptic_f
-.. autoclass:: elliptic_e
-.. autoclass:: elliptic_pi
-
-Mathieu Functions
------------------
-.. module:: sympy.functions.special.mathieu_functions
-
-.. autoclass:: sympy.functions.special.mathieu_functions.MathieuBase
-   :members:
-
-.. autoclass:: sympy.functions.special.mathieu_functions.mathieus
-.. autoclass:: sympy.functions.special.mathieu_functions.mathieuc
-.. autoclass:: sympy.functions.special.mathieu_functions.mathieusprime
-.. autoclass:: sympy.functions.special.mathieu_functions.mathieucprime
 
 Orthogonal Polynomials
 ----------------------
@@ -148,8 +106,6 @@ Jacobi Polynomials
 
 .. autoclass:: sympy.functions.special.polynomials.jacobi
    :members:
-
-.. autofunction:: sympy.functions.special.polynomials.jacobi_normalized
 
 Gegenbauer Polynomials
 ++++++++++++++++++++++
@@ -198,11 +154,13 @@ Laguerre Polynomials
 Spherical Harmonics
 -------------------
 
-.. autoclass:: sympy.functions.special.spherical_harmonics.Ynm
+.. autofunction:: sympy.functions.special.spherical_harmonics.Plmcos
 
-.. autofunction:: sympy.functions.special.spherical_harmonics.Ynm_c
+.. autofunction:: sympy.functions.special.spherical_harmonics.Ylm
 
-.. autoclass:: sympy.functions.special.spherical_harmonics.Znm
+.. autofunction:: sympy.functions.special.spherical_harmonics.Ylm_c
+
+.. autofunction:: sympy.functions.special.spherical_harmonics.Zlm
 
 Tensor Functions
 ----------------
@@ -216,3 +174,4 @@ Tensor Functions
 
 .. autoclass:: sympy.functions.special.tensor_functions.KroneckerDelta
    :members:
+

@@ -1,7 +1,5 @@
-from __future__ import print_function, division
-
 from sympy.core import Basic
-from sympy.core.compatibility import iterable, as_int, range
+from sympy.core.compatibility import iterable, as_int
 from sympy.utilities.iterables import flatten
 
 from collections import defaultdict
@@ -33,8 +31,8 @@ class Prufer(Basic):
         """Returns Prufer sequence for the Prufer object.
 
         This sequence is found by removing the highest numbered vertex,
-        recording the node it was attached to, and continuing until only
-        two vertices remain. The Prufer sequence is the list of recorded nodes.
+        recording the node it was attached to, and continuuing until only
+        two verices remain. The Prufer sequence is the list of recorded nodes.
 
         Examples
         ========
@@ -167,9 +165,9 @@ class Prufer(Basic):
             # edge involving it.
             d[edge[0]] += 1
             d[edge[1]] += 1
-        for i in range(n - 2):
+        for i in xrange(n - 2):
             # find the smallest leaf
-            for x in range(n):
+            for x in xrange(n):
                 if d[x] == 1:
                     break
             # find the node it was connected to
@@ -207,7 +205,7 @@ class Prufer(Basic):
         References
         ==========
 
-        - https://hamberg.no/erlend/posts/2010-11-06-prufer-sequence-compact-tree-representation.html
+        - http://hamberg.no/erlend/2010/11/06/prufer-sequence/
 
         See Also
         ========
@@ -221,7 +219,7 @@ class Prufer(Basic):
         for p in prufer:
             d[p] += 1
         for i in prufer:
-            for j in range(n):
+            for j in xrange(n):
             # find the smallest leaf (degree = 1)
                 if d[j] == 1:
                     break
@@ -230,7 +228,7 @@ class Prufer(Basic):
             d[i] -= 1
             d[j] -= 1
             tree.append(sorted([i, j]))
-        last = [i for i in range(n) if d[i] == 1] or [0, 1]
+        last = [i for i in xrange(n) if d[i] == 1] or [0, 1]
         tree.append(last)
 
         return tree
@@ -251,12 +249,12 @@ class Prufer(Basic):
 
         >>> from sympy.combinatorics.prufer import Prufer
         >>> Prufer.edges([1, 2, 3], [2, 4, 5]) # a T
-        ([[0, 1], [1, 2], [1, 3], [3, 4]], 5)
+        ([[0, 1], [3, 4], [1, 2], [1, 3]], 5)
 
         Duplicate edges are removed:
 
         >>> Prufer.edges([0, 1, 2, 3], [1, 4, 5], [1, 4, 6]) # a K
-        ([[0, 1], [1, 2], [1, 4], [2, 3], [4, 5], [4, 6]], 7)
+        ([[0, 1], [1, 2], [4, 6], [4, 5], [1, 4], [2, 3]], 7)
 
         """
         e = set()
@@ -270,7 +268,8 @@ class Prufer(Basic):
         rv = []
         got = set()
         nmin = nmax = None
-        for ei in e:
+        while e:
+            ei = e.pop()
             for i in ei:
                 got.add(i)
             nmin = min(ei[0], nmin) if nmin is not None else ei[0]
@@ -288,7 +287,7 @@ class Prufer(Basic):
             for i, ei in enumerate(rv):
                 rv[i] = [n - nmin for n in ei]
             nmax -= nmin
-        return sorted(rv), nmax + 1
+        return rv, nmax + 1
 
     def prufer_rank(self):
         """Computes the rank of a Prufer sequence.
@@ -309,7 +308,7 @@ class Prufer(Basic):
         """
         r = 0
         p = 1
-        for i in range(self.nodes - 3, -1, -1):
+        for i in xrange(self.nodes - 3, -1, -1):
             r += p*self.prufer_repr[i]
             p *= self.nodes
         return r
@@ -328,10 +327,10 @@ class Prufer(Basic):
         """
         n, rank = as_int(n), as_int(rank)
         L = defaultdict(int)
-        for i in range(n - 3, -1, -1):
+        for i in xrange(n - 3, -1, -1):
             L[i] = rank % n
             rank = (rank - L[i])//n
-        return Prufer([L[i] for i in range(len(L))])
+        return Prufer([L[i] for i in xrange(len(L))])
 
     def __new__(cls, *args, **kw_args):
         """The constructor for the Prufer object.
@@ -430,4 +429,4 @@ class Prufer(Basic):
         prufer_rank, rank, next, size
 
         """
-        return Prufer.unrank(self.rank -delta, self.nodes)
+        return Prufer.unrank(self.rank - delta, self.nodes)

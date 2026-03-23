@@ -3,8 +3,7 @@
 www.cs.ubc.ca/~hoos/SATLIB/Benchmarks/SAT/satformat.ps
 
 """
-
-from __future__ import print_function, division
+from __future__ import with_statement
 
 from sympy.core import Symbol
 from sympy.logic.boolalg import And, Or

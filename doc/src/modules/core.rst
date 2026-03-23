@@ -9,11 +9,6 @@ sympify
 ^^^^^^^
 .. autofunction:: sympify
 
-assumptions
------------
-
-.. automodule:: sympy.core.assumptions
-
 cache
 -------
 .. module:: sympy.core.cache
@@ -36,9 +31,10 @@ Atom
 .. autoclass:: Atom
    :members:
 
-core
-----
-.. module:: sympy.core.core
+C
+^
+.. autoclass:: C
+   :members:
 
 singleton
 ---------
@@ -124,6 +120,11 @@ RealNumber
 .. autoclass:: RealNumber
    :members:
 
+Real
+^^^^
+.. autoclass:: Real
+   :members:
+
 igcd
 ^^^^
 .. autofunction:: igcd
@@ -136,89 +137,31 @@ seterr
 ^^^^^^
 .. autofunction:: seterr
 
-Zero
-^^^^
-
-.. autoclass:: Zero
+E
+^
+.. autoclass:: E
    :members:
 
-One
+I
+^
+.. autoclass:: I
+   :members:
+
+nan
 ^^^
+.. autofunction:: nan
 
-.. autoclass:: One
-   :members:
-
-NegativeOne
-^^^^^^^^^^^
-
-.. autoclass:: NegativeOne
-   :members:
-
-Half
-^^^^
-
-.. autoclass:: Half
-   :members:
-
-NaN
-^^^
-
-.. autoclass:: NaN
-   :members:
-
-Infinity
-^^^^^^^^
-
-.. autoclass:: Infinity
-   :members:
-
-NegativeInfinity
-^^^^^^^^^^^^^^^^
-
-.. autoclass:: NegativeInfinity
-   :members:
-
-ComplexInfinity
-^^^^^^^^^^^^^^^
-
-.. autoclass:: ComplexInfinity
-   :members:
-
-Exp1
-^^^^
-
-.. autoclass:: Exp1
-   :members:
-
-ImaginaryUnit
-^^^^^^^^^^^^^
-
-.. autoclass:: ImaginaryUnit
-   :members:
-
-Pi
+oo
 ^^
+.. autofunction:: oo
 
-.. autoclass:: Pi
-   :members:
+pi
+^^
+.. autofunction:: pi
 
-EulerGamma
-^^^^^^^^^^
-
-.. autoclass:: EulerGamma
-   :members:
-
-Catalan
-^^^^^^^
-
-.. autoclass:: Catalan
-   :members:
-
-GoldenRatio
-^^^^^^^^^^^
-
-.. autoclass:: GoldenRatio
-   :members:
+zoo
+^^^
+.. autofunction:: zoo
 
 power
 -----
@@ -466,7 +409,8 @@ PrecisionExhausted
 
 N
 ^
-.. autofunction:: N
+.. autoclass:: N
+   :members:
 
 containers
 ----------
@@ -493,6 +437,14 @@ iterable
 is_sequence
 ^^^^^^^^^^^
 .. autofunction:: is_sequence
+
+set_intersection
+^^^^^^^^^^^^^^^^
+.. autofunction:: set_intersection
+
+set_union
+^^^^^^^^^
+.. autofunction:: set_union
 
 as_int
 ^^^^^^

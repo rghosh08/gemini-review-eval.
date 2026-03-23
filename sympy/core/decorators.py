@@ -5,11 +5,8 @@ The purpose of this module is to expose decorators without any other
 dependencies, so that they can be easily imported anywhere in sympy/core.
 """
 
-from __future__ import print_function, division
-
 from functools import wraps
-from .sympify import SympifyError, sympify
-from sympy.core.compatibility import get_function_code
+from sympify import SympifyError, sympify
 
 
 def deprecated(**decorator_kwargs):
@@ -22,7 +19,7 @@ def deprecated(**decorator_kwargs):
         def new_func(*args, **kwargs):
             from sympy.utilities.exceptions import SymPyDeprecationWarning
             decorator_kwargs.setdefault('feature', func.__name__)
-            SymPyDeprecationWarning(**decorator_kwargs).warn(stacklevel=3)
+            SymPyDeprecationWarning(**decorator_kwargs).warn()
             return func(*args, **kwargs)
         return new_func
     return deprecated_decorator
@@ -57,10 +54,10 @@ def __sympifyit(func, arg, retval=None):
     """
 
     # we support f(a,b) only
-    if not get_function_code(func).co_argcount:
-        raise LookupError("func not found")
+    assert func.func_code.co_argcount
     # only b is _sympified
-    assert get_function_code(func).co_varnames[1] == arg
+    assert func.func_code.co_varnames[1] == arg
+
     if retval is None:
         @wraps(func)
         def __sympifyit_wrapper(a, b):

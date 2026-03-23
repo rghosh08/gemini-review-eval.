@@ -6,18 +6,15 @@ Curve
 
 """
 
-from __future__ import division, print_function
-
 from sympy.core import sympify
 from sympy.core.compatibility import is_sequence
 from sympy.core.containers import Tuple
-from sympy.geometry.entity import GeometryEntity, GeometrySet
+from sympy.geometry.entity import GeometryEntity
 from sympy.geometry.point import Point
+from util import _symbol
 
-from .util import _symbol
 
-
-class Curve(GeometrySet):
+class Curve(GeometryEntity):
     """A curve in space.
 
     A curve is defined by parametric functions for the coordinates, a
@@ -66,9 +63,9 @@ class Curve(GeometrySet):
     >>> C = Curve((t, interpolate([1, 4, 9, 16], t)), (t, 0, 1)); C
     Curve((t, t**2), (t, 0, 1))
     >>> C.subs(t, 4)
-    Point2D(4, 16)
+    Point(4, 16)
     >>> C.arbitrary_point(a)
-    Point2D(a, a**2)
+    Point(a, a**2)
     """
 
     def __new__(cls, function, limits):
@@ -194,7 +191,6 @@ class Curve(GeometrySet):
 
         Examples
         ========
-
         >>> from sympy.geometry.curve import Curve
         >>> from sympy.abc import x
         >>> from sympy import pi
@@ -219,7 +215,6 @@ class Curve(GeometrySet):
 
         Examples
         ========
-
         >>> from sympy.geometry.curve import Curve
         >>> from sympy import pi
         >>> from sympy.abc import x
@@ -237,7 +232,6 @@ class Curve(GeometrySet):
 
         Examples
         ========
-
         >>> from sympy.geometry.curve import Curve
         >>> from sympy import pi
         >>> from sympy.abc import x
@@ -283,13 +277,13 @@ class Curve(GeometrySet):
         >>> from sympy.geometry import Curve
         >>> C = Curve([2*s, s**2], (s, 0, 2))
         >>> C.arbitrary_point()
-        Point2D(2*t, t**2)
+        Point(2*t, t**2)
         >>> C.arbitrary_point(C.parameter)
-        Point2D(2*s, s**2)
+        Point(2*s, s**2)
         >>> C.arbitrary_point(None)
-        Point2D(2*s, s**2)
+        Point(2*s, s**2)
         >>> C.arbitrary_point(Symbol('a'))
-        Point2D(2*a, a**2)
+        Point(2*a, a**2)
 
         """
         if parameter is None:

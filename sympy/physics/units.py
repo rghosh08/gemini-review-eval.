@@ -35,7 +35,7 @@ If, for a given session, you wish to add a unit you may do so:
     []
     >>> u.gal = 4*u.quart
     >>> u.gal/u.inch**3
-    231
+    924
 
 To see a given quantity in terms of some other unit, divide by the desired
 unit:
@@ -73,8 +73,6 @@ quantity.)
     602214179000000000000000/mol
 """
 
-from __future__ import print_function, division
-
 from sympy import Rational, pi
 from sympy.core import AtomicExpr
 
@@ -97,6 +95,7 @@ class Unit(AtomicExpr):
     """
     is_positive = True    # make sqrt(m**2) --> m
     is_commutative = True
+    is_number = False
 
     __slots__ = ["name", "abbrev"]
 
@@ -153,7 +152,7 @@ yocto = ten**-24
 
 rad = radian = radians = 1
 deg = degree = degrees = pi/180
-sr = steradian = steradians = 1
+
 
 # Base units
 
@@ -184,8 +183,6 @@ inductance = H = henry = henrys = V*s/A
 speed = m/s
 acceleration = m/s**2
 density = kg/m**3
-optical_power = dioptre = D = 1/m
-illuminance = lux = lx = sr*cd/m**2
 
 # Common length units
 
@@ -226,9 +223,6 @@ sidereal_year = sidereal_years = Rational('31558149.540')*s
 tropical_year = tropical_years = Rational('365.24219')*day
 common_year = common_years = Rational('365')*day
 julian_year = julian_years = Rational('365.25')*day
-draconic_year = draconic_years = Rational('346.62')*day
-gaussian_year = gaussian_years = Rational('365.2568983')*day
-full_moon_cycle = full_moon_cycles = Rational('411.78443029')*day
 
 year = years = tropical_year
 
@@ -267,7 +261,7 @@ dHg0 = 13.5951  # approx value at 0 C
 mmHg = dHg0 * 9.80665 * Pa
 amu = amus = gram / avogadro / mol
 mmu = mmus = gram / mol
-quart = quarts = Rational(231, 4) * inch**3
+quart = quarts = 231 * inch**3
 eV = 1.602176487e-19 * J
 
 # Other convenient units and magnitudes
@@ -305,7 +299,7 @@ def find_unit(quantity):
             try:
                 if units == eval('u.' + i).as_coeff_Mul()[1]:
                     rv.append(str(i))
-            except Exception:
+            except:
                 pass
     return sorted(rv, key=len)
 

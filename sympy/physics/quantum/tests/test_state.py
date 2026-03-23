@@ -1,5 +1,5 @@
-from sympy import (Add, conjugate, diff, I, Integer, Mul, oo, pi, Pow,
-                   Rational, sin, sqrt, Symbol, symbols, sympify)
+from sympy import (Add, conjugate, diff, I, Integer, latex, Mul, oo, pi, Pow,
+                   pretty, Rational, sin, sqrt, Symbol, symbols, sympify)
 from sympy.utilities.pytest import raises
 
 from sympy.physics.quantum.dagger import Dagger
@@ -177,9 +177,8 @@ def test_bra_ket_dagger():
 
 
 def test_wavefunction():
-    x, y = symbols('x y', real=True)
-    L = symbols('L', positive=True)
-    n = symbols('n', integer=True, positive=True)
+    x, y, L = symbols('x,y,L', real=True)
+    n = symbols('n', integer=True)
 
     f = Wavefunction(x**2, x)
     p = f.prob()

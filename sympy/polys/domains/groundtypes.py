@@ -1,16 +1,19 @@
 """Ground types for various mathematical domains in SymPy. """
 
-from __future__ import print_function, division
+from sympy.external import import_module
 
-__all__ = []
+# The logic for detecting if a compatible version of gmpy/gmpy2 is present is
+# done in sympy.core.compatibility.
 
-from sympy.core.compatibility import builtins, HAS_GMPY
+from sympy.core.compatibility import HAS_GMPY
 
-PythonInteger = builtins.int
-PythonReal = builtins.float
-PythonComplex = builtins.complex
+from __builtin__ import (
+    int as PythonIntegerType,
+    float as PythonRealType,
+    complex as PythonComplexType,
+)
 
-from .pythonrational import PythonRational
+from pythonrationaltype import PythonRationalType
 
 from sympy.core.numbers import (
     igcdex as python_gcdex,
@@ -19,15 +22,15 @@ from sympy.core.numbers import (
 )
 
 from sympy import (
-    Float as SymPyReal,
-    Integer as SymPyInteger,
-    Rational as SymPyRational,
+    Float as SymPyRealType,
+    Integer as SymPyIntegerType,
+    Rational as SymPyRationalType,
 )
 
 if HAS_GMPY == 1:
     from gmpy import (
-        mpz as GMPYInteger,
-        mpq as GMPYRational,
+        mpz as GMPYIntegerType,
+        mpq as GMPYRationalType,
         fac as gmpy_factorial,
         numer as gmpy_numer,
         denom as gmpy_denom,
@@ -39,8 +42,8 @@ if HAS_GMPY == 1:
     )
 elif HAS_GMPY == 2:
     from gmpy2 import (
-        mpz as GMPYInteger,
-        mpq as GMPYRational,
+        mpz as GMPYIntegerType,
+        mpq as GMPYRationalType,
         fac as gmpy_factorial,
         numer as gmpy_numer,
         denom as gmpy_denom,
@@ -51,11 +54,11 @@ elif HAS_GMPY == 2:
         qdiv as gmpy_qdiv,
     )
 else:
-    class GMPYInteger(object):
+    class GMPYIntegerType(object):
         def __init__(self, obj):
             pass
 
-    class GMPYRational(object):
+    class GMPYRationalType(object):
         def __init__(self, obj):
             pass
 
@@ -68,8 +71,13 @@ else:
     gmpy_sqrt = None
     gmpy_qdiv = None
 
+from sympy.mpmath import (
+    mpf as MPmathRealType,
+    mpc as MPmathComplexType,
+    mpi as MPmathIntervalType,
+)
 
-import mpmath.libmp as mlib
+import sympy.mpmath.libmp as mlib
 
 
 def python_sqrt(n):

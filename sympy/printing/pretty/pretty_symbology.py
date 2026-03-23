@@ -1,12 +1,7 @@
 """Symbolic primitives + unicode/ASCII abstraction for pretty.py"""
 
-from __future__ import print_function, division
-
 import sys
-import warnings
-unicode_warnings = ''
-
-from sympy.core.compatibility import u, unicode, range
+warnings = ''
 
 # first, setup unicodedate environment
 try:
@@ -19,17 +14,16 @@ try:
         except KeyError:
             u = None
 
-            global unicode_warnings
-            unicode_warnings += 'No \'%s\' in unicodedata\n' % name
+            global warnings
+            warnings += 'W: no \'%s\' in unocodedata\n' % name
 
         return u
 
 except ImportError:
-    unicode_warnings += 'No unicodedata available\n'
+    warnings += 'W: no unicodedata available\n'
     U = lambda name: None
 
 from sympy.printing.conventions import split_super_sub
-from sympy.core.alphabets import greeks
 
 
 # prefix conventions when constructing tables
@@ -39,7 +33,7 @@ from sympy.core.alphabets import greeks
 # S   - SYMBOL    +
 
 
-__all__ = ['greek_unicode', 'sub', 'sup', 'xsym', 'vobj', 'hobj', 'pretty_symbol',
+__all__ = ['greek', 'sub', 'sup', 'xsym', 'vobj', 'hobj', 'pretty_symbol',
            'annotated']
 
 
@@ -49,23 +43,15 @@ _use_unicode = False
 def pretty_use_unicode(flag=None):
     """Set whether pretty-printer should use unicode by default"""
     global _use_unicode
-    global unicode_warnings
+    global warnings
     if flag is None:
         return _use_unicode
 
-    # we know that some letters are not supported in Python 2.X so
-    # ignore those warnings. Remove this when 2.X support is dropped.
-    if unicode_warnings:
-        known = ['LATIN SUBSCRIPT SMALL LETTER %s' % i for i in 'HKLMNPST']
-        unicode_warnings = '\n'.join([
-            l for l in unicode_warnings.splitlines() if not any(
-            i in l for i in known)])
-    # ------------ end of 2.X warning filtering
-
-    if flag and unicode_warnings:
+    if flag and warnings:
         # print warnings (if any) on first unicode usage
-        warnings.warn(unicode_warnings)
-        unicode_warnings = ''
+        print "I: pprint -- we are going to use unicode, but there are following problems:"
+        print warnings
+        warnings = ''
 
     use_unicode_prev = _use_unicode
     _use_unicode = flag
@@ -79,7 +65,9 @@ def pretty_try_use_unicode():
         symbols = []
 
         # see, if we can represent greek alphabet
-        symbols.extend(greek_unicode.values())
+        for g, G in greek.itervalues():
+            symbols.append(g)
+            symbols.append(G)
 
         # and atoms
         symbols += atoms_table.values()
@@ -115,19 +103,15 @@ def xstr(*args):
 g = lambda l: U('GREEK SMALL LETTER %s' % l.upper())
 G = lambda l: U('GREEK CAPITAL LETTER %s' % l.upper())
 
-greek_letters = list(greeks) # make a copy
-# deal with Unicode's funny spelling of lambda
-greek_letters[greek_letters.index('lambda')] = 'lamda'
+greek_letters = [
+    'alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta',
+    'iota', 'kappa', 'lamda', 'mu', 'nu', 'xi', 'omicron', 'pi', 'rho',
+    'sigma', 'tau', 'upsilon', 'phi', 'chi', 'psi', 'omega' ]
 
 # {}  greek letter -> (g,G)
-greek_unicode = dict([(l, (g(l), G(l))) for l in greek_letters])
-greek_unicode = dict((L, g(L)) for L in greek_letters)
-greek_unicode.update((L[0].upper() + L[1:], G(L)) for L in greek_letters)
-
+greek = dict([(l, (g(l), G(l))) for l in greek_letters])
 # aliases
-greek_unicode['lambda'] = greek_unicode['lamda']
-greek_unicode['Lambda'] = greek_unicode['Lamda']
-greek_unicode['varsigma'] = u('\N{GREEK SMALL LETTER FINAL SIGMA}')
+greek['lambda'] = greek['lamda']
 
 digit_2txt = {
     '0':    'ZERO',
@@ -173,7 +157,7 @@ sub = {}    # symb -> subscript symbol
 sup = {}    # symb -> superscript symbol
 
 # latin subscripts
-for l in 'aeioruvxhklmnpst':
+for l in 'aeioruvx':
     sub[l] = LSUB(l)
 
 for l in 'in':
@@ -190,38 +174,6 @@ for s in '+-=()':
     sub[s] = SSUB(s)
     sup[s] = SSUP(s)
 
-# Variable modifiers
-# TODO: Is it worth trying to handle faces with, e.g., 'MATHEMATICAL BOLD CAPITAL A'?
-# TODO: Make brackets adjust to height of contents
-modifier_dict = {
-    # Accents
-    'mathring': lambda s: s+u('\N{COMBINING RING ABOVE}'),
-    'ddddot': lambda s: s+u('\N{COMBINING DIAERESIS}\N{COMBINING DIAERESIS}'),
-    'dddot': lambda s: s+u('\N{COMBINING DIAERESIS}\N{COMBINING DOT ABOVE}'),
-    'ddot': lambda s: s+u('\N{COMBINING DIAERESIS}'),
-    'dot': lambda s: s+u('\N{COMBINING DOT ABOVE}'),
-    'check': lambda s: s+u('\N{COMBINING CARON}'),
-    'breve': lambda s: s+u('\N{COMBINING BREVE}'),
-    'acute': lambda s: s+u('\N{COMBINING ACUTE ACCENT}'),
-    'grave': lambda s: s+u('\N{COMBINING GRAVE ACCENT}'),
-    'tilde': lambda s: s+u('\N{COMBINING TILDE}'),
-    'hat': lambda s: s+u('\N{COMBINING CIRCUMFLEX ACCENT}'),
-    'bar': lambda s: s+u('\N{COMBINING OVERLINE}'),
-    'vec': lambda s: s+u('\N{COMBINING RIGHT ARROW ABOVE}'),
-    'prime': lambda s: s+u('\N{PRIME}'),
-    'prm': lambda s: s+u('\N{PRIME}'),
-    # # Faces -- these are here for some compatibility with latex printing
-    # 'bold': lambda s: s,
-    # 'bm': lambda s: s,
-    # 'cal': lambda s: s,
-    # 'scr': lambda s: s,
-    # 'frak': lambda s: s,
-    # Brackets
-    'norm': lambda s: u('\N{DOUBLE VERTICAL LINE}')+s+u('\N{DOUBLE VERTICAL LINE}'),
-    'avg': lambda s: u('\N{MATHEMATICAL LEFT ANGLE BRACKET}')+s+u('\N{MATHEMATICAL RIGHT ANGLE BRACKET}'),
-    'abs': lambda s: u('\N{VERTICAL LINE}')+s+u('\N{VERTICAL LINE}'),
-    'mag': lambda s: u('\N{VERTICAL LINE}')+s+u('\N{VERTICAL LINE}'),
-}
 
 # VERTICAL OBJECTS
 HUP = lambda symb: U('%s UPPER HOOK' % symb_2txt[symb])
@@ -314,8 +266,7 @@ def xobj(symb, length):
     return: [] of equal-length strings
     """
 
-    if length <= 0:
-        raise ValueError("Length should be greater than 0")
+    assert length > 0
 
     # TODO robustify when no unicodedat available
     if _use_unicode:
@@ -431,17 +382,12 @@ _xsym = {
     '<=':  ('<=', U('LESS-THAN OR EQUAL TO')),
     '>=':  ('>=', U('GREATER-THAN OR EQUAL TO')),
     '!=':  ('!=', U('NOT EQUAL TO')),
-    ':=':  (':=', ':='),
     '*':   ('*', U('DOT OPERATOR')),
     '-->': ('-->', U('EM DASH') + U('EM DASH') +
-            U('BLACK RIGHT-POINTING TRIANGLE') if U('EM DASH')
-            and U('BLACK RIGHT-POINTING TRIANGLE') else None),
+            U('BLACK RIGHT-POINTING TRIANGLE')),
     '==>': ('==>', U('BOX DRAWINGS DOUBLE HORIZONTAL') +
             U('BOX DRAWINGS DOUBLE HORIZONTAL') +
-            U('BLACK RIGHT-POINTING TRIANGLE') if
-            U('BOX DRAWINGS DOUBLE HORIZONTAL') and
-            U('BOX DRAWINGS DOUBLE HORIZONTAL') and
-            U('BLACK RIGHT-POINTING TRIANGLE') else None),
+            U('BLACK RIGHT-POINTING TRIANGLE')),
     '.':   ('*', U('RING OPERATOR')),
 }
 
@@ -459,26 +405,21 @@ def xsym(sym):
 # SYMBOLS
 
 atoms_table = {
-    # class                    how-to-display
-    'Exp1':                    U('SCRIPT SMALL E'),
-    'Pi':                      U('GREEK SMALL LETTER PI'),
-    'Infinity':                U('INFINITY'),
-    'NegativeInfinity':        U('INFINITY') and ('-' + U('INFINITY')),  # XXX what to do here
-    #'ImaginaryUnit':          U('GREEK SMALL LETTER IOTA'),
-    #'ImaginaryUnit':          U('MATHEMATICAL ITALIC SMALL I'),
-    'ImaginaryUnit':           U('DOUBLE-STRUCK ITALIC SMALL I'),
-    'EmptySet':                U('EMPTY SET'),
-    'Naturals':                U('DOUBLE-STRUCK CAPITAL N'),
-    'Naturals0':               (U('DOUBLE-STRUCK CAPITAL N') and
-                                (U('DOUBLE-STRUCK CAPITAL N') +
-                                 U('SUBSCRIPT ZERO'))),
-    'Integers':                U('DOUBLE-STRUCK CAPITAL Z'),
-    'Reals':                   U('DOUBLE-STRUCK CAPITAL R'),
-    'Complexes':               U('DOUBLE-STRUCK CAPITAL C'),
-    'Union':                   U('UNION'),
-    'SymmetricDifference':     U('INCREMENT'),
-    'Intersection':            U('INTERSECTION'),
-    'Ring':                    U('RING OPERATOR')
+    # class             how-to-display
+    'Exp1':             U('SCRIPT SMALL E'),
+    'Pi':               U('GREEK SMALL LETTER PI'),
+    'Infinity':         U('INFINITY'),
+    'NegativeInfinity': U('INFINITY') and ('-' + U('INFINITY')),  # XXX what to do here
+    #'ImaginaryUnit':    U('GREEK SMALL LETTER IOTA'),
+    #'ImaginaryUnit':    U('MATHEMATICAL ITALIC SMALL I'),
+    'ImaginaryUnit':    U('DOUBLE-STRUCK ITALIC SMALL I'),
+    'EmptySet':         U('EMPTY SET'),
+    'Naturals':         U('DOUBLE-STRUCK CAPITAL N'),
+    'Integers':         U('DOUBLE-STRUCK CAPITAL Z'),
+    'Reals':            U('DOUBLE-STRUCK CAPITAL R'),
+    'Union':            U('UNION'),
+    'Intersection':     U('INTERSECTION'),
+    'Ring':             U('RING OPERATOR')
 }
 
 
@@ -504,16 +445,16 @@ def pretty_symbol(symb_name):
 
     name, sups, subs = split_super_sub(symb_name)
 
-    def translate(s) :
-        gG = greek_unicode.get(s)
-        if gG is not None:
-            return gG
-        for key in sorted(modifier_dict.keys(), key=lambda k:len(k), reverse=True) :
-            if s.lower().endswith(key) and len(s)>len(key):
-                return modifier_dict[key](translate(s[:-len(key)]))
-        return s
-
-    name = translate(name)
+    # let's prettify name
+    gG = greek.get(name.lower())
+    if gG is not None:
+        if name.islower():
+            greek_name = greek.get(name.lower())[0]
+        else:
+            greek_name = greek.get(name.lower())[1]
+        # some letters may not be available
+        if greek_name is not None:
+            name = greek_name
 
     # Let's prettify sups/subs. If it fails at one of them, pretty sups/subs are
     # not used at all.
@@ -524,7 +465,7 @@ def pretty_symbol(symb_name):
             if pretty is None:
                 try:  # match by separate characters
                     pretty = ''.join([mapping[c] for c in s])
-                except (TypeError, KeyError):
+                except KeyError:
                     return None
             result.append(pretty)
         return result
@@ -537,11 +478,7 @@ def pretty_symbol(symb_name):
 
     # glue the results into one string
     if pretty_subs is None:  # nice formatting of sups/subs did not work
-        if subs:
-            name += '_'+'_'.join([translate(s) for s in subs])
-        if sups:
-            name += '__'+'__'.join([translate(s) for s in sups])
-        return name
+        return symb_name
     else:
         sups_result = ' '.join(pretty_sups)
         subs_result = ' '.join(pretty_subs)
@@ -559,13 +496,9 @@ def annotated(letter):
     information.
     """
     ucode_pics = {
-        'F': (2, 0, 2, 0, u('\N{BOX DRAWINGS LIGHT DOWN AND RIGHT}\N{BOX DRAWINGS LIGHT HORIZONTAL}\n'
-                            '\N{BOX DRAWINGS LIGHT VERTICAL AND RIGHT}\N{BOX DRAWINGS LIGHT HORIZONTAL}\n'
-                            '\N{BOX DRAWINGS LIGHT UP}')),
+        'F': (2, 0, 2, 0, u'\u250c\u2500\n\u251c\u2500\n\u2575'),
         'G': (3, 0, 3, 1,
-              u('\N{BOX DRAWINGS LIGHT ARC DOWN AND RIGHT}\N{BOX DRAWINGS LIGHT HORIZONTAL}\N{BOX DRAWINGS LIGHT ARC DOWN AND LEFT}\n'
-                '\N{BOX DRAWINGS LIGHT VERTICAL}\N{BOX DRAWINGS LIGHT RIGHT}\N{BOX DRAWINGS LIGHT DOWN AND LEFT}\n'
-                '\N{BOX DRAWINGS LIGHT ARC UP AND RIGHT}\N{BOX DRAWINGS LIGHT HORIZONTAL}\N{BOX DRAWINGS LIGHT ARC UP AND LEFT}'))
+              u'\u256d\u2500\u256e\n\u2502\u2576\u2510\n\u2570\u2500\u256f')
     }
     ascii_pics = {
         'F': (3, 0, 3, 0, ' _\n|_\n|\n'),

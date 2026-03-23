@@ -1,11 +1,9 @@
 """Dirac notation for states."""
 
-from __future__ import print_function, division
 
 from sympy import (cacheit, conjugate, Expr, Function, integrate, oo, sqrt,
                    Tuple)
-from sympy.core.compatibility import u, range
-from sympy.printing.pretty.stringpict import stringPict
+from sympy.printing.pretty.stringpict import prettyForm, stringPict
 from sympy.physics.quantum.qexpr import QExpr, dispatch_method
 
 __all__ = [
@@ -34,10 +32,10 @@ _straight_bracket = "|"
 
 # Unicode brackets
 # MATHEMATICAL ANGLE BRACKETS
-_lbracket_ucode = u("\N{MATHEMATICAL LEFT ANGLE BRACKET}")
-_rbracket_ucode = u("\N{MATHEMATICAL RIGHT ANGLE BRACKET}")
+_lbracket_ucode = u"\u27E8"
+_rbracket_ucode = u"\u27E9"
 # LIGHT VERTICAL BAR
-_straight_bracket_ucode = u("\N{LIGHT VERTICAL BAR}")
+_straight_bracket_ucode = u"\u2758"
 
 # Other options for unicode printing of <, > and | for Dirac notation.
 
@@ -93,7 +91,7 @@ class StateBase(QExpr):
     @property
     def operators(self):
         """Return the operator(s) that this state is an eigenstate of"""
-        from .operatorset import state_to_operators  # import internally to avoid circular import errors
+        from operatorset import state_to_operators  # import internally to avoid circular import errors
         return state_to_operators(self)
 
     def _enumerate_state(self, num_states, **options):
@@ -133,9 +131,7 @@ class StateBase(QExpr):
         # Setup for unicode vs ascii
         if use_unicode:
             lbracket, rbracket = self.lbracket_ucode, self.rbracket_ucode
-            slash, bslash, vert = u('\N{BOX DRAWINGS LIGHT DIAGONAL UPPER RIGHT TO LOWER LEFT}'), \
-                                  u('\N{BOX DRAWINGS LIGHT DIAGONAL UPPER LEFT TO LOWER RIGHT}'), \
-                                  u('\N{BOX DRAWINGS LIGHT VERTICAL}')
+            slash, bslash, vert = u'\u2571', u'\u2572', u'\u2502'
         else:
             lbracket, rbracket = self.lbracket, self.rbracket
             slash, bslash, vert = '/', '\\', '|'
@@ -294,7 +290,7 @@ class BraBase(StateBase):
 
     def _enumerate_state(self, num_states, **options):
         dual_states = self.dual._enumerate_state(num_states, **options)
-        return [x.dual for x in dual_states]
+        return map(lambda x: x.dual, dual_states)
 
     @classmethod
     def default_args(self):
@@ -669,7 +665,7 @@ class Wavefunction(Function):
         >>> from sympy.functions import sqrt, sin
         >>> from sympy.physics.quantum.state import Wavefunction
         >>> x, L = symbols('x,L', positive=True)
-        >>> n = symbols('n', integer=True, positive=True)
+        >>> n = symbols('n', integer=True)
         >>> g = sqrt(2/L)*sin(n*pi*x/L)
         >>> f = Wavefunction(g, (x, 0, L))
         >>> f.norm
@@ -737,7 +733,7 @@ class Wavefunction(Function):
                      or upper in args[ct].free_symbols):
                 continue
 
-            if (args[ct] < lower) == True or (args[ct] > upper) == True:
+            if args[ct] < lower or args[ct] > upper:
                 return 0
 
             ct += 1
@@ -859,7 +855,7 @@ class Wavefunction(Function):
             >>> from sympy.functions import sqrt, sin
             >>> from sympy.physics.quantum.state import Wavefunction
             >>> x, L = symbols('x,L', positive=True)
-            >>> n = symbols('n', integer=True, positive=True)
+            >>> n = symbols('n', integer=True)
             >>> g = sqrt(2/L)*sin(n*pi*x/L)
             >>> f = Wavefunction(g, (x, 0, L))
             >>> f.is_normalized
@@ -885,7 +881,7 @@ class Wavefunction(Function):
             >>> from sympy.functions import sqrt, sin
             >>> from sympy.physics.quantum.state import Wavefunction
             >>> x, L = symbols('x,L', positive=True)
-            >>> n = symbols('n', integer=True, positive=True)
+            >>> n = symbols('n', integer=True)
             >>> g = sqrt(2/L)*sin(n*pi*x/L)
             >>> f = Wavefunction(g, (x, 0, L))
             >>> f.norm
@@ -917,9 +913,8 @@ class Wavefunction(Function):
             >>> from sympy import symbols, pi
             >>> from sympy.functions import sqrt, sin
             >>> from sympy.physics.quantum.state import Wavefunction
-            >>> x = symbols('x', real=True)
-            >>> L = symbols('L', positive=True)
-            >>> n = symbols('n', integer=True, positive=True)
+            >>> x, L = symbols('x,L', real=True)
+            >>> n = symbols('n', integer=True)
             >>> g = sin(n*pi*x/L)
             >>> f = Wavefunction(g, (x, 0, L))
             >>> f.normalize()

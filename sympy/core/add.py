@@ -1,68 +1,11 @@
-from __future__ import print_function, division
-
 from collections import defaultdict
 
-from .basic import Basic
-from .compatibility import cmp_to_key, reduce, is_sequence, range
-from .logic import _fuzzy_group, fuzzy_or, fuzzy_not, fuzzy_and
-from .singleton import S
-from .operations import AssocOp
-from .cache import cacheit
-from .numbers import ilcm, igcd
-from .expr import Expr
-
-# Key for sorting commutative args in canonical order
-_args_sortkey = cmp_to_key(Basic.compare)
-def _addsort(args):
-    # in-place sorting of args
-    args.sort(key=_args_sortkey)
-
-
-def _unevaluated_Add(*args):
-    """Return a well-formed unevaluated Add: Numbers are collected and
-    put in slot 0 and args are sorted. Use this when args have changed
-    but you still want to return an unevaluated Add.
-
-    Examples
-    ========
-
-    >>> from sympy.core.add import _unevaluated_Add as uAdd
-    >>> from sympy import S, Add
-    >>> from sympy.abc import x, y
-    >>> a = uAdd(*[S(1.0), x, S(2)])
-    >>> a.args[0]
-    3.00000000000000
-    >>> a.args[1]
-    x
-
-    Beyond the Number being in slot 0, there is no other assurance of
-    order for the arguments since they are hash sorted. So, for testing
-    purposes, output produced by this in some other function can only
-    be tested against the output of this function or as one of several
-    options:
-
-    >>> opts = (Add(x, y, evaluated=False), Add(y, x, evaluated=False))
-    >>> a = uAdd(x, y)
-    >>> assert a in opts and a == uAdd(x, y)
-
-    """
-    args = list(args)
-    newargs = []
-    co = S.Zero
-    while args:
-        a = args.pop()
-        if a.is_Add:
-            # this will keep nesting from building up
-            # so that x + (x + 1) -> x + x + 1 (3 args)
-            args.extend(a.args)
-        elif a.is_Number:
-            co += a
-        else:
-            newargs.append(a)
-    _addsort(newargs)
-    if co:
-        newargs.insert(0, co)
-    return Add._from_args(newargs)
+from sympy.core.core import C
+from sympy.core.singleton import S
+from sympy.core.operations import AssocOp
+from sympy.core.cache import cacheit
+from sympy.core.numbers import ilcm, igcd
+from sympy.core.expr import Expr
 
 
 class Add(Expr, AssocOp):
@@ -70,6 +13,9 @@ class Add(Expr, AssocOp):
     __slots__ = []
 
     is_Add = True
+
+    #identity = S.Zero
+    # cyclic import, so defined in numbers.py
 
     @classmethod
     def flatten(cls, seq):
@@ -89,7 +35,6 @@ class Add(Expr, AssocOp):
         sympy.core.mul.Mul.flatten
 
         """
-        from sympy.calculus.util import AccumBounds
         rv = None
         if len(seq) == 2:
             a, b = seq
@@ -97,6 +42,26 @@ class Add(Expr, AssocOp):
                 a, b = b, a
             if a.is_Rational:
                 if b.is_Mul:
+                    # if it's an unevaluated 2-arg, expand it
+                    c, t = b.as_coeff_Mul()
+                    if t.is_Add:
+                        h, t = t.as_coeff_Add()
+                        bargs = [c*ti for ti in Add.make_args(t)]
+                        bargs.sort(key=hash)
+                        ch = c*h
+                        if ch:
+                            bargs.insert(0, ch)
+                        b = Add._from_args(bargs)
+                if b.is_Add:
+                    bargs = list(b.args)
+                    if bargs[0].is_Number:
+                        bargs[0] += a
+                        if not bargs[0]:
+                            bargs.pop(0)
+                    else:
+                        bargs.insert(0, a)
+                    rv = bargs, [], None
+                elif b.is_Mul:
                     rv = [a, b], [], None
             if rv:
                 if all(s.is_commutative for s in rv[0]):
@@ -127,7 +92,7 @@ class Add(Expr, AssocOp):
             # 3 or NaN
             elif o.is_Number:
                 if (o is S.NaN or coeff is S.ComplexInfinity and
-                        o.is_finite is False):
+                        o.is_bounded is False):
                     # we know for sure the result will be nan
                     return [S.NaN], [], None
                 if coeff.is_Number:
@@ -137,12 +102,8 @@ class Add(Expr, AssocOp):
                         return [S.NaN], [], None
                 continue
 
-            elif isinstance(o, AccumBounds):
-                coeff = o.__add__(coeff)
-                continue
-
             elif o is S.ComplexInfinity:
-                if coeff.is_finite is False:
+                if coeff.is_bounded is False:
                     # we know for sure the result will be nan
                     return [S.NaN], [], None
                 coeff = S.ComplexInfinity
@@ -157,6 +118,14 @@ class Add(Expr, AssocOp):
             # Mul([...])
             elif o.is_Mul:
                 c, s = o.as_coeff_Mul()
+
+                # 3*...
+                # unevaluated 2-arg Mul, but we always unfold it so
+                # it can combine with other terms (just like is done
+                # with the Pow below)
+                if c.is_Number and s.is_Add:
+                    seq.extend([c*a for a in s.args])
+                    continue
 
             # check for unevaluated Pow, e.g. 2**3 or 2**(-1/2)
             elif o.is_Pow:
@@ -181,9 +150,6 @@ class Add(Expr, AssocOp):
             # 2*x**2 + 3*x**2  ->  5*x**2
             if s in terms:
                 terms[s] += c
-                if terms[s] is S.NaN:
-                    # we know for sure the result will be nan
-                    return [S.NaN], [], None
             else:
                 terms[s] = c
 
@@ -205,9 +171,7 @@ class Add(Expr, AssocOp):
                     # so we can simply put c in slot0 and go the fast way.
                     cs = s._new_rawargs(*((c,) + s.args))
                     newseq.append(cs)
-                elif s.is_Add:
-                    # we just re-create the unevaluated Mul
-                    newseq.append(Mul(c, s, evaluate=False))
+
                 else:
                     # alternatively we have to call all Mul's machinery (slow)
                     newseq.append(Mul(c, s))
@@ -217,22 +181,24 @@ class Add(Expr, AssocOp):
         # oo, -oo
         if coeff is S.Infinity:
             newseq = [f for f in newseq if not
-                      (f.is_nonnegative or f.is_real and f.is_finite)]
+                      (f.is_nonnegative or f.is_real and
+                       (f.is_bounded or f.is_finite or f.is_infinitesimal))]
 
         elif coeff is S.NegativeInfinity:
             newseq = [f for f in newseq if not
-                      (f.is_nonpositive or f.is_real and f.is_finite)]
+                      (f.is_nonpositive or f.is_real and
+                       (f.is_bounded or f.is_finite or f.is_infinitesimal))]
 
         if coeff is S.ComplexInfinity:
             # zoo might be
-            #   infinite_real + finite_im
-            #   finite_real + infinite_im
-            #   infinite_real + infinite_im
-            # addition of a finite real or imaginary number won't be able to
-            # change the zoo nature; adding an infinite qualtity would result
-            # in a NaN condition if it had sign opposite of the infinite
-            # portion of zoo, e.g., infinite_real - infinite_real.
-            newseq = [c for c in newseq if not (c.is_finite and
+            #   unbounded_real + bounded_im
+            #   bounded_real + unbounded_im
+            #   unbounded_real + unbounded_im
+            # addition of a bounded real or imaginary number won't be able to
+            # change the zoo nature; if unbounded a NaN condition could result
+            # if the unbounded symbol had sign opposite of the unbounded
+            # portion of zoo, e.g., unbounded_real - unbounded_real.
+            newseq = [c for c in newseq if not (c.is_bounded and
                                                 c.is_real is not None)]
 
         # process O(x)
@@ -255,7 +221,11 @@ class Add(Expr, AssocOp):
                     break
 
         # order args canonically
-        _addsort(newseq)
+        # Currently we sort things using hashes, as it is quite fast. A better
+        # solution is not to sort things at all - but this needs some more
+        # fixing. NOTE: this is used in primitive and Mul.flattten, too, so if
+        # it changes here it should be changed there.
+        newseq.sort(key=hash)
 
         # current code expects coeff to be first
         if coeff is not S.Zero:
@@ -294,7 +264,7 @@ class Add(Expr, AssocOp):
         for ai in a.args:
             c, m = ai.as_coeff_Mul()
             d[m].append(c)
-        for k, v in d.items():
+        for k, v in d.iteritems():
             if len(v) == 1:
                 d[k] = v[0]
             else:
@@ -312,7 +282,7 @@ class Add(Expr, AssocOp):
         Examples
         ========
 
-        >>> from sympy.abc import x
+        >>> from sympy.abc import x, y
         >>> (7 + 3*x).as_coeff_add()
         (7, (3*x,))
         >>> (7*x).as_coeff_add()
@@ -346,15 +316,14 @@ class Add(Expr, AssocOp):
 
     # Note, we intentionally do not implement Add.as_coeff_mul().  Rather, we
     # let Expr.as_coeff_mul() just always return (S.One, self) for an Add.  See
-    # issue 5524.
+    # issue 2425.
 
-    @cacheit
     def _eval_derivative(self, s):
-        return self.func(*[a.diff(s) for a in self.args])
+        return Add(*[f.diff(s) for f in self.args])
 
     def _eval_nseries(self, x, n, logx):
         terms = [t.nseries(x, n=n, logx=logx) for t in self.args]
-        return self.func(*terms)
+        return Add(*terms)
 
     def _matches_simple(self, expr, repl_dict):
         # handle (w+3).matches('x+5') -> {w: x+2}
@@ -420,20 +389,20 @@ class Add(Expr, AssocOp):
         # check for quick exit
         if len(nd) == 1:
             d, n = nd.popitem()
-            return self.func(
+            return Add(
                 *[_keep_coeff(ncon, ni) for ni in n]), _keep_coeff(dcon, d)
 
         # sum up the terms having a common denominator
-        for d, n in nd.items():
+        for d, n in nd.iteritems():
             if len(n) == 1:
                 nd[d] = n[0]
             else:
-                nd[d] = self.func(*n)
+                nd[d] = Add(*n)
 
         # assemble single numerator and denominator
-        denoms, numers = [list(i) for i in zip(*iter(nd.items()))]
-        n, d = self.func(*[Mul(*(denoms[:i] + [numers[i]] + denoms[i + 1:]))
-                   for i in range(len(numers))]), Mul(*denoms)
+        denoms, numers = [list(i) for i in zip(*nd.iteritems())]
+        n, d = Add(*[Mul(*(denoms[:i] + [numers[i]] + denoms[i + 1:]))
+                   for i in xrange(len(numers))]), Mul(*denoms)
 
         return _keep_coeff(ncon, n), _keep_coeff(dcon, d)
 
@@ -443,79 +412,21 @@ class Add(Expr, AssocOp):
     def _eval_is_rational_function(self, syms):
         return all(term._eval_is_rational_function(syms) for term in self.args)
 
-    def _eval_is_algebraic_expr(self, syms):
-        return all(term._eval_is_algebraic_expr(syms) for term in self.args)
-
     # assumption methods
-    _eval_is_real = lambda self: _fuzzy_group(
-        (a.is_real for a in self.args), quick_exit=True)
-    _eval_is_complex = lambda self: _fuzzy_group(
-        (a.is_complex for a in self.args), quick_exit=True)
-    _eval_is_antihermitian = lambda self: _fuzzy_group(
-        (a.is_antihermitian for a in self.args), quick_exit=True)
-    _eval_is_finite = lambda self: _fuzzy_group(
-        (a.is_finite for a in self.args), quick_exit=True)
-    _eval_is_hermitian = lambda self: _fuzzy_group(
-        (a.is_hermitian for a in self.args), quick_exit=True)
-    _eval_is_integer = lambda self: _fuzzy_group(
-        (a.is_integer for a in self.args), quick_exit=True)
-    _eval_is_rational = lambda self: _fuzzy_group(
-        (a.is_rational for a in self.args), quick_exit=True)
-    _eval_is_algebraic = lambda self: _fuzzy_group(
-        (a.is_algebraic for a in self.args), quick_exit=True)
-    _eval_is_commutative = lambda self: _fuzzy_group(
-        a.is_commutative for a in self.args)
-
-    def _eval_is_imaginary(self):
-        nz = []
-        im_I = []
-        for a in self.args:
-            if a.is_real:
-                if a.is_zero:
-                    pass
-                elif a.is_zero is False:
-                    nz.append(a)
-                else:
-                    return
-            elif a.is_imaginary:
-                im_I.append(a*S.ImaginaryUnit)
-            elif (S.ImaginaryUnit*a).is_real:
-                im_I.append(a*S.ImaginaryUnit)
-            else:
-                return
-        if self.func(*nz).is_zero:
-            return fuzzy_not(self.func(*im_I).is_zero)
-        elif self.func(*nz).is_zero is False:
-            return False
-
-    def _eval_is_zero(self):
-        nz = []
-        z = 0
-        im_or_z = False
-        im = False
-        for a in self.args:
-            if a.is_real:
-                if a.is_zero:
-                    z += 1
-                elif a.is_zero is False:
-                    nz.append(a)
-                else:
-                    return
-            elif a.is_imaginary:
-                im = True
-            elif (S.ImaginaryUnit*a).is_real:
-                im_or_z = True
-            else:
-                return
-        if z == len(self.args):
-            return True
-        if self.func(*nz).is_zero:
-            if not im_or_z and not im:
-                return True
-            if im and not im_or_z:
-                return False
-        if self.func(*nz).is_zero is False:
-            return False
+    _eval_is_real = lambda self: self._eval_template_is_attr(
+        'is_real', when_multiple=None)
+    _eval_is_antihermitian = lambda self: self._eval_template_is_attr(
+        'is_antihermitian', when_multiple=None)
+    _eval_is_bounded = lambda self: self._eval_template_is_attr(
+        'is_bounded', when_multiple=None)
+    _eval_is_hermitian = lambda self: self._eval_template_is_attr(
+        'is_hermitian', when_multiple=None)
+    _eval_is_imaginary = lambda self: self._eval_template_is_attr(
+        'is_imaginary', when_multiple=None)
+    _eval_is_integer = lambda self: self._eval_template_is_attr(
+        'is_integer', when_multiple=None)
+    _eval_is_commutative = lambda self: self._eval_template_is_attr(
+        'is_commutative')
 
     def _eval_is_odd(self):
         l = [f for f in self.args if not (f.is_even is True)]
@@ -538,32 +449,20 @@ class Add(Expr, AssocOp):
         return False
 
     def _eval_is_positive(self):
-        from sympy.core.exprtools import _monotonic_sign
         if self.is_number:
             return super(Add, self)._eval_is_positive()
-        c, a = self.as_coeff_Add()
-        if not c.is_zero:
-            v = _monotonic_sign(a)
-            if v is not None:
-                s = v + c
-                if s.is_positive and a.is_nonnegative:
-                    return True
-                if len(self.free_symbols) == 1:
-                    v = _monotonic_sign(self)
-                    if v is not None and v.is_positive:
-                        return True
         pos = nonneg = nonpos = unknown_sign = False
-        saw_INF = set()
+        unbounded = set()
         args = [a for a in self.args if not a.is_zero]
         if not args:
             return False
         for a in args:
             ispos = a.is_positive
-            infinite = a.is_infinite
-            if infinite:
-                saw_INF.add(fuzzy_or((ispos, a.is_nonnegative)))
-                if True in saw_INF and False in saw_INF:
-                    return
+            ubound = a.is_unbounded
+            if ubound:
+                unbounded.add(ispos)
+                if len(unbounded) > 1:
+                    return None
             if ispos:
                 pos = True
                 continue
@@ -573,17 +472,26 @@ class Add(Expr, AssocOp):
             elif a.is_nonpositive:
                 nonpos = True
                 continue
+            elif a.is_zero:
+                continue
 
-            if infinite is None:
-                return
+            if ubound is None:
+                # sign is unknown; if we don't know the boundedness
+                # we're done: we don't know. That is technically true,
+                # but the only option is that we have something like
+                # oo - oo which is NaN and it really doesn't matter
+                # what sign we apply to that because it (when finally
+                # computed) will trump any sign. So instead of returning
+                # None, we pass.
+                pass
+            else:
+                return None
             unknown_sign = True
 
-        if saw_INF:
-            if len(saw_INF) > 1:
-                return
-            return saw_INF.pop()
+        if unbounded:
+            return unbounded.pop()
         elif unknown_sign:
-            return
+            return None
         elif not nonpos and not nonneg and pos:
             return True
         elif not nonpos and pos:
@@ -591,63 +499,21 @@ class Add(Expr, AssocOp):
         elif not pos and not nonneg:
             return False
 
-    def _eval_is_nonnegative(self):
-        from sympy.core.exprtools import _monotonic_sign
-        if not self.is_number:
-            c, a = self.as_coeff_Add()
-            if not c.is_zero and a.is_nonnegative:
-                v = _monotonic_sign(a)
-                if v is not None:
-                    s = v + c
-                    if s.is_nonnegative:
-                        return True
-                    if len(self.free_symbols) == 1:
-                        v = _monotonic_sign(self)
-                        if v is not None and v.is_nonnegative:
-                            return True
-
-    def _eval_is_nonpositive(self):
-        from sympy.core.exprtools import _monotonic_sign
-        if not self.is_number:
-            c, a = self.as_coeff_Add()
-            if not c.is_zero and a.is_nonpositive:
-                v = _monotonic_sign(a)
-                if v is not None:
-                    s = v + c
-                    if s.is_nonpositive:
-                        return True
-                    if len(self.free_symbols) == 1:
-                        v = _monotonic_sign(self)
-                        if v is not None and v.is_nonpositive:
-                            return True
-
     def _eval_is_negative(self):
-        from sympy.core.exprtools import _monotonic_sign
         if self.is_number:
             return super(Add, self)._eval_is_negative()
-        c, a = self.as_coeff_Add()
-        if not c.is_zero:
-            v = _monotonic_sign(a)
-            if v is not None:
-                s = v + c
-                if s.is_negative and a.is_nonpositive:
-                    return True
-                if len(self.free_symbols) == 1:
-                    v = _monotonic_sign(self)
-                    if v is not None and v.is_negative:
-                        return True
         neg = nonpos = nonneg = unknown_sign = False
-        saw_INF = set()
+        unbounded = set()
         args = [a for a in self.args if not a.is_zero]
         if not args:
             return False
         for a in args:
             isneg = a.is_negative
-            infinite = a.is_infinite
-            if infinite:
-                saw_INF.add(fuzzy_or((isneg, a.is_nonpositive)))
-                if True in saw_INF and False in saw_INF:
-                    return
+            ubound = a.is_unbounded
+            if ubound:
+                unbounded.add(isneg)
+                if len(unbounded) > 1:
+                    return None
             if isneg:
                 neg = True
                 continue
@@ -657,17 +523,24 @@ class Add(Expr, AssocOp):
             elif a.is_nonnegative:
                 nonneg = True
                 continue
+            elif a.is_zero:
+                continue
 
-            if infinite is None:
-                return
+            if ubound is None:
+                # sign is unknown; if we don't know the boundedness
+                # we're done: we don't know. That is technically true,
+                # but the only option is that we have something like
+                # oo - oo which is NaN and it really doesn't matter
+                # what sign we apply to that because it (when finally
+                # computed) will trump any sign. So instead of returning
+                # None, we pass.
+                pass
             unknown_sign = True
 
-        if saw_INF:
-            if len(saw_INF) > 1:
-                return
-            return saw_INF.pop()
+        if unbounded:
+            return unbounded.pop()
         elif unknown_sign:
-            return
+            return None
         elif not nonneg and not nonpos and neg:
             return True
         elif not nonneg and neg:
@@ -684,29 +557,29 @@ class Add(Expr, AssocOp):
 
         if coeff_self.is_Rational and coeff_old.is_Rational:
             if terms_self == terms_old:   # (2 + a).subs( 3 + a, y) -> -1 + y
-                return self.func(new, coeff_self, -coeff_old)
+                return Add(new, coeff_self, -coeff_old)
             if terms_self == -terms_old:  # (2 + a).subs(-3 - a, y) -> -1 - y
-                return self.func(-new, coeff_self, coeff_old)
+                return Add(-new, coeff_self, coeff_old)
 
         if coeff_self.is_Rational and coeff_old.is_Rational \
                 or coeff_self == coeff_old:
-            args_old, args_self = self.func.make_args(
-                terms_old), self.func.make_args(terms_self)
+            args_old, args_self = Add.make_args(
+                terms_old), Add.make_args(terms_self)
             if len(args_old) < len(args_self):  # (a+b+c).subs(b+c,x) -> a+x
                 self_set = set(args_self)
                 old_set = set(args_old)
 
                 if old_set < self_set:
                     ret_set = self_set - old_set
-                    return self.func(new, coeff_self, -coeff_old,
+                    return Add(new, coeff_self, -coeff_old,
                                *[s._subs(old, new) for s in ret_set])
 
-                args_old = self.func.make_args(
+                args_old = Add.make_args(
                     -terms_old)     # (a+b+c+d).subs(-b-c,x) -> a-x+d
                 old_set = set(args_old)
                 if old_set < self_set:
                     ret_set = self_set - old_set
-                    return self.func(-new, coeff_self, coeff_old,
+                    return Add(-new, coeff_self, coeff_old,
                                *[s._subs(old, new) for s in ret_set])
 
     def removeO(self):
@@ -719,9 +592,9 @@ class Add(Expr, AssocOp):
             return self._new_rawargs(*args)
 
     @cacheit
-    def extract_leading_order(self, symbols, point=None):
+    def extract_leading_order(self, *symbols):
         """
-        Returns the leading term and its order.
+        Returns the leading term and it's order.
 
         Examples
         ========
@@ -735,12 +608,8 @@ class Add(Expr, AssocOp):
         ((x, O(x)),)
 
         """
-        from sympy import Order
         lst = []
-        symbols = list(symbols if is_sequence(symbols) else [symbols])
-        if not point:
-            point = [0]*len(symbols)
-        seq = [(f, Order(f, *zip(symbols, point))) for f in self.args]
+        seq = [(f, C.Order(f, *symbols)) for f in self.args]
         for ef, of in seq:
             for e, o in lst:
                 if o.contains(of) and o != of:
@@ -758,7 +627,7 @@ class Add(Expr, AssocOp):
 
     def as_real_imag(self, deep=True, **hints):
         """
-        returns a tuple representing a complex number
+        returns a tuple represeting a complex numbers
 
         Examples
         ========
@@ -766,10 +635,6 @@ class Add(Expr, AssocOp):
         >>> from sympy import I
         >>> (7 + 9*I).as_real_imag()
         (7, 9)
-        >>> ((1 + I)/(1 - I)).as_real_imag()
-        (0, 1)
-        >>> ((1 + 2*I)*(1 + 3*I)).as_real_imag()
-        (-5, 5)
         """
         sargs, terms = self.args, []
         re_part, im_part = [], []
@@ -784,44 +649,42 @@ class Add(Expr, AssocOp):
 
         old = self
 
-        expr = expand_mul(self)
-        if not expr.is_Add:
-            return expr.as_leading_term(x)
+        self = expand_mul(self)
+        if not self.is_Add:
+            return self.as_leading_term(x)
 
-        infinite = [t for t in expr.args if t.is_infinite]
+        unbounded = [t for t in self.args if t.is_unbounded]
+        if unbounded:
+            return Add._from_args(unbounded)
 
-        expr = expr.func(*[t.as_leading_term(x) for t in expr.args]).removeO()
-        if not expr:
+        self = Add(*[t.as_leading_term(x) for t in self.args]).removeO()
+        if not self:
             # simple leading term analysis gave us 0 but we have to send
             # back a term, so compute the leading term (via series)
             return old.compute_leading_term(x)
-        elif expr is S.NaN:
-            return old.func._from_args(infinite)
-        elif not expr.is_Add:
-            return expr
+        elif not self.is_Add:
+            return self
         else:
-            plain = expr.func(*[s for s, _ in expr.extract_leading_order(x)])
+            plain = Add(*[s for s, _ in self.extract_leading_order(x)])
             rv = factor_terms(plain, fraction=False)
-            rv_simplify = rv.simplify()
+            rv_fraction = factor_terms(rv, fraction=True)
             # if it simplifies to an x-free expression, return that;
             # tests don't fail if we don't but it seems nicer to do this
-            if x not in rv_simplify.free_symbols:
-                if rv_simplify.is_zero and plain.is_zero is not True:
-                    return (expr - plain)._eval_as_leading_term(x)
-                return rv_simplify
+            if x not in rv_fraction.free_symbols:
+                return rv_fraction
             return rv
 
     def _eval_adjoint(self):
-        return self.func(*[t.adjoint() for t in self.args])
+        return Add(*[t.adjoint() for t in self.args])
 
     def _eval_conjugate(self):
-        return self.func(*[t.conjugate() for t in self.args])
+        return Add(*[t.conjugate() for t in self.args])
 
     def _eval_transpose(self):
-        return self.func(*[t.transpose() for t in self.args])
+        return Add(*[t.transpose() for t in self.args])
 
     def __neg__(self):
-        return self.func(*[-t for t in self.args])
+        return Add(*[-t for t in self.args])
 
     def _sage_(self):
         s = 0
@@ -904,7 +767,7 @@ class Add(Expr, AssocOp):
             c = terms.pop(0)
         else:
             c = None
-        _addsort(terms)
+        terms.sort(key=hash)
         if c:
             terms.insert(0, c)
         return Rational(ngcd, dlcm), self._new_rawargs(*terms)
@@ -929,7 +792,7 @@ class Add(Expr, AssocOp):
 
         See docstring of Expr.as_content_primitive for more examples.
         """
-        con, prim = self.func(*[_keep_coeff(*a.as_content_primitive(
+        con, prim = Add(*[_keep_coeff(*a.as_content_primitive(
             radical=radical)) for a in self.args]).primitive()
         if radical and prim.is_Add:
             # look for common radicals that can be removed
@@ -941,8 +804,8 @@ class Add(Expr, AssocOp):
                 for ai in Mul.make_args(m):
                     if ai.is_Pow:
                         b, e = ai.as_base_exp()
-                        if e.is_Rational and b.is_Integer:
-                            term_rads[e.q].append(abs(int(b))**e.p)
+                        if e.is_Rational and b.is_Integer and b > 0:
+                            term_rads[e.q].append(int(b)**e.p)
                 if not term_rads:
                     break
                 if common_q is None:
@@ -956,7 +819,7 @@ class Add(Expr, AssocOp):
                 # process rads
                 # keep only those in common_q
                 for r in rads:
-                    for q in list(r.keys()):
+                    for q in r.keys():
                         if q not in common_q:
                             r.pop(q)
                     for q in r:
@@ -970,18 +833,14 @@ class Add(Expr, AssocOp):
                 if G:
                     G = Mul(*G)
                     args = [ai/G for ai in args]
-                    prim = G*prim.func(*args)
+                    prim = G*Add(*args)
 
         return con, prim
 
     @property
     def _sorted_args(self):
         from sympy.core.compatibility import default_sort_key
-        return tuple(sorted(self.args, key=lambda w: default_sort_key(w)))
+        return sorted(self.args, key=lambda w: default_sort_key(w))
 
-    def _eval_difference_delta(self, n, step):
-        from sympy.series.limitseq import difference_delta as dd
-        return self.func(*[dd(a, n, step) for a in self.args])
-
-from .mul import Mul, _keep_coeff, prod
+from mul import Mul, _keep_coeff, prod
 from sympy.core.numbers import Rational

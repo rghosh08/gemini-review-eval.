@@ -79,20 +79,16 @@ therefore attempt to lay the objects out along a line.
 References
 ==========
 
-[Xypic] http://xy-pic.sourceforge.net/
-
+[Xypic] http://www.tug.org/applications/Xy-pic/
 """
-from __future__ import print_function, division
 
-from sympy.core import Dict, Symbol
-from sympy.sets import FiniteSet
+from sympy.core import Basic, FiniteSet, Dict, Symbol
 from sympy.categories import (CompositeMorphism, IdentityMorphism,
                               NamedMorphism, Diagram)
 from sympy.utilities import default_sort_key
 from itertools import chain
-from sympy.core.compatibility import iterable, range
+from sympy.core.compatibility import iterable
 from sympy.printing import latex
-from sympy.utilities.decorator import doctest_depends_on
 
 
 class _GrowableGrid(object):
@@ -111,7 +107,7 @@ class _GrowableGrid(object):
         self._width = width
         self._height = height
 
-        self._array = [[None for j in range(width)] for i in range(height)]
+        self._array = [[None for j in xrange(width)] for i in xrange(height)]
 
     @property
     def width(self):
@@ -121,20 +117,18 @@ class _GrowableGrid(object):
     def height(self):
         return self._height
 
-    def __getitem__(self, i_j):
+    def __getitem__(self, (i, j)):
         """
         Returns the element located at in the i-th line and j-th
         column.
         """
-        i, j = i_j
         return self._array[i][j]
 
-    def __setitem__(self, i_j, newvalue):
+    def __setitem__(self, (i, j), newvalue):
         """
         Sets the element located at in the i-th line and j-th
         column.
         """
-        i, j = i_j
         self._array[i][j] = newvalue
 
     def append_row(self):
@@ -142,14 +136,14 @@ class _GrowableGrid(object):
         Appends an empty row to the grid.
         """
         self._height += 1
-        self._array.append([None for j in range(self._width)])
+        self._array.append([None for j in xrange(self._width)])
 
     def append_column(self):
         """
         Appends an empty column to the grid.
         """
         self._width += 1
-        for i in range(self._height):
+        for i in xrange(self._height):
             self._array[i].append(None)
 
     def prepend_row(self):
@@ -157,14 +151,14 @@ class _GrowableGrid(object):
         Prepends the grid with an empty row.
         """
         self._height += 1
-        self._array.insert(0, [None for j in range(self._width)])
+        self._array.insert(0, [None for j in xrange(self._width)])
 
     def prepend_column(self):
         """
         Prepends the grid with an empty column.
         """
         self._width += 1
-        for i in range(self._height):
+        for i in xrange(self._height):
             self._array[i].insert(0, None)
 
 
@@ -504,7 +498,7 @@ class DiagramGrid(object):
             grid.prepend_row()
             i = 0
             offset = (1, 0)
-            for k in range(len(fringe)):
+            for k in xrange(len(fringe)):
                 ((i1, j1), (i2, j2)) = fringe[k]
                 fringe[k] = ((i1 + 1, j1), (i2 + 1, j2))
         elif i == grid.height:
@@ -514,7 +508,7 @@ class DiagramGrid(object):
             j = 0
             offset = (offset[0], 1)
             grid.prepend_column()
-            for k in range(len(fringe)):
+            for k in xrange(len(fringe)):
                 ((i1, j1), (i2, j2)) = fringe[k]
                 fringe[k] = ((i1, j1 + 1), (i2, j2 + 1))
         elif j == grid.width:
@@ -711,8 +705,8 @@ class DiagramGrid(object):
         This method should be applied when ``_weld_triangle`` cannot
         find weldings any more.
         """
-        for i in range(grid.height):
-            for j in range(grid.width):
+        for i in xrange(grid.height):
+            for j in xrange(grid.width):
                 obj = grid[i, j]
                 if not obj:
                     continue
@@ -746,7 +740,7 @@ class DiagramGrid(object):
                 # the existing structure by a vertex.
 
                 candidates = sorted([e for e in tri if skeleton[e]],
-                                    key=lambda e: FiniteSet(*e).sort_key())
+                                    key=lambda e: FiniteSet(e).sort_key())
                 edges = [e for e in candidates if obj in e]
 
                 # Note that a meaningful edge (i.e., and edge that is
@@ -823,7 +817,7 @@ class DiagramGrid(object):
             iterable.
             """
             if iterable(group):
-                return FiniteSet(*group)
+                return FiniteSet(group)
             else:
                 return group
 
@@ -885,27 +879,27 @@ class DiagramGrid(object):
                 return (1, 1)
 
         row_heights = [max(group_size(top_grid[i, j])[0]
-                           for j in range(top_grid.width))
-                       for i in range(top_grid.height)]
+                           for j in xrange(top_grid.width))
+                       for i in xrange(top_grid.height)]
 
         column_widths = [max(group_size(top_grid[i, j])[1]
-                             for i in range(top_grid.height))
-                         for j in range(top_grid.width)]
+                             for i in xrange(top_grid.height))
+                         for j in xrange(top_grid.width)]
 
         grid = _GrowableGrid(sum(column_widths), sum(row_heights))
 
         real_row = 0
         real_column = 0
-        for logical_row in range(top_grid.height):
-            for logical_column in range(top_grid.width):
+        for logical_row in xrange(top_grid.height):
+            for logical_column in xrange(top_grid.width):
                 obj = top_grid[logical_row, logical_column]
 
                 if obj in groups_grids:
                     # This is a group.  Copy the corresponding grid in
                     # place.
                     local_grid = groups_grids[obj]
-                    for i in range(local_grid.height):
-                        for j in range(local_grid.width):
+                    for i in xrange(local_grid.height):
+                        for j in xrange(local_grid.width):
                             grid[real_row + i,
                                 real_column + j] = local_grid[i, j]
                 else:
@@ -989,7 +983,7 @@ class DiagramGrid(object):
                     remaining_objects = all_objects - placed_objects
 
                     remaining_diagram = diagram.subdiagram_from_objects(
-                        FiniteSet(*remaining_objects))
+                        FiniteSet(remaining_objects))
                     remaining_grid = DiagramGrid(remaining_diagram)
 
                     # Now, let's glue ``remaining_grid`` to ``grid``.
@@ -997,13 +991,13 @@ class DiagramGrid(object):
                     final_height = max(grid.height, remaining_grid.height)
                     final_grid = _GrowableGrid(final_width, final_height)
 
-                    for i in range(grid.width):
-                        for j in range(grid.height):
+                    for i in xrange(grid.width):
+                        for j in xrange(grid.height):
                             final_grid[i, j] = grid[i, j]
 
                     start_j = grid.width
-                    for i in range(remaining_grid.height):
-                        for j in range(remaining_grid.width):
+                    for i in xrange(remaining_grid.height):
+                        for j in xrange(remaining_grid.width):
                             final_grid[i, start_j + j] = remaining_grid[i, j]
 
                     return final_grid
@@ -1137,7 +1131,7 @@ class DiagramGrid(object):
                 current_index += 1
 
         # List the objects of the components.
-        component_objects = [[] for i in range(current_index)]
+        component_objects = [[] for i in xrange(current_index)]
         for o, idx in component_index.items():
             component_objects[idx].append(o)
 
@@ -1208,8 +1202,8 @@ class DiagramGrid(object):
             grid = _GrowableGrid(total_width, total_height)
             start_j = 0
             for g in grids:
-                for i in range(g.height):
-                    for j in range(g.width):
+                for i in xrange(g.height):
+                    for j in xrange(g.width):
                         grid[i, start_j + j] = g[i, j]
 
                 start_j += g.width
@@ -1225,8 +1219,8 @@ class DiagramGrid(object):
         if hints.get("transpose"):
             # Transpose the resulting grid.
             grid = _GrowableGrid(self._grid.height, self._grid.width)
-            for i in range(self._grid.height):
-                for j in range(self._grid.width):
+            for i in xrange(self._grid.height):
+                for j in xrange(self._grid.width):
                     grid[j, i] = self._grid[i, j]
             self._grid = grid
 
@@ -1276,7 +1270,7 @@ class DiagramGrid(object):
         """
         return self._grid.height
 
-    def __getitem__(self, i_j):
+    def __getitem__(self, (i, j)):
         """
         Returns the object placed in the row ``i`` and column ``j``.
         The indices are 0-based.
@@ -1299,7 +1293,6 @@ class DiagramGrid(object):
         (None, Object("C"))
 
         """
-        i, j = i_j
         return self._grid[i, j]
 
     @property
@@ -1346,7 +1339,7 @@ class DiagramGrid(object):
         >>> g = NamedMorphism(B, C, "g")
         >>> diagram = Diagram([f, g])
         >>> grid = DiagramGrid(diagram)
-        >>> print(grid)
+        >>> print grid
         [[Object("A"), Object("B")],
         [None, Object("C")]]
 
@@ -1381,7 +1374,7 @@ class ArrowStringDescription(object):
     ... unit="mm", curving=None, curving_amount=None,
     ... looping_start=None, looping_end=None, horizontal_direction="d",
     ... vertical_direction="r", label_position="_", label="f")
-    >>> print(str(astr))
+    >>> print str(astr)
     \ar[dr]_{f}
 
     ``curving`` should be one of ``"^"``, ``"_"`` to specify in which
@@ -1392,7 +1385,7 @@ class ArrowStringDescription(object):
     ... unit="mm", curving="^", curving_amount=12,
     ... looping_start=None, looping_end=None, horizontal_direction="d",
     ... vertical_direction="r", label_position="_", label="f")
-    >>> print(str(astr))
+    >>> print str(astr)
     \ar@/^12mm/[dr]_{f}
 
     ``looping_start`` and ``looping_end`` are currently only used for
@@ -1405,7 +1398,7 @@ class ArrowStringDescription(object):
     ... unit="mm", curving=None, curving_amount=None,
     ... looping_start="u", looping_end="l", horizontal_direction="",
     ... vertical_direction="", label_position="_", label="f")
-    >>> print(str(astr))
+    >>> print str(astr)
     \ar@(u,l)[]_{f}
 
     ``label_displacement`` controls how far the arrow label is from
@@ -1417,7 +1410,7 @@ class ArrowStringDescription(object):
     ... looping_start=None, looping_end=None, horizontal_direction="d",
     ... vertical_direction="r", label_position="_", label="f")
     >>> astr.label_displacement = ">"
-    >>> print(str(astr))
+    >>> print str(astr)
     \ar@/^12mm/[dr]_>{f}
 
     Finally, ``arrow_style`` is used to specify the arrow style.  To
@@ -1428,7 +1421,7 @@ class ArrowStringDescription(object):
     ... looping_start=None, looping_end=None, horizontal_direction="d",
     ... vertical_direction="r", label_position="_", label="f")
     >>> astr.arrow_style = "{-->}"
-    >>> print(str(astr))
+    >>> print str(astr)
     \ar@/^12mm/@{-->}[dr]_{f}
 
     Notes
@@ -1450,7 +1443,7 @@ class ArrowStringDescription(object):
     References
     ==========
 
-    [Xypic] http://xy-pic.sourceforge.net/
+    [Xypic] http://www.tug.org/applications/Xy-pic/
     """
     def __init__(self, unit, curving, curving_amount, looping_start,
                  looping_end, horizontal_direction, vertical_direction,
@@ -1523,7 +1516,7 @@ class XypicDiagramDrawer(object):
     Finally, the drawing:
 
     >>> drawer = XypicDiagramDrawer()
-    >>> print(drawer.draw(diagram, grid))
+    >>> print drawer.draw(diagram, grid)
     \xymatrix{
     A \ar[d]_{g\circ f} \ar[r]^{f} & B \ar[ld]^{g} \\
     C &
@@ -1544,7 +1537,7 @@ class XypicDiagramDrawer(object):
     ...   astr.label = "\exists !" + astr.label
     ...   astr.arrow_style = "{-->}"
     >>> drawer.arrow_formatters["unique"] = formatter
-    >>> print(drawer.draw(diagram, grid))
+    >>> print drawer.draw(diagram, grid)
     \xymatrix{
     A \ar@{-->}[d]_{\exists !g\circ f} \ar[r]^{f} & B \ar[ld]^{g} \\
     C &
@@ -1558,7 +1551,7 @@ class XypicDiagramDrawer(object):
     >>> def default_formatter(astr):
     ...   astr.label_displacement = "(0.45)"
     >>> drawer.default_arrow_formatter = default_formatter
-    >>> print(drawer.draw(diagram, grid))
+    >>> print drawer.draw(diagram, grid)
     \xymatrix{
     A \ar@{-->}[d]_(0.45){\exists !g\circ f} \ar[r]^(0.45){f} & B \ar[ld]^(0.45){g} \\
     C &
@@ -1574,7 +1567,7 @@ class XypicDiagramDrawer(object):
     >>> diagram = Diagram([f, g, h, k])
     >>> grid = DiagramGrid(diagram)
     >>> drawer = XypicDiagramDrawer()
-    >>> print(drawer.draw(diagram, grid))
+    >>> print drawer.draw(diagram, grid)
     \xymatrix{
     A \ar[r]_{f} & B \ar[d]^{g} & D \ar[l]^{k} \ar@/_3mm/[ll]_{h} \\
     & C &
@@ -1585,7 +1578,7 @@ class XypicDiagramDrawer(object):
 
     >>> drawer.unit = "cm"
     >>> drawer.default_curving_amount = 1
-    >>> print(drawer.draw(diagram, grid))
+    >>> print drawer.draw(diagram, grid)
     \xymatrix{
     A \ar[r]_{f} & B \ar[d]^{g} & D \ar[l]^{k} \ar@/_1cm/[ll]_{h} \\
     & C &
@@ -1600,7 +1593,7 @@ class XypicDiagramDrawer(object):
     >>> h1 = NamedMorphism(A, D, "h1")
     >>> diagram = Diagram([f, g, h, k, h1])
     >>> grid = DiagramGrid(diagram)
-    >>> print(drawer.draw(diagram, grid))
+    >>> print drawer.draw(diagram, grid)
     \xymatrix{
     A \ar[r]_{f} \ar@/^1cm/[rr]^{h_{1}} & B \ar[d]^{g} & D \ar[l]^{k} \ar@/_2cm/[ll]_{h} \\
     & C &
@@ -1759,7 +1752,7 @@ class XypicDiagramDrawer(object):
 
         # Pick the freest quadrant to curve our morphism into.
         freest_quadrant = 0
-        for i in range(4):
+        for i in xrange(4):
             if quadrant[i] < quadrant[freest_quadrant]:
                 freest_quadrant = i
 
@@ -1819,7 +1812,7 @@ class XypicDiagramDrawer(object):
         up = []
         down = []
         straight_horizontal = []
-        for k in range(start + 1, end):
+        for k in xrange(start + 1, end):
             obj = grid[i, k]
             if not obj:
                 continue
@@ -1926,7 +1919,7 @@ class XypicDiagramDrawer(object):
         left = []
         right = []
         straight_vertical = []
-        for k in range(start + 1, end):
+        for k in xrange(start + 1, end):
             obj = grid[k, j]
             if not obj:
                 continue
@@ -2119,14 +2112,14 @@ class XypicDiagramDrawer(object):
             free_up = True
         else:
             free_up = all([grid[dom_i - 1, j] for j in
-                           range(start, end + 1)])
+                           xrange(start, end + 1)])
 
         # Check for free space below.
         if dom_i == grid.height - 1:
             free_down = True
         else:
             free_down = all([not grid[dom_i + 1, j] for j in
-                             range(start, end + 1)])
+                             xrange(start, end + 1)])
 
         return (free_up, free_down, backwards)
 
@@ -2149,13 +2142,13 @@ class XypicDiagramDrawer(object):
             free_left = True
         else:
             free_left = all([not grid[i, dom_j - 1] for i in
-                             range(start, end + 1)])
+                             xrange(start, end + 1)])
 
         if dom_j == grid.width - 1:
             free_right = True
         else:
             free_right = all([not grid[i, dom_j + 1] for i in
-                              range(start, end + 1)])
+                              xrange(start, end + 1)])
 
         return (free_left, free_right, backwards)
 
@@ -2168,9 +2161,9 @@ class XypicDiagramDrawer(object):
         """
         def abs_xrange(start, end):
             if start < end:
-                return range(start, end + 1)
+                return xrange(start, end + 1)
             else:
-                return range(end, start + 1)
+                return xrange(end, start + 1)
 
         if dom_i < cod_i and dom_j < cod_j:
             # This morphism goes from top-left to
@@ -2360,8 +2353,8 @@ class XypicDiagramDrawer(object):
 
         result = "\\xymatrix%s{\n" % diagram_format
 
-        for i in range(grid.height):
-            for j in range(grid.width):
+        for i in xrange(grid.height):
+            for j in xrange(grid.width):
                 obj = grid[i, j]
                 if obj:
                     result += latex(obj) + " "
@@ -2407,7 +2400,7 @@ class XypicDiagramDrawer(object):
         Finally, the drawing:
 
         >>> drawer = XypicDiagramDrawer()
-        >>> print(drawer.draw(diagram, grid))
+        >>> print drawer.draw(diagram, grid)
         \xymatrix{
         A \ar[d]_{g\circ f} \ar[r]^{f} & B \ar[ld]^{g} \\
         C &
@@ -2416,7 +2409,7 @@ class XypicDiagramDrawer(object):
         The argument ``masked`` can be used to skip morphisms in the
         presentation of the diagram:
 
-        >>> print(drawer.draw(diagram, grid, masked=[g * f]))
+        >>> print drawer.draw(diagram, grid, masked=[g * f])
         \xymatrix{
         A \ar[r]^{f} & B \ar[ld]^{g} \\
         C &
@@ -2426,7 +2419,7 @@ class XypicDiagramDrawer(object):
         specify the format string of the diagram.  For example, to
         increase the spacing by 1 cm, proceeding as follows:
 
-        >>> print(drawer.draw(diagram, grid, diagram_format="@+1cm"))
+        >>> print drawer.draw(diagram, grid, diagram_format="@+1cm")
         \xymatrix@+1cm{
         A \ar[d]_{g\circ f} \ar[r]^{f} & B \ar[ld]^{g} \\
         C &
@@ -2475,8 +2468,8 @@ class XypicDiagramDrawer(object):
         # Build the mapping between objects and their position in the
         # grid.
         object_coords = {}
-        for i in range(grid.height):
-            for j in range(grid.width):
+        for i in xrange(grid.height):
+            for j in xrange(grid.width):
                 if grid[i, j]:
                     object_coords[grid[i, j]] = (i, j)
 
@@ -2535,7 +2528,7 @@ def xypic_draw_diagram(diagram, masked=None, diagram_format="",
     >>> f = NamedMorphism(A, B, "f")
     >>> g = NamedMorphism(B, C, "g")
     >>> diagram = Diagram([f, g], {g * f: "unique"})
-    >>> print(xypic_draw_diagram(diagram))
+    >>> print xypic_draw_diagram(diagram)
     \xymatrix{
     A \ar[d]_{g\circ f} \ar[r]^{f} & B \ar[ld]^{g} \\
     C &
@@ -2551,7 +2544,6 @@ def xypic_draw_diagram(diagram, masked=None, diagram_format="",
     return drawer.draw(diagram, grid, masked, diagram_format)
 
 
-@doctest_depends_on(exe=('latex', 'dvipng'), modules=('pyglet',))
 def preview_diagram(diagram, masked=None, diagram_format="", groups=None,
                     output='png', viewer=None, euler=True, **hints):
     """
@@ -2572,7 +2564,7 @@ def preview_diagram(diagram, masked=None, diagram_format="", groups=None,
     >>> f = NamedMorphism(A, B, "f")
     >>> g = NamedMorphism(B, C, "g")
     >>> d = Diagram([f, g], {g * f: "unique"})
-    >>> preview_diagram(d)
+    >>> preview_diagram(d)  #doctest: +SKIP
 
     See Also
     ========

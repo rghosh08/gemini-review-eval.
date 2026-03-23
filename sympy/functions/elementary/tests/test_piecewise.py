@@ -1,10 +1,9 @@
 from sympy import (
-    adjoint, And, Basic, conjugate, diff, expand, Eq, Function, I,
+    adjoint, And, Basic, conjugate, diff, expand, Eq, Function, I, im,
     Integral, integrate, Interval, lambdify, log, Max, Min, oo, Or, pi,
-    Piecewise, piecewise_fold, Rational, solve, symbols, transpose,
-    cos, exp, Abs, Not, Symbol, S, refine
+    Piecewise, piecewise_fold, Rational, re, solve, symbols, transpose,
+    cos, exp, Abs, Not
 )
-from sympy.printing import srepr
 from sympy.utilities.pytest import XFAIL, raises
 
 x, y = symbols('x y')
@@ -57,13 +56,13 @@ def test_piecewise():
     assert Piecewise((1, Eq(x, 0)), (0, True)).subs(x, 0) == 1
     assert Piecewise((1, Eq(x, 0)), (0, True)).subs(x, 1) == 0
     assert Piecewise((1, Eq(x, y)), (0, True)).subs(x, y) == 1
+    assert Piecewise((1, Eq(x, y)), (0, True)).subs(x, -y) == \
+        Piecewise((1, Eq(y, 0)), (0, True))
     assert Piecewise((1, Eq(x, z)), (0, True)).subs(x, z) == 1
+    assert Piecewise((1, Eq(x, z)), (0, True)).subs(x, -z) == 0
     assert Piecewise((1, Eq(exp(x), cos(z))), (0, True)).subs(x, z) == \
         Piecewise((1, Eq(exp(z), cos(z))), (0, True))
     assert Piecewise((1, Eq(x, y*(y + 1))), (0, True)).subs(x, y**2 + y) == 1
-
-    p5 = Piecewise( (0, Eq(cos(x) + y, 0)), (1, True))
-    assert p5.subs(y, 0) == Piecewise( (0, Eq(cos(x), 0)), (1, True))
 
     # Test evalf
     assert p.evalf() == p
@@ -132,8 +131,6 @@ def test_piecewise_free_symbols():
 
 
 def test_piecewise_integrate():
-    x, y = symbols('x y', real=True, finite=True)
-
     # XXX Use '<=' here! '>=' is not yet implemented ..
     f = Piecewise(((x - 2)**2, 0 <= x), (1, True))
     assert integrate(f, (x, -2, 2)) == Rational(14, 3)
@@ -162,9 +159,7 @@ def test_piecewise_integrate():
     assert integrate(g, (x, -1, 1)) == 0
 
     g = Piecewise((1, x - y < 0), (0, True))
-    assert integrate(g, (y, -oo, 0)) == -Min(0, x)
-    assert integrate(g, (y, 0, oo)) == oo - Max(0, x)
-    assert integrate(g, (y, -oo, oo)) == oo - x
+    assert integrate(g, (y, -oo, oo)) == oo
 
     g = Piecewise((0, x < 0), (x, x <= 1), (1, True))
     assert integrate(g, (x, -5, 1)) == Rational(1, 2)
@@ -208,26 +203,8 @@ def test_piecewise_integrate():
         (y**2/2 - y + 0.5, y > 0), (-y**2/2 - y + 0.5, True))
 
 
-def test_piecewise_integrate_inequality_conditions():
-    c1, c2 = symbols("c1 c2", positive=True)
-    g = Piecewise((0, c1*x > 1), (1, c1*x > 0), (0, True))
-    assert integrate(g, (x, -oo, 0)) == 0
-    assert integrate(g, (x, -5, 0)) == 0
-    assert integrate(g, (x, 0, 5)) == Min(5, 1/c1)
-    assert integrate(g, (x, 0, oo)) == 1/c1
-
-    g = Piecewise((0, c1*x + c2*y > 1), (1, c1*x + c2*y > 0), (0, True))
-    assert integrate(g, (x, -oo, 0)).subs(y, 0) == 0
-    assert integrate(g, (x, -5, 0)).subs(y, 0) == 0
-    assert integrate(g, (x, 0, 5)).subs(y, 0) == Min(5, 1/c1)
-    assert integrate(g, (x, 0, oo)).subs(y, 0) == 1/c1
-
-
 def test_piecewise_integrate_symbolic_conditions():
-    a = Symbol('a', real=True, finite=True)
-    b = Symbol('b', real=True, finite=True)
-    x = Symbol('x', real=True, finite=True)
-    y = Symbol('y', real=True, finite=True)
+    from sympy.abc import a, b, x, y
     p0 = Piecewise((0, Or(x < a, x > b)), (1, True))
     p1 = Piecewise((0, x < a), (0, x > b), (1, True))
     p2 = Piecewise((0, x > b), (0, x < a), (1, True))
@@ -269,13 +246,6 @@ def test_piecewise_integrate_independent_conditions():
         Piecewise((0, Eq(y, 0)), (4*y, True))
 
 
-def test_piecewise_simplify():
-    p = Piecewise(((x**2 + 1)/x**2, Eq(x*(1 + x) - x**2, 0)),
-                  ((-1)**x*(-1), True))
-    assert p.simplify() == \
-        Piecewise((1 + 1/x**2, Eq(x, 0)), ((-1)**(x + 1), True))
-
-
 def test_piecewise_solve():
     abs2 = Piecewise((-x, x <= 0), (x, x > 0))
     f = abs2.subs(x, x - 2)
@@ -304,7 +274,7 @@ def test_piecewise_solve():
                   (-x + 2, x - 2 <= 0), (x - 2, x - 2 > 0))
     assert solve(g, x) == [5]
 
-# See issue 4352 (enhance the solver to handle inequalities).
+# See issue 1253 (enhance the solver to handle inequalities).
 
 
 @XFAIL
@@ -337,7 +307,7 @@ def test_piecewise_fold_piecewise_in_cond():
     p3 = piecewise_fold(p2)
     assert(p2.subs(x, -pi/2) == 0.0)
     assert(p2.subs(x, 1) == 0.0)
-    assert(refine(p2.subs(x, -pi/4)) == 1.0)
+    assert(p2.subs(x, -pi/4) == 1.0)
     p4 = Piecewise((0, Eq(p1, 0)), (1,True))
     assert(piecewise_fold(p4) == Piecewise(
         (0, Or(And(Eq(cos(x), 0), x < 0), Not(x < 0))), (1, True)))
@@ -482,17 +452,3 @@ def test_piecewise_evaluate():
     assert p != x
     assert p.is_Piecewise
     assert all(isinstance(i, Basic) for i in p.args)
-
-
-def test_as_expr_set_pairs():
-    assert Piecewise((x, x > 0), (-x, x <= 0)).as_expr_set_pairs() == \
-        [(x, Interval(0, oo, True, True)), (-x, Interval(-oo, 0))]
-
-    assert Piecewise(((x - 2)**2, x >= 0), (0, True)).as_expr_set_pairs() == \
-        [((x - 2)**2, Interval(0, oo)), (0, Interval(-oo, 0, True, True))]
-
-
-def test_S_srepr_is_identity():
-    p = Piecewise((10, Eq(x, 0)), (12, True))
-    q = S(srepr(p))
-    assert p == q

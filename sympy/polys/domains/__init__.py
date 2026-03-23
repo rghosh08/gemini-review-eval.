@@ -1,89 +1,62 @@
 """Implementation of mathematical domains. """
 
-__all__ = []
+from domain import Domain
+from ring import Ring
+from field import Field
 
-from . import domain
-__all__.extend(domain.__all__)
-from .domain import *
+from simpledomain import SimpleDomain
+from compositedomain import CompositeDomain
+from characteristiczero import CharacteristicZero
 
-from . import finitefield
-__all__.extend(finitefield.__all__)
-from .finitefield import *
+from finitefield import FiniteField
+from integerring import IntegerRing
+from rationalfield import RationalField
+from realdomain import RealDomain
 
-from . import integerring
-__all__.extend(integerring.__all__)
-from .integerring import *
+from pythonfinitefield import PythonFiniteField
+from sympyfinitefield import SymPyFiniteField
+from gmpyfinitefield import GMPYFiniteField
 
-from . import rationalfield
-__all__.extend(rationalfield.__all__)
-from .rationalfield import *
+from pythonintegerring import PythonIntegerRing
+from sympyintegerring import SymPyIntegerRing
+from gmpyintegerring import GMPYIntegerRing
 
-from . import realfield
-__all__.extend(realfield.__all__)
-from .realfield import *
+from pythonrationalfield import PythonRationalField
+from sympyrationalfield import SymPyRationalField
+from gmpyrationalfield import GMPYRationalField
 
-from . import complexfield
-__all__.extend(complexfield.__all__)
-from .complexfield import *
+from mpmathrealdomain import MPmathRealDomain
 
-from . import pythonfinitefield
-__all__.extend(pythonfinitefield.__all__)
-from .pythonfinitefield import *
+from algebraicfield import AlgebraicField
 
-from . import gmpyfinitefield
-__all__.extend(gmpyfinitefield.__all__)
-from .gmpyfinitefield import *
+from polynomialring import PolynomialRing
+from fractionfield import FractionField
 
-from . import pythonintegerring
-__all__.extend(pythonintegerring.__all__)
-from .pythonintegerring import *
+from expressiondomain import ExpressionDomain
 
-from . import gmpyintegerring
-__all__.extend(gmpyintegerring.__all__)
-from .gmpyintegerring import *
-
-from . import pythonrationalfield
-__all__.extend(pythonrationalfield.__all__)
-from .pythonrationalfield import *
-
-from . import gmpyrationalfield
-__all__.extend(gmpyrationalfield.__all__)
-from .gmpyrationalfield import *
-
-from . import algebraicfield
-__all__.extend(algebraicfield.__all__)
-from .algebraicfield import *
-
-from . import polynomialring
-__all__.extend(polynomialring.__all__)
-from .polynomialring import *
-
-from . import fractionfield
-__all__.extend(fractionfield.__all__)
-from .fractionfield import *
-
-from . import expressiondomain
-__all__.extend(expressiondomain.__all__)
-from .expressiondomain import *
+from quotientring import QuotientRing
 
 FF_python = PythonFiniteField
+FF_sympy = SymPyFiniteField
 FF_gmpy = GMPYFiniteField
 
 ZZ_python = PythonIntegerRing
+ZZ_sympy = SymPyIntegerRing
 ZZ_gmpy = GMPYIntegerRing
 
 QQ_python = PythonRationalField
+QQ_sympy = SymPyRationalField
 QQ_gmpy = GMPYRationalField
 
-RR = RealField()
-CC = ComplexField()
+RR_mpmath = MPmathRealDomain
 
-from .pythonrational import PythonRational
+from pythonrationaltype import PythonRationalType
 
 from sympy.core.compatibility import GROUND_TYPES
 
 _GROUND_TYPES_MAP = {
     'gmpy': (FF_gmpy, ZZ_gmpy(), QQ_gmpy()),
+    'sympy': (FF_sympy, ZZ_sympy(), QQ_sympy()),
     'python': (FF_python, ZZ_python(), QQ_python()),
 }
 
@@ -94,11 +67,6 @@ except KeyError:
 
 GF = FF
 
-EX = ExpressionDomain()
+RR = RR_mpmath()
 
-__all__.extend([
-    "FF_python", "FF_gmpy",
-    "ZZ_python", "ZZ_gmpy",
-    "QQ_python", "QQ_gmpy",
-    "GF", "FF", "ZZ", "QQ", "RR", "CC", "EX",
-])
+EX = ExpressionDomain()

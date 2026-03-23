@@ -1,14 +1,12 @@
 Sets
 ===========
 
-.. automodule:: sympy.sets.sets
+.. automodule:: sympy.core.sets
 
 Set
 ^^^
 .. autoclass:: Set
    :members:
-
-.. autofunction:: imageset
 
 Elementary Sets
 ---------------
@@ -32,17 +30,12 @@ Union
 
 Intersection
 ^^^^^^^^^^^^
-.. autoclass:: Intersection
+.. autoclass:: Intersection 
    :members:
 
 ProductSet
 ^^^^^^^^^^
 .. autoclass:: ProductSet
-   :members:
-
-Complement
-^^^^^^^^^^
-.. autoclass:: Complement
    :members:
 
 Singleton Sets
@@ -55,7 +48,7 @@ EmptySet
 
 UniversalSet
 ^^^^^^^^^^^^
-.. autoclass:: UniversalSet
+.. autoclass:: UniversalSet 
    :members:
 
 Special Sets
@@ -64,32 +57,16 @@ Special Sets
 
 Naturals
 ^^^^^^^^
-.. autoclass:: Naturals
-   :members:
-
-Naturals0
-^^^^^^^^^
-.. autoclass:: Naturals0
+.. autoclass:: Naturals 
    :members:
 
 Integers
 ^^^^^^^^
-.. autoclass:: Integers
+.. autoclass:: Integers 
    :members:
 
-ImageSet
-^^^^^^^^
-.. autoclass:: ImageSet
+TransformationSet
+^^^^^^^^^^^^^^^^^
+.. autoclass:: TransformationSet 
    :members:
 
-Range
-^^^^^
-.. autoclass:: Range
-   :members:
-
-ComplexRegion
-^^^^^^^^^^^^^
-.. autoclass:: ComplexRegion
-   :members:
-
-.. autofunction:: normalize_theta_set

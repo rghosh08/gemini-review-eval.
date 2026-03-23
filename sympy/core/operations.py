@@ -1,11 +1,9 @@
-from __future__ import print_function, division
-
+from sympy.core.core import C
 from sympy.core.sympify import _sympify, sympify
 from sympy.core.basic import Basic, _aresame
 from sympy.core.cache import cacheit
-from sympy.core.compatibility import ordered, range
+from sympy.core.compatibility import cmp, ordered
 from sympy.core.logic import fuzzy_and
-from sympy.core.evaluate import global_evaluate
 
 
 class AssocOp(Basic):
@@ -26,11 +24,10 @@ class AssocOp(Basic):
 
     @cacheit
     def __new__(cls, *args, **options):
-        from sympy import Order
-        args = list(map(_sympify, args))
+        args = map(_sympify, args)
         args = [a for a in args if a is not cls.identity]
 
-        if not options.pop('evaluate', global_evaluate[0]):
+        if not options.pop('evaluate', True):
             return cls._from_args(args)
 
         if len(args) == 0:
@@ -43,7 +40,7 @@ class AssocOp(Basic):
         obj = cls._from_args(c_part + nc_part, is_commutative)
 
         if order_symbols is not None:
-            return Order(obj, *order_symbols)
+            return C.Order(obj, *order_symbols)
         return obj
 
     @classmethod
@@ -66,7 +63,7 @@ class AssocOp(Basic):
 
            This is handy when we want to optimize things, e.g.
 
-               >>> from sympy import Mul, S
+               >>> from sympy import Mul, symbols, S
                >>> from sympy.abc import x, y
                >>> e = Mul(3, x, y)
                >>> e.args
@@ -162,12 +159,6 @@ class AssocOp(Basic):
         equivalent.
 
         """
-        # make sure expr is Expr if pattern is Expr
-        from .expr import Add, Expr
-        from sympy import Mul
-        if isinstance(self, Expr) and not isinstance(expr, Expr):
-            return None
-
         # handle simple patterns
         if self == expr:
             return repl_dict
@@ -177,8 +168,8 @@ class AssocOp(Basic):
             return d
 
         # eliminate exact part from pattern: (2+a+w1+w2).matches(expr) -> (w1+w2).matches(expr-a-2)
-        from .function import WildFunction
-        from .symbol import Wild
+        from function import WildFunction
+        from symbol import Wild
         wild_part = []
         exact_part = []
         for p in ordered(self.args):
@@ -223,9 +214,13 @@ class AssocOp(Basic):
                     # make e**i look like Mul
                     if expr.is_Pow and expr.exp.is_Integer:
                         if expr.exp > 0:
-                            expr = Mul(*[expr.base, expr.base**(expr.exp - 1)], evaluate=False)
+                            expr = C.Mul(*
+                                [expr.base, expr.base**(expr.exp - 1)],
+                                **{'evaluate': False})
                         else:
-                            expr = Mul(*[1/expr.base, expr.base**(expr.exp + 1)], evaluate=False)
+                            expr = C.Mul(*
+                                [1/expr.base, expr.base**(expr.exp + 1)],
+                                **{'evaluate': False})
                         i += 1
                         continue
 
@@ -234,14 +229,16 @@ class AssocOp(Basic):
                     c, e = expr.as_coeff_Mul()
                     if abs(c) > 1:
                         if c > 0:
-                            expr = Add(*[e, (c - 1)*e], evaluate=False)
+                            expr = C.Add(*[e, (c - 1)*e],
+                                **{'evaluate': False})
                         else:
-                            expr = Add(*[-e, (c + 1)*e], evaluate=False)
+                            expr = C.Add(*[-e, (c + 1)*e],
+                                **{'evaluate': False})
                         i += 1
                         continue
 
                     # try collection on non-Wild symbols
-                    from sympy.simplify.radsimp import collect
+                    from sympy.simplify.simplify import collect
                     was = expr
                     did = set()
                     for w in reversed(wild_part):
@@ -286,11 +283,30 @@ class AssocOp(Basic):
                     if not nc:
                         return True
                     elif len(nc) <= len(_nc):
-                        for i in range(len(_nc) - len(nc)):
+                        for i in xrange(len(_nc) - len(nc)):
                             if _nc[i:i + len(nc)] == nc:
                                 return True
             return False
         return is_in
+
+    def _eval_template_is_attr(self, is_attr, when_multiple=False):
+        # return True if all elements have the property;
+        # False if one doesn't have the property; and
+        # if more than one doesn't have property, return
+        #    False if when_multiple = False
+        #    None if when_multiple is not False
+        quick = when_multiple is None
+        multi = False
+        for t in self.args:
+            a = getattr(t, is_attr)
+            if a is True:
+                continue
+            if a is None:
+                return
+            if quick and multi:
+                return None
+            multi = True
+        return not multi
 
     def _eval_evalf(self, prec):
         """
@@ -304,9 +320,7 @@ class AssocOp(Basic):
         walks the args of the non-number part recursively (doing the same
         thing).
         """
-        from sympy import Symbol
-        from sympy.core.function import AppliedUndef
-        x, tail = self.as_independent(Symbol, AppliedUndef)
+        x, tail = self.as_independent(C.Symbol)
 
         if tail is not self.identity:
             # here, we have a number so we just call to _evalf with prec;
@@ -402,33 +416,30 @@ class LatticeOp(AssocOp):
     is_commutative = True
 
     def __new__(cls, *args, **options):
-        args = (_sympify(arg) for arg in args)
+        args = (sympify(arg) for arg in args)
         try:
             _args = frozenset(cls._new_args_filter(args))
         except ShortCircuit:
-            return sympify(cls.zero)
+            return cls.zero
         if not _args:
-            return sympify(cls.identity)
+            return cls.identity
         elif len(_args) == 1:
             return set(_args).pop()
         else:
-            # XXX in almost every other case for __new__, *_args is
-            # passed along, but the expectation here is for _args
             obj = super(AssocOp, cls).__new__(cls, _args)
             obj._argset = _args
             return obj
 
     @classmethod
-    def _new_args_filter(cls, arg_sequence, call_cls=None):
+    def _new_args_filter(cls, arg_sequence):
         """Generator filtering args"""
-        ncls = call_cls or cls
         for arg in arg_sequence:
-            if arg == ncls.zero:
+            if arg == cls.zero:
                 raise ShortCircuit(arg)
-            elif arg == ncls.identity:
+            elif arg == cls.identity:
                 continue
-            elif arg.func == ncls:
-                for x in arg.args:
+            elif arg.func == cls:
+                for x in arg.iter_basic_args():
                     yield x
             else:
                 yield arg
@@ -461,4 +472,4 @@ class LatticeOp(AssocOp):
 
     @staticmethod
     def _compare_pretty(a, b):
-        return (str(a) > str(b)) - (str(a) < str(b))
+        return cmp(str(a), str(b))

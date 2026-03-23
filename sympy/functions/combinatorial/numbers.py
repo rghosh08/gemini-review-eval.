@@ -7,27 +7,19 @@ Factorials, binomial coefficients and related functions are located in
 the separate 'factorials' module.
 """
 
-from __future__ import print_function, division
-
-from sympy.core import S, Symbol, Rational, Integer, Add, Dummy
-from sympy.core.compatibility import as_int, SYMPY_INTS, range
-from sympy.core.cache import cacheit
 from sympy.core.function import Function, expand_mul
-from sympy.core.numbers import E, pi
-from sympy.core.relational import LessThan, StrictGreaterThan
-from sympy.functions.combinatorial.factorials import binomial, factorial
-from sympy.functions.elementary.exponential import log
-from sympy.functions.elementary.integers import floor
-from sympy.functions.elementary.trigonometric import sin, cos, cot
-from sympy.functions.elementary.miscellaneous import sqrt
+from sympy.core import S, Symbol, Rational, oo, Integer, C, Add, Dummy
+from sympy.core.compatibility import as_int, SYMPY_INTS
+from sympy.core.cache import cacheit
+from sympy.functions.combinatorial.factorials import factorial
 
-from mpmath import bernfrac, workprec
-from mpmath.libmp import ifib as _ifib
+from sympy.mpmath import bernfrac
+from sympy.mpmath.libmp import ifib as _ifib
 
 
 def _product(a, b):
     p = 1
-    for k in range(a, b + 1):
+    for k in xrange(a, b + 1):
         p *= k
     return p
 
@@ -46,16 +38,12 @@ _symbols = Function('x')
 #----------------------------------------------------------------------------#
 
 class fibonacci(Function):
-    r"""
+    """
     Fibonacci numbers / Fibonacci polynomials
 
     The Fibonacci numbers are the integer sequence defined by the
     initial terms F_0 = 0, F_1 = 1 and the two-term recurrence
-    relation F_n = F_{n-1} + F_{n-2}.  This definition
-    extended to arbitrary real and complex arguments using
-    the formula
-
-    .. math :: F_z = \frac{\phi^z - \cos(\pi z) \phi^{-z}}{\sqrt 5}
+    relation F_n = F_{n-1} + F_{n-2}.
 
     The Fibonacci polynomials are defined by F_1(x) = 1,
     F_2(x) = x, and F_n(x) = x*F_{n-1}(x) + F_{n-2}(x) for n > 2.
@@ -97,9 +85,6 @@ class fibonacci(Function):
 
     @classmethod
     def eval(cls, n, sym=None):
-        if n is S.Infinity:
-            return S.Infinity
-
         if n.is_Integer:
             n = int(n)
             if n < 0:
@@ -111,9 +96,6 @@ class fibonacci(Function):
                     raise ValueError("Fibonacci polynomials are defined "
                        "only for positive integer indices.")
                 return cls._fibpoly(n).subs(_sym, sym)
-
-    def _eval_rewrite_as_sqrt(self, n):
-        return 2**(-n)*sqrt(5)*((1 + sqrt(5))**n - (-sqrt(5) + 1)**n) / 5
 
 
 class lucas(Function):
@@ -149,14 +131,9 @@ class lucas(Function):
 
     @classmethod
     def eval(cls, n):
-        if n is S.Infinity:
-            return S.Infinity
-
         if n.is_Integer:
             return fibonacci(n + 1) + fibonacci(n - 1)
 
-    def _eval_rewrite_as_sqrt(self, n):
-        return 2**(-n)*((1 + sqrt(5))**n + (-sqrt(5) + 1)**n)
 
 #----------------------------------------------------------------------------#
 #                                                                            #
@@ -245,8 +222,8 @@ class bernoulli(Function):
     @staticmethod
     def _calc_bernoulli(n):
         s = 0
-        a = int(binomial(n + 3, n - 6))
-        for j in range(1, n//6 + 1):
+        a = int(C.binomial(n + 3, n - 6))
+        for j in xrange(1, n//6 + 1):
             s += a * bernoulli(n - 6*j)
             # Avoid computing each binomial coefficient from scratch
             a *= _product(n - 6 - 6*j + 1, n - 6*j)
@@ -255,7 +232,7 @@ class bernoulli(Function):
             s = -Rational(n + 3, 6) - s
         else:
             s = Rational(n + 3, 3) - s
-        return s / binomial(n + 3, n)
+        return s / C.binomial(n + 3, n)
 
     # We implement a specialized memoization scheme to handle each
     # case modulo 6 separately
@@ -289,7 +266,7 @@ class bernoulli(Function):
                     # To avoid excessive recursion when, say, bernoulli(1000) is
                     # requested, calculate and cache the entire sequence ... B_988,
                     # B_994, B_1000 in increasing order
-                    for i in range(highest_cached + 6, n + 6, 6):
+                    for i in xrange(highest_cached + 6, n + 6, 6):
                         b = cls._calc_bernoulli(i)
                         cls._cache[i] = b
                         cls._highest[case] = i
@@ -297,16 +274,12 @@ class bernoulli(Function):
                 # Bernoulli polynomials
                 else:
                     n, result = int(n), []
-                    for k in range(n + 1):
-                        result.append(binomial(n, k)*cls(k)*sym**(n - k))
+                    for k in xrange(n + 1):
+                        result.append(C.binomial(n, k)*cls(k)*sym**(n - k))
                     return Add(*result)
             else:
                 raise ValueError("Bernoulli numbers are defined only"
                                  " for nonnegative integer indices.")
-
-        if sym is None:
-            if n.is_odd and (n - 1).is_positive:
-                return S.Zero
 
 
 #----------------------------------------------------------------------------#
@@ -384,7 +357,7 @@ class bell(Function):
     def _bell(n, prev):
         s = 1
         a = 1
-        for k in range(1, n):
+        for k in xrange(1, n):
             a = a * (n - k) // k
             s += a * prev[k]
         return s
@@ -394,7 +367,7 @@ class bell(Function):
     def _bell_poly(n, prev):
         s = 1
         a = 1
-        for k in range(2, n + 1):
+        for k in xrange(2, n + 1):
             a = a * (n - k + 1) // (k - 1)
             s += a * prev[k - 1]
         return expand_mul(_sym * s)
@@ -422,7 +395,7 @@ class bell(Function):
             return S.Zero
         s = S.Zero
         a = S.One
-        for m in range(1, n - k + 2):
+        for m in xrange(1, n - k + 2):
             s += a * bell._bell_incomplete_poly(
                 n - m, k - 1, symbols) * symbols[m - 1]
             a = a * (n - m) / m
@@ -438,17 +411,6 @@ class bell(Function):
             else:
                 r = cls._bell_incomplete_poly(int(n), int(k_sym), symbols)
                 return r
-
-    def _eval_rewrite_as_Sum(self, n, k_sym=None, symbols=None):
-        from sympy import Sum
-        if (k_sym is not None) or (symbols is not None):
-            return self
-
-        # Dobinski's formula
-        if not n.is_nonnegative:
-            return self
-        k = Dummy('k', integer=True, nonnegative=True)
-        return 1 / E * Sum(k**n / factorial(k), (k, 0, S.Infinity))
 
 #----------------------------------------------------------------------------#
 #                                                                            #
@@ -495,34 +457,6 @@ class harmonic(Function):
     >>> harmonic(n).rewrite(Sum)
     Sum(1/_k, (_k, 1, n))
 
-    We can evaluate harmonic numbers for all integral and positive
-    rational arguments:
-
-    >>> from sympy import S, expand_func, simplify
-    >>> harmonic(8)
-    761/280
-    >>> harmonic(11)
-    83711/27720
-
-    >>> H = harmonic(1/S(3))
-    >>> H
-    harmonic(1/3)
-    >>> He = expand_func(H)
-    >>> He
-    -log(6) - sqrt(3)*pi/6 + 2*Sum(log(sin(_k*pi/3))*cos(2*_k*pi/3), (_k, 1, 1))
-                           + 3*Sum(1/(3*_k + 1), (_k, 0, 0))
-    >>> He.doit()
-    -log(6) - sqrt(3)*pi/6 - log(sqrt(3)/2) + 3
-    >>> H = harmonic(25/S(7))
-    >>> He = simplify(expand_func(H).doit())
-    >>> He
-    log(sin(pi/7)**(-2*cos(pi/7))*sin(2*pi/7)**(2*cos(16*pi/7))*cos(pi/14)**(-2*sin(pi/14))/14)
-    + pi*tan(pi/14)/2 + 30247/9900
-    >>> He.n(40)
-    1.983697455232980674869851942390639915940
-    >>> harmonic(25/S(7)).n(40)
-    1.983697455232980674869851942390639915940
-
     We can rewrite harmonic numbers in terms of polygamma functions:
 
     >>> from sympy import digamma, polygamma
@@ -538,7 +472,7 @@ class harmonic(Function):
     polygamma(2, n + 1)/2 - polygamma(2, 1)/2
 
     >>> harmonic(n,m).rewrite(polygamma)
-    (-1)**m*(polygamma(m - 1, 1) - polygamma(m - 1, n + 1))/factorial(m - 1)
+    (-1)**m*(polygamma(m - 1, 1) - polygamma(m - 1, n + 1))/(m - 1)!
 
     Integer offsets in the argument can be pulled out:
 
@@ -563,12 +497,8 @@ class harmonic(Function):
     >>> limit(harmonic(n, 3), n, oo)
     -polygamma(2, 1)/2
 
-    However we can not compute the general relation yet:
-
-    >>> limit(harmonic(n, m), n, oo)
-    harmonic(oo, m)
-
-    which equals ``zeta(m)`` for ``m > 1``.
+    >>> limit(harmonic(m, n), m, oo)
+    zeta(n)
 
     References
     ==========
@@ -587,28 +517,14 @@ class harmonic(Function):
     # order and store it in a dictionary
     _functions = {}
 
+    nargs = (1, 2)
+
     @classmethod
     def eval(cls, n, m=None):
-        from sympy import zeta
-        if m is S.One:
-            return cls(n)
         if m is None:
             m = S.One
-
-        if m.is_zero:
-            return n
-
-        if n is S.Infinity and m.is_Number:
-            # TODO: Fix for symbolic values of m
-            if m.is_negative:
-                return S.NaN
-            elif LessThan(m, S.One):
-                return S.Infinity
-            elif StrictGreaterThan(m, S.One):
-                return zeta(m)
-            else:
-                return cls
-
+        if n == oo:
+            return C.zeta(m)
         if n.is_Integer and n.is_nonnegative and m.is_Integer:
             if n == 0:
                 return S.Zero
@@ -632,14 +548,12 @@ class harmonic(Function):
         return self.rewrite(polygamma)
 
     def _eval_rewrite_as_Sum(self, n, m=None):
-        from sympy import Sum
-        k = Dummy("k", integer=True)
+        k = C.Dummy("k", integer=True)
         if m is None:
             m = S.One
-        return Sum(k**(-m), (k, 1, n))
+        return C.Sum(k**(-m), (k, 1, n))
 
     def _eval_expand_func(self, **hints):
-        from sympy import Sum
         n = self.args[0]
         m = self.args[1] if len(self.args) == 2 else 1
 
@@ -648,37 +562,17 @@ class harmonic(Function):
                 off = n.args[0]
                 nnew = n - off
                 if off.is_Integer and off.is_positive:
-                    result = [S.One/(nnew + i) for i in range(off, 0, -1)] + [harmonic(nnew)]
+                    result = [S.One/(nnew + i) for i in xrange(off, 0, -1)] + [harmonic(nnew)]
                     return Add(*result)
                 elif off.is_Integer and off.is_negative:
-                    result = [-S.One/(nnew + i) for i in range(0, off, -1)] + [harmonic(nnew)]
+                    result = [-S.One/(nnew + i) for i in xrange(0, off, -1)] + [harmonic(nnew)]
                     return Add(*result)
-
-            if n.is_Rational:
-                # Expansions for harmonic numbers at general rational arguments (u + p/q)
-                # Split n as u + p/q with p < q
-                p, q = n.as_numer_denom()
-                u = p // q
-                p = p - u * q
-                if u.is_nonnegative and p.is_positive and q.is_positive and p < q:
-                    k = Dummy("k")
-                    t1 = q * Sum(1 / (q * k + p), (k, 0, u))
-                    t2 = 2 * Sum(cos((2 * pi * p * k) / S(q)) *
-                                   log(sin((pi * k) / S(q))),
-                                   (k, 1, floor((q - 1) / S(2))))
-                    t3 = (pi / 2) * cot((pi * p) / q) + log(2 * q)
-                    return t1 + t2 - t3
 
         return self
 
     def _eval_rewrite_as_tractable(self, n, m=1):
-        from sympy import polygamma
+        from sympy.functions.special.gamma_functions import polygamma
         return self.rewrite(polygamma).rewrite("tractable", deep=True)
-
-    def _eval_evalf(self, prec):
-        from sympy import polygamma
-        if all(i.is_number for i in self.args):
-            return self.rewrite(polygamma)._eval_evalf(prec)
 
 
 #----------------------------------------------------------------------------#
@@ -709,8 +603,7 @@ class euler(Function):
     Examples
     ========
 
-    >>> from sympy import Symbol
-    >>> from sympy.functions import euler
+    >>> from sympy import Symbol, euler
     >>> [euler(n) for n in range(10)]
     [1, 0, -1, 0, 5, 0, -61, 0, 1385, 0]
     >>> n = Symbol("n")
@@ -731,23 +624,26 @@ class euler(Function):
     bell, bernoulli, catalan, fibonacci, harmonic, lucas
     """
 
+    nargs = 1
+
     @classmethod
-    def eval(cls, m):
+    def eval(cls, m, evaluate=True):
+        if not evaluate:
+            return
         if m.is_odd:
             return S.Zero
         if m.is_Integer and m.is_nonnegative:
-            from mpmath import mp
+            from sympy.mpmath import mp
             m = m._to_mpmath(mp.prec)
             res = mp.eulernum(m, exact=True)
             return Integer(res)
 
     def _eval_rewrite_as_Sum(self, arg):
-        from sympy import Sum
         if arg.is_even:
-            k = Dummy("k", integer=True)
-            j = Dummy("j", integer=True)
+            k = C.Dummy("k", integer=True)
+            j = C.Dummy("j", integer=True)
             n = self.args[0] / 2
-            Em = (S.ImaginaryUnit * Sum(Sum(binomial(k, j) * ((-1)**j * (k - 2*j)**(2*n + 1)) /
+            Em = (S.ImaginaryUnit * C.Sum( C.Sum( C.binomial(k, j) * ((-1)**j * (k - 2*j)**(2*n + 1)) /
                   (2**k*S.ImaginaryUnit**k * k), (j, 0, k)), (k, 1, 2*n + 1)))
 
             return Em
@@ -756,11 +652,13 @@ class euler(Function):
         m = self.args[0]
 
         if m.is_Integer and m.is_nonnegative:
-            from mpmath import mp
+            from sympy.mpmath import mp
             from sympy import Expr
             m = m._to_mpmath(prec)
-            with workprec(prec):
-                res = mp.eulernum(m)
+            oprec = mp.prec
+            mp.prec = prec
+            res = mp.eulernum(m)
+            mp.prec = oprec
             return Expr._from_mpmath(res, prec)
 
 #----------------------------------------------------------------------------#
@@ -818,7 +716,7 @@ class catalan(Function):
     continuous real funtion in n:
 
     >>> diff(catalan(n), n)
-    (polygamma(0, n + 1/2) - polygamma(0, n + 2) + log(4))*catalan(n)
+    (polygamma(0, n + 1/2) - polygamma(0, n + 2) + 2*log(2))*catalan(n)
 
     As a more advanced example consider the following ratio
     between consecutive numbers:
@@ -852,156 +750,26 @@ class catalan(Function):
     """
 
     @classmethod
-    def eval(cls, n):
-        from sympy import gamma
-        if (n.is_Integer and n.is_nonnegative) or \
-           (n.is_noninteger and n.is_negative):
-            return 4**n*gamma(n + S.Half)/(gamma(S.Half)*gamma(n + 2))
-
-        if (n.is_integer and n.is_negative):
-            if (n + 1).is_negative:
-                return S.Zero
-            if (n + 1).is_zero:
-                return -S.Half
+    def eval(cls, n, evaluate=True):
+        if n.is_Integer and n.is_nonnegative:
+            return 4**n*C.gamma(n + S.Half)/(C.gamma(S.Half)*C.gamma(n + 2))
 
     def fdiff(self, argindex=1):
-        from sympy import polygamma, log
         n = self.args[0]
-        return catalan(n)*(polygamma(0, n + Rational(1, 2)) - polygamma(0, n + 2) + log(4))
+        return catalan(n)*(C.polygamma(0, n + Rational(1, 2)) - C.polygamma(0, n + 2) + C.log(4))
 
     def _eval_rewrite_as_binomial(self, n):
-        return binomial(2*n, n)/(n + 1)
-
-    def _eval_rewrite_as_factorial(self, n):
-        return factorial(2*n) / (factorial(n+1) * factorial(n))
+        return C.binomial(2*n, n)/(n + 1)
 
     def _eval_rewrite_as_gamma(self, n):
-        from sympy import gamma
         # The gamma function allows to generalize Catalan numbers to complex n
-        return 4**n*gamma(n + S.Half)/(gamma(S.Half)*gamma(n + 2))
+        return 4**n*C.gamma(n + S.Half)/(C.gamma(S.Half)*C.gamma(n + 2))
 
     def _eval_rewrite_as_hyper(self, n):
-        from sympy import hyper
-        return hyper([1 - n, -n], [2], 1)
-
-    def _eval_rewrite_as_Product(self, n):
-        from sympy import Product
-        if not (n.is_integer and n.is_nonnegative):
-            return self
-        k = Dummy('k', integer=True, positive=True)
-        return Product((n + k) / k, (k, 2, n))
+        return C.hyper([1 - n, -n], [2], 1)
 
     def _eval_evalf(self, prec):
-        from sympy import gamma
-        if self.args[0].is_number:
-            return self.rewrite(gamma)._eval_evalf(prec)
-
-
-#----------------------------------------------------------------------------#
-#                                                                            #
-#                           Genocchi numbers                                 #
-#                                                                            #
-#----------------------------------------------------------------------------#
-
-
-class genocchi(Function):
-    r"""
-    Genocchi numbers
-
-    The Genocchi numbers are a sequence of integers G_n that satisfy the
-    relation::
-
-                           oo
-                         ____
-                         \   `
-                 2*t      \         n
-                ------ =   \   G_n*t
-                 t         /   ------
-                e  + 1    /      n!
-                         /___,
-                         n = 1
-
-    Examples
-    ========
-
-    >>> from sympy import Symbol
-    >>> from sympy.functions import genocchi
-    >>> [genocchi(n) for n in range(1, 9)]
-    [1, -1, 0, 1, 0, -3, 0, 17]
-    >>> n = Symbol('n', integer=True, positive=True)
-    >>> genocchi(2 * n + 1)
-    0
-
-    References
-    ==========
-
-    .. [1] https://en.wikipedia.org/wiki/Genocchi_number
-    .. [2] http://mathworld.wolfram.com/GenocchiNumber.html
-
-    See Also
-    ========
-
-    bell, bernoulli, catalan, euler, fibonacci, harmonic, lucas
-    """
-
-    @classmethod
-    def eval(cls, n):
-        if n.is_Number:
-            if (not n.is_Integer) or n.is_nonpositive:
-                raise ValueError("Genocchi numbers are defined only for " +
-                                 "positive integers")
-            return 2 * (1 - S(2) ** n) * bernoulli(n)
-
-        if n.is_odd and (n - 1).is_positive:
-            return S.Zero
-
-        if (n - 1).is_zero:
-            return S.One
-
-    def _eval_rewrite_as_bernoulli(self, n):
-        if n.is_integer and n.is_nonnegative:
-            return (1 - S(2) ** n) * bernoulli(n) * 2
-
-    def _eval_is_integer(self):
-        if self.args[0].is_integer and self.args[0].is_positive:
-            return True
-
-    def _eval_is_negative(self):
-        n = self.args[0]
-        if n.is_integer and n.is_positive:
-            if n.is_odd:
-                return False
-            return (n / 2).is_odd
-
-    def _eval_is_positive(self):
-        n = self.args[0]
-        if n.is_integer and n.is_positive:
-            if n.is_odd:
-                return fuzzy_not((n - 1).is_positive)
-            return (n / 2).is_even
-
-    def _eval_is_even(self):
-        n = self.args[0]
-        if n.is_integer and n.is_positive:
-            if n.is_even:
-                return False
-            return (n - 1).is_positive
-
-    def _eval_is_odd(self):
-        n = self.args[0]
-        if n.is_integer and n.is_positive:
-            if n.is_even:
-                return True
-            return fuzzy_not((n - 1).is_positive)
-
-    def _eval_is_prime(self):
-        n = self.args[0]
-        # only G_6 = -3 and G_8 = 17 are prime,
-        # but SymPy does not consider negatives as prime
-        # so only n=8 is tested
-        return (n - 8).is_zero
-
-
+        return self.rewrite(C.gamma).evalf(prec)
 
 #######################################################################
 ###
@@ -1096,7 +864,7 @@ def nP(n, k=None, replacement=False):
     References
     ==========
 
-    .. [1] http://en.wikipedia.org/wiki/Permutation
+    http://en.wikipedia.org/wiki/Permutation
 
     See Also
     ========
@@ -1271,8 +1039,8 @@ def nC(n, k=None, replacement=False):
     References
     ==========
 
-    .. [1] http://en.wikipedia.org/wiki/Combination
-    .. [2] http://tinyurl.com/cep849r
+    * http://en.wikipedia.org/wiki/Combination
+    * http://tinyurl.com/cep849r
 
     See Also
     ========
@@ -1286,8 +1054,7 @@ def nC(n, k=None, replacement=False):
             if not replacement:
                 return 2**n
             return sum(nC(n, i, replacement) for i in range(n + 1))
-        if k < 0:
-            raise ValueError("k cannot be negative")
+        assert k >= 0
         if replacement:
             return binomial(n + k - 1, k)
         return binomial(n, k)
@@ -1323,11 +1090,11 @@ def _stirling1(n, k):
     elif k == 1:
         return factorial(n1)
     elif k == n1:
-        return binomial(n, 2)
+        return C.binomial(n, 2)
     elif k == n - 2:
-        return (3*n - 1)*binomial(n, 3)/4
+        return (3*n - 1)*C.binomial(n, 3)/4
     elif k == n - 3:
-        return binomial(n, 2)*binomial(n, 4)
+        return C.binomial(n, 2)*C.binomial(n, 4)
 
     # general recurrence
     return n1*_stirling1(n1, k) + _stirling1(n1, k - 1)
@@ -1343,7 +1110,7 @@ def _stirling2(n, k):
 
     # some special values
     if k == n1:
-        return binomial(n, 2)
+        return C.binomial(n, 2)
     elif k == 2:
         return 2**n1 - 1
 
@@ -1427,8 +1194,8 @@ def stirling(n, k, d=None, kind=2, signed=False):
     References
     ==========
 
-    .. [1] http://en.wikipedia.org/wiki/Stirling_numbers_of_the_first_kind
-    .. [2] http://en.wikipedia.org/wiki/Stirling_numbers_of_the_second_kind
+    * http://en.wikipedia.org/wiki/Stirling_numbers_of_the_first_kind
+    * http://en.wikipedia.org/wiki/Stirling_numbers_of_the_second_kind
 
     See Also
     ========
@@ -1476,10 +1243,9 @@ def nT(n, k=None):
         sequence - converted to a multiset internally
         multiset - {element: multiplicity}
 
-    Note: the convention for ``nT`` is different than that of ``nC`` and
-    ``nP`` in that
+    Note: the convention for ``nT`` is different than that of ``nC`` and``nP`` in that
     here an integer indicates ``n`` *identical* items instead of a set of
-    length ``n``; this is in keeping with the ``partitions`` function which
+    length ``n``; this is in keepng with the ``partitions`` function which
     treats its integer-``n`` input like a list of ``n`` 1s. One can use
     ``range(n)`` for ``n`` to indicate ``n`` distinct items.
 
@@ -1498,7 +1264,9 @@ def nT(n, k=None):
     >>> nT('aabbc') == sum(_)
     True
 
-    >>> [nT("mississippi", i) for i in range(1, 12)]
+    (TODO The following can be activated with >>> when
+    taocp_multiset_permutation is in place.)
+    >> [nT("mississippi", i) for i in range(1, 12)]
     [1, 74, 609, 1521, 1768, 1224, 579, 197, 50, 9, 1]
 
     Partitions when all items are identical:
@@ -1518,7 +1286,7 @@ def nT(n, k=None):
     References
     ==========
 
-    .. [1] http://undergraduate.csse.uwa.edu.au/units/CITS7209/partition.pdf
+    * http://undergraduate.csse.uwa.edu.au/units/CITS7209/partition.pdf
 
     See Also
     ========
@@ -1526,7 +1294,7 @@ def nT(n, k=None):
     sympy.utilities.iterables.multiset_partitions
 
     """
-    from sympy.utilities.enumerative import MultisetPartitionTraverser
+    from sympy.utilities.iterables import multiset_partitions
 
     if isinstance(n, SYMPY_INTS):
         # assert n >= 0
@@ -1564,12 +1332,10 @@ def nT(n, k=None):
         if k is None:
             return bell(N)
         return stirling(N, k)
-    m = MultisetPartitionTraverser()
     if k is None:
-        return m.count_partitions(n[_M])
-    # MultisetPartitionTraverser does not have a range-limited count
-    # method, so need to enumerate and count
+        return sum(nT(n, k) for k in range(1, N + 1))
     tot = 0
-    for discard in m.enum_range(n[_M], k-1, k):
-        tot += 1
+    for p in multiset_partitions(
+            [i for i, j in enumerate(n[_M]) for ii in range(j)]):
+        tot += len(p) == k
     return tot

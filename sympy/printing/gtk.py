@@ -1,4 +1,4 @@
-from __future__ import print_function, division
+from __future__ import with_statement
 
 from sympy.printing.mathml import mathml
 import tempfile

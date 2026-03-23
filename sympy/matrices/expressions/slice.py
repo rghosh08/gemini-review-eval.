@@ -1,14 +1,13 @@
-from __future__ import print_function, division
-
 from sympy.matrices.expressions.matexpr  import MatrixExpr
 from sympy import Tuple, Basic
 from sympy.functions.elementary.integers import floor
+from sympy.assumptions import Q, ask
 
 def normalize(i, parentsize):
     if isinstance(i, slice):
         i = (i.start, i.stop, i.step)
     if not isinstance(i, (tuple, list, Tuple)):
-        if (i < 0) == True:
+        if i < 0:
             i += parentsize
         i = (i, i+1, 1)
     i = list(i)
@@ -18,13 +17,13 @@ def normalize(i, parentsize):
     start = start or 0
     if stop == None:
         stop = parentsize
-    if (start < 0) == True:
+    if start < 0:
         start += parentsize
-    if (stop < 0) == True:
+    if stop < 0:
         stop += parentsize
     step = step or 1
 
-    if ((stop - start) * step < 1) == True:
+    if (stop - start) * step < 1:
         raise IndexError()
 
     return (start, stop, step)
@@ -33,22 +32,19 @@ class MatrixSlice(MatrixExpr):
     """ A MatrixSlice of a Matrix Expression
 
     Examples
-    ========
 
     >>> from sympy import MatrixSlice, ImmutableMatrix
     >>> M = ImmutableMatrix(4, 4, range(16))
-    >>> print(M)
-    Matrix([
-    [ 0,  1,  2,  3],
-    [ 4,  5,  6,  7],
-    [ 8,  9, 10, 11],
-    [12, 13, 14, 15]])
+    >>> print M
+    [ 0,  1,  2,  3]
+    [ 4,  5,  6,  7]
+    [ 8,  9, 10, 11]
+    [12, 13, 14, 15]
 
     >>> B = MatrixSlice(M, (0, 2), (2, 4))
-    >>> print(ImmutableMatrix(B))
-    Matrix([
-    [2, 3],
-    [6, 7]])
+    >>> print ImmutableMatrix(B)
+    [2, 3]
+    [6, 7]
     """
     parent = property(lambda self: self.args[0])
     rowslice = property(lambda self: self.args[1])
@@ -83,6 +79,12 @@ class MatrixSlice(MatrixExpr):
     @property
     def on_diag(self):
         return self.rowslice == self.colslice
+
+    def _eval_transpose(self):
+        if ask(Q.symmetric(self.parent)):
+            return MatrixSlice(self.parent, self.colslice, self.rowslice)
+        else:
+            return super(MatrixSlice, self)._eval_transpose()
 
 
 def slice_of_slice(s, t):

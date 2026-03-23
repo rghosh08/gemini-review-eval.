@@ -1,38 +1,22 @@
 """Algorithms for partial fraction decomposition of rational functions. """
 
-from __future__ import print_function, division
-
 from sympy.polys import Poly, RootSum, cancel, factor
 from sympy.polys.polytools import parallel_poly_from_expr
 from sympy.polys.polyoptions import allowed_flags, set_defaults
-from sympy.polys.polyerrors import PolynomialError
 
 from sympy.core import S, Add, sympify, Function, Lambda, Dummy
-from sympy.core.basic import preorder_traversal
-from sympy.utilities import numbered_symbols, take, xthreaded, public
-from sympy.core.compatibility import range
+from sympy.utilities import numbered_symbols, take, threaded
 
-@xthreaded
-@public
+
+@threaded
 def apart(f, x=None, full=False, **options):
     """
     Compute partial fraction decomposition of a rational function.
 
-    Given a rational function ``f``, computes the partial fraction
-    decomposition of ``f``. Two algorithms are available: One is based on the
-    undertermined coefficients method, the other is Bronstein's full partial
-    fraction decomposition algorithm.
-
-    The undetermined coefficients method (selected by ``full=False``) uses
-    polynomial factorization (and therefore accepts the same options as
-    factor) for the denominator. Per default it works over the rational
-    numbers, therefore decomposition of denominators with non-rational roots
-    (e.g. irrational, complex roots) is not supported by default (see options
-    of factor).
-
-    Bronstein's algorithm can be selected by using ``full=True`` and allows a
-    decomposition of denominators with non-rational roots. A human-readable
-    result can be obtained via ``doit()`` (see examples below).
+    Given a rational function ``f`` compute partial fraction decomposition
+    of ``f``. Two algorithms are available: one is based on undetermined
+    coefficients method and the other is Bronstein's full partial fraction
+    decomposition algorithm.
 
     Examples
     ========
@@ -45,23 +29,12 @@ def apart(f, x=None, full=False, **options):
     >>> apart(y/(x + 2)/(x + 1), x)
     -y/(x + 2) + y/(x + 1)
 
-    The undetermined coefficients method does not provide a result when the
-    denominators roots are not rational:
+    You can choose Bronstein's algorithm by setting ``full=True``:
 
     >>> apart(y/(x**2 + x + 1), x)
     y/(x**2 + x + 1)
-
-    You can choose Bronstein's algorithm by setting ``full=True``:
-
     >>> apart(y/(x**2 + x + 1), x, full=True)
     RootSum(_w**2 + _w + 1, Lambda(_a, (-2*_a*y/3 - y/3)/(-_a + x)))
-
-    Calling ``doit()`` yields a human-readable result:
-
-    >>> apart(y/(x**2 + x + 1), x, full=True).doit()
-    (-y/3 - 2*y*(-1/2 - sqrt(3)*I/2)/3)/(x + 1/2 + sqrt(3)*I/2) + (-y/3 -
-        2*y*(-1/2 + sqrt(3)*I/2)/3)/(x + 1/2 - sqrt(3)*I/2)
-
 
     See Also
     ========
@@ -77,51 +50,10 @@ def apart(f, x=None, full=False, **options):
     else:
         P, Q = f.as_numer_denom()
 
-    _options = options.copy()
     options = set_defaults(options, extension=True)
-    try:
-        (P, Q), opt = parallel_poly_from_expr((P, Q), x, **options)
-    except PolynomialError as msg:
-        if f.is_commutative:
-            raise PolynomialError(msg)
-        # non-commutative
-        if f.is_Mul:
-            c, nc = f.args_cnc(split_1=False)
-            nc = f.func(*nc)
-            if c:
-                c = apart(f.func._from_args(c), x=x, full=full, **_options)
-                return c*nc
-            else:
-                return nc
-        elif f.is_Add:
-            c = []
-            nc = []
-            for i in f.args:
-                if i.is_commutative:
-                    c.append(i)
-                else:
-                    try:
-                        nc.append(apart(i, x=x, full=full, **_options))
-                    except NotImplementedError:
-                        nc.append(i)
-            return apart(f.func(*c), x=x, full=full, **_options) + f.func(*nc)
-        else:
-            reps = []
-            pot = preorder_traversal(f)
-            next(pot)
-            for e in pot:
-                try:
-                    reps.append((e, apart(e, x=x, full=full, **_options)))
-                    pot.skip()  # this was handled successfully
-                except NotImplementedError:
-                    pass
-            return f.xreplace(dict(reps))
+    (P, Q), opt = parallel_poly_from_expr((P, Q), x, **options)
 
     if P.is_multivariate:
-        fc = f.cancel()
-        if fc != f:
-            return apart(fc, x=x, full=full, **_options)
-
         raise NotImplementedError(
             "multivariate partial fraction decomposition")
 
@@ -159,7 +91,7 @@ def apart_undetermined_coeffs(P, Q):
     for f, k in factors:
         n, q = f.degree(), Q
 
-        for i in range(1, k + 1):
+        for i in xrange(1, k + 1):
             coeffs, q = take(X, n), q.quo(f)
             partial.append((coeffs, q, f, i))
             symbols.extend(coeffs)
@@ -210,7 +142,6 @@ def apart_full_decomposition(P, Q):
     return assemble_partfrac_list(apart_list(P/Q, P.gens[0]))
 
 
-@public
 def apart_list(f, x=None, dummies=None, **options):
     """
     Compute partial fraction decomposition of a rational function
@@ -408,7 +339,7 @@ def apart_list_full_decomposition(P, Q, dummygen):
             B, g = Q.half_gcdex(D)
             b = (P * B.quo(g)).rem(D)
 
-            Dw = D.subs(x, next(dummygen))
+            Dw = D.subs(x, dummygen.next())
             numer = Lambda(a, b.as_expr().subs(x, a))
             denom = Lambda(a, (x - a))
             exponent = n-j
@@ -418,7 +349,6 @@ def apart_list_full_decomposition(P, Q, dummygen):
     return partial
 
 
-@public
 def assemble_partfrac_list(partial_list):
     r"""Reassemble a full partial fraction decomposition
     from a structured result obtained by the function ``apart_list``.
@@ -483,7 +413,7 @@ def assemble_partfrac_list(partial_list):
     # Rational parts
     for r, nf, df, ex in partial_list[2]:
         if isinstance(r, Poly):
-            # Assemble in case the roots are given implicitly by a polynomials
+            # Assemble in case the roots are given implicitely by a polynomials
             an, nu = nf.variables, nf.expr
             ad, de = df.variables, df.expr
             # Hack to make dummies equal because Lambda created new Dummies

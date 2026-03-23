@@ -1,2 +1,2 @@
-from . import factorials
-from . import numbers
+import factorials
+import numbers

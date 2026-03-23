@@ -1,8 +1,9 @@
 from sympy import (Symbol, zeta, nan, Rational, Float, pi, dirichlet_eta, log,
-                   zoo, expand_func, polylog, lerchphi, S, exp, sqrt, I,
-                   exp_polar, polar_lift, O, stieltjes)
+                   zoo, expand_func, polylog, lerchphi, S, exp, sqrt, I, exp_polar,
+                   polar_lift)
 from sympy.utilities.randtest import (test_derivative_numerically as td,
-                      random_complex_number as randcplx, verify_numerically as tn)
+                      random_complex_number as randcplx, test_numerically as tn)
+from sympy.utilities.pytest import XFAIL
 
 x = Symbol('x')
 a = Symbol('a')
@@ -61,11 +62,6 @@ def test_zeta_eval():
         3).evalf(20).epsilon_eq(Float("1.2020569031595942854", 20), 1e-19)
 
 
-def test_zeta_series():
-    assert zeta(x, a).series(a, 0, 2) == \
-        zeta(x, 0) - x*a*zeta(x + 1, 0) + O(a**2)
-
-
 def test_dirichlet_eta_eval():
 
     assert dirichlet_eta(0) == Rational(1, 2)
@@ -121,7 +117,7 @@ def myexpand(func, target):
 
 
 def test_polylog_expansion():
-    from sympy import log
+    from sympy import factor, log
     assert polylog(s, 0) == 0
     assert polylog(s, 1) == zeta(s)
     assert polylog(s, -1) == dirichlet_eta(s)
@@ -139,6 +135,7 @@ def test_lerchphi_expansion():
     # direct summation
     assert myexpand(lerchphi(z, -1, a), a/(1 - z) + z/(1 - z)**2)
     assert myexpand(lerchphi(z, -3, a), None)
+
     # polylog reduction
     assert myexpand(lerchphi(z, s, S(1)/2),
                     2**(s - 1)*(polylog(s, sqrt(z))/sqrt(z)
@@ -155,26 +152,3 @@ def test_lerchphi_expansion():
     assert myexpand(lerchphi(I, s, a), None)
     assert myexpand(lerchphi(-I, s, a), None)
     assert myexpand(lerchphi(exp(2*I*pi/5), s, a), None)
-
-
-def test_stieltjes():
-    assert isinstance(stieltjes(x), stieltjes)
-    assert isinstance(stieltjes(x, a), stieltjes)
-
-    # Zero'th constant EulerGamma
-    assert stieltjes(0) == S.EulerGamma
-    assert stieltjes(0, 1) == S.EulerGamma
-
-    # Not defined
-    assert stieltjes(nan) == nan
-    assert stieltjes(0, nan) == nan
-    assert stieltjes(-1) == S.ComplexInfinity
-    assert stieltjes(1.5) == S.ComplexInfinity
-    assert stieltjes(z, 0) == S.ComplexInfinity
-    assert stieltjes(z, -1) == S.ComplexInfinity
-
-
-def test_stieltjes_evalf():
-    assert abs(stieltjes(0).evalf() - 0.577215664) < 1E-9
-    assert abs(stieltjes(0, 0.5).evalf() - 1.963510026) < 1E-9
-    assert abs(stieltjes(1, 2).evalf() + 0.072815845 ) < 1E-9

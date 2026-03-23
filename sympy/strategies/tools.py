@@ -1,14 +1,12 @@
-from __future__ import print_function, division
+import rl
+from core import do_one, exhaust, switch
+from traverse import top_down
 
-from . import rl
-from .core import do_one, exhaust, switch
-from .traverse import top_down
-
-def subs(d, **kwargs):
+def subs(d):
     """ Full simultaneous exact substitution
 
-    Examples
-    ========
+    Example
+    =======
 
     >>> from sympy.strategies.tools import subs
     >>> from sympy import Basic
@@ -18,18 +16,18 @@ def subs(d, **kwargs):
     Basic(4, Basic(2, 3), Basic(1, Basic(6, 7)))
     """
     if d:
-        return top_down(do_one(*map(rl.subs, *zip(*d.items()))), **kwargs)
+        return top_down(do_one(*map(rl.subs, *zip(*d.items()))))
     else:
         return lambda x: x
 
-def canon(*rules, **kwargs):
+def canon(*rules):
     """ Strategy for canonicalization
 
     Apply each rule in a bottom_up fashion through the tree.
     Do each one in turn.
     Keep doing this until there is no change.
     """
-    return exhaust(top_down(exhaust(do_one(*rules)), **kwargs))
+    return exhaust(top_down(exhaust(do_one(*rules))))
 
 def typed(ruletypes):
     """ Apply rules based on the expression type

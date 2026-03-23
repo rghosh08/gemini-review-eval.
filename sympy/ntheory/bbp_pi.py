@@ -45,10 +45,7 @@ n = 10**7)
 array (perhaps just a matter of preference).
 
 '''
-from __future__ import print_function, division
-
 import math
-from sympy.core.compatibility import range
 
 
 def _series(j, n):
@@ -56,17 +53,17 @@ def _series(j, n):
     # Left sum from the bbp algorithm
     s = 0
     D = _dn(n)
-    for k in range(n + 1):
+    for k in range(0, n + 1):
         r = 8*k + j
-        s += (pow(16, n - k, r) << 4 * D) // r
+        s = (s + (pow(16, n - k, r) << 4*(D))//r)
 
     # Right sum. should iterate to infinty, but now just iterates to the point where
     # one iterations change is beyond the resolution of the data type used
 
     t = 0
     for k in range(n + 1, n + 15):
-        xp = int(16**(n - k) * 16**D)
-        t += xp // (8 * k + j)
+        xp = int(16**(n - k) * (16**(D))  )
+        t = t + xp // (8*k + j)
     total = s + t
 
     return total
@@ -106,5 +103,7 @@ def pi_hex_digits(n):
 def _dn(n):
     # controller for n dependence on precision
     if (n < 1000):
-        return 16
-    return int(math.log10(n//1000) + 18)
+        f = 16
+    else:
+        f = int((math.log10(n//1000)) + 18)
+    return f

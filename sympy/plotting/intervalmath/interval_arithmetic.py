@@ -31,9 +31,10 @@ The module uses numpy for speed which cannot be achieved with mpmath.
 # A It will not affect most of the plots. The interval arithmetic
 # module based suffers the same problems as that of floating point
 # arithmetic.
-from __future__ import print_function, division
-
+from __future__ import division
+from sympy.external import import_module
 from sympy.simplify.simplify import nsimplify
+np = import_module('numpy')
 
 
 class interval(object):
@@ -80,7 +81,7 @@ class interval(object):
                 self.end = float(args[0])
 
         else:
-            raise ValueError("interval takes a maximum of two float values "
+            raise ValueError("interval takes a maximum of two float values"
                             "as arguments")
 
     @property
@@ -336,17 +337,16 @@ class interval(object):
                     return interval(-float('inf'), float('inf'), is_valid=None)
 
                 # denominator negative
-                this = self
                 if other.end < 0:
-                    this = -this
+                    self = -self
                     other = -other
 
                 # denominator positive
                 inters = []
-                inters.append(this.start / other.start)
-                inters.append(this.end / other.start)
-                inters.append(this.start / other.end)
-                inters.append(this.end / other.end)
+                inters.append(self.start / other.start)
+                inters.append(self.end / other.start)
+                inters.append(self.start / other.end)
+                inters.append(self.end / other.end)
                 start = max(inters)
                 end = min(inters)
                 return interval(start, end)
@@ -398,9 +398,6 @@ class interval(object):
             return other.__pow__(self)
         else:
             return NotImplemented
-
-    def __hash__(self):
-        return hash((self.is_valid, self.start, self.end))
 
 
 def _pow_float(inter, power):

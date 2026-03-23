@@ -1,15 +1,9 @@
-from __future__ import print_function, division
-
-from sympy import Number
-from sympy.core import Mul, Basic, sympify, Add
-from sympy.core.compatibility import range
-from sympy.functions import adjoint
-from sympy.matrices.expressions.transpose import transpose
-from sympy.strategies import (rm_id, unpack, typed, flatten, exhaust,
+from sympy.core import Mul, Add, Basic, sympify
+from sympy.functions import transpose, adjoint
+from sympy.strategies import (rm_id, unpack, condition, debug, flatten, exhaust,
         do_one, new)
 from sympy.matrices.expressions.matexpr import (MatrixExpr, ShapeError,
         Identity, ZeroMatrix)
-from sympy.matrices.matrices import MatrixBase
 
 
 class MatMul(MatrixExpr):
@@ -31,13 +25,11 @@ class MatMul(MatrixExpr):
     def __new__(cls, *args, **kwargs):
         check = kwargs.get('check', True)
 
-        args = list(map(sympify, args))
+        args = map(sympify, args)
         obj = Basic.__new__(cls, *args)
         factor, matrices = obj.as_coeff_matrices()
         if check:
             validate(*matrices)
-        if not matrices:
-            return factor
         return obj
 
     @property
@@ -45,26 +37,26 @@ class MatMul(MatrixExpr):
         matrices = [arg for arg in self.args if arg.is_Matrix]
         return (matrices[0].rows, matrices[-1].cols)
 
-    def _entry(self, i, j, expand=True):
+    def _entry(self, i, j):
         coeff, matrices = self.as_coeff_matrices()
 
         if len(matrices) == 1:  # situation like 2*X, matmul is just X
             return coeff * matrices[0][i, j]
 
         head, tail = matrices[0], matrices[1:]
-        if len(tail) == 0:
-            raise ValueError("lenth of tail cannot be 0")
+        assert len(tail) != 0
+
         X = head
         Y = MatMul(*tail)
 
-        from sympy.core.symbol import Dummy
-        from sympy.concrete.summations import Sum
-        from sympy.matrices import ImmutableMatrix
-        k = Dummy('k', integer=True)
-        if X.has(ImmutableMatrix) or Y.has(ImmutableMatrix):
-            return coeff*Add(*[X[i, k]*Y[k, j] for k in range(X.cols)])
-        result = Sum(coeff*X[i, k]*Y[k, j], (k, 0, X.cols - 1))
-        return result.doit() if expand else result
+        if X.shape[1].is_Number:
+            # Numeric shape like (3,5)
+            return coeff*Add(*[X[i, k]*Y[k, j] for k in range(X.shape[1])])
+        else:
+            # Symbolic shape like (n, m)
+            from sympy import Dummy, summation
+            k = Dummy('k', integer=True)
+            return summation(coeff*X[i, k]*Y[k, j], (k, 0, X.cols - 1))
 
     def as_coeff_matrices(self):
         scalars = [x for x in self.args if not x.is_Matrix]
@@ -86,16 +78,10 @@ class MatMul(MatrixExpr):
     def _eval_trace(self):
         factor, mmul = self.as_coeff_mmul()
         if factor != 1:
-            from .trace import trace
-            return factor * trace(mmul.doit())
+            from trace import Trace
+            return factor * Trace(mmul)
         else:
             raise NotImplementedError("Can't simplify any further")
-
-    def _eval_determinant(self):
-        from sympy.matrices.expressions.determinant import Determinant
-        factor, matrices = self.as_coeff_matrices()
-        square_matrices = only_squares(*matrices)
-        return factor**self.rows * Mul(*list(map(Determinant, square_matrices)))
 
     def _eval_inverse(self):
         try:
@@ -106,22 +92,8 @@ class MatMul(MatrixExpr):
             from sympy.matrices.expressions.inverse import Inverse
             return Inverse(self)
 
-    def doit(self, **kwargs):
-        deep = kwargs.get('deep', True)
-        if deep:
-            args = [arg.doit(**kwargs) for arg in self.args]
-        else:
-            args = self.args
-        return canonicalize(MatMul(*args))
-
-    # Needed for partial compatibility with Mul
-    def args_cnc(self, **kwargs):
-        coeff, matrices = self.as_coeff_matrices()
-        # I don't know how coeff could have noncommutative factors, but this
-        # handles it.
-        coeff_c, coeff_nc = coeff.args_cnc(**kwargs)
-
-        return coeff_c, coeff_nc + matrices
+    def doit(self, **ignored):
+        return canonicalize(self)
 
 def validate(*matrices):
     """ Checks for valid shapes for args of MatMul """
@@ -145,50 +117,9 @@ def any_zeros(mul):
         return ZeroMatrix(matrices[0].rows, matrices[-1].cols)
     return mul
 
-def merge_explicit(matmul):
-    """ Merge explicit MatrixBase arguments
-
-    >>> from sympy import MatrixSymbol, eye, Matrix, MatMul, pprint
-    >>> from sympy.matrices.expressions.matmul import merge_explicit
-    >>> A = MatrixSymbol('A', 2, 2)
-    >>> B = Matrix([[1, 1], [1, 1]])
-    >>> C = Matrix([[1, 2], [3, 4]])
-    >>> X = MatMul(A, B, C)
-    >>> pprint(X)
-    A*[1  1]*[1  2]
-      [    ] [    ]
-      [1  1] [3  4]
-    >>> pprint(merge_explicit(X))
-    A*[4  6]
-      [    ]
-      [4  6]
-
-    >>> X = MatMul(B, A, C)
-    >>> pprint(X)
-    [1  1]*A*[1  2]
-    [    ]   [    ]
-    [1  1]   [3  4]
-    >>> pprint(merge_explicit(X))
-    [1  1]*A*[1  2]
-    [    ]   [    ]
-    [1  1]   [3  4]
-    """
-    if not any(isinstance(arg, MatrixBase) for arg in matmul.args):
-        return matmul
-    newargs = []
-    last = matmul.args[0]
-    for arg in matmul.args[1:]:
-        if isinstance(arg, (MatrixBase, Number)) and isinstance(last, (MatrixBase, Number)):
-            last = last * arg
-        else:
-            newargs.append(last)
-            last = arg
-    newargs.append(last)
-
-    return MatMul(*newargs)
-
 def xxinv(mul):
     """ Y * X * X.I -> Y """
+    from sympy.matrices.expressions import Inverse
     factor, matrices = mul.as_coeff_matrices()
     for i, (X, Y) in enumerate(zip(matrices[:-1], matrices[1:])):
         try:
@@ -227,51 +158,7 @@ def factor_in_front(mul):
     return mul
 
 rules = (any_zeros, remove_ids, xxinv, unpack, rm_id(lambda x: x == 1),
-         merge_explicit, factor_in_front, flatten)
+         factor_in_front, flatten)
 
-canonicalize = exhaust(typed({MatMul: do_one(*rules)}))
-
-def only_squares(*matrices):
-    """ factor matrices only if they are square """
-    if matrices[0].rows != matrices[-1].cols:
-        raise RuntimeError("Invalid matrices being multiplied")
-    out = []
-    start = 0
-    for i, M in enumerate(matrices):
-        if M.cols == matrices[start].rows:
-            out.append(MatMul(*matrices[start:i+1]).doit())
-            start = i+1
-    return out
-
-
-from sympy.assumptions.ask import ask, Q
-from sympy.assumptions.refine import handlers_dict
-
-
-def refine_MatMul(expr, assumptions):
-    """
-    >>> from sympy import MatrixSymbol, Q, assuming, refine
-    >>> X = MatrixSymbol('X', 2, 2)
-    >>> expr = X * X.T
-    >>> print(expr)
-    X*X'
-    >>> with assuming(Q.orthogonal(X)):
-    ...     print(refine(expr))
-    I
-    """
-    newargs = []
-    last = expr.args[0]
-    for arg in expr.args[1:]:
-        if arg == last.T and ask(Q.orthogonal(arg), assumptions):
-            last = Identity(arg.shape[0])
-        elif arg == last.conjugate() and ask(Q.unitary(arg), assumptions):
-            last = Identity(arg.shape[0])
-        else:
-            newargs.append(last)
-            last = arg
-    newargs.append(last)
-
-    return MatMul(*newargs)
-
-
-handlers_dict['MatMul'] = refine_MatMul
+canonicalize = exhaust(condition(lambda x: isinstance(x, MatMul),
+                                 do_one(*rules)))

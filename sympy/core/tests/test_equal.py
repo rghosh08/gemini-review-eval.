@@ -63,10 +63,10 @@ def test_cmp_bug2():
     assert (Symbol != t)
 
 
-def test_cmp_issue_4357():
+def test_cmp_bug1258():
     """ Check that Basic subclasses can be compared with sympifiable objects.
 
-    https://github.com/sympy/sympy/issues/4357
+    http://code.google.com/p/sympy/issues/detail?id=1258
     """
     assert not (Symbol == 1)
     assert (Symbol != 1)

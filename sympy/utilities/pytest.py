@@ -1,12 +1,7 @@
 """py.test hacks to support XFAIL/XPASS"""
 
-from __future__ import print_function, division
-
 import sys
 import functools
-import os
-
-from sympy.core.compatibility import get_function_name
 
 try:
     import py
@@ -14,8 +9,6 @@ try:
     USE_PYTEST = getattr(sys, '_running_pytest', False)
 except ImportError:
     USE_PYTEST = False
-
-ON_TRAVIS = os.getenv('TRAVIS_BUILD_NUMBER', None)
 
 if not USE_PYTEST:
     def raises(expectedException, code=None):
@@ -27,9 +20,11 @@ if not USE_PYTEST:
 
         If ``code`` is not given or None, ``raises`` will return a context
         manager for use in ``with`` statements; the code to execute then
-        comes from the scope of the ``with``.
+        comes from the scope of the ``with``. The calling module must have
+        ``from __future__ import with_statement`` as its first code line
+        for compatibility with Python 2.5 in that case.
 
-        ``raises()`` does nothing if the callable raises the expected exception,
+        raises does nothing if the callable raises the expected exception,
         otherwise it raises an AssertionError.
 
         Examples
@@ -43,9 +38,14 @@ if not USE_PYTEST:
         ...
         AssertionError: DID NOT RAISE
 
-        >>> with raises(ZeroDivisionError):
+        (Python 2.5's doctest cannot support with statements due to a bug in
+        its __import__ handling. That's why the following examples are
+        excluded from doctesting; the doctest: annotations can go once SymPy
+        stops Python 2.5 support.)
+
+        >>> with raises(ZeroDivisionError): # doctest: +SKIP
         ...     n = 1/0
-        >>> with raises(ZeroDivisionError):
+        >>> with raises(ZeroDivisionError): # doctest: +SKIP
         ...     n = 1/2
         Traceback (most recent call last):
         ...
@@ -54,7 +54,7 @@ if not USE_PYTEST:
         Note that you cannot test multiple statements via
         ``with raises``:
 
-        >>> with raises(ZeroDivisionError):
+        >>> with raises(ZeroDivisionError): # doctest: +SKIP
         ...     n = 1/0    # will execute and raise, aborting the ``with``
         ...     n = 9999/0 # never executed
 
@@ -65,9 +65,9 @@ if not USE_PYTEST:
         To test multiple statements, you'll need a separate ``with``
         for each:
 
-        >>> with raises(ZeroDivisionError):
+        >>> with raises(ZeroDivisionError): # doctest: +SKIP
         ...     n = 1/0    # will execute and raise
-        >>> with raises(ZeroDivisionError):
+        ... with raises(ZeroDivisionError):
         ...     n = 9999/0 # will also execute and raise
 
         """
@@ -115,13 +115,16 @@ if not USE_PYTEST:
         def wrapper():
             try:
                 func()
-            except Exception as e:
-                message = str(e)
+            except Exception, e:
+                if sys.version_info[:2] < (2, 6):
+                    message = getattr(e, 'message', '')
+                else:
+                    message = str(e)
                 if message != "Timeout":
-                    raise XFail(get_function_name(func))
+                    raise XFail(func.func_name)
                 else:
                     raise Skipped("Timeout")
-            raise XPass(get_function_name(func))
+            raise XPass(func.func_name)
 
         wrapper = functools.update_wrapper(wrapper, func)
         return wrapper

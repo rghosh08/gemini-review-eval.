@@ -1,16 +1,12 @@
-from sympy.core.compatibility import range
-from sympy import (FiniteSet, S, Symbol, sqrt,
+from sympy import (EmptySet, FiniteSet, S, Symbol, Interval, exp, erf, sqrt,
         symbols, simplify, Eq, cos, And, Tuple, Or, Dict, sympify, binomial,
-        cancel, KroneckerDelta)
-from sympy.concrete.expr_with_limits import AddWithLimits
-from sympy.matrices import Matrix
+        factor)
 from sympy.stats import (DiscreteUniform, Die, Bernoulli, Coin, Binomial,
-    Hypergeometric, Rademacher, P, E, variance, covariance, skewness, sample,
-    density, where, FiniteRV, pspace, cdf,
-    correlation, moment, cmoment, smoment)
-from sympy.stats.frv_types import DieDistribution
+        Hypergeometric, P, E, variance, covariance, skewness, sample, density,
+        given, independent, dependent, where, FiniteRV, pspace, cdf,
+        correlation, moment, cmoment, smoment)
 from sympy.utilities.pytest import raises, slow
-from sympy.abc import p, x, i
+from sympy.abc import p
 
 oo = S.Infinity
 
@@ -41,8 +37,7 @@ def test_discreteuniform():
         assert P(Y <= x) == S(x + 6)/10
         assert P(Y >= x) == S(5 - x)/10
 
-    assert dict(density(Die('D', 6)).items()) == \
-           dict(density(DiscreteUniform('U', range(1, 7))).items())
+    assert density(Die('D', 6)) == density(DiscreteUniform('U', range(1, 7)))
 
 
 def test_dice():
@@ -116,14 +111,14 @@ def test_domains():
 
     raises(ValueError, lambda: P(X > Z))  # Two domains with same internal symbol
 
-    assert pspace(X + Y).domain.set == FiniteSet(1, 2, 3, 4, 5, 6)**2
+    pspace(X + Y).domain.set == FiniteSet(1, 2, 3, 4, 5, 6)**2
 
     assert where(X > 3).set == FiniteSet(4, 5, 6)
     assert X.pspace.domain.dict == FiniteSet(
-        *[Dict({X.symbol: i}) for i in range(1, 7)])
+        Dict({X.symbol: i}) for i in range(1, 7))
 
-    assert where(X > Y).dict == FiniteSet(*[Dict({X.symbol: i, Y.symbol: j})
-            for i in range(1, 7) for j in range(1, 7) if i > j])
+    assert where(X > Y).dict == FiniteSet(Dict({X.symbol: i, Y.symbol: j})
+            for i in range(1, 7) for j in range(1, 7) if i > j)
 
 
 def test_dice_bayes():
@@ -132,16 +127,6 @@ def test_dice_bayes():
     BayesTest(X > 3, X + Y < 5)
     BayesTest(Eq(X - Y, Z), Z > Y)
     BayesTest(X > 3, X > 2)
-
-
-def test_die_args():
-    raises(ValueError, lambda: Die('X', -1))  # issue 8105: negative sides.
-    raises(ValueError, lambda: Die('X', 0))
-    raises(ValueError, lambda: Die('X', 1.5))  # issue 8103: non integer sides.
-
-    k = Symbol('k')
-    sym_die = Die('X', k)
-    raises(ValueError, lambda: density(sym_die).dict)
 
 
 def test_bernoulli():
@@ -156,8 +141,8 @@ def test_bernoulli():
 
     assert E(X) == p
     assert simplify(variance(X)) == p*(1 - p)
-    assert E(a*X + b) == a*E(X) + b
-    assert simplify(variance(a*X + b)) == simplify(a**2 * variance(X))
+    E(a*X + b) == a*E(X) + b
+    variance(a*X + b) == a**2 * variance(X)
 
 
 def test_cdf():
@@ -174,7 +159,7 @@ def test_coins():
     assert P(Eq(C, D)) == S.Half
     assert density(Tuple(C, D)) == {(H, H): S.One/4, (H, T): S.One/4,
             (T, H): S.One/4, (T, T): S.One/4}
-    assert dict(density(C).items()) == {H: S.Half, T: S.Half}
+    assert density(C) == {H: S.Half, T: S.Half}
 
     F = Coin('F', S.One/10)
     assert P(Eq(F, H)) == S(1)/10
@@ -185,9 +170,6 @@ def test_coins():
 
     raises(ValueError, lambda: P(C > D))  # Can't intelligently compare H to T
 
-def test_binomial_verify_parameters():
-    raises(ValueError, lambda: Binomial('b', .2, .5))
-    raises(ValueError, lambda: Binomial('b', 3, 1.5))
 
 def test_binomial_numeric():
     nvals = range(5)
@@ -196,12 +178,12 @@ def test_binomial_numeric():
     for n in nvals:
         for p in pvals:
             X = Binomial('X', n, p)
-            assert E(X) == n*p
-            assert variance(X) == n*p*(1 - p)
+            assert Eq(E(X), n*p)
+            assert Eq(variance(X), n*p*(1 - p))
             if n > 0 and 0 < p < 1:
-                assert skewness(X) == (1 - 2*p)/sqrt(n*p*(1 - p))
+                assert Eq(skewness(X), (1 - 2*p)/sqrt(n*p*(1 - p)))
             for k in range(n + 1):
-                assert P(Eq(X, k)) == binomial(n, k)*p**k*(1 - p)**(n - k)
+                assert Eq(P(Eq(X, k)), binomial(n, k)*p**k*(1 - p)**(n - k))
 
 
 @slow
@@ -211,12 +193,13 @@ def test_binomial_symbolic():
     X = Binomial('X', n, p)
     assert simplify(E(X)) == n*p == simplify(moment(X, 1))
     assert simplify(variance(X)) == n*p*(1 - p) == simplify(cmoment(X, 2))
-    assert cancel((skewness(X) - (1-2*p)/sqrt(n*p*(1-p)))) == 0
+    assert factor(simplify(skewness(X))) == factor((1-2*p)/sqrt(n*p*(1-p)))
 
     # Test ability to change success/failure winnings
     H, T = symbols('H T')
     Y = Binomial('Y', n, p, succ=H, fail=T)
-    assert simplify(E(Y) - (n*(H*p + T*(1 - p)))) == 0
+    assert simplify(E(Y)) == simplify(n*(H*p + T*(1 - p)))
+
 
 def test_hypergeometric_numeric():
     for N in range(1, 5):
@@ -230,23 +213,14 @@ def test_hypergeometric_numeric():
                     assert variance(X) == n*(m/N)*(N - m)/N*(N - n)/(N - 1)
                 # Only test for skewness when defined
                 if N > 2 and 0 < m < N and n < N:
-                    assert skewness(X) == simplify((N - 2*m)*sqrt(N - 1)*(N - 2*n)
-                        / (sqrt(n*m*(N - m)*(N - n))*(N - 2)))
-
-
-def test_rademacher():
-    X = Rademacher('X')
-
-    assert E(X) == 0
-    assert variance(X) == 1
-    assert density(X)[-1] == S.Half
-    assert density(X)[1] == S.Half
+                    assert Eq(skewness(X), simplify((N - 2*m)*sqrt(N - 1)*(N - 2*n)
+                        / (sqrt(n*m*(N - m)*(N - n))*(N - 2))))
 
 
 def test_FiniteRV():
     F = FiniteRV('F', {1: S.Half, 2: S.One/4, 3: S.One/4})
 
-    assert dict(density(F).items()) == {S(1): S.Half, S(2): S.One/4, S(3): S.One/4}
+    assert density(F) == {S(1): S.Half, S(2): S.One/4, S(3): S.One/4}
     assert P(F >= 2) == S.Half
 
     assert pspace(F).domain.as_boolean() == Or(
@@ -256,20 +230,3 @@ def test_density_call():
     x = Bernoulli('x', p)
     d = density(x)
     assert d(0) == 1 - p
-    assert d(S.Zero) == 1 - p
-    assert d(5) == 0
-
-    assert 0 in d
-    assert 5 not in d
-    assert d(S(0)) == d[S(0)]
-
-
-def test_DieDistribution():
-    X = DieDistribution(6)
-    assert X.pdf(S(1)/2) == S.Zero
-    assert X.pdf(x).subs({x: 1}).doit() == S(1)/6
-    assert X.pdf(x).subs({x: 7}).doit() == 0
-    assert X.pdf(x).subs({x: -1}).doit() == 0
-    assert X.pdf(x).subs({x: S(1)/3}).doit() == 0
-    raises(TypeError, lambda: X.pdf(x).subs({x: Matrix([0, 0])}))
-    raises(ValueError, lambda: X.pdf(x**2 - 1))

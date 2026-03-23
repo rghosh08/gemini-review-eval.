@@ -1,7 +1,5 @@
 """Hermitian conjugation."""
 
-from __future__ import print_function, division
-
 from sympy.core import Expr
 from sympy.functions.elementary.complexes import adjoint
 
@@ -61,13 +59,11 @@ class Dagger(adjoint):
         >>> from sympy import Matrix, I
         >>> m = Matrix([[1,I],[2,I]])
         >>> m
-        Matrix([
-        [1, I],
-        [2, I]])
+        [1, I]
+        [2, I]
         >>> Dagger(m)
-        Matrix([
-        [ 1,  2],
-        [-I, -I]])
+        [ 1,  2]
+        [-I, -I]
 
     References
     ==========
