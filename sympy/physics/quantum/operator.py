@@ -94,8 +94,8 @@ class Operator(QExpr):
     References
     ==========
 
-    .. [1] http://en.wikipedia.org/wiki/Operator_%28physics%29
-    .. [2] http://en.wikipedia.org/wiki/Observable
+    .. [1] https://en.wikipedia.org/wiki/Operator_%28physics%29
+    .. [2] https://en.wikipedia.org/wiki/Observable
     """
 
     @classmethod
@@ -384,7 +384,7 @@ class OuterProduct(Operator):
     References
     ==========
 
-    .. [1] http://en.wikipedia.org/wiki/Outer_product
+    .. [1] https://en.wikipedia.org/wiki/Outer_product
     """
     is_commutative = False
 
@@ -458,7 +458,7 @@ class OuterProduct(Operator):
         return OuterProduct(Dagger(self.bra), Dagger(self.ket))
 
     def _sympystr(self, printer, *args):
-        return str(self.ket) + str(self.bra)
+        return printer._print(self.ket) + printer._print(self.bra)
 
     def _sympyrepr(self, printer, *args):
         return '%s(%s,%s)' % (self.__class__.__name__,
@@ -579,7 +579,7 @@ class DifferentialOperator(Operator):
     @property
     def expr(self):
         """
-        Returns the arbitary expression which is to have the Wavefunction
+        Returns the arbitrary expression which is to have the Wavefunction
         substituted into it
 
         Examples

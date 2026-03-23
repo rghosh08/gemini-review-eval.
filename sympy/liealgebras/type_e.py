@@ -1,4 +1,3 @@
-from sympy.core.compatibility import range
 from .cartan_type import Standard_Cartan
 from sympy.core.backend import eye, Rational
 
@@ -28,7 +27,7 @@ class TypeE(Standard_Cartan):
         """
         This is a method just to generate roots
         with a -1 in the ith position and a 1
-        in the jth postion.
+        in the jth position.
 
         """
 
