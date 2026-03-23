@@ -5,12 +5,12 @@ PortSystem          1.0
 PortGroup           python25 1.0
 
 name                py-sympy
-version             0.7.1
+version             0.7.2
 categories          python
 platforms           darwin
 maintainers         nomaintainer
 homepage            http://sympy.org
-description         Sympy is a Python library for symbolic mathematics
+description         SymPy is a Python library for symbolic mathematics
 long_description    SymPy is a Python library for symbolic mathematics. \
                     It aims to become a full-featured computer algebra \
                     system (CAS) while keeping the code as simple as \

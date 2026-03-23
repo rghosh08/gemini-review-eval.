@@ -1,18 +1,27 @@
-from sympy.core import Basic, S, sympify, oo, pi, Symbol
+from __future__ import division, print_function
+
+from sympy.core import Expr, S, Symbol, oo, pi, sympify
+from sympy.core.compatibility import as_int, range
+from sympy.functions.elementary.complexes import sign
 from sympy.functions.elementary.piecewise import Piecewise
-from sympy.functions.elementary.trigonometric import cos, sin
-from sympy.simplify import simplify
+from sympy.functions.elementary.trigonometric import cos, sin, tan
 from sympy.geometry.exceptions import GeometryError
-from sympy.solvers import solve
-from entity import GeometryEntity
-from point import Point
-from ellipse import Circle
-from line import Line, Segment
-from util import _symbol
+from sympy.logic import And
+from sympy.matrices import Matrix
+from sympy.simplify import simplify
+from sympy.utilities import default_sort_key
+from sympy.utilities.iterables import has_dups, has_variety, uniq
+
+from .entity import GeometryEntity, GeometrySet
+from .point import Point
+from .ellipse import Circle
+from .line import Line, Segment
+from .util import _symbol
 
 import warnings
 
-class Polygon(GeometryEntity):
+
+class Polygon(GeometrySet):
     """A two-dimensional polygon.
 
     A simple polygon in space. Can be constructed from a sequence of points
@@ -66,11 +75,11 @@ class Polygon(GeometryEntity):
     >>> from sympy import Point, Polygon, pi
     >>> p1, p2, p3, p4, p5 = [(0, 0), (1, 0), (5, 1), (0, 1), (3, 0)]
     >>> Polygon(p1, p2, p3, p4)
-    Polygon(Point(0, 0), Point(1, 0), Point(5, 1), Point(0, 1))
+    Polygon(Point2D(0, 0), Point2D(1, 0), Point2D(5, 1), Point2D(0, 1))
     >>> Polygon(p1, p2)
-    Segment(Point(0, 0), Point(1, 0))
+    Segment(Point2D(0, 0), Point2D(1, 0))
     >>> Polygon(p1, p2, p5)
-    Segment(Point(0, 0), Point(3, 0))
+    Segment(Point2D(0, 0), Point2D(3, 0))
 
     While the sides of a polygon are not allowed to cross implicitly, they
     can do so explicitly. For example, a polygon shaped like a Z with the top
@@ -92,16 +101,14 @@ class Polygon(GeometryEntity):
 
     >>> p = Polygon((0,0), 1, n=3)
     >>> p
-    RegularPolygon(Point(0, 0), 1, 3, 0)
-    >>> p[0]
-    Point(1, 0)
+    RegularPolygon(Point2D(0, 0), 1, 3, 0)
     >>> p.vertices[0]
-    Point(1, 0)
+    Point2D(1, 0)
     >>> p.args[0]
-    Point(0, 0)
+    Point2D(0, 0)
     >>> p.spin(pi/2)
-    >>> p[0]
-    Point(0, 1)
+    >>> p.vertices[0]
+    Point2D(0, 1)
 
     """
 
@@ -110,9 +117,9 @@ class Polygon(GeometryEntity):
             n = kwargs.pop('n')
             args = list(args)
             # return a virtual polygon with n sides
-            if len(args) == 2: # center, radius
+            if len(args) == 2:  # center, radius
                 args.append(n)
-            elif len(args) == 3: # center, radius, rotation
+            elif len(args) == 3:  # center, radius, rotation
                 args.insert(2, n)
             return RegularPolygon(*args, **kwargs)
 
@@ -125,7 +132,7 @@ class Polygon(GeometryEntity):
                 continue
             nodup.append(p)
         if len(nodup) > 1 and nodup[-1] == nodup[0]:
-            nodup.pop() # last point was same as first
+            nodup.pop()  # last point was same as first
 
         # remove collinear points unless they are shared points
         got = set()
@@ -137,14 +144,15 @@ class Polygon(GeometryEntity):
                 got.add(p)
         i = -3
         while i < len(nodup) - 3 and len(nodup) > 2:
-            a, b, c = sorted([nodup[i], nodup[i + 1], nodup[i + 2]])
+            a, b, c = nodup[i], nodup[i + 1], nodup[i + 2]
             if b not in shared and Point.is_collinear(a, b, c):
-                nodup[i] = a
-                nodup[i + 1] = None
                 nodup.pop(i + 1)
-            i += 1
+                if a == c:
+                    nodup.pop(i)
+            else:
+                i += 1
 
-        vertices = filter(lambda x: x is not None, nodup)
+        vertices = list(nodup)
 
         if len(vertices) > 3:
             rv = GeometryEntity.__new__(cls, *vertices, **kwargs)
@@ -161,23 +169,33 @@ class Polygon(GeometryEntity):
         # random set of segments since only those sides that are not
         # part of the convex hull can possibly intersect with other
         # sides of the polygon...but for now we use the n**2 algorithm
-        # and check all sides with intersection with any preceding sides
-        hit = _symbol('hit')
-        if not rv.is_convex:
+        # and check if any side intersects with any preceding side,
+        # excluding the ones it is connected to
+        try:
+            convex = rv.is_convex()
+        except ValueError:
+            convex = True
+        if not convex:
             sides = rv.sides
             for i, si in enumerate(sides):
-                pts = si[0], si[1]
-                ai = si.arbitrary_point(hit)
-                for j in xrange(i):
+                pts = si.args
+                # exclude the sides connected to si
+                for j in range(1 if i == len(sides) - 1 else 0, i - 1):
                     sj = sides[j]
-                    if sj[0] not in pts and sj[1] not in pts:
-                        aj = si.arbitrary_point(hit)
-                        tx = (solve(ai[0] - aj[0]) or [S.Zero])[0]
-                        if tx.is_number and 0 <= tx <= 1:
-                            ty = (solve(ai[1] - aj[1]) or [S.Zero])[0]
-                            if (tx or ty) and ty.is_number and 0 <= ty <= 1:
-                                print ai, aj
-                                raise GeometryError("Polygon has intersecting sides.")
+                    if sj.p1 not in pts and sj.p2 not in pts:
+                        hit = si.intersection(sj)
+                        if not hit:
+                            continue
+                        hit = hit[0]
+                        # don't complain unless the intersection is definite;
+                        # if there are symbols present then the intersection
+                        # might not occur; this may not be necessary since if
+                        # the convex test passed, this will likely pass, too.
+                        # But we are about to raise an error anyway so it
+                        # won't matter too much.
+                        if all(i.is_number for i in hit.args):
+                            raise GeometryError(
+                                "Polygon has intersecting sides.")
 
         return rv
 
@@ -208,11 +226,22 @@ class Polygon(GeometryEntity):
 
         """
         area = 0
-        for i in xrange(len(self)):
-            pt1 = self[i - 1]
-            pt2 = self[i]
-            area += pt1[0]*pt2[1] - pt2[0]*pt1[1]
+        args = self.args
+        for i in range(len(args)):
+            x1, y1 = args[i - 1].args
+            x2, y2 = args[i].args
+            area += x1*y2 - x2*y1
         return simplify(area) / 2
+
+    @staticmethod
+    def _isright(a, b, c):
+        ba = b - a
+        ca = c - a
+        t_area = simplify(ba.x*ca.y - ca.x*ba.y)
+        res = t_area.is_nonpositive
+        if res is None:
+            raise ValueError("Can't determine orientation")
+        return res
 
     @property
     def angles(self):
@@ -244,20 +273,15 @@ class Polygon(GeometryEntity):
 
         """
 
-        def _tarea(a, b, c):
-            return (b[0] - a[0])*(c[1] - a[1]) - (c[0] - a[0])*(b[1] - a[1])
-
-        def _isright(a, b, c):
-            return bool(_tarea(a, b, c) <= 0)
-
         # Determine orientation of points
-        cw = _isright(self[-1], self[0], self[1])
+        args = self.vertices
+        cw = self._isright(args[-1], args[0], args[1])
 
         ret = {}
-        for i in xrange(len(self)):
-            a, b, c = self[i-2], self[i-1], self[i]
+        for i in range(len(args)):
+            a, b, c = args[i - 2], args[i - 1], args[i]
             ang = Line.angle_between(Line(b, a), Line(b, c))
-            if cw ^ _isright(a, b, c):
+            if cw ^ self._isright(a, b, c):
                 ret[b] = 2*S.Pi - ang
             else:
                 ret[b] = ang
@@ -287,8 +311,9 @@ class Polygon(GeometryEntity):
         sqrt(17) + 7
         """
         p = 0
-        for i in xrange(len(self)):
-            p += Point.distance(self[i - 1], self[i])
+        args = self.vertices
+        for i in range(len(args)):
+            p += args[i - 1].distance(args[i])
         return simplify(p)
 
     @property
@@ -320,12 +345,12 @@ class Polygon(GeometryEntity):
         >>> p1, p2, p3, p4 = map(Point, [(0, 0), (1, 0), (5, 1), (0, 1)])
         >>> poly = Polygon(p1, p2, p3, p4)
         >>> poly.vertices
-        (Point(0, 0), Point(1, 0), Point(5, 1), Point(0, 1))
-        >>> print poly[0]
-        Point(0, 0)
+        (Point2D(0, 0), Point2D(1, 0), Point2D(5, 1), Point2D(0, 1))
+        >>> poly.args[0]
+        Point2D(0, 0)
 
         """
-        return self[:]
+        return self.args
 
     @property
     def centroid(self):
@@ -348,17 +373,18 @@ class Polygon(GeometryEntity):
         >>> p1, p2, p3, p4 = map(Point, [(0, 0), (1, 0), (5, 1), (0, 1)])
         >>> poly = Polygon(p1, p2, p3, p4)
         >>> poly.centroid
-        Point(31/18, 11/18)
+        Point2D(31/18, 11/18)
 
         """
         A = 1/(6*self.area)
         cx, cy = 0, 0
-        for i in xrange(len(self)):
-            pt1 = self[i - 1]
-            pt2 = self[i]
-            v = pt1[0]*pt2[1] - pt2[0]*pt1[1]
-            cx += v*(pt1[0] + pt2[0])
-            cy += v*(pt1[1] + pt2[1])
+        args = self.args
+        for i in range(len(args)):
+            x1, y1 = args[i - 1].args
+            x2, y2 = args[i].args
+            v = x1*y2 - x2*y1
+            cx += v*(x1 + x2)
+            cy += v*(y1 + y2)
         return Point(simplify(A*cx), simplify(A*cy))
 
     @property
@@ -371,8 +397,9 @@ class Polygon(GeometryEntity):
         sides : list of sides
             Each side is a Segment.
 
-        Note
-        ----
+        Notes
+        =====
+
         The Segments that represent the sides are an undirected
         line segment so cannot be used to tell the orientation of
         the polygon.
@@ -389,15 +416,28 @@ class Polygon(GeometryEntity):
         >>> p1, p2, p3, p4 = map(Point, [(0, 0), (1, 0), (5, 1), (0, 1)])
         >>> poly = Polygon(p1, p2, p3, p4)
         >>> poly.sides
-        [Segment(Point(0, 0), Point(1, 0)),
-        Segment(Point(1, 0), Point(5, 1)),
-        Segment(Point(0, 1), Point(5, 1)), Segment(Point(0, 0), Point(0, 1))]
+        [Segment(Point2D(0, 0), Point2D(1, 0)),
+        Segment(Point2D(1, 0), Point2D(5, 1)),
+        Segment(Point2D(0, 1), Point2D(5, 1)), Segment(Point2D(0, 0), Point2D(0, 1))]
 
         """
         res = []
-        for i in xrange(-len(self), 0):
-            res.append(Segment(self[i], self[i + 1]))
+        args = self.vertices
+        for i in range(-len(args), 0):
+            res.append(Segment(args[i], args[i + 1]))
         return res
+
+    @property
+    def bounds(self):
+        """Return a tuple (xmin, ymin, xmax, ymax) representing the bounding
+        rectangle for the geometric figure.
+
+        """
+
+        verts = self.vertices
+        xs = [p.x for p in verts]
+        ys = [p.y for p in verts]
+        return (min(xs), min(ys), max(xs), max(ys))
 
     def is_convex(self):
         """Is the polygon convex?
@@ -427,16 +467,11 @@ class Polygon(GeometryEntity):
 
         """
 
-        def _tarea(a, b, c):
-            return (b[0] - a[0])*(c[1] - a[1]) - (c[0] - a[0])*(b[1] - a[1])
-
-        def _isright(a, b, c):
-            return bool(_tarea(a, b, c) <= 0)
-
         # Determine orientation of points
-        cw = _isright(self[-2], self[-1], self[0])
-        for i in xrange(1, len(self)):
-            if cw ^ _isright(self[i - 2], self[i - 1], self[i]):
+        args = self.vertices
+        cw = self._isright(args[-2], args[-1], args[0])
+        for i in range(1, len(args)):
+            if cw ^ self._isright(args[i - 2], args[i - 1], args[i]):
                 return False
 
         return True
@@ -470,7 +505,7 @@ class Polygon(GeometryEntity):
 
         >>> from sympy import Polygon, Point
         >>> from sympy.abc import t
-        >>> p = Polygon((0, 0),(4, 0), (4, 4))
+        >>> p = Polygon((0, 0), (4, 0), (4, 4))
         >>> p.encloses_point(Point(2, 1))
         True
         >>> p.encloses_point(Point(2, 2))
@@ -481,36 +516,34 @@ class Polygon(GeometryEntity):
         References
         ==========
 
-        [1] http://www.ariel.com.au/a/python-point-int-poly.html
-        [2] http://local.wasp.uwa.edu.au/~pbourke/geometry/insidepoly/
+        [1] http://paulbourke.net/geometry/polygonmesh/#insidepoly
 
         """
-        if p in self:
+        p = Point(p)
+        if p in self.vertices or any(p in s for s in self.sides):
             return False
-
-        def _concrete(p):
-            x, y = p
-            return x.is_number and y.is_number
 
         # move to p, checking that the result is numeric
         lit = []
         for v in self.vertices:
-            lit.append(v - p)
-            if not _concrete(lit[-1]):
+            lit.append(v - p)  # the difference is simplified
+            if lit[-1].free_symbols:
                 return None
-        self = Polygon(*lit)
+
+        poly = Polygon(*lit)
 
         # polygon closure is assumed in the following test but Polygon removes duplicate pts so
         # the last point has to be added so all sides are computed. Using Polygon.sides is
         # not good since Segments are unordered.
-        indices = range(-len(self), 1)
+        args = poly.args
+        indices = list(range(-len(args), 1))
 
-        if self.is_convex():
+        if poly.is_convex():
             orientation = None
             for i in indices:
-                x0, y0 = self[i]
-                x1, y1 = self[i + 1]
-                test = ((-y0)*(x1 - x0) - (-x0)*(y1 - y0)).is_negative
+                a = args[i]
+                b = args[i + 1]
+                test = ((-a.y)*(b.x - a.x) - (-a.x)*(b.y - a.y)).is_negative
                 if orientation is None:
                     orientation = test
                 elif test is not orientation:
@@ -518,16 +551,16 @@ class Polygon(GeometryEntity):
             return True
 
         hit_odd = False
-        p1x, p1y = self[0]
+        p1x, p1y = args[0].args
         for i in indices[1:]:
-            p2x, p2y = self[i]
+            p2x, p2y = args[i].args
             if 0 > min(p1y, p2y):
                 if 0 <= max(p1y, p2y):
                     if 0 <= max(p1x, p2x):
                         if p1y != p2y:
                             xinters = (-p1y)*(p2x - p1x)/(p2y - p1y) + p1x
-                        if p1x == p2x or 0 <= xinters:
-                            hit_odd = not hit_odd
+                            if p1x == p2x or 0 <= xinters:
+                                hit_odd = not hit_odd
             p1x, p1y = p2x, p2y
         return hit_odd
 
@@ -571,7 +604,7 @@ class Polygon(GeometryEntity):
         >>> perimeter = tri.perimeter
         >>> s1, s2 = [s.length for s in tri.sides[:2]]
         >>> p.subs(t, (s1 + s2/2)/perimeter)
-        Point(1, 1/2)
+        Point2D(1, 1/2)
 
         """
         t = _symbol(parameter)
@@ -583,9 +616,10 @@ class Polygon(GeometryEntity):
         for s in self.sides:
             side_perim_fraction = s.length/perimeter
             perim_fraction_end = perim_fraction_start + side_perim_fraction
-            pt  = s.arbitrary_point(parameter).subs(
-                  t, (t - perim_fraction_start)/side_perim_fraction)
-            sides.append((pt, (perim_fraction_start <= t < perim_fraction_end)))
+            pt = s.arbitrary_point(parameter).subs(
+                t, (t - perim_fraction_start)/side_perim_fraction)
+            sides.append(
+                (pt, (And(perim_fraction_start <= t, t < perim_fraction_end))))
             perim_fraction_start = perim_fraction_end
         return Piecewise(*sides)
 
@@ -647,7 +681,7 @@ class Polygon(GeometryEntity):
         >>> p5, p6, p7 = map(Point, [(3, 2), (1, -1), (0, 2)])
         >>> poly2 = Polygon(p5, p6, p7)
         >>> poly1.intersection(poly2)
-        [Point(2/3, 0), Point(9/5, 1/5), Point(7/3, 1), Point(1/3, 1)]
+        [Point2D(2/3, 0), Point2D(9/5, 1/5), Point2D(7/3, 1), Point2D(1/3, 1)]
 
         """
         res = []
@@ -655,7 +689,7 @@ class Polygon(GeometryEntity):
             inter = side.intersection(o)
             if inter is not None:
                 res.extend(inter)
-        return res
+        return list(uniq(res))
 
     def distance(self, o):
         """
@@ -678,7 +712,7 @@ class Polygon(GeometryEntity):
             for side in self.sides:
                 current = side.distance(o)
                 if current == 0:
-                    return S(0)
+                    return S.Zero
                 elif current < dist:
                     dist = current
             return dist
@@ -705,7 +739,7 @@ class Polygon(GeometryEntity):
         sympy.geometry.point.Point.distance
 
         Examples
-        =======
+        ========
 
         >>> from sympy.geometry import Point, Polygon
         >>> square = Polygon(Point(0, 0), Point(0, 1), Point(1, 1), Point(1, 0))
@@ -728,8 +762,8 @@ class Polygon(GeometryEntity):
         '''Tests for a possible intersection between the polygons and outputs a warning'''
         e1_center = e1.centroid
         e2_center = e2.centroid
-        e1_max_radius = S(0)
-        e2_max_radius = S(0)
+        e1_max_radius = S.Zero
+        e2_max_radius = S.Zero
         for vertex in e1.vertices:
             r = Point.distance(e1_center, vertex)
             if e1_max_radius < r:
@@ -745,14 +779,14 @@ class Polygon(GeometryEntity):
         '''
         Find the upper rightmost vertex of e1 and the lowest leftmost vertex of e2
         '''
-        e1_ymax = (S(0), -oo)
-        e2_ymin = (S(0), oo)
+        e1_ymax = Point(0, -oo)
+        e2_ymin = Point(0, oo)
 
         for vertex in e1.vertices:
-            if vertex[1] > e1_ymax[1] or (vertex[1] == e1_ymax[1] and vertex[0] > e1_ymax[0]):
+            if vertex.y > e1_ymax.y or (vertex.y == e1_ymax.y and vertex.x > e1_ymax.x):
                 e1_ymax = vertex
         for vertex in e2.vertices:
-            if vertex[1] < e2_ymin[1] or (vertex[1] == e2_ymin[1] and vertex[0] < e2_ymin[0]):
+            if vertex.y < e2_ymin.y or (vertex.y == e2_ymin.y and vertex.x < e2_ymin.x):
                 e2_ymin = vertex
         min_dist = Point.distance(e1_ymax, e2_ymin)
 
@@ -787,7 +821,7 @@ class Polygon(GeometryEntity):
 
         e1_current = e1_ymax
         e2_current = e2_ymin
-        support_line = Line(Point(S(0), S(0)), Point(S(1), S(0)))
+        support_line = Line(Point(S.Zero, S.Zero), Point(S.One, S.Zero))
 
         '''
         Determine which point in e1 and e2 will be selected after e2_ymin and e1_ymax,
@@ -798,21 +832,27 @@ class Polygon(GeometryEntity):
         point2 = e1_connections[e1_ymax][1]
         angle1 = support_line.angle_between(Line(e1_ymax, point1))
         angle2 = support_line.angle_between(Line(e1_ymax, point2))
-        if angle1 < angle2: e1_next = point1
-        elif angle2 < angle1: e1_next = point2
+        if angle1 < angle2:
+            e1_next = point1
+        elif angle2 < angle1:
+            e1_next = point2
         elif Point.distance(e1_ymax, point1) > Point.distance(e1_ymax, point2):
             e1_next = point2
-        else: e1_next = point1
+        else:
+            e1_next = point1
 
         point1 = e2_connections[e2_ymin][0]
         point2 = e2_connections[e2_ymin][1]
         angle1 = support_line.angle_between(Line(e2_ymin, point1))
         angle2 = support_line.angle_between(Line(e2_ymin, point2))
-        if angle1 > angle2: e2_next = point1
-        elif angle2 > angle1: e2_next = point2
+        if angle1 > angle2:
+            e2_next = point1
+        elif angle2 > angle1:
+            e2_next = point2
         elif Point.distance(e2_ymin, point1) > Point.distance(e2_ymin, point2):
             e2_next = point2
-        else: e2_next = point1
+        else:
+            e2_next = point1
 
         '''
         Loop which determins the distance between anti-podal pairs and updates the
@@ -820,14 +860,16 @@ class Polygon(GeometryEntity):
         '''
         while True:
             e1_angle = support_line.angle_between(Line(e1_current, e1_next))
-            e2_angle = pi - support_line.angle_between(Line(e2_current, e2_next))
+            e2_angle = pi - support_line.angle_between(Line(
+                e2_current, e2_next))
 
-            if e1_angle < e2_angle:
+            if (e1_angle < e2_angle) is True:
                 support_line = Line(e1_current, e1_next)
                 e1_segment = Segment(e1_current, e1_next)
                 min_dist_current = e1_segment.distance(e2_current)
 
-                if min_dist_current.evalf() < min_dist.evalf(): min_dist = min_dist_current
+                if min_dist_current.evalf() < min_dist.evalf():
+                    min_dist = min_dist_current
 
                 if e1_connections[e1_next][0] != e1_current:
                     e1_current = e1_next
@@ -835,12 +877,13 @@ class Polygon(GeometryEntity):
                 else:
                     e1_current = e1_next
                     e1_next = e1_connections[e1_next][1]
-            elif e1_angle > e2_angle:
+            elif (e1_angle > e2_angle) is True:
                 support_line = Line(e2_next, e2_current)
                 e2_segment = Segment(e2_current, e2_next)
                 min_dist_current = e2_segment.distance(e1_current)
 
-                if min_dist_current.evalf() < min_dist.evalf(): min_dist = min_dist_current
+                if min_dist_current.evalf() < min_dist.evalf():
+                    min_dist = min_dist_current
 
                 if e2_connections[e2_next][0] != e2_current:
                     e2_current = e2_next
@@ -856,7 +899,8 @@ class Polygon(GeometryEntity):
                 min2 = e2_segment.distance(e1_next)
 
                 min_dist_current = min(min1, min2)
-                if min_dist_current.evalf() < min_dist.evalf(): min_dist = min_dist_current
+                if min_dist_current.evalf() < min_dist.evalf():
+                    min_dist = min_dist_current
 
                 if e1_connections[e1_next][0] != e1_current:
                     e1_current = e1_next
@@ -871,22 +915,47 @@ class Polygon(GeometryEntity):
                 else:
                     e2_current = e2_next
                     e2_next = e2_connections[e2_next][1]
-            if e1_current == e1_ymax and e2_current == e2_ymin: break
+            if e1_current == e1_ymax and e2_current == e2_ymin:
+                break
         return min_dist
 
+    def _svg(self, scale_factor=1., fill_color="#66cc99"):
+        """Returns SVG path element for the Polygon.
+
+        Parameters
+        ==========
+
+        scale_factor : float
+            Multiplication factor for the SVG stroke-width.  Default is 1.
+        fill_color : str, optional
+            Hex string for fill color. Default is "#66cc99".
+        """
+
+        from sympy.core.evalf import N
+
+        verts = map(N, self.vertices)
+        coords = ["{0},{1}".format(p.x, p.y) for p in verts]
+        path = "M {0} L {1} z".format(coords[0], " L ".join(coords[1:]))
+        return (
+            '<path fill-rule="evenodd" fill="{2}" stroke="#555555" '
+            'stroke-width="{0}" opacity="0.6" d="{1}" />'
+            ).format(2. * scale_factor, path, fill_color)
+
     def __eq__(self, o):
-        if not isinstance(o, Polygon) or len(self) != len(o):
+        if not isinstance(o, Polygon) or len(self.args) != len(o.args):
             return False
 
         # See if self can ever be traversed (cw or ccw) from any of its
         # vertices to match all points of o
-        n = len(self)
-        o0 = o[0]
-        for i0 in xrange(n):
-            if self[i0] == o0:
-                if all(self[(i0 + i) % n] == o[i] for i in xrange(1, n)):
+        args = self.args
+        oargs = o.args
+        n = len(args)
+        o0 = oargs[0]
+        for i0 in range(n):
+            if args[i0] == o0:
+                if all(args[(i0 + i) % n] == oargs[i] for i in range(1, n)):
                     return True
-                if all(self[(i0 - i) % n] == o[i] for i in xrange(1, n)):
+                if all(args[(i0 - i) % n] == oargs[i] for i in range(1, n)):
                     return True
         return False
 
@@ -982,13 +1051,14 @@ class RegularPolygon(Polygon):
         If the `center` is not a Point, or the `radius` is not a number or Basic
         instance, or the number of sides, `n`, is less than three.
 
-    Note
-    ----
+    Notes
+    =====
+
     A RegularPolygon can be instantiated with Polygon with the kwarg n.
 
     Regular polygons are instantiated with a center, radius, number of sides
-    and a rotation angle. They return a vertex when indexed rather than the
-    argument at that index.
+    and a rotation angle. Whereas the arguments of a Polygon are vertices, the
+    vertices of the RegularPolygon must be obtained with the vertices method.
 
     See Also
     ========
@@ -1001,19 +1071,23 @@ class RegularPolygon(Polygon):
     >>> from sympy.geometry import RegularPolygon, Point
     >>> r = RegularPolygon(Point(0, 0), 5, 3)
     >>> r
-    RegularPolygon(Point(0, 0), 5, 3, 0)
-    >>> r[0]
-    Point(5, 0)
+    RegularPolygon(Point2D(0, 0), 5, 3, 0)
+    >>> r.vertices[0]
+    Point2D(5, 0)
 
     """
 
+    __slots__ = ['_n', '_center', '_radius', '_rot']
+
     def __new__(self, c, r, n, rot=0, **kwargs):
-        r, n, rot = sympify([r, n, rot])
+        r, n, rot = map(sympify, (r, n, rot))
         c = Point(c)
-        if not isinstance(r, Basic):
-            raise GeometryError("RegularPolygon.__new__ requires r to be a number or Basic instance")
-        if n < 3:
-            raise GeometryError("RegularPolygon.__new__ requires n >= 3")
+        if not isinstance(r, Expr):
+            raise GeometryError("r must be an Expr object, not %s" % r)
+        if n.is_Number:
+            as_int(n)  # let an error raise if necessary
+            if n < 3:
+                raise GeometryError("n must be a >= 3, not %s" % n)
 
         obj = GeometryEntity.__new__(self, c, r, n, **kwargs)
         obj._n = n
@@ -1034,7 +1108,7 @@ class RegularPolygon(Polygon):
         >>> from sympy import RegularPolygon, Point
         >>> r = RegularPolygon(Point(0, 0), 5, 3)
         >>> r.args
-        (Point(0, 0), 5, 3, 0)
+        (Point2D(0, 0), 5, 3, 0)
         """
         return self._center, self._radius, self._n, self._rot
 
@@ -1043,6 +1117,45 @@ class RegularPolygon(Polygon):
 
     def __repr__(self):
         return 'RegularPolygon(%s, %s, %s, %s)' % tuple(self.args)
+
+    @property
+    def area(self):
+        """Returns the area.
+
+        Examples
+        ========
+
+        >>> from sympy.geometry import RegularPolygon
+        >>> square = RegularPolygon((0, 0), 1, 4)
+        >>> square.area
+        2
+        >>> _ == square.length**2
+        True
+        """
+        c, r, n, rot = self.args
+        return sign(r)*n*self.length**2/(4*tan(pi/n))
+
+    @property
+    def length(self):
+        """Returns the length of the sides.
+
+        The half-length of the side and the apothem form two legs
+        of a right triangle whose hypotenuse is the radius of the
+        regular polygon.
+
+        Examples
+        ========
+
+        >>> from sympy.geometry import RegularPolygon
+        >>> from sympy import sqrt
+        >>> s = square_in_unit_circle = RegularPolygon((0, 0), 1, 4)
+        >>> s.length
+        sqrt(2)
+        >>> sqrt((_/2)**2 + s.apothem**2) == s.radius
+        True
+
+        """
+        return self.radius*2*sin(pi/self._n)
 
     @property
     def center(self):
@@ -1066,9 +1179,11 @@ class RegularPolygon(Polygon):
         >>> from sympy.geometry import RegularPolygon, Point
         >>> rp = RegularPolygon(Point(0, 0), 5, 4)
         >>> rp.center
-        Point(0, 0)
+        Point2D(0, 0)
         """
         return self._center
+
+    centroid = center
 
     @property
     def circumcenter(self):
@@ -1081,7 +1196,7 @@ class RegularPolygon(Polygon):
         >>> from sympy.geometry import RegularPolygon, Point
         >>> rp = RegularPolygon(Point(0, 0), 5, 4)
         >>> rp.circumcenter
-        Point(0, 0)
+        Point2D(0, 0)
         """
         return self.center
 
@@ -1267,7 +1382,7 @@ class RegularPolygon(Polygon):
         >>> from sympy.geometry import RegularPolygon, Point
         >>> rp = RegularPolygon(Point(0, 0), 4, 8)
         >>> rp.circumcircle
-        Circle(Point(0, 0), 4)
+        Circle(Point2D(0, 0), 4)
 
         """
         return Circle(self.center, self.radius)
@@ -1290,9 +1405,9 @@ class RegularPolygon(Polygon):
         ========
 
         >>> from sympy.geometry import RegularPolygon, Point
-        >>> rp = RegularPolygon(Point(0, 0), 4, 8)
+        >>> rp = RegularPolygon(Point(0, 0), 4, 7)
         >>> rp.incircle
-        Circle(Point(0, 0), 4*cos(pi/8))
+        Circle(Point2D(0, 0), 4*cos(pi/7))
 
         """
         return Circle(self.center, self.apothem)
@@ -1309,7 +1424,9 @@ class RegularPolygon(Polygon):
         >>> from sympy import RegularPolygon, Point
         >>> r = RegularPolygon(Point(0, 0), 5, 3)
         >>> r.angles
-        {Point(-5/2, -5*sqrt(3)/2): pi/3, Point(-5/2, 5*sqrt(3)/2): pi/3, Point(5, 0): pi/3}
+        {Point2D(-5/2, -5*sqrt(3)/2): pi/3,
+         Point2D(-5/2, 5*sqrt(3)/2): pi/3,
+         Point2D(5, 0): pi/3}
         """
         ret = {}
         ang = self.interior_angle
@@ -1382,11 +1499,11 @@ class RegularPolygon(Polygon):
 
         >>> from sympy import Polygon, Point, pi
         >>> r = Polygon(Point(0,0), 1, n=3)
-        >>> r[0]
-        Point(1, 0)
+        >>> r.vertices[0]
+        Point2D(1, 0)
         >>> r.spin(pi/6)
-        >>> r[0]
-        Point(sqrt(3)/2, 1/2)
+        >>> r.vertices[0]
+        Point2D(sqrt(3)/2, 1/2)
 
         See Also
         ========
@@ -1403,10 +1520,10 @@ class RegularPolygon(Polygon):
 
         >>> from sympy import Point, RegularPolygon, Polygon, pi
         >>> t = RegularPolygon(Point(1, 0), 1, 3)
-        >>> t[0] # vertex on x-axis
-        Point(2, 0)
+        >>> t.vertices[0] # vertex on x-axis
+        Point2D(2, 0)
         >>> t.rotate(pi/2).vertices[0] # vertex on y axis now
-        Point(0, 2)
+        Point2D(0, 2)
 
         See Also
         ========
@@ -1416,9 +1533,54 @@ class RegularPolygon(Polygon):
 
         """
 
-        r = type(self)(*self.args) # need a copy or else changes are in-place
+        r = type(self)(*self.args)  # need a copy or else changes are in-place
         r._rot += angle
         return GeometryEntity.rotate(r, angle, pt)
+
+    def scale(self, x=1, y=1, pt=None):
+        """Override GeometryEntity.scale since it is the radius that must be
+        scaled (if x == y) or else a new Polygon must be returned.
+
+        >>> from sympy import RegularPolygon
+
+        Symmetric scaling returns a RegularPolygon:
+
+        >>> RegularPolygon((0, 0), 1, 4).scale(2, 2)
+        RegularPolygon(Point2D(0, 0), 2, 4, 0)
+
+        Asymmetric scaling returns a kite as a Polygon:
+
+        >>> RegularPolygon((0, 0), 1, 4).scale(2, 1)
+        Polygon(Point2D(2, 0), Point2D(0, 1), Point2D(-2, 0), Point2D(0, -1))
+
+        """
+        if pt:
+            pt = Point(pt)
+            return self.translate(*(-pt).args).scale(x, y).translate(*pt.args)
+        if x != y:
+            return Polygon(*self.vertices).scale(x, y)
+        c, r, n, rot = self.args
+        r *= x
+        return self.func(c, r, n, rot)
+
+    def reflect(self, line):
+        """Override GeometryEntity.reflect since this is not made of only
+        points.
+
+        >>> from sympy import RegularPolygon, Line
+
+        >>> RegularPolygon((0, 0), 1, 4).reflect(Line((0, 1), slope=-2))
+        RegularPolygon(Point2D(4/5, 2/5), -1, 4, acos(3/5))
+
+        """
+        c, r, n, rot = self.args
+        cc = c.reflect(line)
+        v = self.vertices[0]
+        vv = v.reflect(line)
+        # see how much it must get spun at the new center
+        ang = Segment(cc, vv).angle_between(Segment(c, v))
+        rot = (rot + ang + pi) % (2*pi/n)
+        return self.func(cc, -r, n, rot)
 
     @property
     def vertices(self):
@@ -1441,47 +1603,27 @@ class RegularPolygon(Polygon):
         >>> from sympy.geometry import RegularPolygon, Point
         >>> rp = RegularPolygon(Point(0, 0), 5, 4)
         >>> rp.vertices
-        [Point(5, 0), Point(0, 5), Point(-5, 0), Point(0, -5)]
+        [Point2D(5, 0), Point2D(0, 5), Point2D(-5, 0), Point2D(0, -5)]
 
         """
-        return [self[i] for i in xrange(len(self))]
-
-    def __getitem__(self, k):
-        """
-        >>> from sympy import Polygon, Point
-        >>> r = Polygon(Point(0, 0), 1, n=3)
-        >>> r[0]
-        Point(1, 0)
-
-        Note that iteration and indexing do not give the same results.
-        >>> for ri in r:
-        ...     print ri
-        Point(0, 0)
-        1
-        3
-        0
-        """
-        if k < -self._n or k >= self._n:
-            raise IndexError('virtual tuple index out of range')
         c = self._center
-        r = self._radius
+        r = abs(self._radius)
         rot = self._rot
         v = 2*S.Pi/self._n
-        return Point(c[0] + r*cos(k*v + rot), c[1] + r*sin(k*v + rot))
 
-    def __iter__(self):
-        for i in [self._center, self._radius, self._n, self._rot]:
-            yield i
+        return [Point(c.x + r*cos(k*v + rot), c.y + r*sin(k*v + rot))
+                for k in range(self._n)]
 
     def __eq__(self, o):
-        if not isinstance(o, Polygon) or len(self) != len(o):
+        if not isinstance(o, Polygon):
             return False
         elif not isinstance(o, RegularPolygon):
             return Polygon.__eq__(o, self)
         return self.args == o.args
 
-    def __len__(self):
-        return self._n
+    def __hash__(self):
+        return super(RegularPolygon, self).__hash__()
+
 
 class Triangle(Polygon):
     """
@@ -1491,6 +1633,7 @@ class Triangle(Polygon):
     ==========
 
     points : sequence of Points
+    keyword: asa, sas, or sss to specify sides/angles of the triangle
 
     Attributes
     ==========
@@ -1511,7 +1654,7 @@ class Triangle(Polygon):
 
     GeometryError
         If the number of vertices is not equal to three, or one of the vertices
-        is not a Point.
+        is not a Point, or a valid keyword is not given.
 
     See Also
     ========
@@ -1523,13 +1666,31 @@ class Triangle(Polygon):
 
     >>> from sympy.geometry import Triangle, Point
     >>> Triangle(Point(0, 0), Point(4, 0), Point(4, 3))
-    Triangle(Point(0, 0), Point(4, 0), Point(4, 3))
+    Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 3))
+
+    Keywords sss, sas, or asa can be used to give the desired
+    side lengths (in order) and interior angles (in degrees) that
+    define the triangle:
+
+    >>> Triangle(sss=(3, 4, 5))
+    Triangle(Point2D(0, 0), Point2D(3, 0), Point2D(3, 4))
+    >>> Triangle(asa=(30, 1, 30))
+    Triangle(Point2D(0, 0), Point2D(1, 0), Point2D(1/2, sqrt(3)/6))
+    >>> Triangle(sas=(1, 45, 2))
+    Triangle(Point2D(0, 0), Point2D(2, 0), Point2D(sqrt(2)/2, sqrt(2)/2))
 
     """
 
     def __new__(cls, *args, **kwargs):
         if len(args) != 3:
-            raise GeometryError("Triangle.__new__ requires three points")
+            if 'sss' in kwargs:
+                return _sss(*[simplify(a) for a in kwargs['sss']])
+            if 'asa' in kwargs:
+                return _asa(*[simplify(a) for a in kwargs['asa']])
+            if 'sas' in kwargs:
+                return _sas(*[simplify(a) for a in kwargs['sas']])
+            msg = "Triangle instantiates with three points or a valid keyword."
+            raise GeometryError(msg)
 
         vertices = [Point(a) for a in args]
 
@@ -1540,19 +1701,20 @@ class Triangle(Polygon):
                 continue
             nodup.append(p)
         if len(nodup) > 1 and nodup[-1] == nodup[0]:
-            nodup.pop() # last point was same as first
+            nodup.pop()  # last point was same as first
 
         # remove collinear points
         i = -3
         while i < len(nodup) - 3 and len(nodup) > 2:
-            a, b, c = sorted([nodup[i], nodup[i + 1], nodup[i + 2]])
+            a, b, c = sorted(
+                [nodup[i], nodup[i + 1], nodup[i + 2]], key=default_sort_key)
             if Point.is_collinear(a, b, c):
                 nodup[i] = a
                 nodup[i + 1] = None
                 nodup.pop(i + 1)
             i += 1
 
-        vertices = filter(lambda x: x is not None, nodup)
+        vertices = list(filter(lambda x: x is not None, nodup))
 
         if len(vertices) == 3:
             return GeometryEntity.__new__(cls, *vertices, **kwargs)
@@ -1582,10 +1744,10 @@ class Triangle(Polygon):
         >>> from sympy.geometry import Triangle, Point
         >>> t = Triangle(Point(0, 0), Point(4, 0), Point(4, 3))
         >>> t.vertices
-        (Point(0, 0), Point(4, 0), Point(4, 3))
+        (Point2D(0, 0), Point2D(4, 0), Point2D(4, 3))
 
         """
-        return self[:]
+        return self.args
 
     def is_similar(t1, t2):
         """Is another triangle similar to this one.
@@ -1621,11 +1783,12 @@ class Triangle(Polygon):
         False
 
         """
-        if not isinstance(t2, Polygon) or len(t2) != 3:
+        if not isinstance(t2, Polygon):
             return False
 
         s1_1, s1_2, s1_3 = [side.length for side in t1.sides]
         s2 = [side.length for side in t2.sides]
+
         def _are_similar(u1, u2, u3, v1, v2, v3):
             e1 = simplify(u1/v1)
             e2 = simplify(u2/v2)
@@ -1634,14 +1797,14 @@ class Triangle(Polygon):
 
         # There's only 6 permutations, so write them out
         return _are_similar(s1_1, s1_2, s1_3, *s2) or \
-               _are_similar(s1_1, s1_3, s1_2, *s2) or \
-               _are_similar(s1_2, s1_1, s1_3, *s2) or \
-               _are_similar(s1_2, s1_3, s1_1, *s2) or \
-               _are_similar(s1_3, s1_1, s1_2, *s2) or \
-               _are_similar(s1_3, s1_2, s1_1, *s2)
+            _are_similar(s1_1, s1_3, s1_2, *s2) or \
+            _are_similar(s1_2, s1_1, s1_3, *s2) or \
+            _are_similar(s1_2, s1_3, s1_1, *s2) or \
+            _are_similar(s1_3, s1_1, s1_2, *s2) or \
+            _are_similar(s1_3, s1_2, s1_1, *s2)
 
     def is_equilateral(self):
-        """Is the triangle equilateral
+        """Are all the sides the same length?
 
         Returns
         =======
@@ -1652,6 +1815,7 @@ class Triangle(Polygon):
         ========
 
         sympy.geometry.entity.GeometryEntity.is_similar, RegularPolygon
+        is_isosceles, is_right, is_scalene
 
         Examples
         ========
@@ -1667,8 +1831,55 @@ class Triangle(Polygon):
         True
 
         """
-        s = self.sides
-        return bool(s[0].length == s[1].length) and bool(s[1].length == s[2].length)
+        return not has_variety(s.length for s in self.sides)
+
+    def is_isosceles(self):
+        """Are two or more of the sides the same length?
+
+        Returns
+        =======
+
+        is_isosceles : boolean
+
+        See Also
+        ========
+
+        is_equilateral, is_right, is_scalene
+
+        Examples
+        ========
+
+        >>> from sympy.geometry import Triangle, Point
+        >>> t1 = Triangle(Point(0, 0), Point(4, 0), Point(2, 4))
+        >>> t1.is_isosceles()
+        True
+
+        """
+        return has_dups(s.length for s in self.sides)
+
+    def is_scalene(self):
+        """Are all the sides of the triangle of different lengths?
+
+        Returns
+        =======
+
+        is_scalene : boolean
+
+        See Also
+        ========
+
+        is_equilateral, is_isosceles, is_right
+
+        Examples
+        ========
+
+        >>> from sympy.geometry import Triangle, Point
+        >>> t1 = Triangle(Point(0, 0), Point(4, 0), Point(1, 4))
+        >>> t1.is_scalene()
+        True
+
+        """
+        return not has_dups(s.length for s in self.sides)
 
     def is_right(self):
         """Is the triangle right-angled.
@@ -1682,6 +1893,7 @@ class Triangle(Polygon):
         ========
 
         sympy.geometry.line.LinearEntity.is_perpendicular
+        is_equilateral, is_isosceles, is_scalene
 
         Examples
         ========
@@ -1694,15 +1906,16 @@ class Triangle(Polygon):
         """
         s = self.sides
         return Segment.is_perpendicular(s[0], s[1]) or \
-               Segment.is_perpendicular(s[1], s[2]) or \
-               Segment.is_perpendicular(s[0], s[2])
+            Segment.is_perpendicular(s[1], s[2]) or \
+            Segment.is_perpendicular(s[0], s[2])
 
     @property
     def altitudes(self):
         """The altitudes of the triangle.
 
-        An altitude of a triangle is a straight line through a vertex and
-        perpendicular to the opposite side.
+        An altitude of a triangle is a segment through a vertex,
+        perpendicular to the opposite side, with length being the
+        height of the vertex measured from the line containing the side.
 
         Returns
         =======
@@ -1723,7 +1936,7 @@ class Triangle(Polygon):
         >>> p1, p2, p3 = Point(0, 0), Point(1, 0), Point(0, 1)
         >>> t = Triangle(p1, p2, p3)
         >>> t.altitudes[p1]
-        Segment(Point(0, 0), Point(1/2, 1/2))
+        Segment(Point2D(0, 0), Point2D(1/2, 1/2))
 
         """
         s = self.sides
@@ -1756,12 +1969,12 @@ class Triangle(Polygon):
         >>> p1, p2, p3 = Point(0, 0), Point(1, 0), Point(0, 1)
         >>> t = Triangle(p1, p2, p3)
         >>> t.orthocenter
-        Point(0, 0)
+        Point2D(0, 0)
 
         """
         a = self.altitudes
         v = self.vertices
-        return a[v[0]].intersection(a[v[1]])[0]
+        return Line(a[v[0]]).intersection(Line(a[v[1]]))[0]
 
     @property
     def circumcenter(self):
@@ -1786,9 +1999,9 @@ class Triangle(Polygon):
         >>> p1, p2, p3 = Point(0, 0), Point(1, 0), Point(0, 1)
         >>> t = Triangle(p1, p2, p3)
         >>> t.circumcenter
-        Point(1/2, 1/2)
+        Point2D(1/2, 1/2)
         """
-        a,b,c = [x.perpendicular_bisector() for x in self.sides]
+        a, b, c = [x.perpendicular_bisector() for x in self.sides]
         return a.intersection(b)[0]
 
     @property
@@ -1839,7 +2052,7 @@ class Triangle(Polygon):
         >>> p1, p2, p3 = Point(0, 0), Point(1, 0), Point(0, 1)
         >>> t = Triangle(p1, p2, p3)
         >>> t.circumcircle
-        Circle(Point(1/2, 1/2), sqrt(2)/2)
+        Circle(Point2D(1/2, 1/2), sqrt(2)/2)
 
         """
         return Circle(self.circumcenter, self.circumradius)
@@ -1905,15 +2118,15 @@ class Triangle(Polygon):
         >>> p1, p2, p3 = Point(0, 0), Point(1, 0), Point(0, 1)
         >>> t = Triangle(p1, p2, p3)
         >>> t.incenter
-        Point(-sqrt(2)/2 + 1, -sqrt(2)/2 + 1)
+        Point2D(-sqrt(2)/2 + 1, -sqrt(2)/2 + 1)
 
         """
         s = self.sides
+        l = Matrix([s[i].length for i in [1, 2, 0]])
+        p = sum(l)
         v = self.vertices
-        A,B,C = v[0],v[1],v[2]
-        a,b,c = s[1].length,s[2].length,s[0].length
-        x = simplify((a*A[0] + b*B[0] + c*C[0]) / (a+b+c))
-        y = simplify((a*A[1] + b*B[1] + c*C[1]) / (a+b+c))
+        x = simplify(l.dot(Matrix([vi.x for vi in v]))/p)
+        y = simplify(l.dot(Matrix([vi.y for vi in v]))/p)
         return Point(x, y)
 
     @property
@@ -1966,7 +2179,7 @@ class Triangle(Polygon):
         >>> p1, p2, p3 = Point(0, 0), Point(2, 0), Point(0, 2)
         >>> t = Triangle(p1, p2, p3)
         >>> t.incircle
-        Circle(Point(-sqrt(2) + 2, -sqrt(2) + 2), -sqrt(2) + 2)
+        Circle(Point2D(-sqrt(2) + 2, -sqrt(2) + 2), -sqrt(2) + 2)
 
         """
         return Circle(self.incenter, self.inradius)
@@ -1998,14 +2211,14 @@ class Triangle(Polygon):
         >>> p1, p2, p3 = Point(0, 0), Point(1, 0), Point(0, 1)
         >>> t = Triangle(p1, p2, p3)
         >>> t.medians[p1]
-        Segment(Point(0, 0), Point(1/2, 1/2))
+        Segment(Point2D(0, 0), Point2D(1/2, 1/2))
 
         """
         s = self.sides
         v = self.vertices
-        return {v[0]: Segment(s[1].midpoint, v[0]),
-                v[1]: Segment(s[2].midpoint, v[1]),
-                v[2]: Segment(s[0].midpoint, v[2])}
+        return {v[0]: Segment(v[0], s[1].midpoint),
+                v[1]: Segment(v[1], s[2].midpoint),
+                v[2]: Segment(v[2], s[0].midpoint)}
 
     @property
     def medial(self):
@@ -2030,13 +2243,49 @@ class Triangle(Polygon):
         >>> p1, p2, p3 = Point(0, 0), Point(1, 0), Point(0, 1)
         >>> t = Triangle(p1, p2, p3)
         >>> t.medial
-        Triangle(Point(1/2, 0), Point(1/2, 1/2), Point(0, 1/2))
+        Triangle(Point2D(1/2, 0), Point2D(1/2, 1/2), Point2D(0, 1/2))
 
         """
         s = self.sides
         return Triangle(s[0].midpoint, s[1].midpoint, s[2].midpoint)
 
-    #@property
-    #def excircles(self):
-    #    """Returns a list of the three excircles for this triangle."""
-    #    pass
+
+def rad(d):
+    """Return the radian value for the given degrees (pi = 180 degrees)."""
+    return d*pi/180
+
+
+def deg(r):
+    """Return the degree value for the given radians (pi = 180 degrees)."""
+    return r/pi*180
+
+
+def _slope(d):
+    rv = tan(rad(d))
+    return rv
+
+
+def _asa(d1, l, d2):
+    """Return triangle having side with length l on the x-axis."""
+    xy = Line((0, 0), slope=_slope(d1)).intersection(
+        Line((l, 0), slope=_slope(180 - d2)))[0]
+    return Triangle((0, 0), (l, 0), xy)
+
+
+def _sss(l1, l2, l3):
+    """Return triangle having side of length l1 on the x-axis."""
+    c1 = Circle((0, 0), l3)
+    c2 = Circle((l1, 0), l2)
+    inter = [a for a in c1.intersection(c2) if a.y.is_nonnegative]
+    if not inter:
+        return None
+    pt = inter[0]
+    return Triangle((0, 0), (l1, 0), pt)
+
+
+def _sas(l1, d, l2):
+    """Return triangle having side with length l2 on the x-axis."""
+    p1 = Point(0, 0)
+    p2 = Point(l2, 0)
+    p3 = Point(cos(rad(d))*l1, sin(rad(d))*l1)
+    return Triangle(p1, p2, p3)

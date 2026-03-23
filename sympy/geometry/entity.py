@@ -1,20 +1,47 @@
-"""The definition of the base geometrical entity with attributes common to all
-derived geometrical entities.
+"""The definition of the base geometrical entity with attributes common to
+all derived geometrical entities.
 
 Contains
 ========
+
 GeometryEntity
+GeometricSet
+
+Notes
+=====
+
+A GeometryEntity is any object that has special geometric properties.
+A GeometrySet is a superclass of any GeometryEntity that can also
+be viewed as a sympy.sets.Set.  In particular, points are the only
+GeometryEntity not considered a Set.
+
+Rn is a GeometrySet representing n-dimensional Euclidean space. R2 and
+R3 are currently the only ambient spaces implemented.
 
 """
 
-from sympy.core.compatibility import cmp
+from __future__ import division, print_function
+
+from sympy.core.compatibility import is_sequence
+from sympy.core.containers import Tuple
+from sympy.core.basic import Basic
+from sympy.core.sympify import sympify
+from sympy.functions import cos, sin
+from sympy.matrices import eye
+from sympy.sets import Set
 
 # How entities are ordered; used by __cmp__ in GeometryEntity
 ordering_of_classes = [
+    "Point2D",
+    "Point3D",
     "Point",
     "Segment",
     "Ray",
     "Line",
+    "Line3D",
+    "Ray3D",
+    "Segment3D",
+    "Plane",
     "Triangle",
     "RegularPolygon",
     "Polygon",
@@ -23,7 +50,8 @@ ordering_of_classes = [
     "Curve"
 ]
 
-class GeometryEntity(tuple):
+
+class GeometryEntity(Basic):
     """The base class for all geometrical entities.
 
     This class doesn't represent any particular geometric entity, it only
@@ -32,29 +60,22 @@ class GeometryEntity(tuple):
     """
 
     def __new__(cls, *args, **kwargs):
-        return tuple.__new__(cls, args)
+        # Points are sequences, but they should not
+        # be converted to Tuples, so use this detection function instead.
+        def is_seq_and_not_point(a):
+            # we cannot use isinstance(a, Point) since we cannot import Point
+            if hasattr(a, 'is_Point') and a.is_Point:
+                return False
+            return is_sequence(a)
+
+        args = [Tuple(*a) if is_seq_and_not_point(a) else sympify(a) for a in args]
+        return Basic.__new__(cls, *args)
+
+    def _sympy_(self):
+        return self
 
     def __getnewargs__(self):
-        return tuple(self)
-
-    @property
-    def free_symbols(self):
-        """
-        Return all but any bound symbols that are used to define the Entity.
-
-        Examples
-        ========
-
-        >>> from sympy import Polygon, RegularPolygon, Point
-        >>> from sympy.abc import x, y
-        >>> t = Polygon(*RegularPolygon(Point(x, y), 1, 3).vertices)
-        >>> t.free_symbols
-        set([x, y])
-        """
-        free = set()
-        for a in self.args:
-            free |= a.free_symbols
-        return free
+        return tuple(self.args)
 
     def intersection(self, o):
         """
@@ -78,12 +99,9 @@ class GeometryEntity(tuple):
         raise NotImplementedError()
 
     def rotate(self, angle, pt=None):
-        """Rotate the object about pt by the given angle (in radians).
+        """Rotate ``angle`` radians counterclockwise about Point ``pt``.
 
         The default pt is the origin, Point(0, 0)
-
-        XXX geometry needs a modify_points method which operates
-        on only the points of the object
 
         See Also
         ========
@@ -96,26 +114,11 @@ class GeometryEntity(tuple):
         >>> from sympy import Point, RegularPolygon, Polygon, pi
         >>> t = Polygon(*RegularPolygon(Point(0, 0), 1, 3).vertices)
         >>> t # vertex on x axis
-        Triangle(Point(1, 0), Point(-1/2, sqrt(3)/2), Point(-1/2, -sqrt(3)/2))
+        Triangle(Point2D(1, 0), Point2D(-1/2, sqrt(3)/2), Point2D(-1/2, -sqrt(3)/2))
         >>> t.rotate(pi/2) # vertex on y axis now
-        Triangle(Point(0, 1), Point(-sqrt(3)/2, -1/2), Point(sqrt(3)/2, -1/2))
+        Triangle(Point2D(0, 1), Point2D(-sqrt(3)/2, -1/2), Point2D(sqrt(3)/2, -1/2))
 
         """
-        from sympy import cos, sin, Point
-
-        c = cos(angle)
-        s = sin(angle)
-
-        if isinstance(self, Point):
-            rv = self
-            if pt is not None:
-                rv -= pt
-            x, y = rv
-            rv = Point(c*x-s*y, s*x+c*y)
-            if pt is not None:
-                rv += pt
-            return rv
-
         newargs = []
         for a in self.args:
             if isinstance(a, GeometryEntity):
@@ -124,8 +127,11 @@ class GeometryEntity(tuple):
                 newargs.append(a)
         return type(self)(*newargs)
 
-    def scale(self, x=1, y=1):
+    def scale(self, x=1, y=1, pt=None):
         """Scale the object by multiplying the x,y-coordinates by x and y.
+
+        If pt is given, the scaling is done relative to that point; the
+        object is shifted by -pt, scaled, and shifted by pt.
 
         See Also
         ========
@@ -138,23 +144,18 @@ class GeometryEntity(tuple):
         >>> from sympy import RegularPolygon, Point, Polygon
         >>> t = Polygon(*RegularPolygon(Point(0, 0), 1, 3).vertices)
         >>> t
-        Triangle(Point(1, 0), Point(-1/2, sqrt(3)/2), Point(-1/2, -sqrt(3)/2))
+        Triangle(Point2D(1, 0), Point2D(-1/2, sqrt(3)/2), Point2D(-1/2, -sqrt(3)/2))
         >>> t.scale(2)
-        Triangle(Point(2, 0), Point(-1, sqrt(3)/2), Point(-1, -sqrt(3)/2))
+        Triangle(Point2D(2, 0), Point2D(-1, sqrt(3)/2), Point2D(-1, -sqrt(3)/2))
         >>> t.scale(2,2)
-        Triangle(Point(2, 0), Point(-1, sqrt(3)), Point(-1, -sqrt(3)))
+        Triangle(Point2D(2, 0), Point2D(-1, sqrt(3)), Point2D(-1, -sqrt(3)))
 
         """
-        from sympy import Point
-        if isinstance(self, Point):
-            return Point(self[0]*x, self[1]*y)
-        newargs = []
-        for a in self.args:
-            if isinstance(a, GeometryEntity):
-                newargs.append(a.scale(x, y))
-            else:
-                newargs.append(a)
-        return type(self)(*newargs)
+        from sympy.geometry.point import Point
+        if pt:
+            pt = Point(pt)
+            return self.translate(*(-pt).args).scale(x, y).translate(*pt.args)
+        return type(self)(*[a.scale(x, y) for a in self.args])  # if this fails, override this class
 
     def translate(self, x=0, y=0):
         """Shift the object by adding to the x,y-coordinates the values x and y.
@@ -170,27 +171,54 @@ class GeometryEntity(tuple):
         >>> from sympy import RegularPolygon, Point, Polygon
         >>> t = Polygon(*RegularPolygon(Point(0, 0), 1, 3).vertices)
         >>> t
-        Triangle(Point(1, 0), Point(-1/2, sqrt(3)/2), Point(-1/2, -sqrt(3)/2))
+        Triangle(Point2D(1, 0), Point2D(-1/2, sqrt(3)/2), Point2D(-1/2, -sqrt(3)/2))
         >>> t.translate(2)
-        Triangle(Point(3, 0), Point(3/2, sqrt(3)/2), Point(3/2, -sqrt(3)/2))
-        >>> t.translate(2,2)
-        Triangle(Point(3, 2), Point(3/2, sqrt(3)/2 + 2), Point(3/2, -sqrt(3)/2 + 2))
+        Triangle(Point2D(3, 0), Point2D(3/2, sqrt(3)/2), Point2D(3/2, -sqrt(3)/2))
+        >>> t.translate(2, 2)
+        Triangle(Point2D(3, 2), Point2D(3/2, sqrt(3)/2 + 2),
+            Point2D(3/2, -sqrt(3)/2 + 2))
 
         """
-        from sympy import Point
-        if not isinstance(x, Point):
-            pt = Point(x, y)
-        else:
-            pt = x
-        if isinstance(self, Point):
-            return self + pt
         newargs = []
         for a in self.args:
             if isinstance(a, GeometryEntity):
-                newargs.append(a.translate(pt))
+                newargs.append(a.translate(x, y))
             else:
                 newargs.append(a)
-        return type(self)(*newargs)
+        return self.func(*newargs)
+
+    def reflect(self, line):
+        from sympy import atan, Point, Dummy, oo
+
+        g = self
+        l = line
+        o = Point(0, 0)
+        if l.slope == 0:
+            y = l.args[0].y
+            if not y:  # x-axis
+                return g.scale(y=-1)
+            reps = [(p, p.translate(y=2*(y - p.y))) for p in g.atoms(Point)]
+        elif l.slope == oo:
+            x = l.args[0].x
+            if not x:  # y-axis
+                return g.scale(x=-1)
+            reps = [(p, p.translate(x=2*(x - p.x))) for p in g.atoms(Point)]
+        else:
+            if not hasattr(g, 'reflect') and not all(
+                    isinstance(arg, Point) for arg in g.args):
+                raise NotImplementedError(
+                    'reflect undefined or non-Point args in %s' % g)
+            a = atan(l.slope)
+            c = l.coefficients
+            d = -c[-1]/c[1]  # y-intercept
+            # apply the transform to a single point
+            x, y = Dummy(), Dummy()
+            xf = Point(x, y)
+            xf = xf.translate(y=-d).rotate(-a, o).scale(y=-1
+                ).rotate(a, o).translate(y=d)
+            # replace every point using that transform
+            reps = [(p, xf.xreplace({x: p.x, y: p.y})) for p in g.atoms(Point)]
+        return g.xreplace(dict(reps))
 
     def encloses(self, o):
         """
@@ -215,7 +243,9 @@ class GeometryEntity(tuple):
         True
         >>> t.encloses(t2)
         False
+
         """
+
         from sympy.geometry.point import Point
         from sympy.geometry.line import Segment, Ray, Line
         from sympy.geometry.ellipse import Ellipse
@@ -234,6 +264,19 @@ class GeometryEntity(tuple):
                 if not self.encloses_point(o.center):
                     return False
             return all(self.encloses_point(v) for v in o.vertices)
+        raise NotImplementedError()
+    @property
+    def ambient_dimension(self):
+        """What is the dimension of the space that the object is contained in?"""
+        raise NotImplementedError()
+
+    @property
+    def bounds(self):
+        """Return a tuple (xmin, ymin, xmax, ymax) representing the bounding
+        rectangle for the geometric figure.
+
+        """
+
         raise NotImplementedError()
 
     def is_similar(self, other):
@@ -259,49 +302,87 @@ class GeometryEntity(tuple):
         """
         raise NotImplementedError()
 
-    def subs(self, *args):
+    def equals(self, o):
+        return self == o
+
+    def _svg(self, scale_factor=1., fill_color="#66cc99"):
+        """Returns SVG path element for the GeometryEntity.
+
+        Parameters
+        ==========
+
+        scale_factor : float
+            Multiplication factor for the SVG stroke-width.  Default is 1.
+        fill_color : str, optional
+            Hex string for fill color. Default is "#66cc99".
         """
-        Substitues new for old in self.
+        raise NotImplementedError()
 
-        See Also
-        ========
+    def _repr_svg_(self):
+        """SVG representation of a GeometryEntity suitable for IPython"""
 
-        sympy.core.basic.subs
+        from sympy.core.evalf import N
 
-        Examples
-        ========
+        try:
+            bounds = self.bounds
+        except (NotImplementedError, TypeError):
+            # if we have no SVG representation, return None so IPython
+            # will fall back to the next representation
+            return None
 
-        >>> from sympy import Point, Circle
-        >>> from sympy.abc import x, y, z
-        >>> c = Circle(Point(0, 0), 3)
-        >>> c.subs(0, 5)
-        Circle(Point(5, 5), 3)
-        >>> c.subs(3, z)
-        Circle(Point(0, 0), z)
+        svg_top = '''<svg xmlns="http://www.w3.org/2000/svg"
+            xmlns:xlink="http://www.w3.org/1999/xlink"
+            width="{1}" height="{2}" viewBox="{0}"
+            preserveAspectRatio="xMinYMin meet">
+            <defs>
+                <marker id="markerCircle" markerWidth="8" markerHeight="8"
+                    refx="5" refy="5" markerUnits="strokeWidth">
+                    <circle cx="5" cy="5" r="1.5" style="stroke: none; fill:#000000;"/>
+                </marker>
+                <marker id="markerArrow" markerWidth="13" markerHeight="13" refx="2" refy="4"
+                       orient="auto" markerUnits="strokeWidth">
+                    <path d="M2,2 L2,6 L6,4" style="fill: #000000;" />
+                </marker>
+                <marker id="markerReverseArrow" markerWidth="13" markerHeight="13" refx="6" refy="4"
+                       orient="auto" markerUnits="strokeWidth">
+                    <path d="M6,2 L6,6 L2,4" style="fill: #000000;" />
+                </marker>
+            </defs>'''
 
-        """
-        return type(self)(*[a.subs(*args) for a in self.args])
+        # Establish SVG canvas that will fit all the data + small space
+        xmin, ymin, xmax, ymax = map(N, bounds)
+        if xmin == xmax and ymin == ymax:
+            # This is a point; buffer using an arbitrary size
+            xmin, ymin, xmax, ymax = xmin - .5, ymin -.5, xmax + .5, ymax + .5
+        else:
+            # Expand bounds by a fraction of the data ranges
+            expand = 0.1  # or 10%; this keeps arrowheads in view (R plots use 4%)
+            widest_part = max([xmax - xmin, ymax - ymin])
+            expand_amount = widest_part * expand
+            xmin -= expand_amount
+            ymin -= expand_amount
+            xmax += expand_amount
+            ymax += expand_amount
+        dx = xmax - xmin
+        dy = ymax - ymin
+        width = min([max([100., dx]), 300])
+        height = min([max([100., dy]), 300])
 
-    def _eval_subs(self, old, new):
-        return type(self)(*[a.subs(old, new) for a in self.args])
+        scale_factor = 1. if max(width, height) == 0 else max(dx, dy) / max(width, height)
+        try:
+            svg = self._svg(scale_factor)
+        except (NotImplementedError, TypeError):
+            # if we have no SVG representation, return None so IPython
+            # will fall back to the next representation
+            return None
 
-    @property
-    def args(self):
-        """Return whatever is contained in the object's tuple.
+        view_box = "{0} {1} {2} {3}".format(xmin, ymin, dx, dy)
+        transform = "matrix(1,0,0,-1,0,{0})".format(ymax + ymin)
+        svg_top = svg_top.format(view_box, width, height)
 
-        The contents will not necessarily be Points. This is also
-        what will be returned when one does "for x in self".
-
-        Examples
-        ========
-
-        >>> from sympy import RegularPolygon, Point, Polygon
-        >>> t = Polygon(*RegularPolygon(Point(0, 0), 1, 3).vertices)
-        >>> t.args
-        (Point(1, 0), Point(-1/2, sqrt(3)/2), Point(-1/2, -sqrt(3)/2))
-        """
-
-        return tuple(self)
+        return svg_top + (
+            '<g transform="{0}">{1}</g></svg>'
+            ).format(transform, svg)
 
     def __ne__(self, o):
         """Test inequality of two geometrical entities."""
@@ -322,18 +403,18 @@ class GeometryEntity(tuple):
     def __str__(self):
         """String representation of a GeometryEntity."""
         from sympy.printing import sstr
-        return type(self).__name__ + sstr(tuple(self))
+        return type(self).__name__ + sstr(self.args)
 
     def __repr__(self):
         """String representation of a GeometryEntity that can be evaluated
         by sympy."""
-        return type(self).__name__ + repr(tuple(self))
+        return type(self).__name__ + repr(self.args)
 
     def __cmp__(self, other):
         """Comparison of two GeometryEntities."""
         n1 = self.__class__.__name__
         n2 = other.__class__.__name__
-        c = cmp(n1, n2)
+        c = (n1 > n2) - (n1 < n2)
         if not c:
             return 0
 
@@ -357,7 +438,7 @@ class GeometryEntity(tuple):
         if i2 == -1:
             return c
 
-        return cmp(i1, i2)
+        return (i1 > i2) - (i1 < i2)
 
     def __contains__(self, other):
         """Subclasses should implement this method for anything more complex than equality."""
@@ -365,5 +446,108 @@ class GeometryEntity(tuple):
             return self == other
         raise NotImplementedError()
 
-from sympy.core.sympify import converter
-converter[GeometryEntity] = lambda x: x
+    def _eval_subs(self, old, new):
+        from sympy.geometry.point import Point, Point3D
+        if is_sequence(old) or is_sequence(new):
+            if isinstance(self, Point3D):
+                old = Point3D(old)
+                new = Point3D(new)
+            else:
+                old = Point(old)
+                new = Point(new)
+            return  self._subs(old, new)
+
+class GeometrySet(GeometryEntity, Set):
+    """Parent class of all GeometryEntity that are also Sets
+    (compatible with sympy.sets)
+    """
+    def _contains(self, other):
+        """sympy.sets uses the _contains method, so include it for compatibility."""
+
+        if isinstance(other, Set) and other.is_FiniteSet:
+            return all(self.__contains__(i) for i in other)
+
+        return self.__contains__(other)
+
+    def _union(self, o):
+        """ Returns the union of self and o
+        for use with sympy.sets.Set, if possible. """
+
+        from sympy.sets import Union, FiniteSet
+
+        # if its a FiniteSet, merge any points
+        # we contain and return a union with the rest
+        if o.is_FiniteSet:
+            other_points = [p for p in o if not self._contains(p)]
+            if len(other_points) == len(o):
+                return None
+            return Union(self, FiniteSet(*other_points))
+        if self._contains(o):
+            return self
+        return None
+
+    def _intersect(self, o):
+        """ Returns a sympy.sets.Set of intersection objects,
+        if possible. """
+
+        from sympy.sets import Set, FiniteSet, Union
+        from sympy.geometry import Point
+
+        try:
+            inter = self.intersection(o)
+        except NotImplementedError:
+            # sympy.sets.Set.reduce expects None if an object
+            # doesn't know how to simplify
+            return None
+
+        # put the points in a FiniteSet
+        points = FiniteSet(*[p for p in inter if isinstance(p, Point)])
+        non_points = [p for p in inter if not isinstance(p, Point)]
+
+        return Union(*(non_points + [points]))
+
+def translate(x, y):
+    """Return the matrix to translate a 2-D point by x and y."""
+    rv = eye(3)
+    rv[2, 0] = x
+    rv[2, 1] = y
+    return rv
+
+
+def scale(x, y, pt=None):
+    """Return the matrix to multiply a 2-D point's coordinates by x and y.
+
+    If pt is given, the scaling is done relative to that point."""
+    rv = eye(3)
+    rv[0, 0] = x
+    rv[1, 1] = y
+    if pt:
+        from sympy.geometry.point import Point
+        pt = Point(pt)
+        tr1 = translate(*(-pt).args)
+        tr2 = translate(*pt.args)
+        return tr1*rv*tr2
+    return rv
+
+
+def rotate(th):
+    """Return the matrix to rotate a 2-D point about the origin by ``angle``.
+
+    The angle is measured in radians. To Point a point about a point other
+    then the origin, translate the Point, do the rotation, and
+    translate it back:
+
+    >>> from sympy.geometry.entity import rotate, translate
+    >>> from sympy import Point, pi
+    >>> rot_about_11 = translate(-1, -1)*rotate(pi/2)*translate(1, 1)
+    >>> Point(1, 1).transform(rot_about_11)
+    Point2D(1, 1)
+    >>> Point(0, 0).transform(rot_about_11)
+    Point2D(2, 0)
+    """
+    s = sin(th)
+    rv = eye(3)*cos(th)
+    rv[0, 1] = s
+    rv[1, 0] = -s
+    rv[2, 2] = 1
+    return rv

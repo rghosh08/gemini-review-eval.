@@ -18,12 +18,13 @@
            The stem used by itself is usually taken to represent the entire
            array.
 
-    There can be any number of indices on an Indexed object.  No transformation
-    properties are implemented in these Base objects, but implicit contraction
-    of repeated indices is supported.
+    There can be any number of indices on an Indexed object.  No
+    transformation properties are implemented in these Base objects, but
+    implicit contraction of repeated indices is supported.
 
-    Note that the support for complicated (i.e. non-atomic) integer expressions
-    as indices is limited.  (This should be improved in future releases.)
+    Note that the support for complicated (i.e. non-atomic) integer
+    expressions as indices is limited.  (This should be improved in
+    future releases.)
 
     Examples
     ========
@@ -33,7 +34,7 @@
     >>> from sympy.tensor import IndexedBase, Idx
     >>> from sympy import symbols
     >>> M = IndexedBase('M')
-    >>> i, j = map(Idx, ['i', 'j'])
+    >>> i, j = symbols('i j', cls=Idx)
     >>> M[i, j]
     M[i, j]
 
@@ -42,7 +43,7 @@
 
     >>> x = IndexedBase('x')
     >>> M[i, j]*x[j]
-    M[i, j]*x[j]
+    x[j]*M[i, j]
 
     If the indexed objects will be converted to component based arrays, e.g.
     with the code printers or the autowrap framework, you also need to provide
@@ -57,7 +58,7 @@
     (dim1, 2*dim1, dim2)
 
     If an IndexedBase object has no shape information, it is assumed that the
-    array is as large as the ranges of it's indices:
+    array is as large as the ranges of its indices:
 
     >>> n, m = symbols('n m', integer=True)
     >>> i = Idx('i', m)
@@ -105,18 +106,22 @@
 #      - Idx with stepsize != 1
 #      - Idx with step determined by function call
 
+from __future__ import print_function, division
+
 from sympy.core import Expr, Tuple, Symbol, sympify, S
-from sympy.core.compatibility import is_sequence
+from sympy.core.compatibility import is_sequence, string_types, NotIterable, range
+
 
 class IndexException(Exception):
     pass
+
 
 class Indexed(Expr):
     """Represents a mathematical object with indices.
 
     >>> from sympy.tensor import Indexed, IndexedBase, Idx
     >>> from sympy import symbols
-    >>> i, j = map(Idx, ['i', 'j'])
+    >>> i, j = symbols('i j', cls=Idx)
     >>> Indexed('A', i, j)
     A[i, j]
 
@@ -127,19 +132,20 @@ class Indexed(Expr):
     True
 
     """
-    is_commutative = False
+    is_commutative = True
 
-    def __new__(cls, base, *args, **kw_args):
-        from sympy.solvers.solvers import _filldedent
+    def __new__(cls, base, *args):
+        from sympy.utilities.misc import filldedent
 
         if not args:
             raise IndexException("Indexed needs at least one index.")
-        if isinstance(base, (basestring, Symbol)):
+        if isinstance(base, (string_types, Symbol)):
             base = IndexedBase(base)
-        elif not isinstance(base, IndexedBase):
-            raise TypeError(_filldedent("""
+        elif not hasattr(base, '__getitem__') and not isinstance(base, IndexedBase):
+            raise TypeError(filldedent("""
                 Indexed expects string, Symbol or IndexedBase as base."""))
-        return Expr.__new__(cls, base, *args, **kw_args)
+        args = list(map(sympify, args))
+        return Expr.__new__(cls, base, *args)
 
     @property
     def base(self):
@@ -149,7 +155,8 @@ class Indexed(Expr):
         ========
 
         >>> from sympy.tensor import Indexed, IndexedBase, Idx
-        >>> i, j = map(Idx, ['i', 'j'])
+        >>> from sympy import symbols
+        >>> i, j = symbols('i j', cls=Idx)
         >>> Indexed('A', i, j).base
         A
         >>> B = IndexedBase('B')
@@ -168,7 +175,8 @@ class Indexed(Expr):
         ========
 
         >>> from sympy.tensor import Indexed, Idx
-        >>> i, j = map(Idx, ['i', 'j'])
+        >>> from sympy import symbols
+        >>> i, j = symbols('i j', cls=Idx)
         >>> Indexed('A', i, j).indices
         (i, j)
 
@@ -184,7 +192,8 @@ class Indexed(Expr):
         ========
 
         >>> from sympy.tensor import Indexed, Idx
-        >>> i, j, k, l, m = map(Idx, ['i', 'j', 'k', 'l', 'm'])
+        >>> from sympy import symbols
+        >>> i, j, k, l, m = symbols('i:m', cls=Idx)
         >>> Indexed('A', i, j).rank
         2
         >>> q = Indexed('A', i, j, k, l, m)
@@ -194,7 +203,7 @@ class Indexed(Expr):
         True
 
         """
-        return len(self.args)-1
+        return len(self.args) - 1
 
     @property
     def shape(self):
@@ -216,17 +225,17 @@ class Indexed(Expr):
         >>> B[i, j].shape
         (m, m)
         """
-        from sympy.solvers.solvers import _filldedent
+        from sympy.utilities.misc import filldedent
 
         if self.base.shape:
             return self.base.shape
         try:
             return Tuple(*[i.upper - i.lower + 1 for i in self.indices])
         except AttributeError:
-            raise IndexException(_filldedent("""
+            raise IndexException(filldedent("""
                 Range is not defined for all indices in: %s""" % self))
         except TypeError:
-            raise IndexException(_filldedent("""
+            raise IndexException(filldedent("""
                 Shape cannot be inferred from Idx with
                 undefined range: %s""" % self))
 
@@ -259,11 +268,11 @@ class Indexed(Expr):
         return ranges
 
     def _sympystr(self, p):
-        indices = map(p.doprint, self.indices)
+        indices = list(map(p.doprint, self.indices))
         return "%s[%s]" % (p.doprint(self.base), ", ".join(indices))
 
 
-class IndexedBase(Expr):
+class IndexedBase(Expr, NotIterable):
     """Represent the base or stem of an indexed object
 
     The IndexedBase class represent an array that contains elements. The main purpose
@@ -291,7 +300,7 @@ class IndexedBase(Expr):
     >>> type(A)
     <class 'sympy.tensor.indexed.IndexedBase'>
 
-    When an IndexedBase object recieves indices, it returns an array with named
+    When an IndexedBase object receives indices, it returns an array with named
     axes, represented by an Indexed object:
 
     >>> i, j = symbols('i j', integer=True)
@@ -314,18 +323,21 @@ class IndexedBase(Expr):
     (o, p)
 
     """
-    is_commutative = False
+    is_commutative = True
 
     def __new__(cls, label, shape=None, **kw_args):
-        if not isinstance(label, (basestring, Symbol)):
+        if isinstance(label, string_types):
+            label = Symbol(label)
+        elif isinstance(label, Symbol):
+            pass
+        else:
             raise TypeError("Base label should be a string or Symbol.")
 
-        label = sympify(label)
         obj = Expr.__new__(cls, label, **kw_args)
         if is_sequence(shape):
             obj._shape = Tuple(*shape)
         else:
-            obj._shape = shape
+            obj._shape = sympify(shape)
         return obj
 
     @property
@@ -417,10 +429,10 @@ class Idx(Expr):
     ``range``
         Optionally you can specify a range as either
 
-            - Symbol or integer: This is interpreted as a dimension. Lower and
-              upper bounds are set to 0 and range - 1, respectively.
-            - tuple: The two elements are interpreted as the lower and upper
-            bounds of the range, respectively.
+    - Symbol or integer: This is interpreted as a dimension. Lower and
+      upper bounds are set to 0 and range - 1, respectively.
+    - tuple: The two elements are interpreted as the lower and upper
+      bounds of the range, respectively.
 
     Note: the Idx constructor is rather pedantic in that it only accepts
     integer arguments.  The only exception is that you can use oo and -oo to
@@ -435,7 +447,7 @@ class Idx(Expr):
     Examples
     ========
 
-    >>> from sympy.tensor import IndexedBase, Idx
+    >>> from sympy.tensor import Idx
     >>> from sympy import symbols, oo
     >>> n, i, L, U = symbols('n i L U', integer=True)
 
@@ -464,30 +476,28 @@ class Idx(Expr):
     >>> idx = Idx(i, oo); idx.lower, idx.upper
     (0, oo)
 
-    The label can be a literal integer instead of a string/Symbol:
-
-    >>> idx = Idx(2, n); idx.lower, idx.upper
-    (0, n - 1)
-    >>> idx.label
-    2
-
     """
 
     is_integer = True
 
     def __new__(cls, label, range=None, **kw_args):
-        from sympy.solvers.solvers import _filldedent
+        from sympy.utilities.misc import filldedent
 
-        if isinstance(label, basestring):
+        if isinstance(label, string_types):
             label = Symbol(label, integer=True)
-        label, range = map(sympify, (label, range))
+        label, range = list(map(sympify, (label, range)))
+
+        if label.is_Number:
+            if not label.is_integer:
+                raise TypeError("Index is not an integer number.")
+            return label
 
         if not label.is_integer:
             raise TypeError("Idx object requires an integer label.")
 
         elif is_sequence(range):
             if len(range) != 2:
-                raise ValueError(_filldedent("""
+                raise ValueError(filldedent("""
                     Idx range tuple must have length 2, but got %s""" % len(range)))
             for bound in range:
                 if not (bound.is_integer or abs(bound) is S.Infinity):
@@ -498,7 +508,7 @@ class Idx(Expr):
                 raise TypeError("Idx object requires an integer dimension.")
             args = label, Tuple(0, range - 1)
         elif range:
-            raise TypeError(_filldedent("""
+            raise TypeError(filldedent("""
                 The range must be an ordered iterable or
                 integer SymPy expression."""))
         else:
@@ -515,8 +525,9 @@ class Idx(Expr):
         ========
 
         >>> from sympy import Idx, Symbol
-        >>> Idx(2).label
-        2
+        >>> x = Symbol('x', integer=True)
+        >>> Idx(x).label
+        x
         >>> j = Symbol('j', integer=True)
         >>> Idx(j).label
         j

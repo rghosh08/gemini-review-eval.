@@ -1,2550 +1,2107 @@
-#!/usr/bin/python
+# sympy/galgebra/ga.py
 
 """
-The module symbolicGA implements symbolic Geometric Algebra in python.
-The relevant references for this module are:
+ga.py implements the symbolic geometric algebra of an n-dimensional
+vector space with constant metric (future versions will allow for a
+metric that is a function of coordinates) with an arbitrary set of
+basis vectors (whether they are orthogonal or not depends on the
+metric the use inputs).
 
-    1. "Geometric Algebra for Physicists" by C. Doran and A. Lazenby,
-       Cambridge University Press, 2003.
+All the products of geometric algebra -
 
-    2. "Geometric Algebra for Computer Science" by Leo Dorst, Daniel Fontijne,
-       and Stephen Mann, Morgan Kaufmann Publishers, 2007
+    geometric
+    outer (wedge)
+    inner (dots)
+    left contraction
+    right contaction
 
-    3. Sympy Tutorial, http://docs.sympy.org/
+and the geometric derivative applied to all products from both sides.
+
+For more information on the details of geometric algebra please look
+at the documentation for the module.
 """
-import sys
-import types
-import numpy, sympy
-import re as regrep
-import sympy.galgebra.latex_ex
 
-NUMPAT = regrep.compile( '([\-0-9])|([\-0-9]/[0-9])')
-"""Re pattern for rational number"""
+from __future__ import print_function
 
-ZERO = sympy.Rational(0)
-ONE  = sympy.Rational(1)
-TWO  = sympy.Rational(2)
-HALF = sympy.Rational(1,2)
+from sympy.core.compatibility import reduce
+from itertools import combinations
 
-from sympy.core import Pow as pow_type
-from sympy import Abs as abs_type
-from sympy.core import Mul as mul_type
-from sympy.core import Add as add_type
+import copy
+import operator
 
-global MAIN_PROGRAM
+from sympy import Symbol, Expr, expand, Mul, Add, S, collect, \
+    Function, simplify, diff, trigsimp, sqrt, Number, \
+    factor_terms, sin, cos, sinh, cosh
+from sympy import N as Nsympy
+from sympy.core.compatibility import range
 
-MAIN_PROGRAM = ''
+from sympy.galgebra.printing import GA_Printer, GA_LatexPrinter, enhance_print, latex
+from sympy.galgebra.vector import Vector
+from sympy.galgebra.debug import oprint
+from sympy.galgebra.stringarrays import fct_sym_array, str_combinations
+from sympy.galgebra.ncutil import linear_expand, bilinear_product, nc_substitue, \
+    get_commutative_coef, ONE_NC
 
-@sympy.vectorize(0)
-def substitute_array(array,*args):
-    return(array.subs(*args))
-
-def is_quasi_unit_numpy_array(array):
-    """
-    Determine if a array is square and diagonal with
-    entries of +1 or -1.
-    """
-    shape = numpy.shape(array)
-    if len(shape) == 2 and (shape[0] == shape[1]):
-        n = shape[0]
-        ix = 0
-        while ix < n:
-            iy = 0
-            while iy < ix:
-                if array[ix][iy] != ZERO:
-                    return(False)
-                iy += 1
-            if sympy.Abs(array[ix][ix]) != ONE:
-                return(False)
-            ix += 1
-        return(True)
-    else:
-        return(False)
-
-def set_main(main_program):
-    global MAIN_PROGRAM
-    MAIN_PROGRAM = main_program
-    return
-
-def plist(lst):
-    if type(lst) == types.ListType:
-        for x in lst:
-            plist(x)
-    else:
-        sys.stderr.write(lst+'\n')
-    return
-
-def numeric(num_str):
-    """
-    Returns rational numbers compatible with symbols.
-    Input is a string representing a fraction or integer
-    or a simple integer.
-    """
-    if type(num_str) == types.IntType:
-        a = num_str
-        b = 1
-    else:
-        tmp = num_str.split('/')
-        if len(tmp) == 1:
-            a = int(tmp[0])
-            b = 1
-        else:
-            a = int(tmp[0])
-            b = int(tmp[1])
-    return(sympy.Rational(a,b))
-
-def collect(expr,lst):
-    """
-    Wrapper for sympy.collect.
-    """
-    lst = MV.scalar_to_symbol(lst)
-    return(sympy.collect(expr,lst))
-
-def sqrt(expr):
-    return(sympy.sqrt(expr))
-
-def isint(a):
-    """
-    Test for integer.
-    """
-    return(type(a) == types.IntType)
-
-def make_null_array(n):
-    """
-    Return list of n empty lists.
-    """
-    a = []
-    for i in range(n):
-        a.append([])
-    return(a)
-
-def test_int_flgs(lst):
-    """
-    Test if all elements in list are 0.
-    """
-    for i in lst:
-        if i:
-            return(1)
-    return(0)
-
-def comb(N,P):
-    """
-    Calculates the combinations of the integers [0,N-1] taken P at a time.
-    The output is a list of lists of integers where the inner lists are
-    the different combinations. Each combination is sorted in ascending
-    order.
-    """
-    def rloop(n,p,combs,comb):
-        if p:
-            for i in range(n):
-                newcomb = comb+[i]
-                np = p-1
-                rloop(i,np,combs,newcomb)
-        else:
-            combs.append(comb)
-    combs = []
-    rloop(N,P,combs,[])
-    for comb in combs:
-        comb.sort()
-    return(combs)
 
 def diagpq(p, q=0):
     """
-    Return string equivalent metric tensor for signature (p, q).
+    Returns string equivalent metric tensor for signature (p, q).
     """
     n = p + q
     D = []
-    rn = range(n)
-    for i in rn:
-        for j in rn:
-            if i ==j:
-                if i < p:
-                    D.append('1 ')
-                else:
-                    D.append('-1 ')
-            else:
-                D.append('0 ')
+    for i in range(p):
+        D.append((i*'0 ' +'1 '+ (n-i-1)*'0 ')[:-1])
+    for i in range(p,n):
+        D.append((i*'0 ' +'-1 '+ (n-i-1)*'0 ')[:-1])
     return ','.join(D)
 
-def make_scalars(symnamelst):
-    """
-    make_symbols takes a string of symbol names separated by
-    blanks and converts them to MV scalars separately
-    accessible by the main program and addition returns a list
-    of the symbols.
-    """
-    global MAIN_PROGRAM
-    if type(symnamelst) == types.StringType:
-        symnamelst = symnamelst.split()
-    scalar_lst = []
-    isym = 0
-    for name in symnamelst:
-        tmp = sympy.Symbol(name)
-        tmp = MV(tmp,'scalar')
-        scalar_lst.append(tmp)
-        setattr(MAIN_PROGRAM,name,tmp)
-        isym += 1
-    return(scalar_lst)
 
-def make_symbols(symnamelst):
+def arbitrary_metric(n):
     """
-    make_symbols takes a string of symbol names separated by
-    blanks and converts them to MV scalars separately
-    accessible by the main program and addition returns a list
-    of the symbols.
+    Returns string equivalent metric tensor for arbitrary signature.
     """
-    global MAIN_PROGRAM
-    if type(symnamelst) == types.StringType:
-        symnamelst = symnamelst.split()
-    sym_lst = []
-    isym = 0
-    for name in symnamelst:
-        tmp = sympy.Symbol(name)
-        sym_lst.append(tmp)
-        setattr(MAIN_PROGRAM,name,tmp)
-        isym += 1
-    return(sym_lst)
+    return ','.join(n*[(n*'# ')[:-1]])
 
-def israt(numstr):
-    """
-    Test if string represents a rational number.
-    """
-    global NUMPAT
-    if NUMPAT.match(numstr):
-        return(1)
-    return(0)
 
-def dualsort(lst1, lst2):
+def arbitrary_metric_conformal(n):
     """
-    Inplace dual sort of lst1 and lst2 keyed on sorted lst1.
+    Returns string equivalent metric tensor for arbitrary signature (n+1,1).
     """
-    _indices = range(len(lst1))
-    _indices.sort(key=lst2.__getitem__)
-    lst1[:] = map(lst1.__getitem__, _indices)
-    lst2[:] = map(lst2.__getitem__, _indices)
-    return
+    str1 = ','.join(n*[n*'# '+'0 0'])
+    return ','.join([str1, n*'0 '+'1 0', n*'0 '+'0 -1'])
 
-def cp(A,B):
-    """
-    Calculates the commutator product (A*B-B*A)/2 for
-    the objects A and B.
-    """
-    return(HALF*(A*B-B*A))
 
-def reduce_base(k,base):
-    """
-    If base is a list of sorted integers [i_1,...,i_R] then reduce_base
-    sorts the list [k,i_1,...,i_R] and calculates whether an odd or even
-    number of permutations is required to sort the list. The sorted list
-    is returned and +1 for even permutations or -1 for odd permutations.
-    """
-    if k in base:
-        return(0,base)
-    grade = len(base)
-    if grade == 1:
-        if k < base[0]:
-            return(1,[k,base[0]])
+def make_coef(self, coef_str):
+    if self.fct:
+        if self.vars is not None:
+            return Function(coef_str)(*self.vars)
+        elif MV.coords is not None:
+                return Function(coef_str)(*MV.coords)
         else:
-            return(-1,[base[0],k])
-    ilo = 0
-    ihi = grade-1
-    if k < base[0]:
-        return(1,[k]+base)
-    if k > base[ihi]:
-        if grade%2 == 0:
-            return(1,base+[k])
-        else:
-            return(-1,base+[k])
-    imid = ihi+ilo
-    if grade == 2:
-        return(-1,[base[0],k,base[1]])
-    while True:
-        if ihi-ilo == 1:
-            break
-        if base[imid] > k:
-            ihi = imid
-        else:
-            ilo = imid
-        imid = (ilo+ihi)/2
-    if ilo%2 == 1:
-        return(1,base[:ihi]+[k]+base[ihi:])
+            return Symbol(coef_str)
     else:
-        return(-1,base[:ihi]+[k]+base[ihi:])
+        return Symbol(coef_str)
 
-def sub_base(k,base):
-    """
-    If base is a list of sorted integers [i_1,...,i_R] then sub_base returns
-    a list with the k^th element removed. Note that k=0 removes the first
-    element.  There is no test to see if k is in the range of the list.
-    """
-    n = len(base)
-    if n == 1:
-        return([])
-    if n == 2:
-        if k == base[0]:
-            return([base[1]])
-        else:
-            return([base[0]])
-    return(base[:k]+base[k+1:])
-
-def magnitude(vector):
-    """
-    Calculate magnitude of vector containing trig expressions
-    and simplify.  This is a hack because of way he sign of
-    magsq is determined and because of the way that absolute
-    values are removed.
-    """
-    magsq = sympy.expand((vector|vector)())
-    magsq = sympy.trigsimp(magsq,deep=True,recursive=True)
-    #print magsq
-    magsq_str = sympy.galgebra.latex_ex.LatexPrinter()._print(magsq)
-    if magsq_str[0] == '-':
-        magsq = -magsq
-    mag = unabs(sqrt(magsq))
-    #print mag
-    return(mag)
-
-def LaTeX_lst(lst,title=''):
-    """
-    Output a list in LaTeX format.
-    """
-    if title != '':
-        sympy.galgebra.latex_ex.LaTeX(title)
-    for x in lst:
-        sympy.galgebra.latex_ex.LaTeX(x)
-    return
-
-def unabs(x):
-    """
-    Remove absolute values from expressions so a = sqrt(a**2).
-    This is a hack.
-    """
-    if type(x) == mul_type:
-        y = unabs(x.args[0])
-        for yi in x.args[1:]:
-            y *= unabs(yi)
-        return(y)
-    if type(x) == pow_type:
-        if x.args[1] == HALF and type(x.args[0]) == add_type:
-            return(x)
-        y = 1/unabs(x.args[0])
-        return(y)
-    if len(x.args) == 0:
-        return(x)
-    if type(x) == abs_type:
-        return(x.args[0])
-    return(x)
-
-def function_lst(fstr,xtuple):
-    sys.stderr.write(fstr+'\n')
-    fct_lst = []
-    for xstr in fstr.split():
-        f = sympy.Function(xstr)(*xtuple)
-        fct_lst.append(f)
-    return(fct_lst)
-
-def vector_fct(Fstr,x):
-    """
-    Create a list of functions of arguments x.  One function is
-    created for each variable in x.  Fstr is a string that is
-    the base name of each function while each function in the
-    list is given the name Fstr+'__'+str(x[ix]) so that if
-    Fstr = 'f' and str(x[1]) = 'theta' then the LaTeX output
-    of the second element in the output list would be 'f^{\\theta}'.
-    """
-    nx = len(x)
-    Fvec = []
-    for ix in range(nx):
-        ftmp = sympy.Function(Fstr+'__'+sympy.galgebra.latex_ex.LatexPrinter.str_basic(x[ix]))(*tuple(x))
-        Fvec.append(ftmp)
-    return(Fvec)
-
-def print_lst(lst):
-    for x in lst:
-        print x
-    return
-
-def normalize(elst,nname_lst):
-    """
-    Normalize a list of vectors and rename the normalized vectors. 'elist' is the list
-    (or array) of vectors to be normalized and nname_lst is a list of the names for the
-    normalized vectors.  The function returns the numpy arrays enlst and mags containing
-    the normalized vectors (enlst) and the magnitudes of the original vectors (mags).
-    """
-    i = 0
-    mags = numpy.array(MV.n*[ZERO],dtype=numpy.object)
-    enlst= numpy.array(MV.n*[ZERO],dtype=numpy.object)
-    for (e,nname) in zip(elst,nname_lst):
-        emag = magnitude(e)
-        emaginv = 1/emag
-        mags[i] = emag
-        enorm = emaginv*e
-        enorm.name = nname
-        enlst[i] = enorm
-        i += 1
-    return(enlst,mags)
-
-def build_base(base_index,base_vectors,reverse=False):
-    base = base_vectors[base_index[0]]
-    if len(base_index) > 1:
-        for i in base_index[1:]:
-            base = base^base_vectors[i]
-    if reverse:
-        base = base.rev()
-    return(base)
 
 class MV(object):
+    """
+    'MV' class wraps sympy expressions of the form
 
-    is_setup = False
-    basislabel_lst = 0
-    curvilinear_flg = False
-    coords = None
+        s = s_0 + s_1*b_1 + ... + s_K*b_K
 
-    @staticmethod
-    def pad_zeros(value,n):
-        """
-        Pad list with zeros to length n. If length is > n
-        truncate list.  Return padded list.
-        """
-        nvalue = len(value)
-        if nvalue < n:
-            value = value+(n-nvalue)*[ZERO]
-        if nvalue > n:
-            value = value[:n]
-        return(value)
+    where the s_i are real sympy scalars (commutative expressions) and
+    the b_i are non-commutative sympy symbols.  For an N-dimensional
+    vector space K = 2**N - 1.
 
-    @staticmethod
-    def define_basis(basis):
-        """
-        Calculates all the MV static variables needed for
-        basis operations.  See reference 5 section 2.
-        """
-        MV.vbasis     = basis
-        MV.vsyms      = make_symbols(MV.vbasis)
-        MV.n          = len(MV.vbasis)
-        MV.nrg        = range(MV.n)
-        MV.n1         = MV.n+1
-        MV.n1rg       = range(MV.n1)
-        MV.npow       = 2**MV.n
-        MV.index      = range(MV.n)
-        MV.gabasis    = [[]]
-        MV.basis      = (MV.n+1)*[0]
-        MV.basislabel = (MV.n+1)*[0]
-        MV.basis[0]   = []
-        MV.basislabel[0] = '1'
-        MV.basislabel_lst = [['1']]
-        MV.nbasis = numpy.array((MV.n+1)*[1],dtype=numpy.object)
-        for igrade in range(1,MV.n+1):
-            tmp = comb(MV.n,igrade)
-            MV.gabasis += [tmp]
-            ntmp = len(tmp)
-            MV.nbasis[igrade] = ntmp
-            MV.basis[igrade] = tmp
-            gradelabels = []
-            gradelabel_lst = []
-            for i in range(ntmp):
-                tmp_lst = []
-                bstr = ''
-                for j in tmp[i]:
-                    bstr += MV.vbasis[j]
-                    tmp_lst.append(MV.vbasis[j])
-                gradelabel_lst.append(tmp_lst)
-                gradelabels.append(bstr)
-            MV.basislabel_lst.append(gradelabel_lst)
-            MV.basislabel[igrade] = gradelabels
-        MV.basis_map = [{'':0}]
-        igrade = 1
-        while igrade <= MV.n:
-            tmpdict = {}
-            bases = MV.gabasis[igrade]
-            ibases = 0
-            for base in bases:
-                tmpdict[str(base)] = ibases
-                ibases += 1
-            MV.basis_map.append(tmpdict)
-            igrade += 1
+    The linear combination of scalar (commutative) sympy quatities and the
+    basis multivectors form the multivector space.  If the number of basis
+    vectors is 'n' the dimension of the multivector space is 2**n. If the
+    basis of the underlying vector space is (a_1,...,a_n) then the bases
+    of the multivector space are the noncommunicative geometric products
+    of the basis vectors of the form a_i1*a_i2*...*a_ir where i1 < i2 < ... < ir
+    (normal order) and the scalar 1.  A multivector space is the vector
+    space with these bases over the sympy scalars.  A basic assumption of
+    the geometric product, '*', is that it is associative and that the
+    geometric product of a vector with itself is a scalar.  Thus we define
+    for any two vectors -
 
-        if MV.debug:
-            print 'basis strings =',MV.vbasis
-            print 'basis symbols =',MV.vsyms
-            print 'basis labels  =',MV.basislabel
-            print 'basis         =',MV.basis
-            print 'grades        =',MV.nbasis
-            print 'index         =',MV.index
-        return
+        a.b = (a*b + b*a)/2 [1] (D&L 4.7)
+
+    noting then that a.a = a*a, a.b = b.a, and that a.b is a scalar. The
+    order of the geometric product of any two vectors can be reversed
+    with -
+
+        b*a = 2*(a.b) - a*b [2] (D&L 4.30)
+
+    This is all that is required to reduce the geometric product of any
+    number of basis vectors in any order to a linear combination of
+    normal order basis vectors.  Note that a dot product for these bases
+    has not yet been defined and when it is the bases will not be orthogonal
+    unless the basis vectors are orthogonal.
+
+    The outer product of two vectors is defined to be -
+
+        a^b = (a*b - b*a)/2 [3] (D&L 4.8)
+
+    This is generalized by the formula
+
+        a^R_k = (a*R_k + (-1)**k*R_k*a)/2 [4] (D&L 4.38)
+
+    where R_k is the outer product of k vectors (k-blade) and equation
+    [4] recursively defines the outer product of k + 1 vectors in terms of
+    the linear combination of geometric products of terms with k + 1 and
+    fewer vectors.
+
+    D&L is "Geometric Algebra for Physicists" by Chris Doran and
+    Anthony Lasenby, Cambridge University Press.
+    """
+
+    ##########Methods for products (*,^,|) of orthogonal blades#########
+    """
+    No multiplication tables (*,^,|) are calculated if the basis vectors
+    are orthogonal.  All types of products are calculated on the fly and
+    the basis bases and blades are identical.
+    """
+
+    latex_flg = False
+    dot_mode = 's'  # 's' - symmetric, 'l' - left contraction, 'r' - right contraction
 
     @staticmethod
-    def define_metric(metric):
-        """
-        Calculates all the MV static variables needed for
-        metric operations.  See reference 5 section 2.
-        """
-        if MV.metric_str:
-            name_flg = False
-            MV.g = []
-            MV.metric = numpy.array(MV.n*[MV.n*[ZERO]],dtype=numpy.object)
-            if metric == '':
-                metric = numpy.array(MV.n*[MV.n*['#']],dtype=numpy.object)
-            for i in MV.index:
-                for j in MV.index:
-                    gij = metric[i][j]
-                    if israt(gij):
-                        MV.metric[i][j] = numeric(gij)
-                    else:
-                        if gij == '#':
-                            name_flg = True
-                            if i == j:
-                                gij = '('+MV.vbasis[j]+'**2)'
-                                name = MV.vbasis[j]+'sq'
-                            else:
-                                gij = '('+MV.vbasis[min(i,j)]+'.'+MV.vbasis[max(i,j)]+')'
-                                name = MV.vbasis[min(i,j)]+'dot'+MV.vbasis[max(i,j)]
-                        tmp = sympy.Symbol(gij)
-                        MV.metric[i][j] = tmp
-                        if i <= j:
-                            MV.g.append(tmp)
-                            if name_flg:
-                                setattr(MAIN_PROGRAM,name,tmp)
-                                name_flg = False
-        else:
-            MV.metric = metric
-            MV.g = []
-            for row in metric:
-                g_row = []
-                for col in metric:
-                    g_row.append(col)
-                    MV.g.append(g_row)
-        if MV.debug:
-            print 'metric =',MV.metric
-        return
+    def product_orthogonal_blades(blade1, blade2):
+        blade_index = list(MV.blade_to_index[blade1] + MV.blade_to_index[blade2])
+        repeats = []
+        sgn = 1
+        for i in range(1, len(blade_index)):
+            save = blade_index[i]
+            j = i
+            while j > 0 and blade_index[j - 1] > save:
+                sgn = -sgn
+                blade_index[j] = blade_index[j - 1]
+                j -= 1
+            blade_index[j] = save
+            if blade_index[j] == blade_index[j - 1]:
+                repeats.append(save)
+        result = S(sgn)
+        for i in repeats:
+            blade_index.remove(i)
+            blade_index.remove(i)
+            result *= MV.metric[i]
+        result *= MV.index_to_blade[tuple(blade_index)]
+        return result
 
     @staticmethod
-    def define_reciprocal_frame():
-        """
-        Calculates unscaled reciprocal vectors (MV.brecp) and scale
-        factor (MV.Esq). The ith scaled reciprocal vector is
-        (1/MV.Esq)*MV.brecp[i].  The pseudoscalar for the set of
-        basis vectors is MV.E.
-        """
-        if MV.tables_flg:
-            MV.E = MV.bvec[0]
-            MV.brecp = []
-            for i in range(1,MV.n):
-                MV.E = MV.E^MV.bvec[i]
-            for i in range(MV.n):
-                tmp = ONE
-                if i%2 != 0:
-                    tmp = -ONE
-                for j in range(MV.n):
-                    if i != j:
-                        tmp = tmp^MV.bvec[j]
-                tmp = tmp*MV.E
-                MV.brecp.append(tmp)
-            MV.Esq = (MV.E*MV.E)()
-            MV.Esq_inv = ONE/MV.Esq
-            for i in range(MV.n):
-                MV.brecp[i] = MV.brecp[i]*MV.Esq_inv
-        return
+    def dot_orthogonal_blades(blade1, blade2):
 
-    @staticmethod
-    def reduce_basis_loop(blst):
-        """
-        Makes one pass through basis product representation for
-        reduction of representation to normal form.
-        See reference 5 section 3.
-        """
-        nblst = len(blst)
-        if nblst <= 1:
-            return(1)
-        jstep = 1
-        while jstep <nblst:
-            istep = jstep-1
-            if blst[istep] == blst[jstep]:
-                i = blst[istep]
-                if len(blst) >2:
-                    blst = blst[:istep]+blst[jstep+1:]
+        index1 = MV.blade_to_index[blade1]
+        index2 = MV.blade_to_index[blade2]
+        index = list(index1 + index2)
+        grade1 = len(index1)
+        grade2 = len(index2)
+
+        if MV.dot_mode == 's':
+            if grade1 == 0:
+                return S.Zero
+            elif grade2 == 0:
+                return S.Zero
+            else:
+                grade = abs(grade1 - grade2)
+        elif MV.dot_mode == 'l':
+            grade = grade2 - grade1
+            if grade < 0:
+                return S.Zero
+            if grade1 == 0:
+                return blade2
+        elif MV.dot_mode == 'r':
+            grade = grade1 - grade2
+            if grade < 0:
+                return S.Zero
+            if grade2 == 0:
+                return blade1
+        n = len(index)
+        sgn = 1
+        result = S.One
+        ordered = False
+        while n > grade:
+            ordered = True
+            i2 = 1
+            while i2 < n:
+                i1 = i2 - 1
+                index1 = index[i1]
+                index2 = index[i2]
+                if index1 == index2:
+                    n -= 2
+                    if n < grade:
+                        return S.Zero
+                    result *= MV.metric[index1]
+                    index = index[:i1] + index[i2 + 1:]
+                elif index1 > index2:
+                    ordered = False
+                    index[i1] = index2
+                    index[i2] = index1
+                    sgn = -sgn
+                    i2 += 1
                 else:
-                    blst = []
-                if len(blst) <= 1 or jstep == nblst-1:
-                    blst_flg = 0
-                else:
-                    blst_flg = 1
-                return(MV.metric[i][i],blst,blst_flg)
-            if blst[istep] > blst[jstep]:
-                blst1 = blst[:istep]+blst[jstep+1:]
-                a1 = TWO*MV.metric[blst[jstep]][blst[istep]]
-                blst = blst[:istep]+[blst[jstep]]+[blst[istep]]+blst[jstep+1:]
-                if len(blst1) <= 1:
-                    blst1_flg = 0
-                else:
-                    blst1_flg = 1
-                return(a1,blst1,blst1_flg,blst)
-            jstep +=1
-        return(1)
-
-    @staticmethod
-    def reduce_basis(blst):
-        """
-        Repetitively applies reduce_basis_loop to basis
-        product representation until normal form is
-        realized.  See reference 5 section 3.
-        """
-        if blst == []:
-            blst_coef   = []
-            blst_expand = []
-            for i in MV.n1rg:
-                blst_coef.append([])
-                blst_expand.append([])
-            blst_expand[0].append([])
-            blst_coef[0].append(ONE)
-            return(blst_coef,blst_expand)
-        blst_expand = [blst]
-        blst_coef      = [ONE]
-        blst_flg         = [1]
-        while test_int_flgs(blst_flg):
-            for i in range(len(blst_flg)):
-                if blst_flg[i]:
-                    tmp = MV.reduce_basis_loop(blst_expand[i])
-                    if tmp ==1:
-                        blst_flg[i] = 0
-                    else:
-                        if len(tmp) == 3:
-                            blst_coef[i] = tmp[0]*blst_coef[i]
-                            blst_expand[i] = tmp[1]
-                            blst_flg[i] = tmp[2]
-                        else:
-                            blst_coef[i]      = -blst_coef[i]
-                            blst_flg[i]        = 1
-                            blst_expand[i] = tmp[3]
-                            blst_coef.append(-blst_coef[i]*tmp[0])
-                            blst_expand.append(tmp[1])
-                            blst_flg.append(tmp[2])
-        (blst_coef,blst_expand) = MV.combine_common_factors(blst_coef,blst_expand)
-        return(blst_coef,blst_expand)
-
-    @staticmethod
-    def combine_common_factors(blst_coef,blst_expand):
-        new_blst_coef = []
-        new_blst_expand = []
-        for i in range(MV.n1):
-            new_blst_coef.append([])
-            new_blst_expand.append([])
-        nfac = len(blst_coef)
-        for ifac in range(nfac):
-            blen = len(blst_expand[ifac])
-            new_blst_coef[blen].append(blst_coef[ifac])
-            new_blst_expand[blen].append(blst_expand[ifac])
-        for i in range(MV.n1):
-            if len(new_blst_coef[i]) > 1:
-                MV.contract(new_blst_coef[i],new_blst_expand[i])
-        return(new_blst_coef,new_blst_expand)
-
-    @staticmethod
-    def contract(coefs,bases):
-        dualsort(coefs,bases)
-        n = len(bases)-1
-        i = 0
-        while i < n:
-            j = i+1
-            if bases[i] == bases[j]:
-                coefs[i] += coefs[j]
-                bases.pop(j)
-                coefs.pop(j)
-                n -= 1
-            else:
-                i += 1
-        n = len(coefs)
-        i = 0
-        while i < n:
-            if coefs[i] == ZERO:
-                coefs.pop(i)
-                bases.pop(i)
-                n -= 1
-            else:
-                i +=1
-        return
-
-    @staticmethod
-    def convert(coefs,bases):
-        mv = MV()
-        mv.bladeflg = 0
-        for igrade in MV.n1rg:
-            coef = coefs[igrade]
-            base = bases[igrade]
-            if len(coef) > 0:
-                nbases = MV.nbasis[igrade]
-                mv.mv[igrade] = numpy.array(nbases*[ZERO],dtype=numpy.object)
-                nbaserg = range(len(base))
-                for ibase in nbaserg:
-                    if igrade > 0:
-                        k = MV.basis[igrade].index(base[ibase])
-                        mv.mv[igrade][k] = coef[ibase]
-                    else:
-                        mv.mv[igrade] = numpy.array([coef[0]],dtype=numpy.object)
-        return(mv)
-
-    @staticmethod
-    def set_str_format(str_mode=0):
-        MV.str_mode = str_mode
-        return
-
-    @staticmethod
-    def str_rep(mv):
-        """
-         Converts internal representation of a multivector to a string
-         for outputting.  If lst_mode = 1, str_rep outputs a list of
-         strings where each string contains one multivector coefficient
-         concatenated with the corresponding base or blade symbol.
-
-            MV.str_mode     Effect
-                0           Print entire multivector on one line (default)
-                1           Print each grade on a single line
-                2           Print each base on a single line
-         """
-
-        if MV.bladeprint:
-            mv.convert_to_blades()
-            labels = MV.bladelabel
+                    i2 += 1
+            if ordered:
+                break
+        if n > grade:
+            return S.Zero
         else:
-            if not mv.bladeflg:
-                labels = MV.basislabel
-            else:
-                labels = MV.bladelabel
-        mv.compact()
-        if isinstance(mv.mv[0],types.IntType):
-            value = ''
-        else:
-            value = (mv.mv[0][0]).__str__()
-            value = value.replace(' ','')
-        dummy = sympy.Dummy('dummy')
-        for igrade in MV.n1rg[1:]:
-            if isinstance(mv.mv[igrade],numpy.ndarray):
-                j = 0
-                for x in mv.mv[igrade]:
-                    if x != ZERO:
-                        xstr = (x*dummy).__str__()
-                        xstr = xstr.replace(' ','')
-                        if xstr[0] != '-' and len(value) > 0:
-                            xstr = '+'+xstr
-                        if xstr.find('_dummy') < 2 and xstr[-5:] != '_dummy':
-                            xstr = xstr.replace('_dummy*','')+'*'+labels[igrade][j]
-                        else:
-                            xstr = xstr.replace('_dummy',labels[igrade][j])
-                        if MV.str_mode == 2:
-                            xstr += '\n'
-                        value += xstr
-                    j += 1
-                if MV.str_mode == 1:
-                    value += '\n'
-        if value == '':
-            value = '0'
-        #value = value.replace(' ','')
-        value = value.replace('dummy','1')
-        return(value)
+            return sgn * result * MV. index_to_blade[tuple(index)]
 
-    @staticmethod
-    def xstr_rep(mv,lst_mode=0):
-        """
-         Converts internal representation of a multivector to a string
-         for outputing.  If lst_mode = 1, str_rep outputs a list of
-         strings where each string contains one multivector coefficient
-         concatenated with the corresponding base or blade symbol.
-         """
-        if lst_mode:
-            outlst = []
-        if MV.bladeprint:
-            mv.convert_to_blades()
-            labels = MV.bladelabel
-        else:
-            if not mv.bladeflg:
-                labels = MV.basislabel
-            else:
-                labels = MV.bladelabel
-        value = ''
-        for igrade in MV.n1rg:
-            tmp = []
-            if isinstance(mv.mv[igrade],numpy.ndarray):
-                j = 0
-                for x in mv.mv[igrade]:
-                    if x != ZERO:
-                        xstr = x.__str__()
-                        if xstr == '+1' or xstr == '1' or xstr == '-1':
-                            if xstr == '+1' or xstr == '1':
-                                xstr = '+'
-                            else:
-                                xstr = '-'
-                        else:
-                            if xstr[0] != '+':
-                                xstr = '+('+xstr+')'
-                            else:
-                                xstr = '+('+xstr[1:]+')'
-                        value += xstr+labels[igrade][j]
-                        if MV.str_mode and not lst_mode:
-                            value += value+'\n'
-                        if lst_mode:
-                            tmp.append(value)
-                    j += 1
-            if lst_mode:
-                if len(tmp) > 0:
-                    outlst.append(tmp)
-                value = ''
-        if not lst_mode:
-            if len(value) > 1 and value[0] == '+':
-                value = value[1:]
-            if len(value) == 0:
-                value = '0'
-        else:
-            value = outlst
-        return(value)
+    ######################Multivector Constructors######################
 
-    @staticmethod
-    def setup(basis,metric='',rframe=False,coords=None,debug=False,offset=0):
-        """
-        MV.setup initializes the MV class by calculating the static
-        multivector tables required for geometric algebra operations
-        on multivectors.  See reference 5 section 2 for details on
-        basis and metric arguments.
-        """
-        global MAIN_PROGRAM
-        MV.is_setup = True
-        MV.metric_str = False
-        MV.debug = debug
-        MV.bladeprint = 0
-        MV.tables_flg = 0
-        MV.str_mode  = 0
-        MV.basisroot = ''
-        MV.index_offset = offset
-        if coords == None:
-            MV.coords = None
-        else:
-            MV.coords = tuple(coords)
-            rframe= True
-        if type(basis) == types.StringType:
-            basislst = basis.split()
-            if len(basislst) == 1:
-                MV.basisroot = basislst[0]
-                basislst = []
-                for coord in coords:
-                    basislst.append(MV.basisroot+'_'+str(coord))
-            MV.define_basis(basislst)
-        if type(metric) == types.StringType:
-            MV.metric_str = True
-            if len(metric) > 0:
-                if metric[0] == '[' and metric[-1] == ']':
-                    tmps = metric[1:-1].split(',')
-                    N = len(tmps)
-                    metric = []
-                    itmp = 0
-                    for tmp in tmps:
-                        xtmp = N*['0']
-                        xtmp[itmp] = tmp
-                        itmp += 1
-                        metric.append(xtmp)
-                else:
-                    tmps = metric.split(',')
-                    metric = []
-                    for tmp in tmps:
-                        xlst = tmp.split()
-                        xtmp = []
-                        for x in xlst:
-                            xtmp.append(x)
-                        metric.append(xtmp)
+    def __init__(self, base=None, mvtype=None, fct=False, blade_rep=False):
 
-        MV.define_metric(metric)
-        MV.multiplication_table()
-        MV.blade_table()
-        MV.inverse_blade_table()
-        MV.tables_flg = 1
-        isym = 0
-        MV.bvec = []
-        for name in MV.vbasis:
-            bvar = MV(value=isym,mvtype='basisvector',mvname=name)
-            bvar.bladeflg = 1
-            MV.bvec.append(bvar)
-            setattr(MAIN_PROGRAM,name,bvar)
-            isym += 1
-        if rframe:
-            MV.define_reciprocal_frame()
-        MV.I = MV(ONE,'pseudo','I')
-        MV.ZERO = MV()
-        Isq = (MV.I*MV.I)()
-        MV.Iinv = (1/Isq)*MV.I
-        return('Setup of '+basis+' complete!')
-
-    @staticmethod
-    def set_coords(coords):
-        MV.coords = coords
-        return
-
-    @staticmethod
-    def scalar_fct(fct_name):
-        """
-        Create multivector scalar function with name fct_name (string) and
-        independent variables coords (list of variable).  Default variables are
-        those associated with each dimension of vector space.
-        """
-        phi = sympy.Function(fct_name)(*MV.coords)
-        Phi = MV(phi,'scalar')
-        Phi.name = fct_name
-        return(Phi)
-
-    @staticmethod
-    def vector_fct(fct_name,vars=''):
-        """
-        Create multivector vector function with name fct_name (string) and
-        independent variables coords (list of variable).  Default variables are
-        those associated with each dimension of vector space.
-        """
-        if isinstance(vars,types.StringType):
-            Acoefs = vector_fct(fct_name,MV.coords)
-        else:
-            Acoefs =numpy.array(MV.n*[ZERO],dtype=numpy.object)
-            x = MV.coords
-            if isinstance(vars,sympy.core.symbol.Symbol):
-                for icoef in MV.nrg:
-                    Acoefs[icoef] = sympy.Function(fct_name+'__'+\
-                                   sympy.galgebra.latex_ex.LatexPrinter.str_basic(x[icoef]))(vars)
-            else:
-                for icoef in MV.nrg:
-                    Acoefs[icoef] = sympy.Function(fct_name+'__'+\
-                                   sympy.galgebra.latex_ex.LatexPrinter.str_basic(x[icoef]))(*tuple(vars))
-        A = MV(Acoefs,'vector',fct_name)
-        return(A)
-
-    @staticmethod
-    def rebase(x,coords,base_name='',debug=False,debug_level=0):
-        """
-        Define curvilinear coordinates for previously defined vector (multivector) space (MV.setup has been run)
-        with position vector, x, that is a vector function of the independent coordinates, coords (list of
-        sympy variables equal in length to dimension of vector space), and calculate:
-
-            1. Frame (basis) vectors
-            2. Normalized frame (basis) vectors.
-            3. Metric tensor
-            4. Reciprocal frame vectors
-            5. Reciprocal metric tensor
-            6. Connection multivectors
-
-        The basis vectors are named with the base_name (string) and a subscript derived from the name of each
-        coordinate.  So that if the base name is 'e' and the coordinated are [r,theta,z] the variable names
-        of the frame vectors would be e_r, e_theta, and e_z.  For LaTeX output the names of the frame vectors
-        would be e_{r}, e_{\theta}, and e_{z}.  Everything needed to compute the geometric, outer, and inner
-        derivatives of multivector functions in curvilinear coordinates is calculated.
-
-        If debug is True all the quantities in the above list are output in LaTeX format.
-
-        Currently rebase works with cylindrical and spherical coordinates in any dimension.  The limitation is the
-        ability to automatically simplify complex sympy expressions generated while calculating the quantities in
-        the above list.  This is why the debug option is included.  The debug_level can equal 0,1,2, or 3 and
-        determines how far in the list to calculate (input 0 to do the entire list) while debugging.
-        """
-        global MAIN_PROGRAM
-
-        #Form root names for basis, reciprocal basis, normalized basis, and normalized reciprocal basis
-
-        if base_name == '':
-            base_name = MV.basisroot+'prm'
-
-        LaTeX_base = sympy.galgebra.latex_ex.LatexPrinter.extended_symbol(base_name)
-        bm = '\\bm{'+LaTeX_base+'}'
-        bmhat = '\\hat{'+bm+'}'
-        bstr = bmhat+'_{[i_{1},\dots, i_{R}]}'
-        base_name += 'bm'
-        base_name_hat = base_name+'hat'
-
-        base_name_lst   = []
-        nbase_name_lst  = []
-        rbase_name_lst  = []
-        rnbase_name_lst = []
-        coords_lst = []
-
-        for coord in coords:
-            coord_str = sympy.galgebra.latex_ex.LatexPrinter.str_basic(coord)
-            coords_lst.append(coord_str)
-            base_name_lst.append(base_name+'_'+coord_str)
-            rbase_name_lst.append(base_name+'__'+coord_str)
-            nbase_name_lst.append(base_name_hat+'_'+coord_str)
-            rnbase_name_lst.append(base_name_hat+'__'+coord_str)
-
-        if not (MV.n == len(coords) == len(base_name_lst)):
-            print 'rebaseMV inputs not congruent:'
-            print 'MV.n =',MV.n
-            print 'coords =',coords
-            print 'bases =',base_name
-            sys.exit(1)
-
-        if isinstance(x,MV):
-
-            #Calculate basis vectors from derivatives of position vector x
-
-            bases = numpy.array(MV.n*[ZERO],dtype=numpy.object)
-            i = 0
-            for coord in coords:
-                ei = x.diff(coords[i])
-                ei.set_name(base_name_lst[i])
-                bases[i] = ei
-                i += 1
-
-            #Calculate normalizee basis vectors and basis vector magnitudes
-
-            if debug:
-                print 'Coordinate Generating Vector'
-                print x
-                print 'Basis Vectors'
-                for base in bases:
-                    print base
-
-        else:
-
-            #Input basis vectors as N vector fields
-
-            bases = x
-
-            for (base,name) in zip(bases,base_name_lst):
-                base.set_name(name)
-
-            if debug:
-                print 'Basis Vectors'
-                for base in bases:
-                    print base
-                if debug_level == 1:
-                    return
-
-        if debug_level == 1:
-            return
-
-        #Calculate normalized basis vectors and magnitudes of
-        #unormalized basis vectors
-
-        (nbases,mags) = normalize(bases,nbase_name_lst)
-
-        if debug:
-            print 'Magnitudes'
-            print '\\abs{'+LaTeX_base+'_{i}} = ',mags
-            print 'Normalized Basis Vectors'
-            for nbase in nbases:
-                print nbase
-
-        g =  numpy.array(MV.n*[MV.n*[ZERO]],dtype=numpy.object)
-
-        for irow in MV.nrg:
-            for icol in MV.nrg:
-                magsq = sympy.expand((nbases[irow]|nbases[icol])())
-                g[irow][icol]  = sympy.simplify(sympy.trigsimp(magsq,deep=True,recursive=True))
-
-        if debug:
-            print 'Metric $\\hat{g}_{ij} = \\hat{'+LaTeX_base+'}_{i}\\cdot \\hat{'+\
-                  LaTeX_base+'}_{j}$'
-            print r'\hat{g}_{ij} =',sympy.galgebra.latex_ex.LaTeX(g)
-
-        if debug_level == 2:
-            return
-
-        #Calculate reciprocal normalized basis vectors
-
-        rnbases = []
-
-        if is_quasi_unit_numpy_array(g):
-            ibasis = 0
-            while ibasis < MV.n:
-                base = g[ibasis][ibasis]*nbases[ibasis]
-                base.set_name(rnbase_name_lst[ibasis])
-                base.simplify()
-                base.trigsimp()
-                rnbases.append(base)
-                ibasis += 1
-        else:
-            rnbases = reciprocal_frame(nbases,rnbase_name_lst)
-            ibase = 0
-            for base in rnbases:
-                base.simplify()
-                base.trigsimp()
-                rnbases[ibase] = base
-                ibase += 1
-
-        if debug:
-            if debug_level != 0:
-                sympy.galgebra.latex_ex.MV_format(1)
-            print 'Reciprocal Normalized Basis Vectors'
-            for rnbase in rnbases:
-                print rnbase
-
-        if debug_level == 3:
-            return
-
-        #Calculate components of inverse vectors
-
-        Acoef = []
-
-        for ibasis in MV.nrg:
-            evec = numpy.array(MV.n*[ZERO],dtype=numpy.object)
-            for jbasis in MV.nrg:
-                evec[jbasis] = (MV.bvec[ibasis]|rnbases[jbasis])()
-            Acoef.append(evec)
-
-        #Calculat metric tensors
-
-        gr = numpy.array(MV.n*[MV.n*[ZERO]],dtype=numpy.object)
-
-        for irow in MV.nrg:
-            for icol in MV.nrg:
-                magsq = sympy.expand((rnbases[irow]|rnbases[icol])())
-                gr[irow][icol] = sympy.simplify(sympy.trigsimp(magsq,deep=True,recursive=True))
-
-        if debug:
-            print 'Metric $\\hat{g}^{ij} = \\hat{'+LaTeX_base+'}^{i}\\cdot \\hat{'+\
-                  LaTeX_base+'}^{j}$'
-            print r'\hat{g}^{ij} =',sympy.galgebra.latex_ex.LaTeX(gr)
-
-        if debug_level == 4:
-            return
-
-        #Calculate bases and reciprocal bases for curvilinear mulitvectors
-
-        MV_bases = [[ONE]]
-        MV_rbases = [[ONE]]
-        igrade = 1
-        while igrade <= MV.n:
-            base_index = MV.gabasis[igrade]
-            grade_bases = []
-            rgrade_bases = []
-            for index in base_index:
-                base = build_base(index,nbases)
-                base.simplify()
-                base.trigsimp()
-                rbase = build_base(index,rnbases,True)
-                rbase.simplify()
-                rbase.trigsimp()
-                grade_bases.append(base)
-                rgrade_bases.append(rbase)
-            igrade += 1
-            MV_bases.append(grade_bases)
-            MV_rbases.append(rgrade_bases)
-
-        #Calculate connection multivectors for geometric derivative
-
-        MV_connect = [[ZERO]]
-        igrade = 1
-        while igrade <= MV.n:
-            grade_connect = []
-            ibase = 0
-            for base in MV_bases[igrade]:
-                sum = MV()
-                itheta = 0
-                for (theta,etheta) in zip(coords,rnbases):
-                    psum = (1/mags[itheta])*etheta*base.diff(theta)
-                    psum.trigsimp()
-                    sum += psum
-                    itheta += 1
-                sum.simplify()
-                sum.trigsimp()
-                grade_connect.append(sum)
-                ibase += 1
-            MV_connect.append(grade_connect)
-            igrade += 1
-
-        if debug:
-            print 'Curvilinear Bases: $'+bstr+' = '+bmhat+'_{i_{1}}\\W\\dots\\W'+bmhat+'_{i_{R}}$'
-            igrade = 1
-            for grade in MV_bases[1:]:
-                ibase = 0
-                for base in grade:
-                    index = MV.gabasis[igrade][ibase]
-                    sub_str = ''
-                    for i in index:
-                        sub_str += sympy.galgebra.latex_ex.LatexPrinter.extended_symbol(coords_lst[i])
-                    base_str = bmhat+'_{['+sub_str+']} = '
-                    print base_str,base
-                    ibase += 1
-                igrade += 1
-
-        if debug_level == 5:
-            return
-
-        #Calculate representation of connection multivectors in curvilinear system
-
-        MV_Connect = [[ZERO]]
-        igrade = 1
-        while igrade <= MV.n:
-            grade_connect = []
-            ibase = 0
-            nbase = len(MV_bases[igrade])
-
-            if igrade < MV.n:
-                ibase = 0
-                p1base = len(MV_bases[igrade+1])
-                m1base = len(MV_bases[igrade-1])
-                while ibase < nbase:
-                    Cm1 =  numpy.array(m1base*[ZERO],dtype=numpy.object)
-                    Cp1 =  numpy.array(p1base*[ZERO],dtype=numpy.object)
-                    C = MV_connect[igrade][ibase]
-                    if igrade == 1:
-                        X = C(0)
-                    else:
-                        X = MV()
-                    jbase = 0
-                    while jbase < m1base:
-                        Cm1[jbase] = sympy.trigsimp((MV.inner_product(MV_rbases[igrade-1][jbase],C))(),deep=True,recursive=True)
-                        jbase += 1
-                    jbase = 0
-                    while jbase < p1base:
-                        Cp1[jbase] = sympy.trigsimp((MV.inner_product(MV_rbases[igrade+1][jbase],C))(),deep=True,recursive=True)
-                        jbase += 1
-                    X += MV((igrade-1,Cm1),'grade')+MV((igrade+1,Cp1),'grade')
-                    X.simplify()
-                    X.trigsimp()
-                    grade_connect.append(X)
-                    ibase += 1
-            else:
-                ibase = 0
-                m1base = len(MV_bases[igrade-1])
-                while ibase < nbase:
-                    Cm1 =  numpy.array(m1base*[ZERO],dtype=numpy.object)
-                    C = MV_connect[igrade][ibase]
-                    jbase = 0
-                    while jbase < m1base:
-                        Cm1[jbase] = sympy.trigsimp((MV.inner_product(MV_rbases[igrade-1][jbase],C))(),deep=True,recursive=True)
-                        jbase += 1
-                    X = MV()
-                    X.mv[MV.n-1] = Cm1
-                    X.simplify()
-                    X.trigsimp()
-                    grade_connect.append(X)
-                    ibase += 1
-
-            MV_Connect.append(grade_connect)
-            igrade += 1
-
-        base_str = ''
-        for coord in coords:
-            base_str += base_name+'_'+sympy.galgebra.latex_ex.LatexPrinter.str_basic(coord)+' '
-        base_str = base_str[:-1]
-
-        old_names = MV.vbasis
-
-        MV.setup(base_str,g,True,coords)
-
-        MV.curvilinear_flg = True
-        MV.Connect = MV_Connect
-        sympy.galgebra.latex_ex.LatexPrinter.latex_bases()
-        MV.Rframe = numpy.array(MV.n*[ZERO],dtype=numpy.object)
-        ibasis = 0
-        while ibasis < MV.n:
-            base = MV()
-            jbasis = 0
-            while jbasis < MV.n:
-                base.add_in_place(gr[ibasis][jbasis]*MV.bvec[jbasis])
-                jbasis += 1
-            base.scalar_mul_inplace(1/mags[ibasis])
-            MV.Rframe[ibasis] = base
-            ibasis += 1
-
-        MV.org_basis = []
-        for ibasis in MV.nrg:
-            evec = MV(Acoef[ibasis],'vector',old_names[ibasis])
-            setattr(MAIN_PROGRAM,evec.name,evec)
-            MV.org_basis.append(evec)
-
-        if MV.coords[0] == sympy.Symbol('t'):
-            MV.dedt = []
-            # I can't fix this no name error because I have no clue what the
-            # original writer was trying to do.
-            for coef in dedt_coef:
-                MV.dedt.append(MV(coef,'vector'))
-        else:
-            MV.dedt = None
-
-        if debug:
-            print 'Representation of Original Basis Vectors'
-            for evec in MV.org_basis:
-                print evec
-
-            print 'Renormalized Reciprocal Vectors '+\
-                  '$\\bfrac{'+bmhat+'^{k}}{\\abs{\\bm{'+LaTeX_base+'}_{k}}}$'
-
-            ibasis = 0
-            while ibasis < MV.n:
-                c_str = sympy.galgebra.latex_ex.LatexPrinter.extended_symbol(coords_lst[ibasis])
-                print '\\bfrac{\\bm{\\hat{'+LaTeX_base+\
-                       '}}^{'+c_str+'}}{\\abs{\\bm{'+LaTeX_base+\
-                       '}_{'+c_str+'}}} =',MV.Rframe[ibasis]
-                ibasis += 1
-
-            title_str = 'Connection Multivectors: $C\\lbrc'+bstr+'\\rbrc = '+\
-                        '\\bfrac{'+bmhat+'^{k}}{\\abs{'+bmhat+\
-                        '_{k}}}\\pdiff{'+bstr+'}{\\theta^{k}}$'
-
-            print title_str
-            igrade = 1
-            for grade in MV.Connect[1:]:
-                ibase = 0
-                for base in grade:
-                    index = MV.gabasis[igrade][ibase]
-                    sub_str = ''
-                    for i in index:
-                        sub_str += sympy.galgebra.latex_ex.LatexPrinter.extended_symbol(coords_lst[i])
-
-                    base_str = 'C\\lbrc\\hat{'+LaTeX_base+'}_{['+sub_str+']}\\rbrc = '
-                    print base_str,base
-                    ibase += 1
-                igrade += 1
-        return
-
-    @staticmethod
-    def print_blades():
-        """
-        Set multivector output to blade representation.
-        """
-        MV.bladeprint = 1
-        return
-
-    @staticmethod
-    def print_bases():
-        """
-        Set multivector output to base representation.
-        """
-        MV.bladeprint = 0
-        return
-
-    @staticmethod
-    def multiplication_table():
-        """
-        Calculate geometric product base multiplication table.
-        See reference 5 section 3 for details.
-        """
-        MV.mtable = []
-        for igrade in MV.n1rg:
-            MV.mtable.append([])
-            for ibase in range(MV.nbasis[igrade]):
-                MV.mtable[igrade].append([])
-                if igrade == 0:
-                    base1 = []
-                else:
-                    base1 = MV.basis[igrade][ibase]
-                for jgrade in MV.n1rg:
-                    MV.mtable[igrade][ibase].append([])
-                    for jbase in range(MV.nbasis[jgrade]):
-                        if jgrade == 0:
-                            base2 = []
-                        else:
-                            base2 = MV.basis[jgrade][jbase]
-                        base = base1+base2
-                        (coefs,bases) = MV.reduce_basis(base)
-                        product = MV.convert(coefs,bases)
-                        product.name = '('+MV.basislabel[igrade][ibase]+')('+\
-                                       MV.basislabel[jgrade][jbase]+')'
-                        MV.mtable[igrade][ibase][jgrade].append(product)
-        if MV.debug:
-            print 'Multiplication Table:'
-            for level1 in MV.mtable:
-                for level2 in level1:
-                    for level3 in level2:
-                        for mv in level3:
-                            mv.printmv()
-        return
-
-    @staticmethod
-    def geometric_product(mv1,mv2):
-        """
-        MV.geometric_product(mv1,mv2) calculates the geometric
-        product the multivectors mv1 and mv2 (mv1*mv2). See
-        reference 5 section 3.
-        """
-        product = MV()
-        if isinstance(mv1,MV) and isinstance(mv2,MV):
-            bladeflg1 = mv1.bladeflg
-            bladeflg2 = mv2.bladeflg
-            if bladeflg1:
-                mv1.convert_from_blades()
-            if bladeflg2:
-                mv2.convert_from_blades()
-            for igrade in MV.n1rg:
-                gradei = mv1.mv[igrade]
-                if isinstance(gradei,numpy.ndarray):
-                    for ibase in range(MV.nbasis[igrade]):
-                        xi = gradei[ibase]
-                        if xi != ZERO:
-                            for jgrade in MV.n1rg:
-                                gradej = mv2.mv[jgrade]
-                                if isinstance(gradej,numpy.ndarray):
-                                    for jbase in range(MV.nbasis[jgrade]):
-                                        xj = gradej[jbase]
-                                        if xj != ZERO:
-                                            xixj = MV.mtable[igrade][ibase][jgrade][jbase].scalar_mul(xi*xj)
-                                            product.add_in_place(xixj)
-            product.bladeflg = 0
-            if bladeflg1:
-                mv1.convert_to_blades()
-            if bladeflg2:
-                mv1.convert_to_blades()
-            if bladeflg1 and bladeflg2:
-                product.convert_to_blades()
-        else:
-            if isinstance(mv1,MV):
-                product = mv1.scalar_mul(mv2)
-            else:
-                product = mv2.scalar_mul(mv1)
-        return(product)
-
-    @staticmethod
-    def wedge(igrade1,blade1,vector2,name=''):
-        """
-        Calculate the outer product of a multivector blade
-        and a vector.  See reference 5 section 5 for details.
-        """
-        w12 = blade1*vector2
-        w21 = vector2*blade1
-        if igrade1%2 != 0:
-            w = w12-w21
-        else:
-            w = w12+w21
-        w.name = name
-        return(w*HALF)
-
-    @staticmethod
-    def blade_table():
-        """
-        Calculate basis blades in terms of bases. See reference 5
-        section 5 for details. Used to convert from blade to base
-        representation.
-        """
-        MV.btable = []
-        MV.bladelabel = []
-        basis_str = MV.basislabel[1]
-        for igrade in MV.n1rg:
-            MV.bladelabel.append([])
-            if igrade == 0:
-                MV.bladelabel[0].append('1')
-                tmp = [MV(value=ONE,mvtype='scalar',mvname='1')]
-            if igrade == 1:
-                tmp = []
-                for ibase in range(MV.nbasis[1]):
-                    MV.bladelabel[1].append(basis_str[ibase])
-                    tmp.append(MV(value=ibase,mvtype='basisvector',mvname=basis_str[ibase]))
-            if igrade >= 2:
-                tmp = []
-                basis = MV.basis[igrade]
-                for blade in basis:
-                    name = ''
-                    for i in blade:
-                        name += basis_str[i]+'^'
-                    name = name[:-1]
-                    MV.bladelabel[igrade].append(name)
-                    lblade = MV.basis[igrade-1].index(blade[:-1])
-                    rblade = blade[-1]
-                    igrade1 = igrade-1
-                    blade1  = MV.btable[igrade1][lblade]
-                    vector2 = MV.btable[1][rblade]
-                    b1Wv2 = MV.wedge(igrade1,blade1,vector2,name)
-                    tmp.append(b1Wv2)
-            MV.btable.append(tmp)
-        if MV.debug:
-            print 'Blade Tabel:'
-            for grade in MV.btable:
-                for mv in grade:
-                    print mv
-            print 'Blade Labels:'
-            print MV.bladelabel
-        return
-
-    @staticmethod
-    def inverse_blade_table():
-        """
-        Calculate bases in terms of basis blades. See reference 5
-        section 5 for details. Used to convert from base to blade
-        representation.
-        """
-        MV.ibtable = []
-        for igrade in MV.n1rg:
-            if igrade == 0:
-                tmp = [MV(value=ONE,mvtype='scalar',mvname='1')]
-            if igrade == 1:
-                tmp = []
-                for ibase in range(MV.nbasis[1]):
-                    tmp.append(MV(value=ibase,mvtype='basisvector'))
-            if igrade >= 2:
-                tmp = []
-                iblade = 0
-                for blade in MV.btable[igrade]:
-                    invblade = MV()
-                    for i in range(igrade-1):
-                        invblade.mv[i] = -blade.mv[i]
-                        invblade.mv[igrade] = +blade.mv[igrade]
-                        invblade.bladeflg = 1
-                    if igrade >= 4:
-                        jgrade = igrade-2
-                        while jgrade > 1:
-                            for ibase in range(MV.nbasis[jgrade]):
-                                invblade.substitute_base(jgrade,ibase,MV.ibtable[jgrade][ibase])
-                            jgrade -= 2
-                    invblade.name = MV.basislabel[igrade][iblade]
-                    iblade += 1
-                    tmp.append(invblade)
-            MV.ibtable.append(tmp)
-        if MV.debug:
-            print 'Inverse Blade Tabel:'
-            for grade in MV.ibtable:
-                for mv in grade:
-                    mv.printmv()
-        return
-
-    @staticmethod
-    def outer_product(mv1,mv2):
-        """
-        MV.outer_product(mv1,mv2) calculates the outer (exterior,wedge)
-        product of the multivectors mv1 and mv2 (mv1^mv2). See
-        reference 5 section 6.
-        """
-        if type(mv1) == type(MV) and type(mv2) == type(MV):
-            if mv1.is_scalar() and mv2.is_scalar():
-                return(mv1*mv2)
-
-        if isinstance(mv1,MV) and isinstance(mv2,MV):
-            product = MV()
-            product.bladeflg = 1
-            mv1.convert_to_blades()
-            mv2.convert_to_blades()
-            for igrade1 in MV.n1rg:
-                if isinstance(mv1.mv[igrade1],numpy.ndarray):
-                    pg1 = mv1.project(igrade1)
-                    for igrade2 in MV.n1rg:
-                        igrade = igrade1+igrade2
-                        if igrade <= MV.n:
-                            if isinstance(mv2.mv[igrade2],numpy.ndarray):
-                                pg2 = mv2.project(igrade2)
-                                pg1pg2 = pg1*pg2
-                                product.add_in_place(pg1pg2.project(igrade))
-        else:
-            if isinstance(mv1,MV):
-                product = mv1.scalar_mul(mv2)
-            if isinstance(mv2,MV):
-                product = mv2.scalar_mul(mv1)
-        return(product)
-
-    @staticmethod
-    def inner_product(mv1,mv2,mode='s'):
-        """
-        MV.inner_product(mv1,mv2) calculates the inner
-
-        mode = 's' - symmetric (Doran & Lasenby)
-        mode = 'l' - left contraction (Dorst)
-        mode = 'r' - right contraction (Dorst)
-        """
-        if type(mv1) == type(MV) and type(mv2) == type(MV):
-            if mv1.is_scalar() and mv2.is_scalar():
-                return(mv1*mv2)
-
-        if isinstance(mv1,MV) and isinstance(mv2,MV):
-            product = MV()
-            product.bladeflg = 1
-            mv1.convert_to_blades()
-            mv2.convert_to_blades()
-            for igrade1 in range(MV.n1):
-                if isinstance(mv1.mv[igrade1],numpy.ndarray):
-                    pg1 = mv1.project(igrade1)
-                    for igrade2 in range(MV.n1):
-                        igrade = igrade1-igrade2
-                        if mode == 's':
-                            igrade = igrade.__abs__()
-                        else:
-                            if mode == 'l':
-                                igrade = -igrade
-                        if igrade >= 0:
-                            if isinstance(mv2.mv[igrade2],numpy.ndarray):
-                                pg2 = mv2.project(igrade2)
-                                pg1pg2 = pg1*pg2
-                                product.add_in_place(pg1pg2.project(igrade))
-            return(product)
-        else:
-            if mode == 's':
-                if isinstance(mv1,MV):
-                    product = mv1.scalar_mul(mv2)
-                if isinstance(mv2,MV):
-                    product = mv2.scalar_mul(mv1)
-            else:
-                product = None
-        return(product)
-
-
-    @staticmethod
-    def addition(mv1,mv2):
-        """
-        MV.addition(mv1,mv2) calculates the sum
-        of the multivectors mv1 and mv2 (mv1+mv2).
-        """
-        sum = MV()
-        if isinstance(mv1,MV) and isinstance(mv2,MV):
-            if mv1.bladeflg or mv2.bladeflg:
-                mv1.convert_to_blades()
-                mv2.convert_to_blades()
-                sum.bladeflg = 1
-            for i in MV.n1rg:
-                if isinstance(mv1.mv[i],numpy.ndarray) and isinstance(mv2.mv[i],numpy.ndarray):
-                    sum.mv[i] = mv1.mv[i]+mv2.mv[i]
-                else:
-                    if isinstance(mv1.mv[i],numpy.ndarray) and not isinstance(mv2.mv[i],numpy.ndarray):
-                        sum.mv[i] = +mv1.mv[i]
-                    else:
-                        if isinstance(mv2.mv[i],numpy.ndarray) and not isinstance(mv1.mv[i],numpy.ndarray):
-                            sum.mv[i] = +mv2.mv[i]
-            return(sum)
-        else:
-            if isinstance(mv1,MV):
-                return(mv1+MV(mv2,'scalar'))
-            else:
-                return(MV(mv1,'scalar')+mv2)
-
-    @staticmethod
-    def subtraction(mv1,mv2):
-        """
-        MV.subtraction(mv1,mv2) calculates the difference
-        of the multivectors mv1 and mv2 (mv1-mv2).
-        """
-        diff = MV()
-        if isinstance(mv1,MV) and isinstance(mv2,MV):
-            if mv1.bladeflg or mv2.bladeflg:
-                mv1.convert_to_blades()
-                mv2.convert_to_blades()
-                diff.bladeflg = 1
-            for i in MV.n1rg:
-                if isinstance(mv1.mv[i],numpy.ndarray) and isinstance(mv2.mv[i],numpy.ndarray):
-                    diff.mv[i] = mv1.mv[i]-mv2.mv[i]
-                else:
-                    if isinstance(mv1.mv[i],numpy.ndarray) and not isinstance(mv2.mv[i],numpy.ndarray):
-                        diff.mv[i] = +mv1.mv[i]
-                    else:
-                        if not isinstance(mv1.mv[i],numpy.ndarray) and isinstance(mv2.mv[i],numpy.ndarray):
-                            diff.mv[i] = -mv2.mv[i]
-            return(diff)
-        else:
-            if isinstance(mv1,MV):
-                return(mv1-MV(mv2,'scalar'))
-            else:
-                return(MV(mv1,'scalar')-mv2)
-
-    @staticmethod
-    def vdiff(vec,x):
-        dvec = numpy.array(len(vec)*[ZERO])
-        ivec = 0
-        for veci in vec:
-            dvec[ivec] = sympy.diff(veci,x)
-            ivec += 1
-        return(dvec)
-
-    @staticmethod
-    def scalar_to_symbol(scalar):
-        if isinstance(scalar,MV):
-            return(scalar.mv[0][0])
-        if type(scalar) == types.ListType:
-            sym = []
-            for x in scalar:
-                sym.append(MV.scalar_to_symbol(x))
-            return(sym)
-        return(scalar)
-
-    def __init__(self,value='',mvtype='',mvname='',fct=False,vars=None):
         """
         Initialization of multivector X. Inputs are as follows
 
-        mvtype           value                       result
+        mvtype           base                       result
 
         default         default                  Zero multivector
         'basisvector'   int i                    ith basis vector
         'basisbivector' int i                    ith basis bivector
-        'scalar'        symbol x                 scalar of value x
-                        string s
-        'grade'         [int i, symbol array A]  X.grade(i) = A
-                        [int i, string s]
-        'vector'        symbol array A           X.grade(1) = A
-                        string s
-        'grade2'        symbol array A           X.grade(2) = A
-                        string s
-        'pseudo'        symbol x                 X.grade(n) = x
-                        string s
-        'spinor'        string s                 spinor with coefficients
-                                                 s__indices and name sbm
+        'scalar'         x                       scalar of value x
+                        's'
+        'grade'         [A]                      X.grade(i) = A
+                        's,i'
+        'vector'        [A]                      X.grade(1) = [A]
+                        's'
+ 'grade2' or 'bivector' [A]                      X.grade(2) = A
+                        's'
+        'pseudo'         x                       X.grade(n) = x
+                        's'
+        'spinor'        's'                      spinor with coefficients
+                                                 s__indices and name s
+        'mv'            's'                      general multivector with
+                                                 s__indices and name s
 
-        mvname is name of multivector.
         If fct is 'True' and MV.coords is defined in MV.setup then a
         multivector field of MV.coords is instantiated.
+
+        Multivector data members are:
+
+            obj       - a sympy expression consisting of a linear
+                        combination of sympy scalars and bases/blades.
+
+            blade_rep - 'True' if 'MV' representation is a blade expansion,
+                        'False' if 'MV' representation is a base expansion.
         """
 
-        self.name      = mvname
-        self.mv        = MV.n1*[0]
-        self.bladeflg  = 0  #1 for blade expansion
-        self.puregrade = 1
-        if mvtype == 'basisvector':
-            self.mv[1] = numpy.array(MV.nbasis[1]*[ZERO],dtype=numpy.object)
-            self.mv[1][value] = ONE
-        if mvtype == 'basisbivector':
-            self.mv[2] = numpy.array(MV.nbasis[2]*[ZERO],dtype=numpy.object)
-            self.mv[2][value] = ONE
-        if mvtype == 'scalar':
-            if isinstance(value,types.StringType):
-                value = sympy.Symbol(value)
-            if isinstance(value,types.IntType):
-                value = sympy.Rational(value)
-            self.mv[0] = numpy.array([value],dtype=numpy.object)
-        if mvtype == 'pseudo':
-            if isinstance(value,types.StringType):
-                value = sympy.Symbol(value)
-            self.mv[MV.n] = numpy.array([value],dtype=numpy.object)
-        if mvtype == 'vector':
-            if isinstance(value,types.StringType): #Most general vector
-                symbol_str = ''
-                for ibase in MV.nrg:
-                    if MV.coords == None:
-                        symbol = value+'__'+str(ibase+MV.index_offset)
-                        symbol_str += symbol+' '
-                    else:
-                        symbol = value+'__'+(MV.coords[ibase]).name
-                        symbol_str += symbol+' '
-                symbol_lst = make_symbols(symbol_str)
-                self.mv[1] = numpy.array(symbol_lst,dtype=numpy.object)
-                self.name = value
-            else:
-                value = MV.pad_zeros(value,MV.nbasis[1])
-                self.mv[1] = numpy.array(value,dtype=numpy.object)
-        if mvtype == 'grade2':
-            if isinstance(value,types.StringType): #Most general grade-2 multivector
-                if value != '':
-                    symbol_str = ''
-                    for base in MV.basis[2]:
-                        symbol = value+MV.construct_index(base)
-                        symbol_str += symbol+' '
-                    symbol_lst = make_symbols(symbol_str)
-                    self.mv[2] = numpy.array(symbol_lst,dtype=numpy.object)
-            else:
-                value = MV.pad_zeros(value,MV.nbasis[2])
-                self.mv[2] = numpy.array(value,dtype=numpy.object)
-        if mvtype == 'grade':
-            igrade = value[0]
-            coefs  = value[1]
-            if isinstance(coefs,types.StringType): #Most general pure grade multivector
-                base_symbol = coefs
-                coefs = []
-                bases = MV.basis[igrade]
-                if igrade == 0:
-                    self.mv[0] = numpy.array([sympy.Symbol(base_symbol)],dtype=numpy.object)
+        def make_scalar(self, base):  # make a scalar (grade 0)
+            if isinstance(base, str):
+                if self.fct:
+                    self.obj = Function(base)(*MV.coords) * MV.ONE
                 else:
-                    for base in bases:
-                        coef = base_symbol+MV.construct_index(base)
-                        coef = sympy.Symbol(coef)
-                        coefs.append(coef)
-                    self.mv[igrade] = numpy.array(coefs,dtype=numpy.object)
+                    self.obj = make_coef(self, base) * MV.ONE
             else:
-                self.mv[igrade] = coefs
-        if mvtype == 'base':
-            self.mv[value[0]] = numpy.array(MV.nbasis[value[0]]*[ZERO],dtype=numpy.object)
-            self.mv[value[0]][value[1]] = ONE
-        if mvtype == 'spinor':
-            if isinstance(value,types.StringType): #Most general spinor
-                for grade in MV.n1rg:
-                    if grade%2 == 0:
-                        symbol_str = ''
-                        if grade != 0:
-                            for base in MV.basis[grade]:
-                                symbol = value+MV.construct_index(base)
-                                symbol_str += symbol+' '
-                            symbol_lst = make_symbols(symbol_str)
-                            self.mv[grade] = numpy.array(symbol_lst,dtype=numpy.object)
-                        else:
-                            self.mv[0] = numpy.array([sympy.Symbol(value)],dtype=numpy.object)
-                self.name = value+'bm'
-        if isinstance(value,types.StringType) and mvtype == '': #Most general multivector
-            if value != '':
-                for grade in MV.n1rg:
-                    symbol_str = ''
-                    if grade != 0:
-                        for base in MV.basis[grade]:
-                            symbol = value+MV.construct_index(base)
-                            symbol_str += symbol+' '
-                        symbol_lst = make_symbols(symbol_str)
-                        self.mv[grade] = numpy.array(symbol_lst,dtype=numpy.object)
+                self.obj = base * MV.ONE
+            self.igrade = 0
+            self.blade_rep = True
+            return self
+
+        def make_vector(self, base):  # make a vector (grade 1)
+            if isinstance(base, str):
+                if self.fct:
+                    base_lst = str_combinations(base, MV.coords, rank=1, mode='__')
+                    fct_lst = fct_sym_array(base_lst, MV.coords)
+                    self.obj = reduce(operator.add, tuple(x0 * x1 for x0, x1 in zip(fct_lst, MV.blades[1])))
+                else:
+                    if MV.coords is not None:
+                        base_lst = str_combinations(base, MV.coords, rank=1, mode='__')
                     else:
-                        self.mv[0] = numpy.array([sympy.Symbol(value)],dtype=numpy.object)
-                self.name = value+'bm'
-        if fct:
-            if vars is not None:
-                vars = tuple(vars)
-            for grade in MV.n1rg:
-                if not isinstance(self.mv[grade],types.IntType):
-                    if grade == 0:
-                        coef = sympy.galgebra.latex_ex.LatexPrinter.str_basic(self.mv[0][0])
-                        if vars == None and MV.coords is not None:
-                            self.mv[0]= numpy.array([sympy.Function(coef)(*MV.coords)],dtype=numpy.object)
-                        else:
-                            self.mv[0]= numpy.array([sympy.Function(coef)(*vars)],dtype=numpy.object)
+                        base_lst = str_combinations(base, MV.subscripts, rank=1, mode='__')
+                    fct_lst = fct_sym_array(base_lst, None)
+                    self.obj = reduce(operator.add, tuple(x0 * x1 for x0, x1 in zip(fct_lst, MV.blades[1])))
+            else:
+                result = S.Zero
+                for (coef, base) in zip(base, MV.blades[1]):
+                    result += coef * base
+                self.obj = result
+            self.igrade = 1
+            self.blade_rep = True
+            return self
+
+        def make_basisvector(self, base):
+            raise NotImplementedError("Don't know how to compute basis vectors of class %" % self.__class__)
+
+        def make_basisbivector(self, base):
+            raise NotImplementedError("Don't know how to compute basis bivectors of class %" % self.__class__)
+
+        def make_grade(self, base):  # if base is 'A,n' then make a grade n multivector
+            if isinstance(base, str):
+                base_lst = base.split(',')
+                base = base_lst[0]
+                n = int(base_lst[1])
+                if self.fct:
+                    base_lst = str_combinations(base, MV.coords, rank=n, mode='__')
+                    fct_lst = fct_sym_array(base_lst, MV.coords)
+                    self.obj = reduce(operator.add, tuple(x0 * x1 for x0, x1 in zip(fct_lst, MV.blades[n])))
+                else:
+                    if MV.coords is not None:
+                        base_lst = str_combinations(base, MV.coords, rank=n, mode='__')
                     else:
-                        for base in range(MV.nbasis[grade]):
-                            coef = sympy.galgebra.latex_ex.LatexPrinter.str_basic(self.mv[grade][base])
-                            if vars == None and MV.coords is not None:
-                                self.mv[grade][base] = sympy.Function(coef)(*MV.coords)
+                        base_lst = str_combinations(base, MV.subscripts, rank=n, mode='__')
+                    fct_lst = fct_sym_array(base_lst, None)
+                    self.obj = reduce(operator.add, tuple(x0 * x1 for x0, x1 in zip(fct_lst, MV.blades[n])))
+            else:
+                raise TypeError('Cannot make_grade for base = %s' % base)
+            self.igrade = n
+            self.blade_rep = True
+            return self
+
+        def make_grade2(self, base):  # grade 2 multivector
+            if isinstance(base, str):
+                if self.fct:
+                    base_lst = str_combinations(base, MV.coords, rank=2, mode='__')
+                    fct_lst = fct_sym_array(base_lst, MV.coords)
+                    self.obj = reduce(operator.add, tuple(x0 * x1 for x0, x1 in zip(fct_lst, MV.blades[2])))
+                else:
+                    if MV.coords is not None:
+                        base_lst = str_combinations(base, MV.coords, rank=2, mode='__')
+                    else:
+                        base_lst = str_combinations(base, MV.subscripts, rank=2, mode='__')
+                    fct_lst = fct_sym_array(base_lst, None)
+                    self.obj = reduce(operator.add, tuple(x0 * x1 for x0, x1 in zip(fct_lst, MV.blades[2])))
+            else:
+                raise TypeError('!!!!Cannot make_grade2 for base = ' + str(base) + '!!!!\n')
+            self.igrade = 2
+            self.blade_rep = True
+            return self
+
+        def make_pseudo(self, base):  # multivector of grade MV.dim
+            if isinstance(base, str):
+                if self.fct:
+                    base_lst = str_combinations(base, MV.coords, rank=MV.dim, mode='__')
+                    fct_lst = fct_sym_array(base_lst, MV.coords)
+                    self.obj = reduce(operator.add, tuple(x0 * x1 for x0, x1 in zip(fct_lst, MV.blades[MV.dim])))
+                else:
+                    if MV.coords is not None:
+                        base_lst = str_combinations(base, MV.coords, rank=MV.dim, mode='__')
+                    else:
+                        base_lst = str_combinations(base, MV.subscripts, rank=MV.dim, mode='__')
+                    fct_lst = fct_sym_array(base_lst, None)
+                    self.obj = reduce(operator.add, tuple(x0 * x1 for x0, x1 in zip(fct_lst, MV.blades[MV.dim])))
+            else:
+                raise TypeError('!!!!Cannot make_pseudo for base = ' + str(base) + '!!!!\n')
+            self.igrade = MV.dim
+            self.blade_rep = True
+            return self
+
+        def make_spinor(self, base):  # multivector with all even grades
+            if isinstance(base, str):
+                if self.fct:
+                    self.obj = Function(base)(*MV.coords) * MV.ONE
+                else:
+                    self.obj = Symbol(base) * MV.ONE
+                for rank in range(2, MV.dim1, 2):
+                    if self.fct:
+                        base_lst = str_combinations(base, MV.coords, rank=rank, mode='__')
+                        fct_lst = fct_sym_array(base_lst, MV.coords)
+                        self.obj += reduce(operator.add, tuple(x0 * x1 for x0, x1 in zip(fct_lst, MV.blades[rank])))
+                    else:
+                        if MV.coords is not None:
+                            base_lst = str_combinations(base, MV.coords, rank=rank, mode='__')
+                        else:
+                            base_lst = str_combinations(base, MV.subscripts, rank=rank, mode='__')
+                        fct_lst = fct_sym_array(base_lst, None)
+                        self.obj += reduce(operator.add, tuple(x0 * x1 for x0, x1 in zip(fct_lst, MV.blades[rank])))
+            else:
+                raise TypeError('Cannot make_mv for base = %s' % base)
+            self.igrade = -1
+            self.blade_rep = True
+            return self
+
+        def make_mv(self, base):
+            if isinstance(base, str):
+                if self.fct:
+                    self.obj = Function(base)(*MV.coords) * MV.ONE
+                else:
+                    self.obj = Symbol(base) * MV.ONE
+                for rank in range(1, MV.dim1):
+                    if self.fct:
+                        base_lst = str_combinations(base, MV.coords, rank=rank, mode='__')
+                        fct_lst = fct_sym_array(base_lst, MV.coords)
+                        self.obj += reduce(operator.add, tuple(x0 * x1 for x0, x1 in zip(fct_lst, MV.blades[rank])))
+                    else:
+                        if MV.coords is not None:
+                            base_lst = str_combinations(base, MV.coords, rank=rank, mode='__')
+                        else:
+                            base_lst = str_combinations(base, MV.subscripts, rank=rank, mode='__')
+                        fct_lst = fct_sym_array(base_lst, None)
+                        self.obj += reduce(operator.add, tuple(x0 * x1 for x0, x1 in zip(fct_lst, MV.blades[rank])))
+            else:
+                raise TypeError('!!!!Cannot make_mv for base = ' + str(base) + '!!!!\n')
+            self.igrade = -1
+            self.blade_rep = True
+            return self
+
+        MVtypes = {'scalar': make_scalar,
+                   'vector': make_vector,
+                   'basisvector': make_basisvector,
+                   'basisbivector': make_basisbivector,
+                   'grade': make_grade,
+                   'grade2': make_grade2,
+                   'bivector': make_grade2,
+                   'pseudo': make_pseudo,
+                   'spinor': make_spinor,
+                   'mv': make_mv}
+
+        self.fct = fct
+        self.is_base = False
+        self.is_grad = False
+        self.print_blades = MV.print_blades
+        self.fmt = 1
+
+        if mvtype is None:
+            if base in (None, S.Zero):  # Default is zero multivector
+                self.blade_rep = True
+                self.obj = S.Zero
+                self.igrade = 0
+            elif isinstance(base, str):  # Base or blade basis multivector
+                self.is_base = True
+                if '*' in base:
+                    self.blade_rep = False
+                    self.igrade = -1
+                else:
+                    if '^' in base:
+                        self.blade_rep = True
+                        self.igrade = base.count('^') + 1
+                    else:
+                        self.blade_rep = blade_rep
+                        self.igrade = 1
+                self.obj = Symbol(base, commutative=False)
+            elif isinstance(base, MV):  # Copy constructor
+                self.blade_rep = base.blade_rep
+                self.obj = base.obj
+                self.igrade = base.igrade
+                self.fct = base.fct
+                self.is_base = base.is_base
+                self.is_grad = base.is_grad
+            elif isinstance(base, (Expr, Symbol)):  # Gets properties of multivector from Expr
+                if base.is_commutative:
+                    self.obj = base * MV.ONE
+                    self.blade_rep = True
+                    self.igrade = 0
+                else:
+                    if isinstance(base, (Add, Mul)):  # Complex expression
+                        MV.characterize_expression(self, base)
+                    elif isinstance(base, Symbol):
+                        if not base.is_commutative:
+                            if base == MV.ONE:
+                                self.obj = base
+                                self.blade_rep = True
+                                self.igrade = 0
+                            elif base in MV.blades_flat:  # basis blade
+                                self.obj = base
+                                self.blade_rep = True
+                                self.igrade = MV.blade_grades[base]
+                            elif base in MV.bases_flat:  # basis base
+                                self.obj = base
+                                self.blade_rep = False
+                                self.igrade = -1
                             else:
-                                self.mv[grade][base] = sympy.Function(coef)(*vars)
+                                raise ValueError('MV(' + str(base) + ') is not allowed in constructor\n' +
+                                                 'non-commutative argument is not a base\n')
+                        else:  # scalar sympy symbol
+                            self.obj = base * MV.ONE
+                            self.igrade = 0
+                            self.blade_rep = True
+                    elif isinstance(base, Number):
+                        self.obj = base * MV.ONE
+                        self.igrade = 0
+                        self.blade_rep = True
+        else:  # Preconfigured multivector types
+            MVtypes[mvtype](self, base)
 
-    @staticmethod
-    def construct_index(base):
-        index_str = ''
-        if len(base) == 0:
-            return('')
-        if MV.coords == None:
-            for ix in base:
-                index_str += str(ix+MV.index_offset)
-        else:
-            for ix in base:
-                index_str += (MV.coords[ix]).name
-        return('__'+index_str)
-
-    def set_name(self,namestr):
-        self.name = namestr
-        return
-
-    def max_grade(self):
-        """
-        X.max_grade() is maximum grade of non-zero grades of X.
-        """
-        for i in range(MV.n,-1,-1):
-            if isinstance(self.mv[i],numpy.ndarray):
-                return(i)
-        return(-1)
-
-    @staticmethod
-    def coord(xname,offset=0):
-        xi_str = ''
-        for i in MV.nrg:
-            xi_str += xname+str(i+offset)+' '
-        xi = make_symbols(xi_str)
-        x = MV(xi,'vector')
-        return(x)
-
-    def x(self,i):
-        if isint(self.mv[1]):
-            return(ZERO)
-        return(self.mv[1][i])
-
-    def set_coef(self,grade,base,value):
-        if isinstance(self.mv[grade],types.IntType):
-            self.mv[grade] = numpy.array(MV.nbasis[grade]*[ZERO],dtype=numpy.object)
-        self.mv[grade][base] = value
-        return
-
-    @staticmethod
-    def named(mvname,value='',mvtype=''):
-        name = mvname
-        tmp = MV(value=value,mvtype=mvtype,mvname=name)
-        setattr(sys.modules[__name__],name,tmp)
-        return
-
-    @staticmethod
-    def printnm(tpl):
-        for a in tpl:
-            print a.name,' =',a.mv
-        return
+    def Fmt(self, fmt=1, title=None):
+        self.fmt = fmt
+        if title is not None:
+            print(title + ' = ' + str(self))
+            return
+        return self
 
     def __str__(self):
-        return(MV.str_rep(self))
-
-    def printmv(self,name=''):
-        title = ''
-        if name:
-            title += name+' = '
+        if GA_LatexPrinter.latex_flg:
+            Printer = GA_LatexPrinter
         else:
-            if self.name:
-                title += self.name+' = '
-        print title+MV.str_rep(self)
-        return
+            Printer = GA_Printer
+        self.discover_and_set_grade()
+        self.obj = expand(self.obj).collect(MV.blades_flat)
+        return Printer().doprint(self)
 
-    def set_value(self,igrade,ibase,value):
-        if isinstance(self.mv[igrade],numpy.ndarray):
-            self.mv[igrade][ibase] = value
+    ######################## Operator Definitions#######################
+
+    def coef(self, base):
+        (coefs, bases) = linear_expand(self.obj)
+        if base.obj in bases:
+            icoef = bases.index(base.obj)
+            return coefs[icoef]
         else:
-            self.mv[igrade] = numpy.array(MV.nbasis[igrade]*[ZERO],dtype=numpy.object)
-            self.mv[igrade][ibase] = value
-        return
+            return S.Zero
 
-    def add_in_place(self,mv):
-        """
-        X.add_in_place(mv) increments multivector X by multivector
-        mv.
-        """
-        if self.bladeflg or mv.bladeflg:
-            self.convert_to_blades()
-            mv.convert_to_blades()
-        for i in MV.n1rg:
-            if isinstance(self.mv[i],numpy.ndarray) and isinstance(mv.mv[i],numpy.ndarray):
-                self.mv[i] += mv.mv[i]
+    def func(self, fct):
+        (coefs, bases) = linear_expand(self.obj)
+        result = S.Zero
+        for (coef, base) in zip(coefs, bases):
+            result += fct(coef) * base
+        fself = MV(self)
+        fself.obj = result
+        return fself
+
+    def __eq__(self, mv):
+        if not isinstance(mv, MV):
+            mv = MV(mv)
+        if self.obj == mv.obj:
+            return True
+        else:
+            return False
+
+    def __neg__(self):  # -self
+        nself = MV(self)
+        nself.obj = -self.obj
+        return nself
+
+    def __pos__(self):  # +self
+        return self
+
+    def __add__(self, b):  # self + b
+        if isinstance(b, MV):
+            self.base_to_blade()
+            b.base_to_blade()
+            self_add_b = MV.basic_add(self, b)
+            self_add_b.discover_and_set_grade()
+        else:
+            self_add_b = MV(self)
+            self_add_b.obj = self.obj + b * MV.ONE
+            if self.igrade != 0:
+                self_add_b.igrade = -1
+        return self_add_b
+
+    def __radd__(self, b):  # b + self
+        b_add_self = MV(self)
+        b_add_self.obj = b * MV.ONE + self.obj
+        if self.igrade != 0:
+            b_add_self.igrade = -1
+        return b_add_self
+
+    def __add_ab__(self, b):  # self += b
+        selfb = MV()
+        selfb.obj += b.obj
+        return selfb
+
+    def __sub__(self, b):  # self - b
+        if isinstance(b, MV):
+            self.base_to_blade()
+            b.base_to_blade()
+            self_sub_b = MV.basic_sub(self, b)
+            self_sub_b.discover_and_set_grade()
+        else:
+            self_sub_b = MV(self)
+            self_sub_b.obj = self.obj - b * MV.ONE
+            if self.igrade != 0:
+                self_sub_b.igrade = -1
+        return self_sub_b
+
+    def __sub_ab__(self, b):  # self -= b
+        selfb = MV()
+        selfb.obj -= b.obj
+        return selfb
+
+    def __rsub__(self, b):  # b - self
+        b_sub_self = MV(self)
+        b_sub_self.obj = b * MV.ONE - self.obj
+        if self.igrade != 0:
+            b_sub_self.igrade = -1
+        return b_sub_self
+
+    def __mul__(self, b):  # self*b
+        if isinstance(b, MV):
+            if self.is_grad:  # left geometric derivative
+                result = MV()
+                if self.connection:
+                    for (coord, brecp, bnorm) in zip(self.coords, self.rcpr_bases_MV, self.tangent_norm):
+                        result += (brecp * b.diff(coord)) / bnorm
+                    if b.igrade > 0:
+                        result.obj += nc_substitue(b.obj, self.connection['left'])
+                else:
+                    for (coord, brecp) in zip(self.coords, self.rcpr_bases_MV):
+                        result += brecp * b.diff(coord)
+                return result
+            elif b.is_grad:  # right geometric derivative
+                result = MV()
+                if b.connection:
+                    for (coord, brecp, bnorm) in zip(b.coords, b.rcpr_bases_MV, b.tangent_norm):
+                        result += (self.diff(coord) * brecp) / bnorm
+                    if self.igrade > 0:
+                        result.obj += nc_substitue(self.obj, b.connection['right'])
+                else:
+                    for (coord, brecp) in zip(b.coords, b.rcpr_bases_MV):
+                        result += self.diff(coord) * brecp
+                return MV(result)
             else:
-                if not isinstance(self.mv[i],numpy.ndarray) and isinstance(mv.mv[i],numpy.ndarray):
-                    self.mv[i] = +mv.mv[i]
-        return
-
-    def sub_in_place(self,mv):
-        """
-        X.sub_in_place(mv) decrements multivector X by multivector
-        mv.
-        """
-        if self.bladeflg or mv.bladeflg:
-            self.convert_to_blades()
-            mv.convert_to_blades()
-        for i in MV.n1rg:
-            if isinstance(self.mv[i],numpy.ndarray) and isinstance(mv.mv[i],numpy.ndarray):
-                self.mv[i] -= mv.mv[i]
+                if not MV.is_orthogonal:
+                    self.blade_to_base()
+                    b.blade_to_base()
+                obj = bilinear_product(self.obj * b.obj, MV.geometric_product)
+                self_mul_b = MV(obj)
+                if not MV.is_orthogonal:
+                    self_mul_b.igrade = -1
+                    self_mul_b.blade_rep = False
+                self_mul_b.base_to_blade()
+                self_mul_b.discover_and_set_grade()
+                return self_mul_b
+        else:
+            if self.is_grad:
+                result = MV()
+                for (coord, brecp) in zip(self.coords, self.rcpr_bases_MV):
+                    result += brecp * diff(b, coord)
+                return result
             else:
-                if not isinstance(self.mv[i],numpy.ndarray) and isinstance(mv.mv[i],numpy.ndarray):
-                    self.mv[i] = +mv.mv[i]
+                self_mul_b = MV(self)
+                self_mul_b.obj *= b
+        return self_mul_b
+
+    def __mul_ab__(self, b):  # self *= b
+        selfb = MV(self)
+        selfb.obj *= b.obj
+        return selfb
+
+    def __rmul__(self, b):  # b * self
+        b_mul_self = MV(self)
+        b_mul_self.obj = b * self.obj
+        return b_mul_self
+
+    def __div__(self, b):  # self / b
+        if not isinstance(b, MV):
+            self_div_b = MV(self)
+            self_div_b.obj = self.obj / b
+            return self_div_b
+        else:
+            raise TypeError('No multivector division for divisor = ' + str(b) + '\n')
+
+    __truediv__ = __div__
+
+    def __or__(self, b):  # self | b
+        if isinstance(b, MV):
+            if self.is_grad:  # left dot/div (inner) derivative
+                result = MV()
+                if b.igrade == 0:
+                    return result
+                if self.connection:
+                    for (coord, brecp, bnorm) in zip(self.coords, self.rcpr_bases_MV, self.tangent_norm):
+                            result += (brecp | b.diff(coord)) / bnorm
+                    result.obj += nc_substitue(b.obj, self.connection['left_dot'])
+                else:
+                    for (coord, brecp) in zip(self.coords, self.rcpr_bases_MV):
+                            result += brecp | b.diff(coord)
+                return result
+            elif b.is_grad:  # right dot/div (inner) derivative
+                result = MV()
+                if b.connection:
+                    for (coord, brecp, bnorm) in zip(b.coords, b.rcpr_bases_MV, b.tangent_norm):
+                            result += (self.diff(coord) | brecp) / bnorm
+                    result.obj += nc_substitue(self.obj, b.connection['right_dot'])
+                else:
+                    for (coord, brecp) in zip(b.coords, b.rcpr_bases_MV):
+                            result += self.diff(coord) | brecp
+                return MV(result)
+            else:
+                if MV.is_orthogonal:
+                    MV.dot_mode = 's'
+                    result = bilinear_product(self.obj * b.obj, MV.dot_orthogonal_blades)
+                    return MV(result)
+                else:
+                    return MV.non_orthogonal_products(self, b, mode='s')
+        else:  # dot product returns zero for r.h.s. scalar multiplier
+            return MV()
+
+    def __ror__(self, b):  # b | self
+        b_dot_self = MV()
+        return b_dot_self
+
+    def __lt__(self, b):  # left contraction
+        if isinstance(b, MV):
+            if self.is_grad:  # left derivative for left contraction
+                result = MV()
+                if self.connection:
+                    for (coord, brecp, bnorm) in zip(self.coords, self.rcpr_bases_MV, self.tangent_norm):
+                        result += (brecp < b.diff(coord)) / bnorm
+                    result.obj += nc_substitue(b.obj, self.connection['left_dot'])
+                else:
+                    for (coord, brecp) in zip(self.coords, self.rcpr_bases_MV):
+                        result += brecp < b.diff(coord)
+                return result
+            elif b.is_grad:  # right derivative for left contraction
+                result = MV()
+                if b.connection:
+                    for (coord, brecp, bnorm) in zip(b.coords, b.rcpr_bases_MV, b.tangent_norm):
+                        result += (self.diff(coord) < brecp) / bnorm
+                    result.obj += nc_substitue(self.obj, b.connection['right_dot'])
+                else:
+                    for (coord, brecp) in zip(b.coords, b.rcpr_bases_MV):
+                        result += self.diff(coord) < brecp
+                return MV(result)
+            else:
+                if MV.is_orthogonal:
+                    MV.dot_mode = 'l'
+                    result = bilinear_product(self.obj * b.obj, MV.dot_orthogonal_blades)
+                    return MV(result)
+                else:
+                    return MV.non_orthogonal_products(self, b, mode='l')
+
+    def __gt__(self, b):  # right contraction
+        if isinstance(b, MV):
+            if self.is_grad:  # left derivative for right contraction
+                result = MV()
+                if self.connection:
+                    for (coord, brecp, bnorm) in zip(self.coords, self.rcpr_bases_MV, self.tangent_norm):
+                        result += (brecp > b.diff(coord)) / bnorm
+                    result.obj += nc_substitue(b.obj, self.connection['left_dot'])
+                else:
+                    for (coord, brecp) in zip(self.coords, self.rcpr_bases_MV):
+                        result += brecp > b.diff(coord)
+                return result
+            elif b.is_grad:  # right derivative for right contraction
+                result = MV()
+                if b.connection:
+                    for (coord, brecp, bnorm) in zip(b.coords, b.rcpr_bases_MV, b.tangent_norm):
+                        result += (self.diff(coord) > brecp) / bnorm
+                    result.obj += nc_substitue(self.obj, b.connection['right_dot'])
+                else:
+                    for (coord, brecp) in zip(b.coords, b.rcpr_bases_MV):
+                        result += self.diff(coord) > brecp
+                return MV(result)
+            else:
+                if MV.is_orthogonal:
+                    MV.dot_mode = 'r'
+                    result = bilinear_product(self.obj * b.obj, MV.dot_orthogonal_blades)
+                    return MV(result)
+                else:
+                    return MV.non_orthogonal_products(self, b, mode='r')
+
+    def __xor__(self, b):  # self ^ b
+        if isinstance(b, MV):
+            if self.is_grad:  # left wedge/curl (outer) derivative
+                result = MV()
+                if self.connection:
+                    for (coord, brecp, bnorm) in zip(self.coords, self.rcpr_bases_MV, self.tangent_norm):
+                        result += (brecp ^ b.diff(coord)) / bnorm
+                    result.obj += nc_substitue(b.obj, self.connection['left_wedge'])
+                else:
+                    for (coord, brecp) in zip(self.coords, self.rcpr_bases_MV):
+                        result += brecp ^ b.diff(coord)
+                return result
+            elif b.is_grad:  # right wedge/curl (outer) derivative
+                result = MV()
+                if b.connection:
+                    for (coord, brecp, bnorm) in zip(b.coords, b.rcpr_bases_MV, b.tangent_norm):
+                        result += (self.diff(coord) ^ brecp) / bnorm
+                    result.obj += nc_substitue(self.obj, b.connection['right_wedge'])
+                else:
+                    for (coord, brecp) in zip(b.coords, b.rcpr_bases_MV):
+                        result += self.diff(coord) ^ brecp
+                return MV(result)
+            else:
+                if MV.is_orthogonal:
+                    result = bilinear_product(self.obj * b.obj, MV.wedge_product)
+                    return MV(result)
+                else:
+                    return MV.non_orthogonal_products(self, b, mode='w')
+        else:
+            if self.is_grad:
+                result = MV()
+                for (coord, brecp) in zip(self.coords, self.rcpr_bases_MV):
+                    result += brecp * diff(b, coord)
+                return result
+            else:
+                return self * b
+
+    def __rxor__(self, b):  # b ^ self
+        b_W_self = MV(self)
+        b_W_self.obj = b * self.obj
+        return b_W_self
+
+    def scalar(self):
+        (coefs, blades) = linear_expand(self.obj)
+        result = S.Zero
+        for (coef, blade) in zip(coefs, blades):
+            if MV.blade_grades[blade] == 0:
+                result += coef
+        return result
+
+    def set_coef(self, igrade, ibase, value):
+        if self.blade_rep:
+            base = MV.blades[igrade][ibase]
+        else:
+            base = MV.bases[igrade][ibase]
+        (coefs, bases) = linear_expand(self.obj)
+        bases_lst = list(bases)  # python 2.5
+        if base in bases:
+            self.obj += (value - coefs[bases_lst.index(base)]) * base
+        else:
+            self.obj += value * base
         return
 
-    def __pos__(self):
-        p = MV()
-        p.bladeflg = self.bladeflg
-        for i in MV.n1rg:
-            if isinstance(self.mv[i],numpy.ndarray):
-                p.mv[i] = +self.mv[i]
-        return(p)
+    def grade(self, igrade=0):
+        if igrade > MV.dim:
+            return MV()
+        if self.igrade > -1:
+            if self.igrade == igrade:
+                return self
+            else:
+                return MV()
+        else:
+            (coefs, blades) = linear_expand(self.obj)
+            result = S.Zero
+            for (coef, blade) in zip(coefs, blades):
+                if MV.blade_grades[blade] == igrade:
+                    result += coef * blade
+            self_igrade = MV(result)
+            self_igrade.igrade = igrade
+            return self_igrade
 
-    def __neg__(self):
-        n = MV()
-        n.bladeflg = self.bladeflg
-        for i in MV.n1rg:
-            if isinstance(self.mv[i],numpy.ndarray):
-                n.mv[i] = -self.mv[i]
-        return(n)
+    def get_grades(self):  # grade decomposition of multivector
+        self.base_to_blade()
+        (coefs, bases) = linear_expand(self.obj)
+        grades = {}
+        for (coef, base) in zip(coefs, bases):
+            igrade = MV.blade_grades[base]
+            if igrade in grades:
+                grades[igrade] += coef * base
+            else:
+                grades[igrade] = coef * base
+        for key in grades:  # convert sympy expression to multivector
+            grade = MV(grades[key])
+            grade.blad_rep = True
+            grade.igrade = key
+            grades[key] = grade
+        return grades
 
-    def __add_ab__(self,mv):
-        self.add_in_place(mv)
+    def discover_and_set_grade(self):
+        self.base_to_blade()
+        (coefs, bases) = linear_expand(self.obj)
+        old_grade = -1
+        first_flg = True
+        for (coef, base) in zip(coefs, bases):
+            igrade = MV.blade_grades[base]
+            if igrade != old_grade and first_flg:
+                first_flg = False
+                old_grade = igrade
+            elif igrade != old_grade:
+                self.igrade = -1
+                return
+        self.igrade = old_grade
         return
 
-    def __sub_ab__(self,mv):
-        self.sub_in_place(mv)
-        return
+    def get_normal_order_str(self):
+        self.obj = expand(self.obj)
+        if self.blade_rep:
+            self.obj = self.obj.collect(MV.blades_flat1)
+        else:
+            self.obj = self.obj.collect(MV.bases_flat1)
+        terms = zip(*linear_expand(self.obj))
+        if self.blade_rep:
+            terms = sorted(terms, key=lambda x: MV.blades_flat1_lst.index(x[1]))  # Python 2.5
+        else:
+            terms = sorted(terms, key=lambda x: MV.bases_flat1_lst.index(x[1]))  # Python 2.5
+        o_str = ''
+        first = True
+        if self.fmt == 2:
+            if terms[0][1] == MV.ONE:
+                grade = 0
+            else:
+                s = str(factor_terms(terms[0][0]))
+                grade = max(s.count('^'), s.count('*')) + 1
+        for term in terms:
+            if term[1] == MV.ONE:
+                tmp = str(factor_terms(term[0]))
+            else:
+                if isinstance(term[0], Add):
+                    tmp = str(factor_terms(term[0]))
+                    tmp = '(' + tmp + ')*' + enhance_print.enhance_base(str(term[1]))
+                else:
+                    coef_str = str(factor_terms(term[0]))
+                    if coef_str == '1':
+                        coef_str = ''
+                    elif coef_str == '-1':
+                        coef_str = '-'
+                    else:
+                        coef_str += '*'
+                    tmp = coef_str + enhance_print.enhance_base(str(term[1]))
+            if first:
+                first = False
+                o_str += tmp
+            else:
+                nl = ''
+                if self.fmt == 2:
+                    s = str(term[1])
+                    new_grade = max(s.count('^'), s.count('*')) + 1
+                    if new_grade > grade:
+                        nl = '\n'
+                        grade = new_grade
+                if tmp[0] == '-':
+                    o_str += nl + ' - ' + tmp[1:]
+                else:
+                    o_str += nl + ' + ' + tmp
+            if self.fmt == 3:
+                o_str += '\n'
 
-    def __add__(self,mv):
-        """See MV.addition(self,mv)"""
-        return(MV.addition(self,mv))
+        if o_str[-1] == '\n':
+            o_str = o_str[:-1]
+        return o_str
 
-    def __radd__(self,mv):
-        """See MV.addition(mv,self)"""
-        return(MV.addition(mv,self))
+    def get_latex_normal_order_str(self):
 
-    def __sub__(self,mv):
-        """See MV.subtraction(self,mv)"""
-        return(MV.subtraction(self,mv))
+        latex_sep = {'^': r'\W ', '*': ' '}
 
-    def __rsub__(self,mv):
-        """See MV.subtraction(mv,self)"""
-        return(MV.subtraction(mv,self))
+        def base_string(base_obj):
+            base_str = GA_LatexPrinter.Basic__str__(base_obj)
+            sep = '^'
+            if '*' in base_str:
+                sep = '*'
+            base_lst = base_str.split(sep)
 
-    def __xor__(self,mv):
-        """See MV.outer_product(self,mv)"""
-        return(MV.outer_product(self,mv))
+            lstr = r'\bm{' + latex(Symbol(base_lst[0]))
+            for base in base_lst[1:]:
+                lstr += latex_sep[sep] + latex(Symbol(base))
+            lstr += '}'
+            return lstr
 
-    def __pow__(self,mv):
-        """See MV.outer_product(self,mv)"""
-        return(MV.outer_product(self,mv))
+        self.obj = expand(self.obj)
+        if self.blade_rep:
+            self.obj = self.obj.collect(MV.blades_flat)
+        else:
+            self.obj = self.obj.collect(MV.bases_flat)
+        terms = zip(*linear_expand(self.obj))
+        if self.blade_rep:
+            bgrades = MV.blade_grades
+            terms = sorted(terms, key=lambda x: MV.blades_flat1_lst.index(x[1]))  # Python 2.5
+        else:
+            bgrades = MV.base_grades
+            terms = sorted(terms, key=lambda x: MV.bases_flat1_lst.index(x[1]))  # Python 2.5
+        grades = []
+        bases = []
+        old_grade = -1
+        for term in terms:
+            new_grade = bgrades[term[1]]
+            if old_grade != new_grade:
+                if old_grade > -1:
+                    grades.append(bases)
+                    bases = []
+                old_grade = new_grade
+            bases.append(term)
+        if len(bases) > 0:
+            grades.append(bases)
 
-    def __rxor__(self,mv):
-        """See MV.outer_product(mv,self)"""
-        return(MV.outer_product(mv,self))
+        o_str = ''
+        grade_strs = []
+        nbases = 0
+        for grade in grades:  # create [grade[base]] list of base strings
+            base_strs = []
+            for base in grade:
+                nbases += 1
+                if base[1] == MV.ONE:
+                    base_str = latex(simplify(base[0]))
+                else:
+                    if isinstance(base[0], Add):
+                        base_str = r'\left ( ' + latex(simplify(base[0])) + r'\right ) ' + base_string(base[1])
+                    else:
+                        coef_str = latex(simplify(base[0]))
+                        if coef_str == '1':
+                            coef_str = ''
+                        elif coef_str == '-1':
+                            coef_str = '-'
+                        base_str = coef_str + base_string(base[1])
+                    if base_str[0] != '-':
+                        base_str = '+' + base_str
+                base_strs.append(base_str)
+            grade_strs.append(base_strs)
+        if grade_strs[0][0][0] == '+':
+            grade_strs[0][0] = grade_strs[0][0][1:]
 
-    def __or__(self,mv):
-        """See MV.inner_product(self,mv)"""
-        return(MV.inner_product(self,mv))
+        o_str = ''
+        ngrades = len(grade_strs)
 
-    def __ror__(self,mv):
-        """See MV.inner_product(mv,self)"""
-        return(MV.inner_product(mv,self))
+        if (self.fmt == 2 and ngrades > 1) or (self.fmt == 3 and nbases > 1):
+            o_str += '\\begin{align*} '
 
-    def __lt__(self,mv):
-        """See MV.inner_product(self,mv)"""
-        return(MV.inner_product(self,mv,'l'))
+        for base_strs in grade_strs:
+            if self.fmt == 2 and ngrades > 1:
+                o_str += ' & '
+            for base_str in base_strs:
+                if self.fmt == 3 and nbases > 1:
+                    o_str += ' & ' + base_str + ' \\\\ '
+                else:
+                    o_str += base_str
+            if self.fmt == 2 and ngrades > 1:
+                o_str += ' \\\\ '
 
-    def __lshift__(self,mv):
-        """See MV.inner_product(self,mv)"""
-        return(MV.inner_product(self,mv,'l'))
-
-    def __rlshift__(self,mv):
-        """See MV.inner_product(self,mv)"""
-        return(MV.inner_product(mv,self,'l'))
-
-    def lc(self,mv):
-        return(MV.inner_product(self,mv,'l'))
-
-    def __gt__(self,mv):
-        """See MV.inner_product(self,mv)"""
-        return(MV.inner_product(self,mv,'r'))
-
-    def __rshift__(self,mv):
-        """See MV.inner_product(self,mv)"""
-        return(MV.inner_product(self,mv,'r'))
-
-    def __rrshift__(self,mv):
-        """See MV.inner_product(self,mv)"""
-        return(MV.inner_product(mv,self,'r'))
-
-    def rc(self,mv):
-        return(MV.inner_product(self,mv,'r'))
-
-    def scalar_mul(self,c):
-        """
-        Y = X.scalar_mul(c), multiply multivector X by scalar c and return
-        result.
-        """
-        mv = MV()
-        mv.bladeflg = self.bladeflg
-        mv.puregrade = self.puregrade
-        for i in MV.n1rg:
-            if isinstance(self.mv[i],numpy.ndarray):
-                #print self.mv[i]
-                #print c,type(c)
-                mv.mv[i] = self.mv[i]*c
-        return(mv)
-
-    def scalar_mul_inplace(self,c):
-        """
-        X.scalar_mul_inplace(c), multiply multivector X by scalar c and save
-        result in X.
-        """
-        for i in MV.n1rg:
-            if isinstance(self.mv[i],numpy.ndarray):
-                self.mv[i] = self.mv[i]*c
-        return
-
-    def __mul__(self,mv):
-        """See MV.geometric_product(self,mv)"""
-        return(MV.geometric_product(self,mv))
-
-    def __rmul__(self,mv):
-        """See MV.geometric_product(mv,self)"""
-        return(MV.geometric_product(mv,self))
-
-    def __div__(self,scalar):
-        div = MV()
-        div.bladeflg = self.bladeflg
-        for i in MV.n1rg:
-            if isinstance(self.mv[i],numpy.ndarray):
-                div.mv[i] = self.mv[i]/scalar
-        return(div)
-
-    def __div_ab__(self,scalar):
-        for i in MV.n1rg:
-            if isinstance(self.mv[i],numpy.ndarray):
-                self.mv[i] /= scalar
-        return
-
-    def __call__(self,igrade=0,ibase=0):
-        """
-        X(i,j) returns symbol in ith grade and jth base or blade of
-        multivector X.
-        """
-        if not isinstance(self.mv[igrade],numpy.ndarray):
-            return(ZERO)
-        return(self.mv[igrade][ibase])
+        if (self.fmt == 2 and ngrades > 1) or (self.fmt == 3 and nbases > 1):
+            o_str += '\\end{align*} \n'
+        else:
+            pass
+        return o_str
 
     @staticmethod
-    def equal(mv1,mv2):
-        mv1.compact()
-        if isinstance(mv2,MV):
-            mv2.compact()
-        pure_grade = mv1.is_pure()
-        if not isinstance(mv2,MV) and pure_grade != 0:
-            return(False)
-        if not isinstance(mv2,MV) and pure_grade == 0:
-            if isinstance(mv1.mv[0],types.IntType):
-                return(mv2 == 0)
+    def characterize_expression(self, expr):
+        (coefs, bases) = linear_expand(expr)
+        self.obj = expr
+        if not MV.is_orthogonal:
+            if len(set(bases) & MV.bases_set) != 0:
+                self.blade_rep = False
+                self.igrade = -1
             else:
-                return(mv1.mv[0][0] == mv2)
-        for (mvi,mvj) in zip(mv1.mv,mv2.mv):
-            if isint(mvi) ^ isint(mvj):
-                return(False)
-            if isinstance(mvi,numpy.ndarray) and isinstance(mvj,numpy.ndarray):
-                for (x,y) in zip(mvi,mvj):
-                    if x != y:
-                        return(False)
-        return(True)
-
-    def __eq__(self,mv):
-        return(MV.equal(self,mv))
-
-    def copy(self,sub=0):
-        """
-        Y = X.copy(), make a deep copy of multivector X in multivector
-        Y so that Y can be modified without affecting X.
-        """
-        cpy = MV()
-        cpy.name      = self.name
-        cpy.bladeflg  = self.bladeflg
-        cpy.puregrade = self.puregrade
-        for i in MV.n1rg:
-            if sub:
-                if isinstance(self.mv[i],numpy.ndarray):
-                    cpy.mv[i] = -self.mv[i]
-            else:
-                if isinstance(self.mv[i],numpy.ndarray):
-                    cpy.mv[i] = +self.mv[i]
-        return(cpy)
-
-    def substitute_base(self,igrade,base,mv):
-        if not isinstance(self.mv[igrade],numpy.ndarray):
-            return
-        if isinstance(base,numpy.ndarray):
-            ibase = MV.basis[igrade].index(base)
+                self.blade_rep = True
+                self.igrade = 0
+                return self
         else:
-            ibase = base
-        coef = self.mv[igrade][ibase]
-        if coef == ZERO:
-            return
-        self.mv[igrade][ibase] = ZERO
-        self.add_in_place(mv*coef)
+            self.blade_rep = True
+            self.igrade = -1
+
+        if self.blade_rep:
+            self.igrade = MV.blade_grades[bases[0]]
+            for base in bases[1:]:
+                igrade = MV.blade_grades[base]
+                if self.igrade != igrade:
+                    self.igrade = -1
+                    break
+            return self
+        return self
+
+    def db(self):
+        print('(blade_rep,igrade,obj) =', self.blade_rep, self.igrade, self.obj)
         return
 
-    def convert_to_blades(self):
-        """
-        X.convert_to_blades(), inplace convert base representation
-        to blade representation.  See reference 5 section 5.
-        """
-        if self.bladeflg:
-            return
-        self.bladeflg = 1
-        for igrade in range(2,MV.n1):
-            if isinstance(self.mv[igrade],numpy.ndarray):
-                for ibase in range(MV.nbasis[igrade]):
-                    coef = self.mv[igrade][ibase]
-                    if (not coef == ZERO):
-                        self.mv[igrade][ibase] = ZERO
-                        self.add_in_place(MV.ibtable[igrade][ibase]*coef)
-        return
+    ##########################Member Functions##########################
 
-    def convert_from_blades(self):
-        """
-        X.convert_from_blades(), inplace convert blade representation
-        to base representation.  See reference 5 section 5.
-        """
-        if not self.bladeflg:
-            return
-        self.bladeflg = 0
-        for igrade in range(2,MV.n1):
-            if isinstance(self.mv[igrade],numpy.ndarray):
-                for ibase in range(MV.nbasis[igrade]):
-                    coef = self.mv[igrade][ibase]
-                    if (not coef == ZERO):
-                        self.mv[igrade][ibase] = ZERO
-                        self.add_in_place(MV.btable[igrade][ibase]*coef)
-        return
+    def dd(self, v):
+        (coefs, bases) = linear_expand(v.obj)
+        dderiv = MV()
+        for (coef, base) in zip(coefs, bases):
+            dderiv += coef * self.diff(MV.dd_dict[base])
+        return dderiv
 
-    def project(self,r):
-        """
-        Grade projection operator. For multivector X, X.project(r)
-        returns multivector of grade r components of X if r is an
-        integer. If r is a multivector X.project(r) returns a
-        multivector consisting of the grade of X for which r has non-
-        zero grades. For example if X is a general multivector and
-        r is a general spinor then X.project(r) will return the even
-        grades of X.
-        """
-        if isinstance(r,types.IntType):
-            grade_r = MV()
-            if r > MV.n:
-                return(grade_r)
-            self.convert_to_blades()
-            if not isinstance(self.mv[r],numpy.ndarray):
-                return(grade_r)
-            grade_r.bladeflg = 1
-            grade_r.puregrade = 1
-            grade_r.mv[r] = +self.mv[r]
-            return(grade_r)
-        if isinstance(r,MV):
-            self.convert_to_blades()
-            r.convert_to_blades()
-            proj = MV()
-            for i in MV.n1rg:
-                if not isinstance(r.mv[i],types.IntType):
-                    proj.mv[i] = self.mv[i]
-            proj.bladeflg = self.bladeflg
-            return(proj)
-        return(None)
-
-    def even(self):
-        """
-        Even grade projection operator. For multivector X, X.even()
-        returns multivector of even grade components of X.
-        """
-        egrades = MV()
-        self.convert_to_blades()
-        egrades.bladeflg  = self.bladeflg
-        egrades.puregrade = self.puregrade
-        for igrade in range(0,MV.n1,2):
-            egrades.mv[igrade] = +self.mv[igrade]
-        return(egrades)
-
-    def odd(self):
-        """
-        Odd grade projection operator. For multivector X, X.odd()
-        returns multivector of odd grade components of X.
-        """
-        ogrades = MV()
-        self.convert_to_blades()
-        ogrades.bladeflg  = self.bladeflg
-        ogrades.puregrade = self.puregrade
-        for igrade in range(1,MV.n1,2):
-            ogrades.mv[igrade] = +self.mv[igrade]
-        return(ogrades)
-
-    def rev(self):
-        """
-        Revision operator. For multivector X, X.rev()
-        returns reversed multivector of X.
-        """
-        revmv = MV()
-        self.convert_to_blades()
-        revmv.bladeflg  = self.bladeflg
-        revmv.puregrade = self.puregrade
-        for igrade in MV.n1rg:
-            if isinstance(self.mv[igrade],numpy.ndarray):
-                if igrade < 2 or (not (((igrade*(igrade-1))/2)%2)):
-                    revmv.mv[igrade] = +self.mv[igrade]
-                else:
-                    revmv.mv[igrade] = -self.mv[igrade]
-        return(revmv)
-
-    def cse(self,grade):
-        cse_lst = []
-        if isinstance(self.mv[grade],numpy.ndarray):
-            for ibase in range(MV.nbasis[grade]):
-                if self.mv[grade][ibase] != ZERO:
-                    cse_lst.append(sympy.cse(self.mv[grade][ibase]))
-        return(cse_lst)
-
-    def div(self,grade,divisor):
-        div_lst = []
-        if isinstance(self.mv[grade],numpy.ndarray):
-            for ibase in range(MV.nbasis[grade]):
-                if self.mv[grade][ibase] != ZERO:
-                    div_lst.append(self.mv[grade][ibase].as_coefficient(divisor))
-        return(div_lst)
-
-    # don't know which one is correctly named
-
-    def div(self):
-        return self.grad_int()
-
-    def collect(self,lst):
-        """
-        Applies sympy collect function to each component
-        of multivector.
-        """
-        for igrade in MV.n1rg:
-            if isinstance(self.mv[igrade],numpy.ndarray):
-                for ibase in range(MV.nbasis[igrade]):
-                    if self.mv[igrade][ibase] != ZERO:
-                        self.mv[igrade][ibase] = \
-                        sympy.collect(self.mv[igrade][ibase],lst)
-        return
-
-    def sqrfree(self,lst):
-        """
-        Applies sympy sqrfree function to each component
-        of multivector.
-        """
-        for igrade in MV.n1rg:
-            if isinstance(self.mv[igrade],numpy.ndarray):
-                for ibase in range(MV.nbasis[igrade]):
-                    if self.mv[igrade][ibase] != ZERO:
-                        self.mv[igrade][ibase] = \
-                        sympy.sqrfree(self.mv[igrade][ibase],lst)
-        return
-
-    def flatten(self):
-        flst = []
-        for igrade in MV.n1rg:
-            if isinstance(self.mv[igrade],types.IntType):
-                flst += MV.nbasis[igrade]*[ZERO]
-            else:
-                for coef in self.mv[igrade]:
-                    flst.append(coef)
-        return(flst)
-
-    def subs(self,*args):
-        X = MV()
-        X.bladeflg  = self.bladeflg
-        X.puregrade = self.puregrade
-        for igrade in MV.n1rg:
-            if isinstance(self.mv[igrade],numpy.ndarray):
-                X.mv[igrade] = numpy.array(substitute_array(self.mv[igrade],*args))
-        return(X)
-
-    def sub_mv(self,mv1,mv2):
-        mv1_flat = mv1.flatten()
-        mv2_flat = mv2.flatten()
-        self.sub_scalar(mv1_flat,mv2_flat)
-        return
-
-    def sub_scalar(self,expr1,expr2):
-        if (isinstance(expr1,types.ListType) and isinstance(expr2,types.ListType)) or \
-           (isinstance(expr1,types.TupleType) and isinstance(expr2,types.TupleType)):
-            for (var1,var2) in zip(expr1,expr2):
-                self.sub_scalar(var1,var2)
-        else:
-            for igrade in MV.n1rg:
-                if not isinstance(self.mv[igrade],types.IntType):
-                    for ibase in range(MV.nbasis[igrade]):
-                        if expr1 != ZERO:
-                            self.mv[igrade][ibase] = self.mv[igrade][ibase].subs(expr1,expr2)
-        return
+    def diff(self, var):
+        dself = MV(self)
+        dself.obj = diff(self.obj, var)
+        return dself
 
     def simplify(self):
-        """
-        Applies sympy simplify function
-        to each component of multivector.
-        """
-        for igrade in MV.n1rg:
-            if isinstance(self.mv[igrade],numpy.ndarray):
-                for ibase in range(MV.nbasis[igrade]):
-                    if self.mv[igrade][ibase] != ZERO:
-                        self.mv[igrade][ibase] = \
-                        sympy.simplify(self.mv[igrade][ibase])
-        return
+        (coefs, bases) = linear_expand(self.obj)
+        obj = 0
+        for (coef, base) in zip(coefs, bases):
+            coef = simplify(coef)
+            obj += coef * base
+        sself = MV(self)
+        sself.obj = obj
+        return sself
 
-    def trigsimp(self):
-        """
-        Applies sympy trigsimp function
-        to each component of multivector.
-        """
-        for igrade in MV.n1rg:
-            if isinstance(self.mv[igrade],numpy.ndarray):
-                for ibase in range(MV.nbasis[igrade]):
-                    if self.mv[igrade][ibase] != ZERO:
-                        self.mv[igrade][ibase] = \
-                        sympy.trigsimp(self.mv[igrade][ibase],deep=True,recursive=True)
-        return
+    def trigsimp(self, **kwargs):
+        (coefs, bases) = linear_expand(self.obj)
+        obj = 0
+        for (coef, base) in zip(coefs, bases):
+            coef = trigsimp(coef, **kwargs)
+            obj += coef * base
+        ts_self = MV(self)
+        ts_self.obj = obj
+        return ts_self
 
-    def cancel(self):
-        """
-        Applies sympy cancel function
-        to each component of multivector.
-        """
-        for igrade in MV.n1rg:
-            if isinstance(self.mv[igrade],numpy.ndarray):
-                for ibase in range(MV.nbasis[igrade]):
-                    if self.mv[igrade][ibase] != ZERO:
-                        self.mv[igrade][ibase] = \
-                        sympy.cancel(self.mv[igrade][ibase])
-        return
+    def exp(self, alpha=1, norm=0, mode='T'):
+        if self.is_blade():
+            self_sq = (self * self).scalar()
+            if mode == 'T':
+                if norm == 0:
+                    norm = sqrt(-self_sq)
+                return cos(alpha * norm) + sin(alpha * norm) * self / norm
+            else:
+                if norm == 0:
+                    norm = sqrt(self_sq)
+                return cosh(alpha * norm) + sinh(alpha * norm) * self / norm
+        else:
+            raise TypeError('!!! ' + str(self) + ' is not a blade in member function "exp" !!!\n')
 
     def expand(self):
-        """
-        Applies sympy expand function to each component
-        of multivector.
-        """
-        for igrade in MV.n1rg:
-            if isinstance(self.mv[igrade],numpy.ndarray):
-                for ibase in range(MV.nbasis[igrade]):
-                    if self.mv[igrade][ibase] != ZERO:
-                        self.mv[igrade][ibase] = \
-                        self.mv[igrade][ibase].expand()
-        return
+        xself = MV(self)
+        xself.obj = expand(self.obj)
+        return xself
 
-    def is_pure(self):
-        igrade = -1
-        ngrade = 0
-        self.compact()
-        for i in MV.n1rg:
-            if isinstance(self.mv[i],numpy.ndarray):
-                for base in self.mv[i]:
-                    if base != 0:
-                        igrade = i
-                        ngrade += 1
-                        break
-                if ngrade > 1:
-                    return(-1)
-        if igrade == -1:
-            return(0)
-        return(igrade)
+    def factor(self):
+        fself = MV(self)
+        fself.obj = factor_terms(self.obj)
+        return fself
+
+    def subs(self, x):
+        xsubs = self.obj.subs(x)
+        return MV(xsubs)
+
+    def collect(self, x):
+        (coefs, bases) = linear_expand(self.obj)
+        result = S.Zero
+        for (coef, base) in zip(coefs, bases):
+            result += collect(coef, x) * base
+        return MV(result)
 
     def is_scalar(self):
-        if self.is_pure() == 0:
-            return(True)
-        return(False)
+        self.discover_and_set_grade()
+        if self.igrade == 0:
+            return True
+        else:
+            return False
 
-    def compact(self):
+    def is_blade(self):
+        self_sq = self * self
+        if self_sq.is_scalar():
+            return True
+        return False
+
+    def dual(self):
+        dself = MV.I * self
+        dself.discover_and_set_grade()
+        return dself
+
+    def even(self):
+        if self.igrade > -1:
+            if self.igrade % 2 == 0:
+                return self
+            else:
+                return MV()
+        else:
+            (coefs, blades) = linear_expand(self.obj)
+            result = S.Zero
+            for (coef, blade) in zip(coefs, blades):
+                if MV.blade_grades[blade] % 2 == 0:
+                    result += coef * blade
+            return MV(result)
+
+    def odd(self):
+        if self.igrade > -1:
+            if self.igrade % 2 == 1:
+                return self
+            else:
+                return MV()
+        else:
+            (coefs, blades) = linear_expand(self.obj)
+            result = S.Zero
+            for (coef, blade) in zip(coefs, blades):
+                if MV.blade_grades[blade] % 2 == 1:
+                    result += coef * blade
+            return MV(result)
+
+    def norm(self):
+        norm_sq = self * self.rev()
+        norm_sq.discover_and_set_grade()
+        if norm_sq.igrade == 0:
+            norm_sq = norm_sq.scalar()
+            if isinstance(norm_sq, Number):
+                norm = sqrt(abs(norm_sq))
+            else:
+                norm = sqrt(abs(norm_sq))
+            return norm
+        else:
+            raise ValueError('In norm self*self.rev() = ' + str(norm_sq) +
+                             ' is not a scalar!\n')
+
+    def norm2(self):
+        norm_sq = self * self.rev()
+        norm_sq.discover_and_set_grade()
+        if norm_sq.igrade == 0:
+            norm_sq = norm_sq.scalar()
+            return norm_sq
+        else:
+            raise ValueError('In norm self*self.rev() = ' + str(norm_sq) +
+                             ' is not a scalar!\n')
+
+    def rev(self):
+        self.base_to_blade()
+        (coefs, bases) = linear_expand(self.obj)
+        result = S.Zero
+        for (coef, base) in zip(coefs, bases):
+            grade = MV.blade_grades[base]
+            if grade < 2:
+                result += coef * base
+            else:
+                sgn_pow = (grade * (grade - 1)) / 2 % 2
+                if sgn_pow == 1:
+                    result -= coef * base
+                else:
+                    result += coef * base
+        self_rev = MV()
+        self_rev.obj = result
+        self_rev.igrade = self.igrade
+        self_rev.blade_rep = self.blade_rep
+        self_rev.fct = self.fct
+        self_rev.is_grad = self.is_grad
+        self_rev.print_blades = MV.print_blades
+        self_rev.obj = simplify(self_rev.obj)
+        return self_rev
+
+    def inv(self):
+        self_rev = self.rev()
+        norm = self * self_rev
+        norm.obj = expand(norm.obj)
+        norm.discover_and_set_grade()
+        if norm.igrade == 0:
+            return self_rev / norm.obj
+        else:
+            raise ValueError('Cannot take inv(A) since A*rev(A) = ' + str(norm) +
+                             ' is not a scalar.\n')
+
+    #######################Reduce Combined Indexes######################
+
+    @staticmethod
+    def reduce_basis_loop(blst):
         """
-        Convert zero numpy arrays to single integer zero place holder
-        in grade list for instantiated multivector. For example if
-        numpy array of grade one components is a zero array then replace
-        with single integer equal to zero.
+        blst is a list of integers [i_{1},...,i_{r}] representing the geometric
+        product of r basis vectors a_{{i_1}}*...*a_{{i_r}}.  reduce_basis_loop
+        searches along the list [i_{1},...,i_{r}] untill it finds i_{j} == i_{j+1}
+        and in this case contracts the list, or if i_{j} > i_{j+1} it revises
+        the list (~i_{j} means remove i_{j} from the list)
+
+        Case 1: If i_{j} == i_{j+1}, return a_{i_{j}}**2 and
+                [i_{1},..,~i_{j},~i_{j+1},...,i_{r}]
+
+        Case 2: If i_{j} > i_{j+1}, return a_{i_{j}}.a_{i_{j+1}},
+                [i_{1},..,~i_{j},~i_{j+1},...,i_{r}], and
+                [i_{1},..,i_{j+1},i_{j},...,i_{r}]
         """
-        for i in MV.n1rg:
-            if not isint(self.mv[i]):
-                zero_flg = True
-                for x in self.mv[i]:
-                    if x != 0:
-                        zero_flg = False
-                        break
-                if zero_flg:
-                    self.mv[i] = 0
+        nblst = len(blst)  # number of basis vectors
+        if nblst <= 1:
+            return True  # a scalar or vector is already reduced
+        jstep = 1
+        while jstep < nblst:
+            istep = jstep - 1
+            if blst[istep] == blst[jstep]:  # basis vectorindex is repeated
+                i = blst[istep]  # save basis vector index
+                if len(blst) > 2:
+                    blst = blst[:istep] + blst[jstep + 1:]  # contract blst
+                else:
+                    blst = []
+                if len(blst) <= 1 or jstep == nblst - 1:
+                    blst_flg = True  # revision of blst is complete
+                else:
+                    blst_flg = False  # more revision needed
+                return MV.metric[i, i], blst, blst_flg
+            if blst[istep] > blst[jstep]:  # blst not in normal order
+                blst1 = blst[:istep] + blst[jstep + 1:]  # contract blst
+                a1 = MV.metric2[blst[jstep], blst[istep]]  # coef of contraction
+                blst = blst[:istep] + [blst[jstep]] + [blst[istep]] + blst[jstep + 1:]  # revise blst
+                if len(blst1) <= 1:
+                    blst1_flg = True  # revision of blst is complete
+                else:
+                    blst1_flg = False  # more revision needed
+                return a1, blst1, blst1_flg, blst
+            jstep += 1
+        return True  # revision complete, blst in normal order
+
+    @staticmethod
+    def reduce_basis(blst):
+        """
+        Repetitively applies reduce_basis_loop to blst
+        product representation until normal form is realized.
+        """
+        if blst == []:  # blst represents scalar
+            blst_coef = [S.One]
+            blst_expand = [[]]
+            return blst_coef, blst_expand
+        blst_expand = [blst]
+        blst_coef = [S.One]
+        blst_flg = [False]
+        # reduce untill all blst revise flgs are True
+        while not reduce(operator.and_, blst_flg):
+            for i in range(len(blst_flg)):
+                if not blst_flg[i]:  # keep revising if revise flg is False
+                    tmp = MV.reduce_basis_loop(blst_expand[i])
+                    if isinstance(tmp, bool):
+                        blst_flg[i] = tmp  # revision of blst_expand[i] complete
+                    elif len(tmp) == 3:  # blst_expand[i] contracted
+                        blst_coef[i] = tmp[0] * blst_coef[i]
+                        blst_expand[i] = tmp[1]
+                        blst_flg[i] = tmp[2]
+                    else:  # blst_expand[i] revised
+                        blst_coef[i] = -blst_coef[i]
+                        # if revision force one more pass in case revision
+                        # causes repeated index previous to revised pair of
+                        # indexes
+                        blst_flg[i] = False
+                        blst_expand[i] = tmp[3]
+                        blst_coef.append(-blst_coef[i] * tmp[0])
+                        blst_expand.append(tmp[1])
+                        blst_flg.append(tmp[2])
+        new_blst_coef = []
+        new_blst_expand = []
+        for (coef, expand) in zip(blst_coef, blst_expand):
+            if expand in new_blst_expand:
+                i = new_blst_expand.index(expand)
+                new_blst_coef[i] += coef
+            else:
+                new_blst_expand.append(expand)
+                new_blst_coef.append(coef)
+        return new_blst_coef, new_blst_expand
+
+    ##########################Bases Construction########################
+
+    @staticmethod
+    def symbol_product_bases(i1, i2):
+        if i1 == ():
+            if i2 == ():
+                return S.One
+            else:
+                return MV.index_to_base[i2]
+        else:
+            if i2 == ():
+                return MV.index_to_base[i1]
+
+        index = list(i1 + i2)
+        result = S.Zero
+        (coefs, indexes) = MV.reduce_basis(index)
+        for (coef, index) in zip(coefs, indexes):
+            result += coef * MV.index_to_base[tuple(index)]
+        return result
+
+    @staticmethod
+    def make_base_blade_symbol(ibase):
+        if len(ibase) == 1:
+            base_str = MV.basis_names[ibase[0]]
+            return Symbol(base_str, commutative=False), base_str, \
+                Symbol(base_str, commutative=False), base_str
+        else:
+            base_str = ''
+            blade_str = ''
+            for index in ibase:
+                vector_str = MV.basis_names[index]
+                base_str += vector_str + '*'
+                blade_str += vector_str + '^'
+            base_str = base_str[:-1]
+            blade_str = blade_str[:-1]
+            return Symbol(base_str, commutative=False), base_str, \
+                Symbol(blade_str, commutative=False), blade_str
+
+    ################Geometric, Wedge, and Dot Products##################
+
+    @staticmethod
+    def basic_geometric_product(obj1, obj2):
+        """
+        basic_geometric_product assumes that mv1 and mv2 are both
+        mulitvectors, not scalars and both are in the base and not the
+        blade representation.  No multivector flags are checked.
+        This function is used to construct the blades from the bases.
+        """
+        def mul_table(b1, b2):
+            return MV.base_mul_table[(b1, b2)]
+
+        obj12 = bilinear_product(obj1 * obj2, mul_table)
+
+        return obj12
+
+    @staticmethod
+    def geometric_product(b1, b2):
+        """
+        geometric_product(b1, b2) calculates the geometric
+        product of the multivectors b1 and b2 (b1*b2).
+        """
+        if MV.is_orthogonal:
+            return MV.product_orthogonal_blades(b1, b2)
+        else:
+            result = MV.base_mul_table[(b1, b2)]
+            return result
+
+    @staticmethod
+    def basic_add(mv1, mv2):
+        """
+        basic_add assummes that mv1 and mv2 are multivectors both in the
+        base or blade representation. It sets no flags for the output
+        and forms mv1.obj+mv2.obj.  It is used to form the base expansion
+        of the blades.
+        """
+        obj = expand(mv1.obj + mv2.obj)
+        return MV(obj)
+
+    @staticmethod
+    def basic_sub(mv1, mv2):
+        """
+        basic_sub assummes that mv1 and mv2 are multivectors both in the
+        base or blade representation. It sets no flags for the output
+        and forms mv1.obj-mv2.obj.  It is used to form the base expansion
+        of the blades.
+        """
+        obj = expand(mv1.obj - mv2.obj)
+        return MV(obj)
+
+    @staticmethod
+    def dot_product(b1, b2):
+        if MV.is_orthogonal:
+            return MV.dot_orthogonal_blades(b1, b2)
+        else:
+            grade1 = MV.blade_grades[b1]
+            grade2 = MV.blade_grades[b2]
+            if MV.dot_mode == 's':  # dot product
+                return MV.blade_dot_table[(b1, b2)]
+            elif MV.dot_mode == 'l':  # left contraction
+                grade = grade2 - grade1
+            elif MV.dot_mode == 'r':  # right contraction
+                grade = grade1 - grade2
+            if grade < 0:
+                return MV()
+            else:
+                return MV.blade_dot_table[(b1, b2)]
+
+    @staticmethod
+    def wedge_product(b1, b2):
+        i1 = MV.blade_to_index[b1]
+        i2 = MV.blade_to_index[b2]
+        i1_plus_i2 = list(i1 + i2)
+        if len(i1_plus_i2) > MV.dim:
+            return S.Zero
+        (sgn, i1_W_i2) = MV.blade_reduce(i1_plus_i2)
+        if sgn != 0:
+            return sgn * MV.index_to_blade[tuple(i1_W_i2)]
+        else:
+            return S.Zero
+
+    @staticmethod
+    def blade_reduce(lst):
+        sgn = 1
+        for i in range(1, len(lst)):
+            save = lst[i]
+            j = i
+            while j > 0 and lst[j - 1] > save:
+                sgn = -sgn
+                lst[j] = lst[j - 1]
+                j -= 1
+            lst[j] = save
+            if lst[j] == lst[j - 1]:
+                return 0, None
+        return sgn, lst
+
+    @staticmethod
+    def non_orthogonal_products(mv1, mv2, mode='w'):
+        if isinstance(mv1, MV) and isinstance(mv2, MV):  # both sides are mv
+            mv1_grades = mv1.get_grades()
+            mv2_grades = mv2.get_grades()
+            result = MV()
+            for grade1 in mv1_grades:
+                for grade2 in mv2_grades:
+                    if mode == 'w':  # wedge product
+                        grade = grade1 + grade2
+                    elif mode == 's':  # dot product
+                        if grade1 == 0:
+                            grade = -1
+                        elif grade2 == 0:
+                            grade = -1
+                        else:
+                            grade = abs(grade1 - grade2)
+                    elif mode == 'l':  # left contraction
+                        grade = grade2 - grade1
+                    elif mode == 'r':  # right contraction
+                        grade = grade1 - grade2
+                    if grade >= 0 and grade <= MV.dim:
+                        mv1mv2 = mv1_grades[grade1] * mv2_grades[grade2]
+                        mv1mv2_grades = MV(mv1mv2).get_grades()
+                        if grade in mv1mv2_grades:
+                            result += mv1mv2_grades[grade]
+            return result
+        elif isinstance(mv1, MV):  # rhs is sympy scalar
+            if mode == 'w':  # wedge product
+                mv1mv2 = MV(mv1)
+                mv1mv2.obj = mv2 * mv1.obj
+                return mv1mv2
+            else:  # dot product or contractions
+                return MV()
+        elif isinstance(mv2, MV):  # lhs is sympy scalar
+                mv1mv2 = MV(mv1)
+                mv1mv2.obj = mv2 * mv1.obj
+                return mv1mv2
+        else:  # both sides are sympy scalars
+            if mode == 'w':
+                return MV(mv1 * mv2)
+            else:
+                return MV()
+
+    ###################Blade Base conversion functions##################
+
+    def blade_to_base(self):
+        if MV.is_orthogonal:
+            return
+        if self.igrade == 0 or self.igrade == 1:
+            return self
+        if self.blade_rep:
+            self.blade_rep = False
+            self.obj = expand(self.obj)
+            self.obj = self.obj.subs({S.One**2: S.One})
+            self.obj = simplify(self.obj.subs(MV.blade_expand))
+
+            return
+
+    def base_to_blade(self):
+        if MV.is_orthogonal:
+            return
+        if self.igrade == 0 or self.igrade == 1:
+            return
+        if not self.blade_rep:
+            self.blade_rep = True
+            self.obj = expand(self.obj)
+            self.obj = self.obj.subs(MV.base_expand)
+            self.obj = expand(self.obj)
+            self.obj = simplify(self.obj)
+            return
+
+    @staticmethod
+    def build_base_blade_arrays(debug):
+        indexes = tuple(range(MV.dim))
+        MV.index = [()]
+        for i in indexes:
+            MV.index.append(tuple(combinations(indexes, i + 1)))
+        MV.index = tuple(MV.index)
+
+        # Set up base and blade and index arrays
+
+        if not MV.is_orthogonal:
+            MV.bases_flat = []
+            MV.bases = [MV.ONE]
+            MV.base_to_index = {MV.ONE: ()}
+            MV.index_to_base = {(): MV.ONE}
+            MV.base_grades = {MV.ONE: 0}
+            MV.base_grades[S.One] = 0
+
+        MV.blades = [MV.ONE]
+        MV.blades_flat = []
+        MV.blade_grades = {MV.ONE: 0}
+        MV.blade_grades[S.One] = 0
+        MV.blade_to_index = {MV.ONE: ()}
+        MV.index_to_blade = {(): MV.ONE}
+
+        ig = 1  # pseudo grade and grade index
+        for igrade in MV.index[1:]:
+            if not MV.is_orthogonal:
+                bases = []  # base symbol array within pseudo grade
+            blades = []  # blade symbol array within grade
+            ib = 0  # base index within grade
+            for ibase in igrade:
+                # build base name string
+                (base_sym, base_str, blade_sym, blade_str) = MV.make_base_blade_symbol(ibase)
+
+                if not MV.is_orthogonal:
+                    bases.append(base_sym)
+                    MV.bases_flat.append(base_sym)
+
+                blades.append(blade_sym)
+                MV.blades_flat.append(blade_sym)
+                base_index = MV.index[ig][ib]
+
+                # Add to dictionarys relating symbols and indexes
+                if not MV.is_orthogonal:
+                    MV.base_to_index[base_sym] = base_index
+                    MV.index_to_base[base_index] = base_sym
+                    MV.base_grades[base_sym] = ig
+
+                MV.blade_to_index[blade_sym] = base_index
+                MV.index_to_blade[base_index] = blade_sym
+                MV.blade_grades[blade_sym] = ig
+
+                ib += 1
+            ig += 1
+
+            if not MV.is_orthogonal:
+                MV.bases.append(tuple(bases))
+
+            MV.blades.append(tuple(blades))
+
+        if not MV.is_orthogonal:
+            MV.bases = tuple(MV.bases)
+            MV.bases_flat = tuple(MV.bases_flat)
+            MV.bases_flat1 = (MV.ONE, ) + MV.bases_flat
+            MV.bases_set = set(MV.bases_flat[MV.dim:])
+
+            MV.bases_flat1_lst = list(MV.bases_flat1)  # Python 2.5
+
+        MV.blades = tuple(MV.blades)
+        MV.blades_flat = tuple(MV.blades_flat)
+        MV.blades_flat1 = (MV.ONE, ) + MV.blades_flat
+        MV.blades_set = set(MV.blades_flat[MV.dim:])
+
+        MV.blades_flat1_lst = list(MV.blades_flat1)  # Python 2.5
+
+        if debug:
+            if not MV.is_orthogonal:
+                oprint('MV Class Global Objects:', None,
+                       'index(tuple)', MV.index,
+                       'bases(Symbol)', MV.bases,
+                       'base_to_index(Symbol->tuple)', MV.base_to_index,
+                       'index_to_base(tuple->Symbol)', MV.index_to_base,
+                       'bases flat', MV.bases_flat,
+                       'bases set', MV.bases_set,
+                       'blades(Symbol)', MV.blades,
+                       'blade_grades(int)', MV.blade_grades,
+                       'blade_to_index(Symbol->tuple)', MV.blade_to_index,
+                       'index_to_blade(tuple->Symbol)', MV.index_to_blade,
+                       'blades flat', MV.blades_flat,
+                       'blades set', MV.blades_set, dict_mode=True)
+            else:
+                oprint('MV Class Global Objects:', None,
+                       'index(tuple)', MV.index,
+                       'blades(Symbol)', MV.blades,
+                       'blades flat', MV.blades_flat,
+                       'blades set', MV.blades_set,
+                       'blade_grades(int)', MV.blade_grades,
+                       'blade_to_index(Symbol->tuple)', MV.blade_to_index,
+                       'index_to_blade(tuple->Symbol)', MV.index_to_blade, dict_mode=True)
         return
 
-    def diff(self,x):
-        """
-        Calculate partial derivative of multivector with respect to
-        argument x.
-        """
-        D = MV()
-        igrade = 0
-        for grade in self.mv:
-            if not isinstance(grade,types.IntType):
-                D.mv[igrade] = MV.vdiff(grade,x)
+    @staticmethod
+    def build_base_mul_table(debug):
+
+        # Calculate geometric product multiplication table for bases
+
+        MV.base_mul_table = {(MV.ONE, MV.ONE): MV.ONE}
+
+        for ig1 in MV.index[1:]:
+            for ib1 in ig1:
+                b1 = MV.index_to_base[ib1]
+                MV.base_mul_table[(MV.ONE, b1)] = b1
+                MV.base_mul_table[(b1, MV.ONE)] = b1
+                for ig2 in MV.index[1:]:
+                    for ib2 in ig2:
+                        b2 = MV.index_to_base[ib2]
+                        b1b2 = MV.symbol_product_bases(ib1, ib2)
+                        key = (b1, b2)
+                        MV.base_mul_table[key] = simplify(b1b2)
+
+        if debug:
+            oprint('Geometric Product (*) Table for Bases', MV.base_mul_table, dict_mode=True)
+        return
+
+    @staticmethod
+    def build_base_blade_expansion_tables(debug):
+
+        # Expand blades in terms of bases
+
+        MV.blade_expand = {}
+        for (blade, base) in zip(MV.blades[1], MV.bases[1]):
+            MV.blade_expand[blade] = base
+
+        sgn = -S.One
+        igrade = 2
+        while igrade <= MV.dim:
+            for ibase in MV.index[igrade]:
+                pre_index = (ibase[0], )
+                post_index = ibase[1:]
+                a = MV.index_to_blade[pre_index]
+                B = MV.index_to_blade[post_index]
+                B_expand = MV.blade_expand[B]
+                # a^B = (a*B+sgn*B*a)/2
+                if sgn == 1:
+                    result = MV.basic_geometric_product(a, B_expand) + MV.basic_geometric_product(B_expand, a)
+                else:
+                    result = MV.basic_geometric_product(a, B_expand) - MV.basic_geometric_product(B_expand, a)
+                MV.blade_expand[MV.index_to_blade[ibase]] = simplify(expand(result / S(2)))
             igrade += 1
-        return(D)
+            sgn = -sgn
 
-    def ddt(self):
-        if MV.coords[0] != sympy.Symbol('t'):
-            return(MV())
-        dxdt = self.diff(MV.coords[0])
-        for ibase in MV.nrg:
-            dxdt += self.mv[1][ibase]*MV.dedt[ibase]
-        #dxdt.simplify()
-        #dxdt.trigsimp()
-        return(dxdt)
+        if debug:
+            oprint('Blade Expansion Table', MV.blade_expand, dict_mode=True)
 
-    def grad(self):
-        """
-        Calculate geometric (grad) derivative of multivector function
-        """
-        D = []
-        dD = MV()
-        for theta in MV.coords:
-            D.append(self.diff(theta))
-        if MV.curvilinear_flg:
-            recp = MV.Rframe
-        else:
-            recp = MV.brecp
-        for (rbase,iD) in zip(recp,D):
-            dD.add_in_place(rbase*iD)
-        if MV.curvilinear_flg: #Add Connection
-            igrade = 1
-            while igrade <= MV.n:
-                coefs = self.mv[igrade]
-                if type(coefs) != types.IntType:
-                    for (coef,connect) in zip(coefs,MV.Connect[igrade]):
-                        dD.add_in_place(coef*connect)
-                igrade += 1
-        return(dD)
+        # Expand bases in terms of blades
 
-    def grad_ext(self):
-        """
-        Calculate outer (exterior,curl) derivative of multivector function.
-        """
-        D = []
-        dD = MV()
-        for ix in MV.coords:
-            D.append(self.diff(ix))
-        if MV.curvilinear_flg:
-            recp = MV.Rframe
-        else:
-            recp = MV.brecp
-        for (irbase,iD) in zip(recp,D):
-            dD.add_in_place(irbase^iD)
-        if MV.curvilinear_flg: #Add Connection
-            igrade = 1
-            while igrade <= MV.n:
-                coefs = self.mv[igrade]
-                if type(coefs) != types.IntType:
-                    for (coef,connect) in zip(coefs,MV.Connect[igrade]):
-                        if igrade < MV.n:
-                            dD.add_in_place(coef*connect.project(igrade+1))
-                igrade += 1
-        return(dD)
+        MV.base_expand = {}
+        for (blade, base) in zip(MV.blades[1], MV.bases[1]):
+            MV.base_expand[base] = blade
 
-    def curl(self):
-        return(self.grad_ext())
+        ig = 2
+        while ig <= MV.dim:
+            tmp_dict = {}
+            for ib in MV.index[ig]:
+                base = MV.index_to_base[ib]
+                blade = MV.index_to_blade[ib]
+                tmp = MV.blade_expand[blade]
+                tmp = tmp.subs({base: -blade})
+                tmp = tmp.subs(MV.base_expand)
+                tmp_dict[base] = simplify(expand(-tmp))
+            MV.base_expand.update(tmp_dict)
+            ig += 1
 
-    def grad_int(self):
-        """
-        Calculate inner (interior,div) derivative of multivector function.
-        """
-        D = []
-        dD = MV()
-        for ix in MV.coords:
-            D.append(self.diff(ix))
-        if MV.curvilinear_flg:
-            recp = MV.Rframe
-        else:
-            recp = MV.brecp
-        for (irbase,iD) in zip(recp,D):
-            dD.add_in_place(irbase|iD)
-        if MV.curvilinear_flg: #Add Connection
-            igrade = 1
-            while igrade <= MV.n:
-                coefs = self.mv[igrade]
-                if type(coefs) != types.IntType:
-                    for (coef,connect) in zip(coefs,MV.Connect[igrade]):
-                        dD.add_in_place(coef*connect.project(igrade-1))
-                igrade += 1
-        return(dD)
+        if debug:
+            oprint('Base Expansion Table', MV.base_expand, dict_mode=True)
 
-    def mag2(self):
-        """
-        Calculate scalar component of square of multivector.
-        """
-        return((self|self)())
+            print('Test Blade Expansion:')
+            for key in MV.blade_expand:
+                test = MV.blade_expand[key].subs(MV.base_expand)
+                print(str(key) + ' = ' + str(test))
+            print('Test Base Expansion:')
+            for key in MV.base_expand:
+                test = MV.base_expand[key].subs(MV.blade_expand)
+                print(str(key) + ' = ' + str(test))
 
-    def Name(self):
-        """
-        Get LaTeX name of multivector.
-        """
-        return(sympy.galgebra.latex_ex.LatexPrinter.extended_symbol(self.name))
-
-def set_names(var_lst,var_str):
-    """
-    Set the names of a list of multivectors (var_lst) for a space delimited
-    string (var_str) containing the names.
-    """
-    var_str_lst = var_str.split()
-    if len(var_lst) == len(var_str_lst):
-        for (var,var_name) in zip(var_lst,var_str_lst):
-            var.set_name(var_name)
         return
-    sys.stderr.write('Error in set_names. Lists incongruent!\n')
-    sys.exit()
+
+    @staticmethod
+    def build_reciprocal_basis(debug):
+        MV.I = MV(MV.blades_flat[-1])
+        MV.rcpr_norm = get_commutative_coef(simplify((MV.I * MV.I).obj))
+        duals = list(MV.blades_flat[-(MV.dim + 1): -1])
+        duals.reverse()
+        sgn = 1
+        MV.rcpr_bases_MV = []
+        for dual in duals:
+            recpv = sgn * MV(dual) * MV.I
+            MV.rcpr_bases_MV.append(recpv)
+            sgn = -sgn
+
+        if debug:
+            print('Reciprocal Norm =', MV.rcpr_norm)
+            oprint('Reciprocal Basis', MV.rcpr_bases_MV)
+
+        if MV.coords is not None:
+            rcpr_bases_MV = []
+            MV.grad = MV()
+
+            result = S.Zero
+            for (coef, rbase) in zip(MV.coords, MV.rcpr_bases_MV):
+                nbase_obj = rbase.obj / MV.rcpr_norm
+                term = coef * rbase
+                result += term
+                rcpr_bases_MV.append(MV(nbase_obj))
+
+            MV.dd_dict = {}
+
+            if MV.is_orthogonal:
+                bases = MV.blades[1]
+            else:
+                bases = MV.bases[1]
+
+            for (coord, base) in zip(MV.coords, bases):
+                MV.dd_dict[base] = coord
+
+            MV.rcpr_bases_MV = rcpr_bases_MV
+
+            MV.grad.is_grad = True
+            MV.grad.blade_rep = True
+            MV.grad.igrade = 1
+            MV.grad.rcpr_bases_MV = tuple(rcpr_bases_MV)
+            MV.grad.coords = MV.coords
+            MV.grad.norm = MV.rcpr_norm
+            MV.grad.connection = {}
+
+            if debug:
+                print('grad =', MV.grad)
+                oprint('reciprocal bases', MV.rcpr_bases_MV)
+
+        if debug and MV.coords is not None and not MV.is_orthogonal:
+            print('Reciprocal Vector Test:')
+            for v1 in MV.blades_MV:
+                for (v2, rv2) in zip(MV.blades_MV, MV.rcpr_bases_MV):
+                    print(str(v1) + '|Reciprocal(' + str(v2) + ') = ' + str(simplify(expand((v1 | rv2).obj)) / MV.rcpr_norm))
+            print('I**2 =', MV.rcpr_norm)
+            print('Grad Vector:', MV.grad)
+
+        return
+
+    @staticmethod
+    def build_curvilinear_connection(debug):
+        """
+        Vector.dtau_dict[basis vector symbol,coordinate symbol] = derivative of basis vector as sympy expression
+        """
+
+        MV.connection = True
+        MV.tangent_norm = Vector.norm
+        MV.tangent_derivatives_MV = {}
+
+        rcpr_bases_MV = []
+
+        for (rbase, norm) in zip(MV.rcpr_bases_MV, MV.tangent_norm):
+            rcpr_bases_MV.append(rbase / norm)
+
+        MV.rcpr_bases_MV = rcpr_bases_MV
+
+        for key in Vector.dtau_dict.keys():
+            MV.tangent_derivatives_MV[key] = MV(Vector.dtau_dict[key])
+
+        if debug:
+            oprint('Tangent Vector Derivatives', MV.tangent_derivatives_MV, dict_mode=True)
+
+        MV.left_connection = {}
+        MV.right_connection = {}
+        MV.left_wedge_connection = {}
+        MV.right_wedge_connection = {}
+        MV.left_dot_connection = {}
+        MV.right_dot_connection = {}
+
+        for base in MV.blades[1]:
+            right_result = MV()
+            left_result = MV()
+            for (coord, rblade) in zip(MV.coords, MV.rcpr_bases_MV):
+                left_result += rblade * MV.tangent_derivatives_MV[(base, coord)]
+                right_result += MV.tangent_derivatives_MV[(base, coord)] * rblade
+            left_result.obj = expand(left_result.obj)
+            right_result.obj = expand(right_result.obj)
+            left_result.discover_and_set_grade()
+            right_result.discover_and_set_grade()
+            MV.left_connection[base] = left_result.obj
+            MV.right_connection[base] = right_result.obj
+            MV.left_wedge_connection[base] = left_result.grade(2).obj
+            MV.right_wedge_connection[base] = right_result.grade(2).obj
+            MV.left_dot_connection[base] = left_result.grade(0).obj
+            MV.right_dot_connection[base] = right_result.grade(0).obj
+
+        for grade in MV.blades[2:]:
+            for blade in grade:
+                index = MV.blade_to_index[blade]
+                N = len(index)
+                left_result = MV()
+                right_result = MV()
+                for (coord, rblade) in zip(MV.coords, MV.rcpr_bases_MV):
+                    tmp = MV()
+                    for i in range(N):
+                        i_pre = index[:i]
+                        i_dtan = index[i]
+                        i_post = index[i + 1:]
+                        base = MV.blades[1][i_dtan]
+                        tmp += (MV(MV.index_to_blade[i_pre]) ^ MV.tangent_derivatives_MV[(base, coord)]) ^ MV(MV.index_to_blade[i_post])
+                    left_result += rblade * tmp
+                    right_result += tmp * rblade
+                left_result.discover_and_set_grade()
+                right_result.discover_and_set_grade()
+                MV.left_connection[blade] = left_result.obj
+                MV.right_connection[blade] = right_result.obj
+                MV.left_wedge_connection[blade] = left_result.grade(N + 1).obj
+                MV.right_wedge_connection[blade] = right_result.grade(N + 1).obj
+                MV.left_dot_connection[blade] = left_result.grade(abs(N - 1)).obj
+                MV.right_dot_connection[blade] = right_result.grade(abs(N - 1)).obj
+
+        MV.connection = {'left': MV.left_connection, 'right': MV.right_connection,
+                         'left_wedge': MV.left_wedge_connection, 'right_wedge': MV.right_wedge_connection,
+                         'left_dot': MV.left_dot_connection, 'right_dot': MV.right_dot_connection}
+        MV.grad.connection = MV.connection
+
+        if debug:
+            oprint('Left Mutlivector Connection', MV.left_connection,
+                   'Right Mutlivector Connection', MV.right_connection,
+                   'Left Wedge Mutlivector Connection', MV.left_wedge_connection,
+                   'Right Wedge Mutlivector Connection', MV.right_wedge_connection,
+                   'Left Dot Mutlivector Connection', MV.left_dot_connection,
+                   'Right Dot Mutlivector Connection', MV.right_dot_connection, dict_mode=True)
+        return
+
+    @staticmethod
+    def setup(basis, metric=None, coords=None, rframe=False, debug=False, curv=(None, None)):
+        """
+        MV.setup() creates all the arrays and dictionaries required to construct, multiply, add,
+        and differentiate multivectors in linear and curvilinear coordinate systems.  The inputs
+        to MV.setup() are as follows -
+
+            basis:  A string that defines the noncommutative symbols that represent the basis
+                    vectors of the underlying vector space of the multivector space.  If the
+                    string consists of substrings separated by spaces or commas each substring
+                    will be the name of the basis vector symbol for example basis='e_x e_y e_z'
+                    or basis='i j k'.  Another way to enter the basis symbols is to specify a
+                    base string with a list of subscript strings.  This is done with the following
+                    notation so that 'e*x|y|z' is equivalent to 'e_x e_y e_z'.
+
+            metric:
+
+            rframe:
+
+            coords:
+
+            debug:
+
+            curv:
+
+        """
+        MV.print_blades = False
+        MV.connection = False
+
+        MV.ONE = ONE_NC
+
+        MV.basis_vectors = Vector.setup(basis, metric=metric, coords=coords, curv=curv, debug=debug)
+        MV.curv_norm = curv[1]
+        MV.metric = Vector.metric
+        MV.subscripts = Vector.subscripts
+        MV.coords = Vector.coords
+        MV.metric2 = 2 * Vector.metric
+        MV.is_orthogonal = Vector.is_orthogonal
+
+        MV.basis_names = []
+        for base in MV.basis_vectors:
+            MV.basis_names.append(str(base))
+
+        if debug:
+            oprint('Basis Names', MV.basis_names)
+
+        MV.dim = len(MV.basis_vectors)
+        MV.dim1 = MV.dim + 1
+
+        MV.build_base_blade_arrays(debug)
+
+        if not MV.is_orthogonal:
+            MV.build_base_mul_table(debug)
+            MV.build_base_blade_expansion_tables(debug)
+
+        MV.blades_MV = []
+        for b in MV.blades[1]:
+            mv = MV()
+            mv.obj = b
+            mv.blade_rep = True
+            mv.igrade = 1
+            MV.blades_MV.append(mv)
+        MV.build_reciprocal_basis(debug)
+
+        MV.blades_MV = tuple(MV.blades_MV)
+
+        if curv != (None, None):
+            MV.build_curvilinear_connection(debug)
+
+        MV.print_blades = True
+
+        MV.I = MV(MV.blades_flat[-1])
+        MV.Isq = simplify((MV.I * MV.I).scalar())
+        MV.Iinv = MV.I / MV.Isq
+
+        if coords is not None:
+            return MV.blades_MV + (MV.grad, )
+        else:
+            return MV.blades_MV
+
+
+def Format(Fmode=True, Dmode=True, ipy=False):
+    "Initialize the LaTeX printer with the given mode."
+    GA_LatexPrinter.Dmode = Dmode
+    GA_LatexPrinter.Fmode = Fmode
+    GA_LatexPrinter.ipy = ipy
+    MV.latex_flg = True
+    GA_LatexPrinter.redirect(ipy)
     return
 
-def reciprocal_frame(vlst,names=''):
-    """
-    Calculate reciprocal frame of list (vlst) of vectors.  If desired name each
-    vector in list of reciprocal vectors with names in space delimited string
-    (names).
-    """
-    E = vlst[0]
-    recp = []
-    if type(names) != types.StringType:
-        name_lst = names
-    else:
-        if names != '':
-            name_lst = names.split()
-    for i in range(1,MV.n):
-        E = E^vlst[i]
-    for i in range(MV.n):
-        tmp = ONE
-        if i%2 != 0:
-            tmp = -ONE
-        for j in range(MV.n):
-            if i != j:
-                tmp = tmp^vlst[j]
-        tmp = tmp*E
-        recp.append(tmp)
-    Esq = sympy.trigsimp(E.mag2(),deep=True,recursive=True)
-    print Esq
-    print sympy.simplify(Esq)
-    Esq_inv = ONE/Esq
-    i = 0
-    for i in range(MV.n):
-        recp[i].trigsimp()
-        recp[i] = recp[i]*Esq_inv
-        if names != '':
-            recp[i].set_name(name_lst[i])
-            i += 1
-    return(recp)
 
-def S(value):
-    return(MV(value,'scalar'))
+def ga_print_on():
+    """
+    Turn on the galgebra-aware string printer.
+
+    This function is intended for interactive use only.
+    Use
+
+      with GA_Printer():
+        xxx
+
+    instead of
+
+      ga_print_on()
+      xxx
+      ga_print_off()
+    """
+    GA_Printer._on()
+    return
+
+
+def ga_print_off():
+    """
+    Turn off the galgebra-aware string printer.
+
+    This function is intended for interactive use only.
+    See ga_print_on for the noninteractive technique.
+    """
+    GA_Printer._off()
+    return
+
+
+def DD(v, f):
+    if isinstance(f, MV):
+        return f.dd(v)
+    sf = MV(f, 'scalar')
+    return sf.dd(v)
+
+
+def Nga(x, prec=5):
+    if isinstance(x, MV):
+        Px = MV(x)
+        Px.obj = Nsympy(x.obj, prec)
+        return Px
+    else:
+        return Nsympy(x, prec)
+
+
+def Com(A, B):
+    "Commutator of A and B divided by 2."
+    return (A * B - B * A) / S(2)
+
+
+def inv(B):
+    "Invert B if B*B.rev() is scalar."
+    Bnorm = B * B.rev()
+    if Bnorm.is_scalar():
+        invB = B.rev() / Bnorm.obj
+        return invB
+    else:
+        raise TypeError('Cannot calculate inverse of ' + str(B) + ' since \n'
+                        + 'B*Brev() = ' + str(Bnorm) + ' is not a scalar.\n')
+
+
+def proj(B, A):
+    "Project blade A on blade B."
+    result = (A < B) * inv(B)
+    result.trigsimp()
+    return result
+
+
+def rotor(theta, n):
+    n_sq = (n * n).obj
+    if n_sq != S.One:
+        n /= sqrt(n_sq)
+    N = n.dual()
+    R = cos(theta) + sin(theta) * N
+    return R
+
+
+def rot(itheta, A):
+    "Rotate blade A by angle itheta."
+    theta = itheta.norm()
+    i = itheta / theta
+    result = (cos(theta / 2) - i * sin(theta / 2)) * A * (cos(theta / 2) + i * sin(theta / 2))
+    # result.trigsimp(recursive=True) #trigsimp doesn't work for half angle formulas
+    return result
+
+
+def refl(B, A):
+    "Reflect blade A in blade B."
+    j = B.is_blade()
+    k = A.is_blade()
+    if j > -1 and k > -1:
+        result = (-1)**(j * (k + 1)) * B * A * inv(B)
+        result.trigsimp()
+        return result
+    else:
+        raise ValueError('Can only reflect blades')
+
+
+def dual(M):
+    return M * MV.Iinv
+
+
+def cross(M1, M2):
+    return -MV.I * (M1 ^ M2)
+
+
+def ScalarFunction(TheFunction):
+    return MV() + TheFunction
+
+
+def ReciprocalFrame(basis, mode='norm'):
+    dim = len(basis)
+
+    indexes = tuple(range(dim))
+    index = [()]
+
+    for i in indexes[-2:]:
+        index.append(tuple(combinations(indexes, i + 1)))
+
+    MFbasis = []
+
+    for igrade in index[-2:]:
+        grade = []
+        for iblade in igrade:
+            blade = MV(1, 'scalar')
+            for ibasis in iblade:
+                blade ^= basis[ibasis]
+            blade = blade.trigsimp(deep=True, recursive=True)
+            grade.append(blade)
+        MFbasis.append(grade)
+    E = MFbasis[-1][0]
+    E_sq = trigsimp((E * E).scalar(), deep=True, recursive=True)
+
+    duals = copy.copy(MFbasis[-2])
+
+    duals.reverse()
+    sgn = 1
+    rbasis = []
+    for dual in duals:
+        recpv = (sgn * dual * E).trigsimp(deep=True, recursive=True)
+        rbasis.append(recpv)
+        sgn = -sgn
+
+    if mode != 'norm':
+        rbasis.append(E_sq)
+    else:
+        for i in range(dim):
+            rbasis[i] = rbasis[i] / E_sq
+
+    return tuple(rbasis)

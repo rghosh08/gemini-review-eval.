@@ -2,16 +2,18 @@
 A Printer for generating readable representation of most sympy classes.
 """
 
-from sympy.core import S, Rational, Pow, Basic
-from printer import Printer
+from __future__ import print_function, division
+
+from sympy.core import S, Rational, Pow, Basic, Mul
+from sympy.core.mul import _keep_coeff
+from .printer import Printer
 from sympy.printing.precedence import precedence, PRECEDENCE
 
-import sympy.mpmath.libmp as mlib
-from sympy.mpmath.libmp import prec_to_dps
-
-from sympy.polys.polyerrors import PolynomialError
+import mpmath.libmp as mlib
+from mpmath.libmp import prec_to_dps
 
 from sympy.utilities import default_sort_key
+
 
 class StrPrinter(Printer):
     printmethod = "_sympystr"
@@ -20,9 +22,11 @@ class StrPrinter(Printer):
         "full_prec": "auto",
     }
 
+    _relationals = dict()
+
     def parenthesize(self, item, level):
         if precedence(item) <= level:
-            return "(%s)"%self._print(item)
+            return "(%s)" % self._print(item)
         else:
             return self._print(item)
 
@@ -56,25 +60,39 @@ class StrPrinter(Printer):
             else:
                 sign = "+"
             if precedence(term) < PREC:
-                l.extend([sign, "(%s)"%t])
+                l.extend([sign, "(%s)" % t])
             else:
                 l.extend([sign, t])
         sign = l.pop(0)
-        if sign=='+':
+        if sign == '+':
             sign = ""
         return sign + ' '.join(l)
+
+    def _print_BooleanTrue(self, expr):
+        return "True"
+
+    def _print_BooleanFalse(self, expr):
+        return "False"
+
+    def _print_And(self, expr):
+        return '%s(%s)' % (expr.func, ', '.join(sorted(self._print(a) for a in
+            expr.args)))
+
+    def _print_Or(self, expr):
+        return '%s(%s)' % (expr.func, ', '.join(sorted(self._print(a) for a in
+            expr.args)))
 
     def _print_AppliedPredicate(self, expr):
         return '%s(%s)' % (expr.func, expr.arg)
 
     def _print_Basic(self, expr):
         l = [self._print(o) for o in expr.args]
-        return expr.__class__.__name__ + "(%s)"%", ".join(l)
+        return expr.__class__.__name__ + "(%s)" % ", ".join(l)
 
     def _print_BlockMatrix(self, B):
-        if B.mat.shape == (1, 1):
-            self._print(B.mat[0,0])
-        return self._print(B.mat)
+        if B.blocks.shape == (1, 1):
+            self._print(B.blocks[0, 0])
+        return self._print(B.blocks)
 
     def _print_Catalan(self, expr):
         return 'Catalan'
@@ -83,7 +101,7 @@ class StrPrinter(Printer):
         return 'zoo'
 
     def _print_Derivative(self, expr):
-        return 'Derivative(%s)'%", ".join(map(self._print, expr.args))
+        return 'Derivative(%s)' % ", ".join(map(self._print, expr.args))
 
     def _print_dict(self, d):
         keys = sorted(d.keys(), key=default_sort_key)
@@ -93,10 +111,21 @@ class StrPrinter(Printer):
             item = "%s: %s" % (self._print(key), self._print(d[key]))
             items.append(item)
 
-        return "{%s}"%", ".join(items)
+        return "{%s}" % ", ".join(items)
 
     def _print_Dict(self, expr):
         return self._print_dict(expr)
+
+
+    def _print_RandomDomain(self, d):
+        try:
+            return 'Domain: ' + self._print(d.as_boolean())
+        except Exception:
+            try:
+                return ('Domain: ' + self._print(d.symbols) + ' in ' +
+                        self._print(d.set))
+            except:
+                return 'Domain on ' + self._print(d.symbols)
 
     def _print_Dummy(self, expr):
         return '_' + expr.name
@@ -110,23 +139,16 @@ class StrPrinter(Printer):
     def _print_ExprCondPair(self, expr):
         return '(%s, %s)' % (expr.expr, expr.cond)
 
-    def _print_factorial(self, expr):
-        return "%s!" % self.parenthesize(expr.args[0], PRECEDENCE["Pow"])
-
     def _print_FiniteSet(self, s):
+        s = sorted(s, key=default_sort_key)
         if len(s) > 10:
-            #take ten elements from the set at random
-            q = iter(s)
-            printset = [q.next() for i in xrange(10)]
+            printset = s[:3] + ['...'] + s[-3:]
         else:
             printset = s
-        try:
-            printset = sorted(printset)
-        except AttributeError:  pass
         return '{' + ', '.join(self._print(el) for el in printset) + '}'
 
     def _print_Function(self, expr):
-        return expr.func.__name__ + "(%s)"%self.stringify(expr.args, ", ")
+        return expr.func.__name__ + "(%s)" % self.stringify(expr.args, ", ")
 
     def _print_GeometryEntity(self, expr):
         # GeometryEntity is special -- it's base is tuple
@@ -173,11 +195,11 @@ class StrPrinter(Printer):
             return "Lambda(%s, %s)" % (args.args[0], expr)
         else:
             arg_string = ", ".join(self._print(arg) for arg in args)
-            return "Lambda((%s), %s" % (arg_string, expr)
+            return "Lambda((%s), %s)" % (arg_string, expr)
 
     def _print_LatticeOp(self, expr):
         args = sorted(expr.args, key=default_sort_key)
-        return expr.func.__name__ + "(%s)"%", ".join(self._print(arg) for arg in args)
+        return expr.func.__name__ + "(%s)" % ", ".join(self._print(arg) for arg in args)
 
     def _print_Limit(self, expr):
         e, z, z0, dir = expr.args
@@ -187,32 +209,59 @@ class StrPrinter(Printer):
             return "Limit(%s, %s, %s, dir='%s')" % (e, z, z0, dir)
 
     def _print_list(self, expr):
-        return "[%s]"%self.stringify(expr, ", ")
+        return "[%s]" % self.stringify(expr, ", ")
 
-    def _print_Matrix(self, expr):
-        return expr._format_str(lambda elem: self._print(elem))
+    def _print_MatrixBase(self, expr):
+        return expr._format_str(self)
+    _print_SparseMatrix = \
+        _print_MutableSparseMatrix = \
+        _print_ImmutableSparseMatrix = \
+        _print_Matrix = \
+        _print_DenseMatrix = \
+        _print_MutableDenseMatrix = \
+        _print_ImmutableMatrix = \
+        _print_ImmutableDenseMatrix = \
+        _print_MatrixBase
+
+    def _print_MatrixElement(self, expr):
+        return self._print(expr.parent) + '[%s, %s]'%(expr.i, expr.j)
+
+    def _print_MatrixSlice(self, expr):
+        def strslice(x):
+            x = list(x)
+            if x[2] == 1:
+                del x[2]
+            if x[1] == x[0] + 1:
+                del x[1]
+            if x[0] == 0:
+                x[0] = ''
+            return ':'.join(map(self._print, x))
+        return (self._print(expr.parent) + '[' +
+                strslice(expr.rowslice) + ', ' +
+                strslice(expr.colslice) + ']')
 
     def _print_DeferredVector(self, expr):
         return expr.name
 
     def _print_Mul(self, expr):
-        coeff, terms = expr.as_coeff_mul()
-        if coeff.is_negative:
-            coeff = -coeff
-            if coeff is not S.One:
-                terms = (coeff,) + terms
+
+        prec = precedence(expr)
+
+        c, e = expr.as_coeff_Mul()
+        if c < 0:
+            expr = _keep_coeff(-c, e)
             sign = "-"
         else:
-            terms = (coeff,) + terms
             sign = ""
 
-        a = [] # items in the numerator
-        b = [] # items that are in the denominator (if any)
+        a = []  # items in the numerator
+        b = []  # items that are in the denominator (if any)
 
         if self.order not in ('old', 'none'):
-            args = expr._new_rawargs(*terms).as_ordered_factors()
+            args = expr.as_ordered_factors()
         else:
-            args = terms
+            # use make_args in case expr was something like -x -> x
+            args = Mul.make_args(expr)
 
         # Gather args for numerator/denominator
         for item in args:
@@ -229,27 +278,29 @@ class StrPrinter(Printer):
             else:
                 a.append(item)
 
-        if len(a)==0:
-            a = [S.One]
+        a = a or [S.One]
 
-        prec = precedence(expr)
-        a_str = map(lambda x:self.parenthesize(x, prec), a)
-        b_str = map(lambda x:self.parenthesize(x, prec), b)
+        a_str = [self.parenthesize(x, prec) for x in a]
+        b_str = [self.parenthesize(x, prec) for x in b]
 
-        if len(b)==0:
+        if len(b) == 0:
             return sign + '*'.join(a_str)
-        elif len(b)==1:
-            if len(a)==1 and not (a[0].is_Atom or a[0].is_Add):
-                return sign + "%s/"%a_str[0] + '*'.join(b_str)
-            else:
-                return sign + '*'.join(a_str) + "/%s"%b_str[0]
+        elif len(b) == 1:
+            return sign + '*'.join(a_str) + "/" + b_str[0]
         else:
-            return sign + '*'.join(a_str) + "/(%s)"%'*'.join(b_str)
+            return sign + '*'.join(a_str) + "/(%s)" % '*'.join(b_str)
 
     def _print_MatMul(self, expr):
         return '*'.join([self.parenthesize(arg, precedence(expr))
             for arg in expr.args])
 
+    def _print_HadamardProduct(self, expr):
+        return '.*'.join([self.parenthesize(arg, precedence(expr))
+            for arg in expr.args])
+
+    def _print_MatAdd(self, expr):
+        return ' + '.join([self.parenthesize(arg, precedence(expr))
+            for arg in expr.args])
 
     def _print_NaN(self, expr):
         return 'nan'
@@ -258,21 +309,99 @@ class StrPrinter(Printer):
         return '-oo'
 
     def _print_Normal(self, expr):
-        return "Normal(%s, %s)"%(expr.mu, expr.sigma)
+        return "Normal(%s, %s)" % (expr.mu, expr.sigma)
 
     def _print_Order(self, expr):
-        if len(expr.variables) <= 1:
-            return 'O(%s)'%self._print(expr.expr)
+        if all(p is S.Zero for p in expr.point) or not len(expr.variables):
+            if len(expr.variables) <= 1:
+                return 'O(%s)' % self._print(expr.expr)
+            else:
+                return 'O(%s)' % self.stringify((expr.expr,) + expr.variables, ', ', 0)
         else:
-            return 'O(%s)'%self.stringify(expr.args, ', ', 0)
+            return 'O(%s)' % self.stringify(expr.args, ', ', 0)
+
+    def _print_Cycle(self, expr):
+        """We want it to print as Cycle in doctests for which a repr is required.
+
+        With __repr__ defined in Cycle, interactive output gives Cycle form but
+        during doctests, the dict's __repr__ form is used. Defining this _print
+        function solves that problem.
+
+        >>> from sympy.combinatorics import Cycle
+        >>> Cycle(1, 2) # will print as a dict without this method
+        Cycle(1, 2)
+        """
+        return expr.__repr__()
+
+    def _print_Permutation(self, expr):
+        from sympy.combinatorics.permutations import Permutation, Cycle
+        if Permutation.print_cyclic:
+            if not expr.size:
+                return 'Permutation()'
+            # before taking Cycle notation, see if the last element is
+            # a singleton and move it to the head of the string
+            s = Cycle(expr)(expr.size - 1).__repr__()[len('Cycle'):]
+            last = s.rfind('(')
+            if not last == 0 and ',' not in s[last:]:
+                s = s[last:] + s[:last]
+            return 'Permutation%s' % s
+        else:
+            s = expr.support()
+            if not s:
+                if expr.size < 5:
+                    return 'Permutation(%s)' % str(expr.array_form)
+                return 'Permutation([], size=%s)' % expr.size
+            trim = str(expr.array_form[:s[-1] + 1]) + ', size=%s' % expr.size
+            use = full = str(expr.array_form)
+            if len(trim) < len(full):
+                use = trim
+            return 'Permutation(%s)' % use
+
+    def _print_TensorIndex(self, expr):
+        return expr._print()
+
+    def _print_TensorHead(self, expr):
+        return expr._print()
+
+    def _print_Tensor(self, expr):
+        return expr._print()
+
+    def _print_TensMul(self, expr):
+        return expr._print()
+
+    def _print_TensAdd(self, expr):
+        return expr._print()
+
+    def _print_PermutationGroup(self, expr):
+        p = ['    %s' % str(a) for a in expr.args]
+        return 'PermutationGroup([\n%s])' % ',\n'.join(p)
 
     def _print_PDF(self, expr):
         return 'PDF(%s, (%s, %s, %s))' % \
-            (self._print(expr.pdf.args[1]), self._print(expr.pdf.args[0]), \
+            (self._print(expr.pdf.args[1]), self._print(expr.pdf.args[0]),
             self._print(expr.domain[0]), self._print(expr.domain[1]))
 
     def _print_Pi(self, expr):
         return 'pi'
+
+    def _print_PolyRing(self, ring):
+        return "Polynomial ring in %s over %s with %s order" % \
+            (", ".join(map(self._print, ring.symbols)), ring.domain, ring.order)
+
+    def _print_FracField(self, field):
+        return "Rational function field in %s over %s with %s order" % \
+            (", ".join(map(self._print, field.symbols)), field.domain, field.order)
+
+    def _print_PolyElement(self, poly):
+        return poly.str(self, PRECEDENCE, "%s**%s", "*")
+
+    def _print_FracElement(self, frac):
+        if frac.denom == 1:
+            return self._print(frac.numer)
+        else:
+            numer = self.parenthesize(frac.numer, PRECEDENCE["Add"])
+            denom = self.parenthesize(frac.denom, PRECEDENCE["Atom"]-1)
+            return numer + "/" + denom
 
     def _print_Poly(self, expr):
         terms, gens = [], [ self._print(s) for s in expr.gens ]
@@ -324,6 +453,8 @@ class StrPrinter(Printer):
 
         format = expr.__class__.__name__ + "(%s, %s"
 
+        from sympy.polys.polyerrors import PolynomialError
+
         try:
             format += ", modulus=%s" % expr.get_modulus()
         except PolynomialError:
@@ -335,7 +466,6 @@ class StrPrinter(Printer):
 
     def _print_ProductSet(self, p):
         return ' x '.join(self._print(set) for set in p.sets)
-
 
     def _print_AlgebraicNumber(self, expr):
         if expr.is_aliased:
@@ -354,7 +484,8 @@ class StrPrinter(Printer):
                 # Note: Don't test "expr.exp == -S.Half" here, because that will
                 # match -0.5, which we don't want.
                 return "1/sqrt(%s)" % self._print(expr.base)
-            if expr.exp == -1:
+            if expr.exp is -S.One:
+                # Similarly to the S.Half case, don't test with "==" here.
                 return '1/%s' % self.parenthesize(expr.base, PREC)
 
         e = self.parenthesize(expr.exp, PREC)
@@ -367,7 +498,7 @@ class StrPrinter(Printer):
 
     def _print_MatPow(self, expr):
         PREC = precedence(expr)
-        return '%s**%s'%(self.parenthesize(expr.base, PREC),
+        return '%s**%s' % (self.parenthesize(expr.base, PREC),
                          self.parenthesize(expr.exp, PREC))
 
     def _print_Integer(self, expr):
@@ -380,13 +511,28 @@ class StrPrinter(Printer):
         return str(expr)
 
     def _print_Rational(self, expr):
-        return '%s/%s' % (expr.p, expr.q)
+        if expr.q == 1:
+            return str(expr.p)
+        else:
+            return "%s/%s" % (expr.p, expr.q)
+
+    def _print_PythonRational(self, expr):
+        if expr.q == 1:
+            return str(expr.p)
+        else:
+            return "%d/%d" % (expr.p, expr.q)
 
     def _print_Fraction(self, expr):
-        return '%s/%s' % (expr.numerator, expr.denominator)
+        if expr.denominator == 1:
+            return str(expr.numerator)
+        else:
+            return "%s/%s" % (expr.numerator, expr.denominator)
 
     def _print_mpq(self, expr):
-        return '%s/%s' % (expr.numer(), expr.denom())
+        if expr.denominator == 1:
+            return str(expr.numerator)
+        else:
+            return "%s/%s" % (expr.numerator, expr.denominator)
 
     def _print_Float(self, expr):
         prec = expr._prec
@@ -394,33 +540,33 @@ class StrPrinter(Printer):
             dps = 0
         else:
             dps = prec_to_dps(expr._prec)
-        if self._settings["full_prec"] == True:
+        if self._settings["full_prec"] is True:
             strip = False
-        elif self._settings["full_prec"] == False:
+        elif self._settings["full_prec"] is False:
             strip = True
         elif self._settings["full_prec"] == "auto":
             strip = self._print_level > 1
-        return mlib.to_str(expr._mpf_, dps, strip_zeros=strip)
+        rv = mlib.to_str(expr._mpf_, dps, strip_zeros=strip)
+        if rv.startswith('-.0'):
+            rv = '-0.' + rv[3:]
+        elif rv.startswith('.0'):
+            rv = '0.' + rv[2:]
+        return rv
 
     def _print_Relational(self, expr):
-        return '%s %s %s'%(self.parenthesize(expr.lhs, precedence(expr)),
-                           expr.rel_op,
+
+        charmap = {
+            "==": "Eq",
+            "!=": "Ne",
+            ":=": "Assignment",
+        }
+
+        if expr.rel_op in charmap:
+            return '%s(%s, %s)' % (charmap[expr.rel_op], expr.lhs, expr.rhs)
+
+        return '%s %s %s' % (self.parenthesize(expr.lhs, precedence(expr)),
+                           self._relationals.get(expr.rel_op) or expr.rel_op,
                            self.parenthesize(expr.rhs, precedence(expr)))
-
-    def _print_DMP(self, expr):
-        cls = expr.__class__.__name__
-        rep = self._print(expr.rep)
-        dom = self._print(expr.dom)
-
-        return "%s(%s, %s)" % (cls, rep, dom)
-
-    def _print_DMF(self, expr):
-        cls = expr.__class__.__name__
-        num = self._print(expr.num)
-        den = self._print(expr.den)
-        dom = self._print(expr.dom)
-
-        return "%s((%s, %s), %s)" % (cls, num, den, dom)
 
     def _print_RootOf(self, expr):
         return "RootOf(%s, %d)" % (self._print_Add(expr.expr, order='lex'), expr.index)
@@ -436,7 +582,8 @@ class StrPrinter(Printer):
     def _print_GroebnerBasis(self, basis):
         cls = basis.__class__.__name__
 
-        exprs = [ self._print_Add(arg, order=basis.order) for arg in basis.exprs ]
+        exprs = [ self._print_Add(arg, order=basis.order)
+                  for arg in basis.exprs ]
         exprs = "[%s]" % ", ".join(exprs)
 
         gens = [ self._print(gen) for gen in basis.gens ]
@@ -448,7 +595,7 @@ class StrPrinter(Printer):
         return "%s(%s)" % (cls, ", ".join(args))
 
     def _print_Sample(self, expr):
-        return "Sample([%s])"%self.stringify(expr, ", ", 0)
+        return "Sample([%s])" % self.stringify(expr, ", ", 0)
 
     def _print_set(self, s):
         items = sorted(s, key=default_sort_key)
@@ -461,7 +608,8 @@ class StrPrinter(Printer):
     _print_frozenset = _print_set
 
     def _print_SparseMatrix(self, expr):
-        return self._print(expr.toMatrix())
+        from sympy.matrices import Matrix
+        return self._print(Matrix(expr))
 
     def _print_Sum(self, expr):
         def _xab_tostr(xab):
@@ -474,6 +622,14 @@ class StrPrinter(Printer):
 
     def _print_Symbol(self, expr):
         return expr.name
+    _print_MatrixSymbol = _print_Symbol
+    _print_RandomSymbol = _print_Symbol
+
+    def _print_Identity(self, expr):
+        return "I"
+
+    def _print_ZeroMatrix(self, expr):
+        return "0"
 
     def _print_Predicate(self, expr):
         return "Q.%s" % expr.name
@@ -482,10 +638,10 @@ class StrPrinter(Printer):
         return expr
 
     def _print_tuple(self, expr):
-        if len(expr)==1:
-            return "(%s,)"%self._print(expr[0])
+        if len(expr) == 1:
+            return "(%s,)" % self._print(expr[0])
         else:
-            return "(%s)"%self.stringify(expr, ", ")
+            return "(%s)" % self.stringify(expr, ", ")
 
     def _print_Tuple(self, expr):
         return self._print_tuple(expr)
@@ -494,13 +650,20 @@ class StrPrinter(Printer):
         return "%s'" % self.parenthesize(T.arg, PRECEDENCE["Pow"])
 
     def _print_Uniform(self, expr):
-        return "Uniform(%s, %s)"%(expr.a, expr.b)
+        return "Uniform(%s, %s)" % (expr.a, expr.b)
 
     def _print_Union(self, expr):
         return ' U '.join(self._print(set) for set in expr.args)
 
+    def _print_Complement(self, expr):
+        return ' \ '.join(self._print(set) for set in expr.args)
+
+
     def _print_Unit(self, expr):
         return expr.abbrev
+
+    def _print_Dimension(self, expr):
+        return str(expr)
 
     def _print_Wild(self, expr):
         return expr.name + '_'
@@ -510,6 +673,55 @@ class StrPrinter(Printer):
 
     def _print_Zero(self, expr):
         return "0"
+
+    def _print_DMP(self, p):
+        from sympy.core.sympify import SympifyError
+        try:
+            if p.ring is not None:
+                # TODO incorporate order
+                return self._print(p.ring.to_sympy(p))
+        except SympifyError:
+            pass
+
+        cls = p.__class__.__name__
+        rep = self._print(p.rep)
+        dom = self._print(p.dom)
+        ring = self._print(p.ring)
+
+        return "%s(%s, %s, %s)" % (cls, rep, dom, ring)
+
+    def _print_DMF(self, expr):
+        return self._print_DMP(expr)
+
+    def _print_Object(self, object):
+        return 'Object("%s")' % object.name
+
+    def _print_IdentityMorphism(self, morphism):
+        return 'IdentityMorphism(%s)' % morphism.domain
+
+    def _print_NamedMorphism(self, morphism):
+        return 'NamedMorphism(%s, %s, "%s")' % \
+               (morphism.domain, morphism.codomain, morphism.name)
+
+    def _print_Category(self, category):
+        return 'Category("%s")' % category.name
+
+    def _print_BaseScalarField(self, field):
+        return field._coord_sys._names[field._index]
+
+    def _print_BaseVectorField(self, field):
+        return 'e_%s' % field._coord_sys._names[field._index]
+
+    def _print_Differential(self, diff):
+        field = diff._form_field
+        if hasattr(field, '_coord_sys'):
+            return 'd%s' % field._coord_sys._names[field._index]
+        else:
+            return 'd(%s)' % self._print(field)
+
+    def _print_Tr(self, expr):
+        #TODO : Handle indices
+        return "%s(%s)" % ("Tr", self._print(expr.args[0]))
 
 
 def sstr(expr, **settings):
@@ -524,7 +736,7 @@ def sstr(expr, **settings):
     >>> from sympy import symbols, Eq, sstr
     >>> a, b = symbols('a b')
     >>> sstr(Eq(a + b, 0))
-    'a + b == 0'
+    'Eq(a + b, 0)'
     """
 
     p = StrPrinter(settings)
@@ -538,6 +750,7 @@ class StrReprPrinter(StrPrinter):
 
     def _print_str(self, s):
         return repr(s)
+
 
 def sstrrepr(expr, **settings):
     """return expr in mixed str/repr form

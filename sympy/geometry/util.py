@@ -4,40 +4,77 @@ Contains
 ========
 intersection
 convex_hull
+are_coplanar
 are_similar
 
 """
-from sympy import Symbol, Function, solve
+from __future__ import division, print_function
 
-def idiff(eq, y, x, dep=None):
-    """Return dy/dx assuming that y and any other variables given in dep
-    depend on x.
+from sympy import Function, Symbol, solve
+from sympy.core.compatibility import is_sequence, range, string_types
+
+
+def idiff(eq, y, x, n=1):
+    """Return ``dy/dx`` assuming that ``eq == 0``.
+
+    Parameters
+    ==========
+
+    y : the dependent variable or a list of dependent variables (with y first)
+    x : the variable that the derivative is being taken with respect to
+    n : the order of the derivative (default is 1)
+
+    Examples
+    ========
 
     >>> from sympy.abc import x, y, a
     >>> from sympy.geometry.util import idiff
 
-    >>> idiff(x**2 + y**2 - 4, y, x)
+    >>> circ = x**2 + y**2 - 4
+    >>> idiff(circ, y, x)
     -x/y
+    >>> idiff(circ, y, x, 2).simplify()
+    -(x**2 + y**2)/y**3
+
+    Here, ``a`` is assumed to be independent of ``x``:
+
     >>> idiff(x + a + y, y, x)
     -1
-    >>> idiff(x + a + y, y, x, [a])
+
+    Now the x-dependence of ``a`` is made explicit by listing ``a`` after
+    ``y`` in a list.
+
+    >>> idiff(x + a + y, [y, a], x)
     -Derivative(a, x) - 1
 
     See Also
     ========
 
-    sympy.core.function.Derivative
+    sympy.core.function.Derivative: represents unevaluated derivatives
+    sympy.core.function.diff: explicitly differentiates wrt symbols
 
     """
-    if not dep:
-        dep = []
-    dep = set(dep)
-    dep.add(y)
+    if is_sequence(y):
+        dep = set(y)
+        y = y[0]
+    elif isinstance(y, Symbol):
+        dep = set([y])
+    else:
+        raise ValueError("expecting x-dependent symbol(s) but got: %s" % y)
 
-    f = dict([(s, Function(s.name)(x)) for s in eq.atoms(Symbol) if s != x and s in dep])
+    f = dict([(s, Function(
+        s.name)(x)) for s in eq.free_symbols if s != x and s in dep])
     dydx = Function(y.name)(x).diff(x)
-    return solve(eq.subs(f).diff(x), dydx)[0].subs(
-        [(b, a) for a, b in f.iteritems()])
+    eq = eq.subs(f)
+    derivs = {}
+    for i in range(n):
+        yp = solve(eq.diff(x), dydx)[0].subs(derivs)
+        if i == n - 1:
+            return yp.subs([(v, k) for k, v in f.items()])
+        derivs[dydx] = yp
+        eq = dydx - yp
+        dydx = dydx.diff(x)
+
 
 def _symbol(s, matching_symbol=None):
     """Return s if s is a Symbol, else return either a new Symbol (real=True)
@@ -70,7 +107,7 @@ def _symbol(s, matching_symbol=None):
     sympy.core.symbol.Symbol
 
     """
-    if isinstance(s, basestring):
+    if isinstance(s, string_types):
         if matching_symbol and matching_symbol.name == s:
             return matching_symbol
         return Symbol(s, real=True)
@@ -78,6 +115,21 @@ def _symbol(s, matching_symbol=None):
         return s
     else:
         raise ValueError('symbol must be string for symbol name or Symbol')
+
+
+def _uniquely_named_symbol(xname, *exprs):
+    """Return a symbol which, when printed, will have a name unique
+    from any other already in the expressions given. The name is made
+    unique by prepending underscores.
+    """
+    prefix = '%s'
+    x = prefix % xname
+    syms = set().union(*[e.free_symbols for e in exprs])
+    while any(x == str(s) for s in syms):
+        prefix = '_' + prefix
+        x = prefix % xname
+    return _symbol(x)
+
 
 def intersection(*entities):
     """The intersection of a collection of GeometryEntity instances.
@@ -124,23 +176,26 @@ def intersection(*entities):
     >>> l1, l2 = Line(p1, p2), Line(p3, p2)
     >>> c = Circle(p2, 1)
     >>> intersection(l1, p2)
-    [Point(1, 1)]
+    [Point2D(1, 1)]
     >>> intersection(l1, l2)
-    [Point(1, 1)]
+    [Point2D(1, 1)]
     >>> intersection(c, p2)
     []
     >>> intersection(c, Point(1, 0))
-    [Point(1, 0)]
+    [Point2D(1, 0)]
     >>> intersection(c, l2)
-    [Point(-sqrt(5)/5 + 1, 2*sqrt(5)/5 + 1), Point(sqrt(5)/5 + 1, -2*sqrt(5)/5 + 1)]
+    [Point2D(-sqrt(5)/5 + 1, 2*sqrt(5)/5 + 1),
+     Point2D(sqrt(5)/5 + 1, -2*sqrt(5)/5 + 1)]
 
     """
-    from entity import GeometryEntity
-    from point import Point
+    from .entity import GeometryEntity
+    from .point import Point
 
     if len(entities) <= 1:
         return []
 
+    # entities may be an immutable tuple
+    entities = list(entities)
     for i, e in enumerate(entities):
         if not isinstance(e, GeometryEntity):
             try:
@@ -181,8 +236,9 @@ def convex_hull(*args):
     [1] http://en.wikipedia.org/wiki/Graham_scan
 
     [2] Andrew's Monotone Chain Algorithm
-    ( A.M. Andrew, "Another Efficient Algorithm for Convex Hulls in Two Dimensions", 1979)
-    http://softsurfer.com/Archive/algorithm_0109/algorithm_0109.htm
+    (A.M. Andrew,
+    "Another Efficient Algorithm for Convex Hulls in Two Dimensions", 1979)
+    http://geomalgorithms.com/a10-_hull-1.html
 
     See Also
     ========
@@ -195,13 +251,13 @@ def convex_hull(*args):
     >>> from sympy.geometry import Point, convex_hull
     >>> points = [(1,1), (1,2), (3,1), (-5,2), (15,4)]
     >>> convex_hull(*points)
-    Polygon(Point(-5, 2), Point(1, 1), Point(3, 1), Point(15, 4))
+    Polygon(Point2D(-5, 2), Point2D(1, 1), Point2D(3, 1), Point2D(15, 4))
 
     """
-    from entity import GeometryEntity
-    from point import Point
-    from line import Segment
-    from polygon import Polygon
+    from .entity import GeometryEntity
+    from .point import Point
+    from .line import Segment
+    from .polygon import Polygon
 
     p = set()
     for e in args:
@@ -217,7 +273,12 @@ def convex_hull(*args):
         elif isinstance(e, Polygon):
             p.update(e.vertices)
         else:
-            raise NotImplementedError('Convex hull for %s not implemented.' % type(e))
+            raise NotImplementedError(
+                'Convex hull for %s not implemented.' % type(e))
+
+    # make sure all our points are of the same dimension
+    if any(len(x) != 2 for x in p):
+        raise ValueError('Can only compute the convex hull in two dimensions')
 
     p = list(p)
     if len(p) == 1:
@@ -228,12 +289,12 @@ def convex_hull(*args):
     def _orientation(p, q, r):
         '''Return positive if p-q-r are clockwise, neg if ccw, zero if
         collinear.'''
-        return (q[1] - p[1])*(r[0] - p[0]) - (q[0] - p[0])*(r[1] - p[1])
+        return (q.y - p.y)*(r.x - p.x) - (q.x - p.x)*(r.y - p.y)
 
     # scan to find upper and lower convex hulls of a set of 2d points.
     U = []
     L = []
-    p.sort()
+    p.sort(key=lambda x: x.args)
     for p_i in p:
         while len(U) > 1 and _orientation(U[-2], U[-1], p_i) <= 0:
             U.pop()
@@ -247,6 +308,77 @@ def convex_hull(*args):
     if len(convexHull) == 2:
         return Segment(convexHull[0], convexHull[1])
     return Polygon(*convexHull)
+
+
+def are_coplanar(*e):
+    """ Returns True if the given entities are coplanar otherwise False
+
+    Parameters
+    ==========
+
+    e: entities to be checked for being coplanar
+
+    Returns
+    =======
+
+    Boolean
+
+    Examples
+    ========
+
+    >>> from sympy import Point3D, Line3D
+    >>> from sympy.geometry.util import are_coplanar
+    >>> a = Line3D(Point3D(5, 0, 0), Point3D(1, -1, 1))
+    >>> b = Line3D(Point3D(0, -2, 0), Point3D(3, 1, 1))
+    >>> c = Line3D(Point3D(0, -1, 0), Point3D(5, -1, 9))
+    >>> are_coplanar(a, b, c)
+    False
+
+    """
+    from sympy.geometry.line3d import LinearEntity3D
+    from sympy.geometry.point import Point3D
+    from sympy.geometry.plane import Plane
+    # XXX update tests for coverage
+
+    e = set(e)
+    # first work with a Plane if present
+    for i in list(e):
+        if isinstance(i, Plane):
+            e.remove(i)
+            return all(p.is_coplanar(i) for p in e)
+
+    if all(isinstance(i, Point3D) for i in e):
+        if len(e) < 3:
+            return False
+
+        # remove pts that are collinear with 2 pts
+        a, b = e.pop(), e.pop()
+        for i in list(e):
+            if Point3D.are_collinear(a, b, i):
+                e.remove(i)
+
+        if not e:
+            return False
+        else:
+            # define a plane
+            p = Plane(a, b, e.pop())
+            for i in e:
+                if i not in p:
+                    return False
+            return True
+    else:
+        pt3d = []
+        for i in e:
+            if isinstance(i, Point3D):
+                pt3d.append(i)
+            elif isinstance(i, LinearEntity3D):
+                pt3d.extend(i.args)
+            elif isinstance(i, GeometryEntity):  # XXX we should have a GeometryEntity3D class so we can tell the difference between 2D and 3D -- here we just want to deal with 2D objects; if new 3D objects are encountered that we didn't hanlde above, an error should be raised
+                # all 2D objects have some Point that defines them; so convert those points to 3D pts by making z=0
+                for p in i.args:
+                    if isinstance(p, Point):
+                        pt3d.append(Point3D(*(p.args + (0,))))
+        return are_coplanar(*pt3d)
 
 
 def are_similar(e1, e2):
@@ -295,7 +427,7 @@ def are_similar(e1, e2):
     False
 
     """
-    from exceptions import GeometryError
+    from .exceptions import GeometryError
 
     if e1 == e2:
         return True
@@ -307,7 +439,9 @@ def are_similar(e1, e2):
         except AttributeError:
             n1 = e1.__class__.__name__
             n2 = e2.__class__.__name__
-            raise GeometryError("Cannot test similarity between %s and %s" % (n1, n2))
+            raise GeometryError(
+                "Cannot test similarity between %s and %s" % (n1, n2))
+
 
 def centroid(*args):
     """Find the centroid (center of mass) of the collection containing only Points,
@@ -331,14 +465,14 @@ def centroid(*args):
     >>> p = Polygon((0, 0), (10, 0), (10, 10))
     >>> q = p.translate(0, 20)
     >>> p.centroid, q.centroid
-    (Point(20/3, 10/3), Point(20/3, 70/3))
+    (Point2D(20/3, 10/3), Point2D(20/3, 70/3))
     >>> centroid(p, q)
-    Point(20/3, 40/3)
+    Point2D(20/3, 40/3)
     >>> p, q = Segment((0, 0), (2, 0)), Segment((0, 0), (2, 2))
     >>> centroid(p, q)
-    Point(1, 2*sqrt(2)/(2 + 2*sqrt(2)))
+    Point2D(1, -sqrt(2) + 2)
     >>> centroid(Point(0, 0), Point(2, 0))
-    Point(1, 0)
+    Point2D(1, 0)
 
     Stacking 3 polygons on top of each other effectively triples the
     weight of that polygon:
@@ -346,15 +480,15 @@ def centroid(*args):
         >>> p = Polygon((0, 0), (1, 0), (1, 1), (0, 1))
         >>> q = Polygon((1, 0), (3, 0), (3, 1), (1, 1))
         >>> centroid(p, q)
-        Point(3/2, 1/2)
+        Point2D(3/2, 1/2)
         >>> centroid(p, p, p, q) # centroid x-coord shifts left
-        Point(11/10, 1/2)
+        Point2D(11/10, 1/2)
 
     Stacking the squares vertically above and below p has the same
     effect:
 
         >>> centroid(p, p.translate(0, 1), p.translate(0, -1), q)
-        Point(11/10, 1/2)
+        Point2D(11/10, 1/2)
 
     """
 
@@ -364,7 +498,7 @@ def centroid(*args):
             c = Point(0, 0)
             for g in args:
                 c += g
-            return c/len(args)
+            den = len(args)
         elif all(isinstance(g, Segment) for g in args):
             c = Point(0, 0)
             L = 0
@@ -372,7 +506,7 @@ def centroid(*args):
                 l = g.length
                 c += g.midpoint*l
                 L += l
-            return c/L
+            den = L
         elif all(isinstance(g, Polygon) for g in args):
             c = Point(0, 0)
             A = 0
@@ -380,4 +514,6 @@ def centroid(*args):
                 a = g.area
                 c += g.centroid*a
                 A += a
-            return c/A
+            den = A
+        c /= den
+        return c.func(*[i.simplify() for i in c.args])
