@@ -41,7 +41,7 @@ from .dimensions import (
     force, frequency, impedance, inductance, length,
     luminous_intensity, magnetic_density,
     magnetic_flux, mass, momentum, power, pressure, temperature, time,
-    velocity, voltage, volume
+    velocity, voltage, volume,
 )
 
 Unit = Quantity
@@ -114,9 +114,6 @@ from .definitions import (
     weber, webers, Wb, wb,
     optical_power, dioptre, D,
     lux, lx,
-    katal, kat,
-    gray, Gy,
-    becquerel, Bq,
     km, kilometer, kilometers,
     dm, decimeter, decimeters,
     cm, centimeter, centimeters,
@@ -158,14 +155,13 @@ from .definitions import (
     avogadro_number,
     avogadro, avogadro_constant,
     boltzmann, boltzmann_constant,
-    stefan, stefan_boltzmann_constant,
     R, molar_gas_constant,
     faraday_constant,
     josephson_constant,
     von_klitzing_constant,
     amu, amus, atomic_mass_unit, atomic_mass_constant,
     gee, gees, acceleration_due_to_gravity,
-    u0, magnetic_constant, vacuum_permeability,
+    u0, magnetic_constant,
     e0, electric_constant, vacuum_permittivity,
     Z0, vacuum_impedance,
     coulomb_constant, electric_force_constant,
@@ -184,22 +180,6 @@ from .definitions import (
     planck_time,
     planck_temperature,
     planck_length,
-    planck_charge,
-    planck_area,
-    planck_volume,
-    planck_momentum,
-    planck_energy,
-    planck_force,
-    planck_power,
-    planck_density,
-    planck_energy_density,
-    planck_intensity,
-    planck_angular_frequency,
-    planck_pressure,
-    planck_current,
-    planck_voltage,
-    planck_impedance,
-    planck_acceleration,
     bit, bits,
     byte,
     kibibyte, kibibytes,
@@ -225,13 +205,13 @@ def find_unit(quantity):
 
     >>> from sympy.physics import units as u
     >>> u.find_unit('charge')
-    ['C', 'coulomb', 'coulombs', 'planck_charge']
+    ['C', 'coulomb', 'coulombs']
     >>> u.find_unit(u.charge)
-    ['C', 'coulomb', 'coulombs', 'planck_charge']
+    ['C', 'coulomb', 'coulombs']
     >>> u.find_unit("ampere")
     ['ampere', 'amperes']
     >>> u.find_unit('volt')
-    ['volt', 'volts', 'electronvolt', 'electronvolts', 'planck_voltage']
+    ['volt', 'volts', 'electronvolt', 'electronvolts']
     >>> u.find_unit(u.inch**3)[:5]
     ['l', 'cl', 'dl', 'ml', 'liter']
     """
@@ -255,7 +235,8 @@ def find_unit(quantity):
                     rv.append(str(i))
             elif other.dimension == Dimension(Quantity.get_dimensional_expr(quantity)):
                 rv.append(str(i))
-    return sorted(set(rv), key=lambda x: (len(x), x))
+
+    return sorted(rv, key=len)
 
 # NOTE: the old units module had additional variables:
 # 'density', 'illuminance', 'resistance'.

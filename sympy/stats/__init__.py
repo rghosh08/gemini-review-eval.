@@ -40,9 +40,9 @@ __all__ = []
 
 from . import rv_interface
 from .rv_interface import (
-    cdf, characteristic_function, covariance, density, dependent, E, given, independent, P, pspace,
+    cdf, covariance, density, dependent, E, given, independent, P, pspace,
     random_symbols, sample, sample_iter, skewness, std, variance, where,
-    correlation, moment, cmoment, smoment, sampling_density, moment_generating_function,
+    correlation, moment, cmoment, smoment, sampling_density,
 )
 __all__.extend(rv_interface.__all__)
 
@@ -60,13 +60,13 @@ from .crv_types import (
     Dagum, Erlang, Exponential, FDistribution, FisherZ, Frechet, Gamma,
     GammaInverse, Gumbel, Gompertz, Kumaraswamy, Laplace, Logistic, LogNormal,
     Maxwell, Nakagami, Normal, Pareto, QuadraticU, RaisedCosine, Rayleigh,
-    ShiftedGompertz, StudentT, Trapezoidal, Triangular, Uniform, UniformSum, VonMises,
+    ShiftedGompertz, StudentT, Triangular, Uniform, UniformSum, VonMises,
     Weibull, WignerSemicircle
 )
 __all__.extend(crv_types.__all__)
 
 from . import drv_types
-from .drv_types import (Geometric, Logarithmic, NegativeBinomial, Poisson, YuleSimon, Zeta)
+from .drv_types import (Geometric, Poisson)
 __all__.extend(drv_types.__all__)
 
 from . import symbolic_probability

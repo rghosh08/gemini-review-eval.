@@ -28,10 +28,10 @@ from __future__ import print_function, division
 from sympy import real_roots, default_sort_key
 from sympy.abc import z
 from sympy.core.function import Lambda
-from sympy.core.numbers import ilcm, oo, I
+from sympy.core.numbers import ilcm, oo
 from sympy.core.mul import Mul
 from sympy.core.power import Pow
-from sympy.core.relational import Ne
+from sympy.core.relational import Eq
 from sympy.core.singleton import S
 from sympy.core.symbol import Symbol, Dummy
 from sympy.core.compatibility import reduce, ordered, range
@@ -161,7 +161,7 @@ class DifferentialExtension(object):
         'exts', 'extargs', 'cases', 'case', 't', 'd', 'newf', 'level',
         'ts', 'dummy')
 
-    def __init__(self, f=None, x=None, handle_first='log', dummy=False, extension=None, rewrite_complex=None):
+    def __init__(self, f=None, x=None, handle_first='log', dummy=False, extension=None, rewrite_complex=False):
         """
         Tries to build a transcendental extension tower from f with respect to x.
 
@@ -218,20 +218,14 @@ class DifferentialExtension(object):
         self.dummy = dummy
         self.reset()
         exp_new_extension, log_new_extension = True, True
-
-        # case of 'automatic' choosing
-        if rewrite_complex is None:
-            rewrite_complex = I in self.f.atoms()
-
         if rewrite_complex:
             rewritables = {
                 (sin, cos, cot, tan, sinh, cosh, coth, tanh): exp,
                 (asin, acos, acot, atan): log,
             }
-            # rewrite the trigonometric components
+        # rewrite the trigonometric components
             for candidates, rule in rewritables.items():
                 self.newf = self.newf.rewrite(candidates, rule)
-            self.newf = cancel(self.newf)
         else:
             if any(i.has(x) for i in self.f.atoms(sin, cos, tan, atan, asin, acos)):
                 raise NotImplementedError("Trigonometric extensions are not "
@@ -303,7 +297,7 @@ class DifferentialExtension(object):
         from sympy.integrals.prde import is_deriv_k
 
         ratpows = [i for i in self.newf.atoms(Pow).union(self.newf.atoms(exp))
-            if (i.base.is_Pow or isinstance(i.base, exp) and i.exp.is_Rational)]
+            if (i.base.is_Pow or i.base.func is exp and i.exp.is_Rational)]
 
         ratpows_repl = [
             (i, i.base.base**(i.exp*i.base.exp)) for i in ratpows]
@@ -785,7 +779,7 @@ def frac_in(f, t, **kwargs):
     Returns the tuple (fa, fd), where fa and fd are Polys in t.
 
     This is a common idiom in the Risch Algorithm functions, so we abstract
-    it out here.  f should be a basic expression, a Poly, or a tuple (fa, fd),
+    it out here.  f should be a basic expresion, a Poly, or a tuple (fa, fd),
     where fa and fd are either basic expressions or Polys, and f == fa/fd.
     **kwargs are applied to Poly.
     """
@@ -1452,7 +1446,7 @@ def integrate_hyperexponential_polynomial(p, DE, z):
             iDta, iDtd = frac_in(iDt, DE.t, field=True)
             try:
                 va, vd = rischDE(iDta, iDtd, Poly(aa, DE.t), Poly(ad, DE.t), DE)
-                va, vd = frac_in((va, vd), t1, cancel=True)
+                va, vd = frac_in((va, vd), t1)
             except NonElementaryIntegralException:
                 b = False
             else:
@@ -1511,8 +1505,8 @@ def integrate_hyperexponential(a, d, DE, z=None, conds='piecewise'):
         # XXX: Does qd = 0 always necessarily correspond to the exponential
         # equaling 1?
         ret += Piecewise(
-                (qas/qds, Ne(qds, 0)),
-                (integrate((p - i).subs(DE.t, 1).subs(s), DE.x), True)
+                (integrate((p - i).subs(DE.t, 1).subs(s), DE.x), Eq(qds, 0)),
+                (qas/qds, True)
             )
     else:
         ret += qas/qds
@@ -1632,7 +1626,7 @@ class NonElementaryIntegral(Integral):
 
 
 def risch_integrate(f, x, extension=None, handle_first='log',
-                    separate_integral=False, rewrite_complex=None,
+                    separate_integral=False, rewrite_complex=False,
                     conds='piecewise'):
     r"""
     The Risch Integration Algorithm.

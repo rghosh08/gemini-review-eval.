@@ -12,7 +12,7 @@ import math
 
 from sympy import Integer, log, Mul, Add, Pow, conjugate
 from sympy.core.basic import sympify
-from sympy.core.compatibility import string_types, range, SYMPY_INTS
+from sympy.core.compatibility import string_types, range
 from sympy.matrices import Matrix, zeros
 from sympy.printing.pretty.stringpict import prettyForm
 
@@ -551,7 +551,7 @@ def measure_all(qubit, format='sympy', normalize=True):
 
 
 def measure_partial(qubit, bits, format='sympy', normalize=True):
-    """Perform a partial ensemble measure on the specified qubits.
+    """Perform a partial ensemble measure on the specifed qubits.
 
     Parameters
     ==========
@@ -588,7 +588,7 @@ def measure_partial(qubit, bits, format='sympy', normalize=True):
     """
     m = qubit_to_matrix(qubit, format)
 
-    if isinstance(bits, (SYMPY_INTS, Integer)):
+    if isinstance(bits, (int, Integer)):
         bits = (int(bits),)
 
     if format == 'sympy':

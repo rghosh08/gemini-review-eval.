@@ -185,7 +185,7 @@ def test_rotation_matrix():
                 sin(q2), -sin(q1)*cos(q2), cos(q1)*cos(q2)]])
 
 
-def test_vector_with_orientation():
+def test_vector():
     """
     Tests the effects of orientation of coordinate systems on
     basic vector operations.
@@ -195,13 +195,13 @@ def test_vector_with_orientation():
     B = A.orient_new_axis('B', q2, A.i)
     C = B.orient_new_axis('C', q3, B.j)
 
-    # Test to_matrix
+    #Test to_matrix
     v1 = a*N.i + b*N.j + c*N.k
     assert v1.to_matrix(A) == Matrix([[ a*cos(q1) + b*sin(q1)],
                                       [-a*sin(q1) + b*cos(q1)],
                                       [                     c]])
 
-    # Test dot
+    #Test dot
     assert N.i.dot(A.i) == cos(q1)
     assert N.i.dot(A.j) == -sin(q1)
     assert N.i.dot(A.k) == 0
@@ -225,7 +225,7 @@ def test_vector_with_orientation():
     assert A.k.dot(C.j) == sin(q2)
     assert A.k.dot(C.k) == cos(q2)*cos(q3)
 
-    # Test cross
+    #Test cross
     assert N.i.cross(A.i) == sin(q1)*A.k
     assert N.i.cross(A.j) == cos(q1)*A.k
     assert N.i.cross(A.k) == -sin(q1)*A.i - cos(q1)*A.j
@@ -248,7 +248,6 @@ def test_vector_with_orientation():
            (-sin(q2)*sin(q3))*A.k
     assert C.j.cross(A.i) == (sin(q2))*A.j + (-cos(q2))*A.k
     assert express(C.k.cross(A.i), C).trigsimp() == cos(q3)*C.j
-
 
 def test_orient_new_methods():
     N = CoordSys3D('N')
@@ -293,16 +292,6 @@ def test_locatenew_point():
     assert p2.express_coordinates(C) == (-2*a + 1, -2*b, -2*c)
 
 
-def test_create_new():
-    a = CoordSys3D('a')
-    c = a.create_new('c', transformation='spherical')
-    assert c._parent == a
-    assert c.transformation_to_parent() == \
-           (c.r*sin(c.theta)*cos(c.phi), c.r*sin(c.theta)*sin(c.phi), c.r*cos(c.theta))
-    assert c.transformation_from_parent() == \
-           (sqrt(a.x**2 + a.y**2 + a.z**2), acos(a.z/sqrt(a.x**2 + a.y**2 + a.z**2)), atan2(a.y, a.x))
-
-
 def test_evalf():
     A = CoordSys3D('A')
     v = 3*A.i + 4*A.j + a*A.k
@@ -312,13 +301,13 @@ def test_evalf():
 
 def test_lame_coefficients():
     a = CoordSys3D('a', 'spherical')
-    assert a.lame_coefficients() == (1, a.r, sin(a.theta)*a.r)
+    assert a.lame_coefficients() == (1, a.x, sin(a.y)*a.x)
     a = CoordSys3D('a')
     assert a.lame_coefficients() == (1, 1, 1)
     a = CoordSys3D('a', 'cartesian')
     assert a.lame_coefficients() == (1, 1, 1)
     a = CoordSys3D('a', 'cylindrical')
-    assert a.lame_coefficients() == (1, a.r, 1)
+    assert a.lame_coefficients() == (1, a.y, 1)
 
 
 def test_transformation_equations():
@@ -356,7 +345,7 @@ def test_transformation_equations():
         r*sin(theta),
         z
     )
-    assert a.lame_coefficients() == (1, a.r, 1)
+    assert a.lame_coefficients() == (1, a.theta, 1)
     assert a.transformation_from_parent_function()(x, y, z) == (sqrt(x**2 + y**2),
                             atan2(y, x), z)
 
@@ -371,7 +360,7 @@ def test_transformation_equations():
     x, y, z = symbols('x y z')
     a = CoordSys3D('a', ((x, y, z), (x, y, z)))
     a._calculate_inv_trans_equations()
-    assert a.transformation_to_parent() == (a.x1, a.x2, a.x3)
+    assert a.transformation_to_parent() == (a.x, a.y, a.z)
     assert a.lame_coefficients() == (1, 1, 1)
     assert a.transformation_from_parent_function()(x, y, z) == (x, y, z)
     r, theta, z = symbols("r theta z")
@@ -393,7 +382,7 @@ def test_transformation_equations():
 
     # Cartesian with `lambda`
     a = CoordSys3D('a', lambda x, y, z: (x, y, z))
-    assert a.transformation_to_parent() == (a.x1, a.x2, a.x3)
+    assert a.transformation_to_parent() == (a.x, a.y, a.z)
     assert a.lame_coefficients() == (1, 1, 1)
     a._calculate_inv_trans_equations()
     assert a.transformation_from_parent_function()(x, y, z) == (x, y, z)
@@ -463,3 +452,19 @@ def test_rotation_trans_equations():
            (-sin(q0) * c.y + cos(q0) * c.x, sin(q0) * c.x + cos(q0) * c.y, c.z)
     assert c._rotation_trans_equations(c._inverse_rotation_matrix(), c.base_scalars()) == \
            (sin(q0) * c.y + cos(q0) * c.x, -sin(q0) * c.x + cos(q0) * c.y, c.z)
+
+
+def test_translation_trans_equations():
+    a = CoordSys3D('a')
+    assert a._translation_trans_equations(a, a._origin, a.base_scalars()) == (a.x, a.y, a.z)
+    b = a.locate_new('b', None)
+    assert b._translation_trans_equations(a, b._origin, b.base_scalars()) == (b.x, b.y, b.z)
+    assert b._translation_trans_equations(a, b._origin, b.base_scalars(), inverse=True) == (b.x, b.y, b.z)
+    c = a.locate_new('c', (a.i + a.j + a.k))
+    assert c._translation_trans_equations(a, c._origin, c.base_scalars()) ==\
+           (c.x + 1, c.y + 1, c.z + 1)
+    d = a.locate_new('d', (a.i + a.j + Vector.zero))
+    assert d._translation_trans_equations(a, d._origin, d.base_scalars()) ==\
+           (d.x + 1, d.y + 1, d.z)
+    assert d._translation_trans_equations(a, d._origin, d.base_scalars(), inverse=True) ==\
+           (d.x - 1, d.y - 1, d.z)

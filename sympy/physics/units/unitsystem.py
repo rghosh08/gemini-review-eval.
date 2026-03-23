@@ -9,7 +9,6 @@ from __future__ import division
 from sympy import S
 from sympy.core.decorators import deprecated
 from sympy.physics.units.quantities import Quantity
-from sympy.utilities.exceptions import SymPyDeprecationWarning
 
 from .dimensions import DimensionSystem
 
@@ -29,12 +28,10 @@ class UnitSystem(object):
         self.descr = descr
 
         # construct the associated dimension system
-        base_dims = [u.dimension for u in base]
-        derived_dims = [u.dimension for u in units if u.dimension not in base_dims]
-        self._system = DimensionSystem(base_dims, derived_dims)
+        self._system = DimensionSystem([u.dimension for u in base],
+                                       [u.dimension for u in units])
 
-        if not self.is_consistent:
-            raise ValueError("UnitSystem is not consistent")
+        assert self.is_consistent  # test is performed in DimensionSystem
 
         self._units = tuple(set(base) | set(units))
 
@@ -44,7 +41,7 @@ class UnitSystem(object):
         base_dict = dict((u.dimension, u) for u in base)
         # order the base units in the same order than the dimensions in the
         # associated system, in order to ensure that we get always the same
-        self._base_units = tuple(base_dict[d] for d in self._system.base_dims)
+        self._base_units = tuple(base_dict[d] for d in self._system._base_dims)
 
     def __str__(self):
         """
@@ -68,7 +65,7 @@ class UnitSystem(object):
 
         Take the base and normal units of the current system to merge
         them to the base and normal units given in argument.
-        If not provided, name and description are overridden by empty strings.
+        If not provided, name and description are overriden by empty strings.
         """
 
         base = self._base_units + tuple(base)
@@ -78,22 +75,28 @@ class UnitSystem(object):
 
     def print_unit_base(self, unit):
         """
-        Useless method.
-
-        DO NOT USE, use instead ``convert_to``.
-
         Give the string expression of a unit in term of the basis.
 
         Units are displayed by decreasing power.
         """
-        SymPyDeprecationWarning(
-            deprecated_since_version="1.2",
-            issue=13336,
-            feature="print_unit_base",
-            useinstead="convert_to",
-        ).warn()
-        from sympy.physics.units import convert_to
-        return convert_to(unit, self._base_units)
+
+        res = S.One
+
+        factor = unit.scale_factor
+        vec = self._system.dim_vector(unit.dimension)
+
+        for (u, p) in sorted(zip(self._base_units, vec), key=lambda x: x[1],
+                             reverse=True):
+
+            factor /= u.scale_factor ** p
+            if p == 0:
+                continue
+            elif p == 1:
+                res *= u
+            else:
+                res *= u**p
+
+        return factor * res
 
     @property
     def dim(self):
@@ -110,5 +113,4 @@ class UnitSystem(object):
         """
         Check if the underlying dimension system is consistent.
         """
-        # test is performed in DimensionSystem
         return self._system.is_consistent

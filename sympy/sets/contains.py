@@ -1,7 +1,6 @@
 from __future__ import print_function, division
 
-from sympy.core import Basic, S
-from sympy.core.relational import Eq, Ne
+from sympy.core import Basic
 from sympy.logic.boolalg import BooleanFunction
 
 
@@ -20,7 +19,7 @@ class Contains(BooleanFunction):
     False
     >>> i = Symbol('i', integer=True)
     >>> Contains(i, S.Naturals)
-    Contains(i, Naturals)
+    Contains(i, S.Naturals)
 
     References
     ==========
@@ -28,25 +27,14 @@ class Contains(BooleanFunction):
     .. [1] http://en.wikipedia.org/wiki/Element_%28mathematics%29
     """
     @classmethod
-    def eval(cls, x, s):
+    def eval(cls, x, S):
         from sympy.sets.sets import Set
 
         if not isinstance(x, Basic):
             raise TypeError
-        if not isinstance(s, Set):
+        if not isinstance(S, Set):
             raise TypeError
 
-        ret = s.contains(x)
-        if not isinstance(ret, Contains) and (
-                ret in (S.true, S.false) or isinstance(ret, Set)):
+        ret = S.contains(x)
+        if not isinstance(ret, Contains):
             return ret
-
-    @property
-    def binary_symbols(self):
-        return set().union(*[i.binary_symbols
-            for i in self.args[1].args
-            if i.is_Boolean or i.is_Symbol or
-            isinstance(i, (Eq, Ne))])
-
-    def as_set(self):
-        return self

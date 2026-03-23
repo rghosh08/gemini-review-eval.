@@ -107,11 +107,12 @@ matrix element ``M[i, j]`` as in the following diagram::
 
 from __future__ import print_function, division
 
+import collections
+
 from sympy.core.sympify import _sympify
 from sympy.functions.special.tensor_functions import KroneckerDelta
 from sympy.core import Expr, Tuple, Symbol, sympify, S
-from sympy.core.compatibility import (is_sequence, string_types, NotIterable,
-    range, Iterable)
+from sympy.core.compatibility import is_sequence, string_types, NotIterable, range
 
 
 class IndexException(Exception):
@@ -135,6 +136,7 @@ class Indexed(Expr):
     """
     is_commutative = True
     is_Indexed = True
+    is_Symbol = True
     is_symbol = True
     is_Atom = True
 
@@ -151,17 +153,13 @@ class Indexed(Expr):
             raise TypeError(filldedent("""
                 Indexed expects string, Symbol, or IndexedBase as base."""))
         args = list(map(sympify, args))
-        if isinstance(base, (NDimArray, Iterable, Tuple, MatrixBase)) and all([i.is_number for i in args]):
+        if isinstance(base, (NDimArray, collections.Iterable, Tuple, MatrixBase)) and all([i.is_number for i in args]):
             if len(args) == 1:
                 return base[args[0]]
             else:
                 return base[args]
 
         return Expr.__new__(cls, base, *args, **kw_args)
-
-    @property
-    def name(self):
-        return str(self)
 
     @property
     def _diff_wrt(self):
@@ -308,19 +306,9 @@ class Indexed(Expr):
         indices = list(map(p.doprint, self.indices))
         return "%s[%s]" % (p.doprint(self.base), ", ".join(indices))
 
-    @property
-    def free_symbols(self):
-        base_free_symbols = self.base.free_symbols
-        indices_free_symbols = {
-            fs for i in self.indices for fs in i.free_symbols}
-        if base_free_symbols:
-            return {self} | base_free_symbols | indices_free_symbols
-        else:
-            return indices_free_symbols
-
-    @property
-    def expr_free_symbols(self):
-        return {self}
+    # @property
+    # def free_symbols(self):
+    #     return {self.base}
 
 
 class IndexedBase(Expr, NotIterable):
@@ -375,6 +363,7 @@ class IndexedBase(Expr, NotIterable):
 
     """
     is_commutative = True
+    is_Symbol = True
     is_symbol = True
     is_Atom = True
 
@@ -387,7 +376,7 @@ class IndexedBase(Expr, NotIterable):
             pass
         elif isinstance(label, (MatrixBase, NDimArray)):
             return label
-        elif isinstance(label, Iterable):
+        elif isinstance(label, collections.Iterable):
             return _sympify(label)
         else:
             label = _sympify(label)
@@ -401,18 +390,13 @@ class IndexedBase(Expr, NotIterable):
         strides = kw_args.pop('strides', None)
 
         if shape is not None:
-            obj = Expr.__new__(cls, label, shape)
+            obj = Expr.__new__(cls, label, shape, **kw_args)
         else:
-            obj = Expr.__new__(cls, label)
+            obj = Expr.__new__(cls, label, **kw_args)
         obj._shape = shape
         obj._offset = offset
         obj._strides = strides
-        obj._name = str(label)
         return obj
-
-    @property
-    def name(self):
-        return self._name
 
     def __getitem__(self, indices, **kw_args):
         if is_sequence(indices):
@@ -570,6 +554,7 @@ class Idx(Expr):
     is_integer = True
     is_finite = True
     is_real = True
+    is_Symbol = True
     is_symbol = True
     is_Atom = True
     _diff_wrt = True

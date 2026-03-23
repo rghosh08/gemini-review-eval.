@@ -1,22 +1,12 @@
 import collections
 from sympy.core.expr import Expr
-from sympy.core import sympify, S, preorder_traversal
+from sympy.core import sympify, S
 from sympy.vector.coordsysrect import CoordSys3D
-from sympy.vector.vector import Vector, VectorMul, VectorAdd, Cross, Dot, dot
+from sympy.vector.vector import Vector, VectorMul, VectorAdd
 from sympy.vector.scalar import BaseScalar
 from sympy.utilities.exceptions import SymPyDeprecationWarning
 from sympy.core.function import Derivative
 from sympy import Add, Mul
-
-
-def _get_coord_systems(expr):
-    g = preorder_traversal(expr)
-    ret = set([])
-    for i in g:
-        if isinstance(i, CoordSys3D):
-            ret.add(i)
-            g.skip()
-    return frozenset(ret)
 
 
 def _get_coord_sys_from_expr(expr, coord_sys=None):
@@ -24,8 +14,6 @@ def _get_coord_sys_from_expr(expr, coord_sys=None):
     expr : expression
         The coordinate system is extracted from this parameter.
     """
-
-    # TODO: Remove this line when warning from issue #12884 will be removed
     if coord_sys is not None:
         SymPyDeprecationWarning(
             feature="coord_sys parameter",
@@ -34,13 +22,16 @@ def _get_coord_sys_from_expr(expr, coord_sys=None):
             issue=12884,
         ).warn()
 
-    return _get_coord_systems(expr)
+    try:
+        return expr.atoms(CoordSys3D)
+    except:
+        return set([])
 
 
 def _split_mul_args_wrt_coordsys(expr):
     d = collections.defaultdict(lambda: S.One)
     for i in expr.args:
-        d[_get_coord_systems(i)] *= i
+        d[frozenset(i.atoms(CoordSys3D))] *= i
     return list(d.values())
 
 
@@ -158,7 +149,7 @@ def curl(vect, coord_sys=None, doit=True):
     if len(coord_sys) == 0:
         return Vector.zero
     elif len(coord_sys) == 1:
-        coord_sys = next(iter(coord_sys))
+        coord_sys = coord_sys.pop()
         i, j, k = coord_sys.base_vectors()
         x, y, z = coord_sys.base_scalars()
         h1, h2, h3 = coord_sys.lame_coefficients()
@@ -177,25 +168,30 @@ def curl(vect, coord_sys=None, doit=True):
             return outvec.doit()
         return outvec
     else:
-        if isinstance(vect, (Add, VectorAdd)):
-            from sympy.vector import express
-            try:
-                cs = next(iter(coord_sys))
-                args = [express(i, cs, variables=True) for i in vect.args]
-            except ValueError:
-                args = vect.args
-            return VectorAdd.fromiter(curl(i, doit=doit) for i in args)
-        elif isinstance(vect, (Mul, VectorMul)):
-            vector = [i for i in vect.args if isinstance(i, (Vector, Cross, Gradient))][0]
-            scalar = Mul.fromiter(i for i in vect.args if not isinstance(i, (Vector, Cross, Gradient)))
-            res = Cross(gradient(scalar), vector).doit() + scalar*curl(vector, doit=doit)
-            if doit:
-                return res.doit()
-            return res
-        elif isinstance(vect, (Cross, Curl, Gradient)):
-            return Curl(vect)
-        else:
-            raise Curl(vect)
+        # TODO: use some of the vector calculus properties for this:
+        coord_sys = coord_sys.pop()  # get one random coord_sys
+        i, j, k = coord_sys.base_vectors()
+        x, y, z = coord_sys.base_scalars()
+        h1, h2, h3 = coord_sys.lame_coefficients()
+
+        from .functions import express
+        vectx = express(vect.dot(i), coord_sys, variables=True)
+        vecty = express(vect.dot(j), coord_sys, variables=True)
+        vectz = express(vect.dot(k), coord_sys, variables=True)
+
+        # This is a repetition of previous code, it will be removed as soon as
+        # we have some better algorithm to deal with this case:
+        outvec = Vector.zero
+        outvec += (Derivative(vectz * h3, y) -
+                   Derivative(vecty * h2, z)) * i / (h2 * h3)
+        outvec += (Derivative(vectx * h1, z) -
+                   Derivative(vectz * h3, x)) * j / (h1 * h3)
+        outvec += (Derivative(vecty * h2, x) -
+                   Derivative(vectx * h1, y)) * k / (h2 * h1)
+
+        if doit:
+            return outvec.doit()
+        return outvec
 
 
 def divergence(vect, coord_sys=None, doit=True):
@@ -233,13 +229,12 @@ def divergence(vect, coord_sys=None, doit=True):
 
     """
     coord_sys = _get_coord_sys_from_expr(vect, coord_sys)
+
     if len(coord_sys) == 0:
         return S.Zero
-    elif len(coord_sys) == 1:
-        if isinstance(vect, (Cross, Curl, Gradient)):
-            return Divergence(vect)
+    else:
         # TODO: is case of many coord systems, this gets a random one:
-        coord_sys = next(iter(coord_sys))
+        coord_sys = coord_sys.pop()
         i, j, k = coord_sys.base_vectors()
         x, y, z = coord_sys.base_scalars()
         h1, h2, h3 = coord_sys.lame_coefficients()
@@ -249,24 +244,9 @@ def divergence(vect, coord_sys=None, doit=True):
              / (h1 * h2 * h3)
         vz = _diff_conditional(vect.dot(k), z, h1, h2) \
              / (h1 * h2 * h3)
-        res = vx + vy + vz
         if doit:
-            return res.doit()
-        return res
-    else:
-        if isinstance(vect, (Add, VectorAdd)):
-            return Add.fromiter(divergence(i, doit=doit) for i in vect.args)
-        elif isinstance(vect, (Mul, VectorMul)):
-            vector = [i for i in vect.args if isinstance(i, (Vector, Cross, Gradient))][0]
-            scalar = Mul.fromiter(i for i in vect.args if not isinstance(i, (Vector, Cross, Gradient)))
-            res = Dot(vector, gradient(scalar)) + scalar*divergence(vector, doit=doit)
-            if doit:
-                return res.doit()
-            return res
-        elif isinstance(vect, (Cross, Curl, Gradient)):
-            return Divergence(vect)
-        else:
-            raise Divergence(vect)
+            return (vx + vy + vz).doit()
+        return vx + vy + vz
 
 
 def gradient(scalar_field, coord_sys=None, doit=True):
@@ -307,7 +287,7 @@ def gradient(scalar_field, coord_sys=None, doit=True):
     if len(coord_sys) == 0:
         return Vector.zero
     elif len(coord_sys) == 1:
-        coord_sys = next(iter(coord_sys))
+        coord_sys = coord_sys.pop()
         h1, h2, h3 = coord_sys.lame_coefficients()
         i, j, k = coord_sys.base_vectors()
         x, y, z = coord_sys.base_scalars()

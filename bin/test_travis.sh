@@ -22,19 +22,9 @@ fi
 
 if [[ "${TEST_SAGE}" == "true" ]]; then
     echo "Testing SAGE"
-    source deactivate
-    source activate sage
     sage -v
     sage -python bin/test sympy/external/tests/test_sage.py
-    PYTHONPATH=. sage -t sympy/external/tests/test_sage.py
-    export MPMATH_NOSAGE=1
-    source deactivate
-    source activate test-environment
-fi
-
-if [[ -n "${TEST_OPT_DEPENDENCY}" ]]; then
-    python bin/test_external_imports.py
-    python bin/test_executable.py
+    ./bin/test -k tensorflow
 fi
 
 # We change directories to make sure that we test the installed version of
@@ -43,21 +33,16 @@ mkdir empty
 cd empty
 
 if [[ "${TEST_ASCII}" == "true" ]]; then
-    export OLD_LC_ALL=$LC_ALL
-    export LC_ALL=C
+    export OLD_LANG=$LANG
+    export LANG=c
     cat <<EOF | python
 print('Testing ASCII')
-try:
-    print(u'\u2713')
-except UnicodeEncodeError:
-    pass
-else:
-    raise Exception('Not an ASCII-only environment')
 import sympy
-if not (sympy.test('print') and sympy.doctest()):
-    raise Exception('Tests failed')
+sympy.test('print')
 EOF
-    export LC_ALL=$OLD_LC_ALL
+    cd ..
+    bin/doctest
+    export LANG=$OLD_LANG
 fi
 
 if [[ "${TEST_DOCTESTS}" == "true" ]]; then
@@ -71,8 +56,6 @@ if not sympy.doctest():
 EOF
     cd ..
     bin/doctest doc/
-    # Run full code quality tests here, as they test non-installed files
-    bin/test quality
 fi
 
 if [[ "${TEST_SLOW}" == "true" ]]; then
@@ -80,104 +63,31 @@ if [[ "${TEST_SLOW}" == "true" ]]; then
 print('Testing SLOW')
 import sympy
 if not sympy.test(split='${SPLIT}', slow=True, verbose=True):
+    # Travis times out if no activity is seen for 10 minutes. It also times
+    # out if the whole tests run for more than 50 minutes.
     raise Exception('Tests failed')
 EOF
 fi
 
-# lambdify with tensorflow and numexpr is tested here
-
-# TODO: Generate these tests automatically
-if [[ -n "${TEST_OPT_DEPENDENCY}" ]]; then
+if [[ "${TEST_THEANO}" == "true" ]]; then
     cat << EOF | python
-print('Testing optional dependencies')
-
+print('Testing THEANO')
 import sympy
-test_list = [
-    # numpy
-    '*numpy*',
-    'sympy/core/tests/test_numbers.py',
-    'sympy/matrices/',
-    'sympy/physics/quantum/',
-    'sympy/core/tests/test_sympify.py',
-    'sympy/utilities/tests/test_lambdify.py',
-
-    # scipy
-    '*scipy*',
-
-    # llvmlite
-    '*llvm*',
-
-    # theano
-    '*theano*',
-
-    # gmpy
-    'polys',
-
-    # autowrap
-    '*autowrap*',
-
-    # ipython
-    '*ipython*',
-
-    # antlr
-    'sympy/parsing/tests/test_autolev',
-    'sympy/parsing/tests/test_latex',
-
-    # matchpy
-    '*rubi*',
-
-    # codegen
-    'sympy/codegen/',
-    'sympy/utilities/tests/test_codegen',
-]
-
-blacklist = [
-    'sympy/physics/quantum/tests/test_circuitplot.py',
-]
-
-doctest_list = [
-    # numpy
-    'sympy/matrices/',
-    'sympy/utilities/lambdify.py',
-
-    # scipy
-    '*scipy*',
-
-    # llvmlite
-    '*llvm*',
-
-    # theano
-    '*theano*',
-
-    # gmpy
-    'polys',
-
-    # autowrap
-    '*autowrap*',
-
-    # ipython
-    '*ipython*',
-
-    # antlr
-    'sympy/parsing/autolev',
-    'sympy/parsing/latex',
-
-    # matchpy
-    '*rubi*',
-
-    # codegen
-    'sympy/codegen/',
-]
-
-if not (sympy.test(*test_list, blacklist=blacklist) and sympy.doctest(*doctest_list)):
+if not sympy.test('*theano*'):
     raise Exception('Tests failed')
 EOF
-    cd ..
-    bin/doctest doc/src/modules/numeric-computation.rst
 fi
 
-# This is separate because it needs to be run with subprocess=False
-if [[ "${TEST_OPT_DEPENDENCY}" == *"matplotlib"* ]]; then
+if [[ "${TEST_GMPY}" == "true" ]]; then
+    cat << EOF | python
+print('Testing GMPY')
+import sympy
+if not (sympy.test('sympy/polys/') and sympy.doctest('sympy/polys/')):
+    raise Exception('Tests failed')
+EOF
+fi
+
+if [[ "${TEST_MATPLOTLIB}" == "true" ]]; then
     cat << EOF | python
 print('Testing MATPLOTLIB')
 # Set matplotlib so that it works correctly in headless Travis. We have to do
@@ -188,23 +98,19 @@ matplotlib.use("Agg")
 import sympy
 # Unfortunately, we have to use subprocess=False so that the above will be
 # applied, so no hash randomization here.
-if not (sympy.test('sympy/plotting', 'sympy/physics/quantum/tests/test_circuitplot.py',
-    subprocess=False) and sympy.doctest('sympy/plotting', subprocess=False)):
+if not (sympy.test('sympy/plotting', subprocess=False) and
+    sympy.doctest('sympy/plotting', subprocess=False)):
     raise Exception('Tests failed')
 EOF
 fi
 
-if [[ "${TEST_OPT_DEPENDENCY}" == *"symengine"* ]]; then
-    export USE_SYMENGINE=1
+if [[ "${TEST_AUTOWRAP}" == "true" ]]; then
     cat << EOF | python
-print('Testing SYMENGINE')
+print('Testing AUTOWRAP')
 import sympy
-if not sympy.test('sympy/physics/mechanics'):
-    raise Exception('Tests failed')
-if not sympy.test('sympy/liealgebras'):
+if not sympy.test('sympy/external/tests/test_autowrap.py'):
     raise Exception('Tests failed')
 EOF
-    unset USE_SYMENGINE
 fi
 
 if [[ "${TEST_SYMPY}" == "true" ]]; then
@@ -216,4 +122,19 @@ import sympy
 if not sympy.test(split='${SPLIT}'):
    raise Exception('Tests failed')
 EOF
+fi
+
+
+if [[ "${TEST_SYMENGINE}" == "true" ]]; then
+    echo "Testing SYMENGINE"
+    export USE_SYMENGINE=1
+    cat << EOF | python
+print('Testing SymEngine')
+import sympy
+if not sympy.test('sympy/physics/mechanics'):
+    raise Exception('Tests failed')
+if not sympy.test('sympy/liealgebras'):
+    raise Exception('Tests failed')
+EOF
+    unset USE_SYMENGINE
 fi

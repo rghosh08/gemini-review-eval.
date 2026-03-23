@@ -1,11 +1,8 @@
 from __future__ import print_function, division
-import itertools
-from sympy.combinatorics.fp_groups import FpGroup, FpSubgroup, simplify_presentation
+
+from sympy.combinatorics.fp_groups import FpGroup, FpSubgroup
 from sympy.combinatorics.free_groups import FreeGroup, FreeGroupElement
 from sympy.combinatorics.perm_groups import PermutationGroup
-from sympy.core.numbers import igcd
-from sympy.ntheory.factor_ import totient
-from sympy import S
 
 class GroupHomomorphism(object):
     '''
@@ -62,8 +59,7 @@ class GroupHomomorphism(object):
 
     def invert(self, g):
         '''
-        Return an element of the preimage of `g` or of each element
-        of `g` if `g` is a list.
+        Return an element of the preimage of `g`.
         NOTE: If the codomain is an FpGroup, the inverse for equal
         elements might not always be the same unless the FpGroup's
         rewriting system is confluent. However, making a system
@@ -71,36 +67,31 @@ class GroupHomomorphism(object):
         `self.codomain.make_confluent()` first.
 
         '''
-        from sympy.combinatorics import Permutation
-        from sympy.combinatorics.free_groups import FreeGroupElement
-        if isinstance(g, (Permutation, FreeGroupElement)):
-            if isinstance(self.codomain, FpGroup):
-                g = self.codomain.reduce(g)
-            if self._inverses is None:
-                self._inverses = self._invs()
-            image = self.image()
-            w = self.domain.identity
-            if isinstance(self.codomain, PermutationGroup):
-                gens = image.generator_product(g)[::-1]
+        if isinstance(self.codomain, FpGroup):
+            g = self.codomain.reduce(g)
+        if self._inverses is None:
+            self._inverses = self._invs()
+        image = self.image()
+        w = self.domain.identity
+        if isinstance(self.codomain, PermutationGroup):
+            gens = image.generator_product(g)[::-1]
+        else:
+            gens = g
+        # the following can't be "for s in gens:"
+        # because that would be equivalent to
+        # "for s in gens.array_form:" when g is
+        # a FreeGroupElement. On the other hand,
+        # when you call gens by index, the generator
+        # (or inverse) at position i is returned.
+        for i in range(len(gens)):
+            s = gens[i]
+            if s.is_identity:
+                continue
+            if s in self._inverses:
+                w = w*self._inverses[s]
             else:
-                gens = g
-            # the following can't be "for s in gens:"
-            # because that would be equivalent to
-            # "for s in gens.array_form:" when g is
-            # a FreeGroupElement. On the other hand,
-            # when you call gens by index, the generator
-            # (or inverse) at position i is returned.
-            for i in range(len(gens)):
-                s = gens[i]
-                if s.is_identity:
-                    continue
-                if s in self._inverses:
-                    w = w*self._inverses[s]
-                else:
-                    w = w*self._inverses[s**-1]**-1
-            return w
-        elif isinstance(g, list):
-            return [self.invert(e) for e in g]
+                w = w*self._inverses[s**-1]**-1
+        return w
 
     def kernel(self):
         '''
@@ -154,8 +145,6 @@ class GroupHomomorphism(object):
 
         '''
         if not elem in self.domain:
-            if isinstance(elem, (list, tuple)):
-                return [self._apply(e) for e in elem]
             raise ValueError("The supplied element doesn't belong to the domain")
         if elem.is_identity:
             return self.codomain.identity
@@ -218,52 +207,6 @@ class GroupHomomorphism(object):
         '''
         return self.image().order() == 1
 
-    def compose(self, other):
-        '''
-        Return the composition of `self` and `other`, i.e.
-        the homomorphism phi such that for all g in the domain
-        of `other`, phi(g) = self(other(g))
-
-        '''
-        if not other.image().is_subgroup(self.domain):
-            raise ValueError("The image of `other` must be a subgroup of "
-                    "the domain of `self`")
-        images = {g: self(other(g)) for g in other.images}
-        return GroupHomomorphism(other.domain, self.codomain, images)
-
-    def restrict_to(self, H):
-        '''
-        Return the restriction of the homomorphism to the subgroup `H`
-        of the domain.
-
-        '''
-        if not isinstance(H, PermutationGroup) or not H.is_subgroup(self.domain):
-            raise ValueError("Given H is not a subgroup of the domain")
-        domain = H
-        images = {g: self(g) for g in H.generators}
-        return GroupHomomorphism(domain, self.codomain, images)
-
-    def invert_subgroup(self, H):
-        '''
-        Return the subgroup of the domain that is the inverse image
-        of the subgroup `H` of the homomorphism image
-
-        '''
-        if not H.is_subgroup(self.image()):
-            raise ValueError("Given H is not a subgroup of the image")
-        gens = []
-        P = PermutationGroup(self.image().identity)
-        for h in H.generators:
-            h_i = self.invert(h)
-            if h_i not in P:
-                gens.append(h_i)
-                P = PermutationGroup(gens)
-            for k in self.kernel().generators:
-                if k*h_i not in P:
-                    gens.append(k*h_i)
-                    P = PermutationGroup(gens)
-        return P
-
 def homomorphism(domain, codomain, gens, images=[], check=True):
     '''
     Create (if possible) a group homomorphism from the group `domain`
@@ -280,6 +223,11 @@ def homomorphism(domain, codomain, gens, images=[], check=True):
     define a homomorphism.
 
     '''
+    if check and isinstance(domain, PermutationGroup):
+        raise NotImplementedError("Checking if the homomorphism is well-defined "
+            "is not implemented for permutation groups. Use check=False if you "
+            "would like to create the homomorphism")
+
     if not isinstance(domain, (PermutationGroup, FpGroup, FreeGroup)):
         raise TypeError("The domain must be a group")
     if not isinstance(codomain, (PermutationGroup, FpGroup, FreeGroup)):
@@ -306,13 +254,8 @@ def homomorphism(domain, codomain, gens, images=[], check=True):
     return GroupHomomorphism(domain, codomain, images)
 
 def _check_homomorphism(domain, codomain, images):
-    if hasattr(domain, 'relators'):
-        rels = domain.relators
-    else:
-        gens = domain.presentation().generators
-        rels = domain.presentation().relators
+    rels = domain.relators
     identity = codomain.identity
-
     def _image(r):
         if r.is_identity:
             return identity
@@ -331,14 +274,10 @@ def _check_homomorphism(domain, codomain, images):
             # both indices
             while i < len(r):
                 power = r_arr[j][1]
-                if isinstance(domain, PermutationGroup):
-                    s = domain.generators[gens.index(r[i])]
+                if r[i] in images:
+                    w = w*images[r[i]]**power
                 else:
-                    s = r[i]
-                if s in images:
-                    w = w*images[s]**power
-                else:
-                    w = w*images[s**-1]**power
+                    w = w*images[r[i]**-1]**power
                 i += abs(power)
                 j += 1
             return w
@@ -364,177 +303,3 @@ def _check_homomorphism(domain, codomain, images):
         if not s:
             return False
     return True
-
-def orbit_homomorphism(group, omega):
-    '''
-    Return the homomorphism induced by the action of the permutation
-    group `group` on the set `omega` that is closed under the action.
-
-    '''
-    from sympy.combinatorics import Permutation
-    from sympy.combinatorics.named_groups import SymmetricGroup
-    codomain = SymmetricGroup(len(omega))
-    identity = codomain.identity
-    omega = list(omega)
-    images = {g: identity*Permutation([omega.index(o^g) for o in omega]) for g in group.generators}
-    group._schreier_sims(base=omega)
-    H = GroupHomomorphism(group, codomain, images)
-    if len(group.basic_stabilizers) > len(omega):
-        H._kernel = group.basic_stabilizers[len(omega)]
-    else:
-        H._kernel = PermutationGroup([group.identity])
-    return H
-
-def block_homomorphism(group, blocks):
-    '''
-    Return the homomorphism induced by the action of the permutation
-    group `group` on the block system `blocks`. The latter should be
-    of the same form as returned by the `minimal_block` method for
-    permutation groups, namely a list of length `group.degree` where
-    the i-th entry is a representative of the block i belongs to.
-
-    '''
-    from sympy.combinatorics import Permutation
-    from sympy.combinatorics.named_groups import SymmetricGroup
-
-    n = len(blocks)
-
-    # number the blocks; m is the total number,
-    # b is such that b[i] is the number of the block i belongs to,
-    # p is the list of length m such that p[i] is the representative
-    # of the i-th block
-    m = 0
-    p = []
-    b = [None]*n
-    for i in range(n):
-        if blocks[i] == i:
-            p.append(i)
-            b[i] = m
-            m += 1
-    for i in range(n):
-        b[i] = b[blocks[i]]
-
-    codomain = SymmetricGroup(m)
-    # the list corresponding to the identity permutation in codomain
-    identity = range(m)
-    images = {g: Permutation([b[p[i]^g] for i in identity]) for g in group.generators}
-    H = GroupHomomorphism(group, codomain, images)
-    return H
-
-def group_isomorphism(G, H, isomorphism=True):
-    '''
-    Compute an isomorphism between 2 given groups.
-
-    Arguments:
-        G (a finite `FpGroup` or a `PermutationGroup`) -- First group
-        H (a finite `FpGroup` or a `PermutationGroup`) -- Second group
-        isomorphism (boolean) -- This is used to avoid the computation of homomorphism
-                                 when the user only wants to check if there exists
-                                 an isomorphism between the groups.
-
-    Returns:
-    If isomorphism = False -- Returns a boolean.
-    If isomorphism = True  -- Returns a boolean and an isomorphism between `G` and `H`.
-
-    Summary:
-    Uses the approach suggested by Robert Tarjan to compute the isomorphism between two groups.
-    First, the generators of `G` are mapped to the elements of `H` and
-    we check if the mapping induces an isomorphism.
-
-    Examples
-    ========
-
-    >>> from sympy.combinatorics import Permutation
-    >>> from sympy.combinatorics.perm_groups import PermutationGroup
-    >>> from sympy.combinatorics.free_groups import free_group
-    >>> from sympy.combinatorics.fp_groups import FpGroup
-    >>> from sympy.combinatorics.homomorphisms import homomorphism, group_isomorphism
-    >>> from sympy.combinatorics.named_groups import DihedralGroup, AlternatingGroup
-
-    >>> D = DihedralGroup(8)
-    >>> p = Permutation(0, 1, 2, 3, 4, 5, 6, 7)
-    >>> P = PermutationGroup(p)
-    >>> group_isomorphism(D, P)
-    (False, None)
-
-    >>> F, a, b = free_group("a, b")
-    >>> G = FpGroup(F, [a**3, b**3, (a*b)**2])
-    >>> H = AlternatingGroup(4)
-    >>> (check, T) = group_isomorphism(G, H)
-    >>> check
-    True
-    >>> T(b*a*b**-1*a**-1*b**-1)
-    (0 2 3)
-
-    '''
-    if not isinstance(G, (PermutationGroup, FpGroup)):
-        raise TypeError("The group must be a PermutationGroup or an FpGroup")
-    if not isinstance(H, (PermutationGroup, FpGroup)):
-        raise TypeError("The group must be a PermutationGroup or an FpGroup")
-
-    if isinstance(G, FpGroup) and isinstance(H, FpGroup):
-        G = simplify_presentation(G)
-        H = simplify_presentation(H)
-        # Two infinite FpGroups with the same generators are isomorphic
-        # when the relators are same but are ordered differently.
-        if G.generators == H.generators and (G.relators).sort() == (H.relators).sort():
-            if not isomorphism:
-                return True
-            return (True, homomorphism(G, H, G.generators, H.generators))
-
-    #  `_H` is the permutation group isomorphic to `H`.
-    _H = H
-    g_order = G.order()
-    h_order = H.order()
-
-    if g_order == S.Infinity:
-        raise NotImplementedError("Isomorphism methods are not implemented for infinite groups.")
-
-    if isinstance(H, FpGroup):
-        if h_order == S.Infinity:
-            raise NotImplementedError("Isomorphism methods are not implemented for infinite groups.")
-        _H, h_isomorphism = H._to_perm_group()
-
-    if (g_order != h_order) or (G.is_abelian != H.is_abelian):
-        if not isomorphism:
-            return False
-        return (False, None)
-
-    if not isomorphism:
-        # Two groups of the same cyclic numbered order
-        # are isomorphic to each other.
-        n = g_order
-        if (igcd(n, totient(n))) == 1:
-            return True
-
-    # Match the generators of `G` with subsets of `_H`
-    gens = list(G.generators)
-    for subset in itertools.permutations(_H, len(gens)):
-        images = list(subset)
-        images.extend([_H.identity]*(len(G.generators)-len(images)))
-        _images = dict(zip(gens,images))
-        if _check_homomorphism(G, _H, _images):
-            if isinstance(H, FpGroup):
-                images = h_isomorphism.invert(images)
-            T =  homomorphism(G, H, G.generators, images, check=False)
-            if T.is_isomorphism():
-                # It is a valid isomorphism
-                if not isomorphism:
-                    return True
-                return (True, T)
-
-    if not isomorphism:
-        return False
-    return (False, None)
-
-def is_isomorphic(G, H):
-    '''
-    Check if the groups are isomorphic to each other
-
-    Arguments:
-        G (a finite `FpGroup` or a `PermutationGroup`) -- First group
-        H (a finite `FpGroup` or a `PermutationGroup`) -- Second group
-
-    Returns -- boolean
-    '''
-    return group_isomorphism(G, H, isomorphism=False)

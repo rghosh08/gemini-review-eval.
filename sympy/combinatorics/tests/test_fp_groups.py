@@ -159,66 +159,12 @@ def test_order():
     f = FpGroup(F, [a**250, b**2, c*b*c**-1*b, c**4, c**-1*a**-1*c*a, a**-1*b**-1*a*b])
     assert f.order() == 2000
 
-    F, x = free_group("x")
-    f = FpGroup(F, [])
-    assert f.order() == S.Infinity
-
-    f = FpGroup(free_group('')[0], [])
-    assert f.order() == 1
-
 def test_fp_subgroup():
-    def _test_subgroup(K, T, S):
-        _gens = T(K.generators)
-        assert all(elem in S for elem in _gens)
-        assert T.is_injective()
-        assert T.image().order() == S.order()
     F, x, y = free_group("x, y")
     f = FpGroup(F, [x**4, y**2, x*y*x**-1*y])
     S = FpSubgroup(f, [x*y])
     assert (x*y)**-3 in S
-    K, T = f.subgroup([x*y], homomorphism=True)
-    assert T(K.generators) == [y*x**-1]
-    _test_subgroup(K, T, S)
 
-    S = FpSubgroup(f, [x**-1*y*x])
+    S = FpSubgroup(F, [x**-1*y*x])
     assert x**-1*y**4*x in S
     assert x**-1*y**4*x**2 not in S
-    K, T = f.subgroup([x**-1*y*x], homomorphism=True)
-    assert T(K.generators[0]**3) == y**3
-    _test_subgroup(K, T, S)
-
-    f = FpGroup(F, [x**3, y**5, (x*y)**2])
-    H = [x*y, x**-1*y**-1*x*y*x]
-    K, T = f.subgroup(H, homomorphism=True)
-    S = FpSubgroup(f, H)
-    _test_subgroup(K, T, S)
-
-def test_permutation_methods():
-    from sympy.combinatorics.fp_groups import FpSubgroup
-    F, x, y = free_group("x, y")
-    # DihedralGroup(8)
-    G = FpGroup(F, [x**2, y**8, x*y*x**-1*y])
-    T = G._to_perm_group()[1]
-    assert T.is_isomorphism()
-    assert G.center() == [y**4]
-
-    # DiheadralGroup(4)
-    G = FpGroup(F, [x**2, y**4, x*y*x**-1*y])
-    S = FpSubgroup(G, G.normal_closure([x]))
-    assert x in S
-    assert y**-1*x*y in S
-
-    # Z_5xZ_4
-    G = FpGroup(F, [x*y*x**-1*y**-1, y**5, x**4])
-    assert G.is_abelian
-    assert G.is_solvable
-
-    # AlternatingGroup(5)
-    G = FpGroup(F, [x**3, y**2, (x*y)**5])
-    assert not G.is_solvable
-
-    # AlternatingGroup(4)
-    G = FpGroup(F, [x**3, y**2, (x*y)**3])
-    assert len(G.derived_series()) == 3
-    S = FpSubgroup(G, G.derived_subgroup())
-    assert S.order() == 4

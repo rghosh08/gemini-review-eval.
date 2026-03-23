@@ -6,7 +6,7 @@ from sympy.core.function import Function, ArgumentIndexError
 from sympy.core.numbers import igcdex, Rational, pi
 from sympy.core.singleton import S
 from sympy.core.symbol import Symbol, Wild
-from sympy.core.logic import fuzzy_not, fuzzy_or
+from sympy.core.logic import fuzzy_not
 from sympy.functions.combinatorial.factorials import factorial, RisingFactorial
 from sympy.functions.elementary.miscellaneous import sqrt, Min, Max
 from sympy.functions.elementary.exponential import log, exp
@@ -16,8 +16,6 @@ from sympy.functions.elementary.hyperbolic import (acoth, asinh, atanh, cosh,
 from sympy.sets.sets import FiniteSet
 from sympy.utilities.iterables import numbered_symbols
 from sympy.core.compatibility import range
-from sympy.core.relational import Ne
-from sympy.functions.elementary.piecewise import Piecewise
 
 ###############################################################################
 ########################## TRIGONOMETRIC FUNCTIONS ############################
@@ -256,7 +254,6 @@ class sin(TrigonometricFunction):
     @classmethod
     def eval(cls, arg):
         from sympy.calculus import AccumBounds
-        from sympy.sets.setexpr import SetExpr
         if arg.is_Number:
             if arg is S.NaN:
                 return S.NaN
@@ -264,9 +261,6 @@ class sin(TrigonometricFunction):
                 return S.Zero
             elif arg is S.Infinity or arg is S.NegativeInfinity:
                 return AccumBounds(-1, 1)
-
-        if arg is S.ComplexInfinity:
-            return S.NaN
 
         if isinstance(arg, AccumBounds):
             min, max = arg.min, arg.max
@@ -289,8 +283,6 @@ class sin(TrigonometricFunction):
             else:
                 return AccumBounds(Min(sin(min), sin(max)),
                                 Max(sin(min), sin(max)))
-        elif isinstance(arg, SetExpr):
-            return arg._eval_func(cls)
 
         if arg.could_extract_minus_sign():
             return -cls(-arg)
@@ -337,30 +329,30 @@ class sin(TrigonometricFunction):
             if m:
                 return sin(m)*cos(x) + cos(m)*sin(x)
 
-        if isinstance(arg, asin):
+        if arg.func is asin:
             return arg.args[0]
 
-        if isinstance(arg, atan):
+        if arg.func is atan:
             x = arg.args[0]
             return x / sqrt(1 + x**2)
 
-        if isinstance(arg, atan2):
+        if arg.func is atan2:
             y, x = arg.args
             return y / sqrt(x**2 + y**2)
 
-        if isinstance(arg, acos):
+        if arg.func is acos:
             x = arg.args[0]
             return sqrt(1 - x**2)
 
-        if isinstance(arg, acot):
+        if arg.func is acot:
             x = arg.args[0]
             return 1 / (sqrt(1 + 1 / x**2) * x)
 
-        if isinstance(arg, acsc):
+        if arg.func is acsc:
             x = arg.args[0]
             return 1 / x
 
-        if isinstance(arg, asec):
+        if arg.func is asec:
             x = arg.args[0]
             return sqrt(1 - 1 / x**2)
 
@@ -385,7 +377,7 @@ class sin(TrigonometricFunction):
         return (exp(arg*I) - exp(-arg*I)) / (2*I)
 
     def _eval_rewrite_as_Pow(self, arg):
-        if isinstance(arg, log):
+        if arg.func is log:
             I = S.ImaginaryUnit
             x = arg.args[0]
             return I*x**-I / 2 - I*x**I /2
@@ -415,9 +407,6 @@ class sin(TrigonometricFunction):
 
     def _eval_rewrite_as_sec(self, arg):
         return 1 / sec(arg - S.Pi / 2, evaluate=False)
-
-    def _eval_rewrite_as_sinc(self, arg):
-        return arg*sinc(arg)
 
     def _eval_conjugate(self):
         return self.func(self.args[0].conjugate())
@@ -466,8 +455,7 @@ class sin(TrigonometricFunction):
             return self.func(arg)
 
     def _eval_is_real(self):
-        if self.args[0].is_real:
-            return True
+        return self.args[0].is_real
 
     def _eval_is_finite(self):
         arg = self.args[0]
@@ -531,7 +519,6 @@ class cos(TrigonometricFunction):
     def eval(cls, arg):
         from sympy.functions.special.polynomials import chebyshevt
         from sympy.calculus.util import AccumBounds
-        from sympy.sets.setexpr import SetExpr
         if arg.is_Number:
             if arg is S.NaN:
                 return S.NaN
@@ -544,13 +531,8 @@ class cos(TrigonometricFunction):
                 # -1 and 1, where S.NaN does not do that.
                 return AccumBounds(-1, 1)
 
-        if arg is S.ComplexInfinity:
-            return S.NaN
-
         if isinstance(arg, AccumBounds):
             return sin(arg + S.Pi/2)
-        elif isinstance(arg, SetExpr):
-            return arg._eval_func(cls)
 
         if arg.could_extract_minus_sign():
             return cls(-arg)
@@ -640,30 +622,30 @@ class cos(TrigonometricFunction):
             if m:
                 return cos(m)*cos(x) - sin(m)*sin(x)
 
-        if isinstance(arg, acos):
+        if arg.func is acos:
             return arg.args[0]
 
-        if isinstance(arg, atan):
+        if arg.func is atan:
             x = arg.args[0]
             return 1 / sqrt(1 + x**2)
 
-        if isinstance(arg, atan2):
+        if arg.func is atan2:
             y, x = arg.args
             return x / sqrt(x**2 + y**2)
 
-        if isinstance(arg, asin):
+        if arg.func is asin:
             x = arg.args[0]
             return sqrt(1 - x ** 2)
 
-        if isinstance(arg, acot):
+        if arg.func is acot:
             x = arg.args[0]
             return 1 / sqrt(1 + 1 / x**2)
 
-        if isinstance(arg, acsc):
+        if arg.func is acsc:
             x = arg.args[0]
             return sqrt(1 - 1 / x**2)
 
-        if isinstance(arg, asec):
+        if arg.func is asec:
             x = arg.args[0]
             return 1 / x
 
@@ -688,7 +670,7 @@ class cos(TrigonometricFunction):
         return (exp(arg*I) + exp(-arg*I)) / 2
 
     def _eval_rewrite_as_Pow(self, arg):
-        if isinstance(arg, log):
+        if arg.func is log:
             I = S.ImaginaryUnit
             x = arg.args[0]
             return x**I/2 + x**-I/2
@@ -892,8 +874,7 @@ class cos(TrigonometricFunction):
             return self.func(arg)
 
     def _eval_is_real(self):
-        if self.args[0].is_real:
-            return True
+        return self.args[0].is_real
 
     def _eval_is_finite(self):
         arg = self.args[0]
@@ -964,9 +945,6 @@ class tan(TrigonometricFunction):
                 return S.Zero
             elif arg is S.Infinity or arg is S.NegativeInfinity:
                 return AccumBounds(S.NegativeInfinity, S.Infinity)
-
-        if arg is S.ComplexInfinity:
-            return S.NaN
 
         if isinstance(arg, AccumBounds):
             min, max = arg.min, arg.max
@@ -1040,35 +1018,35 @@ class tan(TrigonometricFunction):
             x, m = _peeloff_pi(arg)
             if m:
                 tanm = tan(m)
+                tanx = tan(x)
                 if tanm is S.ComplexInfinity:
                     return -cot(x)
-                else: # tanm == 0
-                    return tan(x)
+                return (tanm + tanx)/(1 - tanm*tanx)
 
-        if isinstance(arg, atan):
+        if arg.func is atan:
             return arg.args[0]
 
-        if isinstance(arg, atan2):
+        if arg.func is atan2:
             y, x = arg.args
             return y/x
 
-        if isinstance(arg, asin):
+        if arg.func is asin:
             x = arg.args[0]
             return x / sqrt(1 - x**2)
 
-        if isinstance(arg, acos):
+        if arg.func is acos:
             x = arg.args[0]
             return sqrt(1 - x**2) / x
 
-        if isinstance(arg, acot):
+        if arg.func is acot:
             x = arg.args[0]
             return 1 / x
 
-        if isinstance(arg, acsc):
+        if arg.func is acsc:
             x = arg.args[0]
             return 1 / (sqrt(1 - 1 / x**2) * x)
 
-        if isinstance(arg, asec):
+        if arg.func is asec:
             x = arg.args[0]
             return sqrt(1 - 1 / x**2) * x
 
@@ -1095,7 +1073,7 @@ class tan(TrigonometricFunction):
         return Function._eval_nseries(self, x, n=n, logx=logx)
 
     def _eval_rewrite_as_Pow(self, arg):
-        if isinstance(arg, log):
+        if arg.func is log:
             I = S.ImaginaryUnit
             x = arg.args[0]
             return I*(x**-I - x**I)/(x**-I + x**I)
@@ -1261,9 +1239,6 @@ class cot(TrigonometricFunction):
             if arg is S.Zero:
                 return S.ComplexInfinity
 
-        if arg is S.ComplexInfinity:
-            return S.NaN
-
         if isinstance(arg, AccumBounds):
             return -tan(arg + S.Pi/2)
 
@@ -1325,35 +1300,39 @@ class cot(TrigonometricFunction):
             x, m = _peeloff_pi(arg)
             if m:
                 cotm = cot(m)
-                if cotm is S.ComplexInfinity:
-                    return cot(x)
-                else: # cotm == 0
+                if cotm == 0:
                     return -tan(x)
+                cotx = cot(x)
+                if cotm is S.ComplexInfinity:
+                    return cotx
+                if cotm.is_Rational:
+                    return (cotm*cotx - 1) / (cotm + cotx)
+            return None
 
-        if isinstance(arg, acot):
+        if arg.func is acot:
             return arg.args[0]
 
-        if isinstance(arg, atan):
+        if arg.func is atan:
             x = arg.args[0]
             return 1 / x
 
-        if isinstance(arg, atan2):
+        if arg.func is atan2:
             y, x = arg.args
             return x/y
 
-        if isinstance(arg, asin):
+        if arg.func is asin:
             x = arg.args[0]
             return sqrt(1 - x**2) / x
 
-        if isinstance(arg, acos):
+        if arg.func is acos:
             x = arg.args[0]
             return x / sqrt(1 - x**2)
 
-        if isinstance(arg, acsc):
+        if arg.func is acsc:
             x = arg.args[0]
             return sqrt(1 - 1 / x**2) * x
 
-        if isinstance(arg, asec):
+        if arg.func is asec:
             x = arg.args[0]
             return 1 / (sqrt(1 - 1 / x**2) * x)
 
@@ -1398,13 +1377,13 @@ class cot(TrigonometricFunction):
         return I*(pos_exp + neg_exp)/(pos_exp - neg_exp)
 
     def _eval_rewrite_as_Pow(self, arg):
-        if isinstance(arg, log):
+        if arg.func is log:
             I = S.ImaginaryUnit
             x = arg.args[0]
             return -I*(x**-I + x**I)/(x**-I - x**I)
 
     def _eval_rewrite_as_sin(self, x):
-        return sin(2*x)/(2*(sin(x)**2))
+        return 2*sin(2*x)/sin(x)**2
 
     def _eval_rewrite_as_cos(self, x):
         return cos(x) / cos(x - S.Pi / 2, evaluate=False)
@@ -1527,18 +1506,10 @@ class ReciprocalTrigonometricFunction(TrigonometricFunction):
                     elif cls._is_even:
                         return -cls(narg)
 
+        t = cls._reciprocal_of.eval(arg)
         if hasattr(arg, 'inverse') and arg.inverse() == cls:
             return arg.args[0]
-
-        t = cls._reciprocal_of.eval(arg)
-        if t == None:
-            return t
-        elif any(isinstance(i, cos) for i in (t, -t)):
-            return (1/t).rewrite(sec)
-        elif any(isinstance(i, sin) for i in (t, -t)):
-            return (1/t).rewrite(csc)
-        else:
-            return 1/t
+        return 1/t if t != None else t
 
     def _call_reciprocal(self, method_name, *args, **kwargs):
         # Calls method_name on _reciprocal_of
@@ -1770,7 +1741,7 @@ class csc(ReciprocalTrigonometricFunction):
                     bernoulli(2*k)*x**(2*k - 1)/factorial(2*k))
 
 
-class sinc(Function):
+class sinc(TrigonometricFunction):
     r"""Represents unnormalized sinc function
 
     Examples
@@ -1850,7 +1821,7 @@ class sinc(Function):
         return jn(0, arg)
 
     def _eval_rewrite_as_sin(self, arg):
-        return Piecewise((sin(arg)/arg, Ne(arg, 0)), (1, True))
+        return sin(arg) / arg
 
 
 ###############################################################################
@@ -1915,10 +1886,10 @@ class asin(InverseTrigonometricFunction):
             return s.is_rational
 
     def _eval_is_positive(self):
-        return self._eval_is_real() and self.args[0].is_positive
-
-    def _eval_is_negative(self):
-        return self._eval_is_real() and self.args[0].is_negative
+        if self.args[0].is_positive:
+            return (self.args[0] - 1).is_negative
+        if self.args[0].is_negative:
+            return not (self.args[0] + 1).is_positive
 
     @classmethod
     def eval(cls, arg):
@@ -1935,9 +1906,6 @@ class asin(InverseTrigonometricFunction):
                 return S.Pi / 2
             elif arg is S.NegativeOne:
                 return -S.Pi / 2
-
-        if arg is S.ComplexInfinity:
-            return S.ComplexInfinity
 
         if arg.could_extract_minus_sign():
             return -cls(-arg)
@@ -1970,26 +1938,6 @@ class asin(InverseTrigonometricFunction):
         i_coeff = arg.as_coefficient(S.ImaginaryUnit)
         if i_coeff is not None:
             return S.ImaginaryUnit * asinh(i_coeff)
-
-        if isinstance(arg, sin):
-            ang = arg.args[0]
-            if ang.is_comparable:
-                ang %= 2*pi # restrict to [0,2*pi)
-                if ang > pi: # restrict to (-pi,pi]
-                    ang = pi - ang
-
-                # restrict to [-pi/2,pi/2]
-                if ang > pi/2:
-                    ang = pi - ang
-                if ang < -pi/2:
-                    ang = -pi - ang
-
-                return ang
-
-        if isinstance(arg, cos): # acos(x) + asin(x) = pi/2
-            ang = arg.args[0]
-            if ang.is_comparable:
-                return pi/2 - acos(arg)
 
     @staticmethod
     @cacheit
@@ -2099,6 +2047,10 @@ class acos(InverseTrigonometricFunction):
         else:
             return s.is_rational
 
+    def _eval_is_positive(self):
+        x = self.args[0]
+        return (1 - abs(x)).is_nonnegative
+
     @classmethod
     def eval(cls, arg):
         if arg.is_Number:
@@ -2133,20 +2085,6 @@ class acos(InverseTrigonometricFunction):
             if arg in cst_table:
                 return cst_table[arg]
 
-        if isinstance(arg, cos):
-            ang = arg.args[0]
-            if ang.is_comparable:
-                ang %= 2*pi # restrict to [0,2*pi)
-                if ang > pi: # restrict to [0,pi]
-                    ang = 2*pi - ang
-
-                return ang
-
-        if isinstance(arg, sin): # acos(x) + asin(x) = pi/2
-            ang = arg.args[0]
-            if ang.is_comparable:
-                return pi/2 - asin(arg)
-
     @staticmethod
     @cacheit
     def taylor_term(n, x, *previous_terms):
@@ -2177,12 +2115,6 @@ class acos(InverseTrigonometricFunction):
     def _eval_is_real(self):
         x = self.args[0]
         return x.is_real and (1 - abs(x)).is_nonnegative
-
-    def _eval_is_nonnegative(self):
-        return self._eval_is_real()
-
-    def _eval_nseries(self, x, n, logx):
-        return self._eval_rewrite_as_log(self.args[0])._eval_nseries(x, n, logx)
 
     def _eval_rewrite_as_log(self, x):
         return S.Pi/2 + S.ImaginaryUnit * \
@@ -2290,11 +2222,6 @@ class atan(InverseTrigonometricFunction):
                 return S.Pi / 4
             elif arg is S.NegativeOne:
                 return -S.Pi / 4
-
-        if arg is S.ComplexInfinity:
-            from sympy.calculus.util import AccumBounds
-            return AccumBounds(-S.Pi/2, S.Pi/2)
-
         if arg.could_extract_minus_sign():
             return -cls(-arg)
 
@@ -2322,23 +2249,6 @@ class atan(InverseTrigonometricFunction):
         i_coeff = arg.as_coefficient(S.ImaginaryUnit)
         if i_coeff is not None:
             return S.ImaginaryUnit * atanh(i_coeff)
-
-        if isinstance(arg, tan):
-            ang = arg.args[0]
-            if ang.is_comparable:
-                ang %= pi # restrict to [0,pi)
-                if ang > pi/2: # restrict to [-pi/2,pi/2]
-                    ang -= pi
-
-                return ang
-
-        if isinstance(arg, cot): # atan(x) + acot(x) = pi/2
-            ang = arg.args[0]
-            if ang.is_comparable:
-                ang = pi/2 - acot(arg)
-                if ang > pi/2: # restrict to [-pi/2,pi/2]
-                    ang -= pi
-                return ang
 
     @staticmethod
     @cacheit
@@ -2430,12 +2340,6 @@ class acot(InverseTrigonometricFunction):
             return s.is_rational
 
     def _eval_is_positive(self):
-        return self.args[0].is_nonnegative
-
-    def _eval_is_negative(self):
-        return self.args[0].is_negative
-
-    def _eval_is_real(self):
         return self.args[0].is_real
 
     @classmethod
@@ -2453,9 +2357,6 @@ class acot(InverseTrigonometricFunction):
                 return S.Pi / 4
             elif arg is S.NegativeOne:
                 return -S.Pi / 4
-
-        if arg is S.ComplexInfinity:
-            return S.Zero
 
         if arg.could_extract_minus_sign():
             return -cls(-arg)
@@ -2486,22 +2387,6 @@ class acot(InverseTrigonometricFunction):
         i_coeff = arg.as_coefficient(S.ImaginaryUnit)
         if i_coeff is not None:
             return -S.ImaginaryUnit * acoth(i_coeff)
-
-        if isinstance(arg, cot):
-            ang = arg.args[0]
-            if ang.is_comparable:
-                ang %= pi # restrict to [0,pi)
-                if ang > pi/2: # restrict to (-pi/2,pi/2]
-                    ang -= pi;
-                return ang
-
-        if isinstance(arg, tan): # atan(x) + acot(x) = pi/2
-            ang = arg.args[0]
-            if ang.is_comparable:
-                ang = pi/2 - atan(arg)
-                if ang > pi/2: # restrict to (-pi/2,pi/2]
-                    ang -= pi
-                return ang
 
     @staticmethod
     @cacheit
@@ -2612,7 +2497,7 @@ class asec(InverseTrigonometricFunction):
     .. [1] http://en.wikipedia.org/wiki/Inverse_trigonometric_functions
     .. [2] http://dlmf.nist.gov/4.23
     .. [3] http://functions.wolfram.com/ElementaryFunctions/ArcSec
-    .. [4] http://reference.wolfram.com/language/ref/ArcSec.html
+    .. [4] http://refrence.wolfram.com/language/ref/ArcSec.html
     """
 
     @classmethod
@@ -2628,20 +2513,6 @@ class asec(InverseTrigonometricFunction):
                 return S.Pi
         if arg in [S.Infinity, S.NegativeInfinity, S.ComplexInfinity]:
             return S.Pi/2
-
-        if isinstance(arg, sec):
-            ang = arg.args[0]
-            if ang.is_comparable:
-                ang %= 2*pi # restrict to [0,2*pi)
-                if ang > pi: # restrict to [0,pi]
-                    ang = 2*pi - ang
-
-                return ang
-
-        if isinstance(arg, csc): # asec(x) + acsc(x) = pi/2
-            ang = arg.args[0]
-            if ang.is_comparable:
-                return pi/2 - acsc(arg)
 
     def fdiff(self, argindex=1):
         if argindex == 1:
@@ -2667,7 +2538,7 @@ class asec(InverseTrigonometricFunction):
         x = self.args[0]
         if x.is_real is False:
             return False
-        return fuzzy_or(((x - 1).is_nonnegative, (-x - 1).is_nonnegative))
+        return (x - 1).is_nonnegative or (-x - 1).is_nonnegative
 
     def _eval_rewrite_as_log(self, arg):
         return S.Pi/2 + S.ImaginaryUnit*log(S.ImaginaryUnit/arg + sqrt(1 - 1/arg**2))
@@ -2734,26 +2605,6 @@ class acsc(InverseTrigonometricFunction):
                 return -S.Pi/2
         if arg in [S.Infinity, S.NegativeInfinity, S.ComplexInfinity]:
             return S.Zero
-
-        if isinstance(arg, csc):
-            ang = arg.args[0]
-            if ang.is_comparable:
-                ang %= 2*pi # restrict to [0,2*pi)
-                if ang > pi: # restrict to (-pi,pi]
-                    ang = pi - ang
-
-                # restrict to [-pi/2,pi/2]
-                if ang > pi/2:
-                    ang = pi - ang
-                if ang < -pi/2:
-                    ang = -pi - ang
-
-                return ang
-
-        if isinstance(arg, sec): # asec(x) + acsc(x) = pi/2
-            ang = arg.args[0]
-            if ang.is_comparable:
-                return pi/2 - asec(arg)
 
     def fdiff(self, argindex=1):
         if argindex == 1:

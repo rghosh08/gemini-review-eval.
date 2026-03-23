@@ -555,7 +555,7 @@ def autowrap(expr, language=None, backend='f2py', tempdir=None, args=None,
         If True, autowrap will not mute the command line backends. This can be
         helpful for debugging.
     helpers : iterable, optional
-        Used to define auxiliary expressions needed for the main expr. If the
+        Used to define auxillary expressions needed for the main expr. If the
         main expression needs to call a specialized function it should be put
         in the ``helpers`` iterable. Autowrap will then make sure that the
         compiled main expression can link to the helper routine. Items should
@@ -612,14 +612,14 @@ def autowrap(expr, language=None, backend='f2py', tempdir=None, args=None,
 
     helps = []
     for name_h, expr_h, args_h in helpers:
-        helps.append(code_gen.routine(name_h, expr_h, args_h))
+        helps.append(make_routine(name_h, expr_h, args_h))
 
     for name_h, expr_h, args_h in helpers:
         if expr.has(expr_h):
             name_h = binary_function(name_h, expr_h, backend='dummy')
             expr = expr.subs(expr_h, name_h(*args_h))
     try:
-        routine = code_gen.routine('autofunc', expr, args)
+        routine = make_routine('autofunc', expr, args)
     except CodeGenArgumentListError as e:
         # if all missing arguments are for pure output, we simply attach them
         # at the end and try again, because the wrappers will silently convert
@@ -629,7 +629,7 @@ def autowrap(expr, language=None, backend='f2py', tempdir=None, args=None,
             if not isinstance(missing, OutputArgument):
                 raise
             new_args.append(missing.name)
-        routine = code_gen.routine('autofunc', expr, args + new_args)
+        routine = make_routine('autofunc', expr, args + new_args)
 
     return code_wrapper.wrap_code(routine, helpers=helps)
 
@@ -817,7 +817,7 @@ class UfuncifyCodeWrapper(CodeWrapper):
             os.chdir(oldwork)
             if not self.filepath:
                 try:
-                    shutil.rmtree(workdir)
+                    pass # shutil.rmtree(workdir)
                 except OSError:
                     # Could be some issues on Windows
                     pass
@@ -993,7 +993,7 @@ def ufuncify(args, expr, language=None, backend='numpy', tempdir=None,
         If True, autowrap will not mute the command line backends. This can
         be helpful for debugging.
     helpers : iterable, optional
-        Used to define auxiliary expressions needed for the main expr. If
+        Used to define auxillary expressions needed for the main expr. If
         the main expression needs to call a specialized function it should
         be put in the ``helpers`` iterable. Autowrap will then make sure
         that the compiled main expression can link to the helper routine.

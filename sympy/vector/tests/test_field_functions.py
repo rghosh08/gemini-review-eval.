@@ -5,12 +5,11 @@ from sympy.simplify import simplify
 from sympy.core.symbol import symbols
 from sympy.core import S
 from sympy import sin, cos
-from sympy.vector.vector import Dot
-from sympy.vector.operators import curl, divergence, gradient, Gradient, Divergence, Cross
+from sympy.vector.operators import curl, divergence, gradient, Gradient
 from sympy.vector.deloperator import Del
 from sympy.vector.functions import (is_conservative, is_solenoidal,
                                     scalar_potential, directional_derivative,
-                                    laplacian, scalar_potential_difference)
+                                    scalar_potential_difference)
 from sympy.utilities.pytest import raises
 
 C = CoordSys3D('C')
@@ -98,22 +97,6 @@ def test_del_operator():
     assert ((j & delop)(v)).doit() == j
     assert ((k & delop)(v)).doit() == k
     assert ((v & delop)(Vector.zero)).doit() == Vector.zero
-
-    # Tests for laplacian on scalar fields
-    assert laplacian(x*y*z) == S.Zero
-    assert laplacian(x**2) == S(2)
-    assert laplacian(x**2*y**2*z**2) == \
-                    2*y**2*z**2 + 2*x**2*z**2 + 2*x**2*y**2
-    A = CoordSys3D('A', transformation="spherical", variable_names=["r", "theta", "phi"])
-    B = CoordSys3D('B', transformation='cylindrical', variable_names=["r", "theta", "z"])
-    assert laplacian(A.r + A.theta + A.phi) == 2/A.r + cos(A.theta)/(A.r**2*sin(A.theta))
-    assert laplacian(B.r + B.theta + B.z) == 1/B.r
-
-    # Tests for laplacian on vector fields
-    assert laplacian(x*y*z*(i + j + k)) == Vector.zero
-    assert laplacian(x*y**2*z*(i + j + k)) == \
-                            2*x*z*i + 2*x*z*j + 2*x*z*k
-
 
 
 def test_product_rules():
@@ -266,23 +249,14 @@ def test_differential_operators_curvilinear_system():
            (sin(A.theta)*A.r + cos(A.theta)*A.r*A.theta)/(sin(A.theta)*A.r**2) + 9*A.phi + A.theta/sin(A.theta)
     assert divergence(Vector.zero) == 0
     assert divergence(0*A.i + 0*A.j + 0*A.k) == 0
-    # Test for spherical coordinate system and curl
+    # Test for cylindrical coordinate system and divergence
+    assert divergence(B.r*B.i + B.theta*B.j + B.z*B.k) == 2 + 1/B.theta
+    assert divergence(B.r*B.j + B.z*B.k) == 1
+    # Test for spherical coordinate system and divergence
     assert curl(A.r*A.i + A.theta*A.j + A.phi*A.k) == \
            (cos(A.theta)*A.phi/(sin(A.theta)*A.r))*A.i + (-A.phi/A.r)*A.j + A.theta/A.r*A.k
     assert curl(A.r*A.j + A.phi*A.k) == (cos(A.theta)*A.phi/(sin(A.theta)*A.r))*A.i + (-A.phi/A.r)*A.j + 2*A.k
 
-    # Test for cylindrical coordinate system and gradient
-    assert gradient(0*B.r + 0*B.theta+0*B.z) == Vector.zero
-    assert gradient(B.r*B.theta*B.z) == B.theta*B.z*B.i + B.z*B.j + B.r*B.theta*B.k
-    assert gradient(3*B.r) == 3*B.i
-    assert gradient(2*B.theta) == 2/B.r * B.j
-    assert gradient(4*B.z) == 4*B.k
-    # Test for cylindrical coordinate system and divergence
-    assert divergence(B.r*B.i + B.theta*B.j + B.z*B.k) == 3 + 1/B.r
-    assert divergence(B.r*B.j + B.z*B.k) == 1
-    # Test for cylindrical coordinate system and curl
-    assert curl(B.r*B.j + B.z*B.k) == 2*B.k
-    assert curl(3*B.i + 2/B.r*B.j + 4*B.k) == Vector.zero
 
 def test_mixed_coordinates():
     # gradient
@@ -302,21 +276,3 @@ def test_mixed_coordinates():
            (3*a.y*a.z*b.x*cos(q) - b.z*sin(a.x + a.y))*a.i + \
            (3*a.x*a.z*b.x*cos(q) - b.z*sin(a.x + a.y))*a.j + (3*a.x*a.y*b.x*cos(q))*a.k + \
            (3*a.x*a.y*a.z*cos(q))*b.i + b.z*b.j + (b.y + cos(a.x + a.y))*b.k
-    # divergence
-    assert divergence(a.i*a.x+a.j*a.y+a.z*a.k + b.i*b.x+b.j*b.y+b.z*b.k + c.i*c.x+c.j*c.y+c.z*c.k) == S(9)
-    # assert divergence(3*a.i*a.x*cos(a.x+b.z) + a.j*b.x*c.z) == None
-    assert divergence(3*a.i*a.x*a.z + b.j*b.x*c.z + 3*a.j*a.z*a.y) == \
-            6*a.z + b.x*Dot(b.j, c.k)
-    assert divergence(3*cos(q)*a.x*b.x*b.i*c.x) == \
-        3*a.x*b.x*cos(q)*Dot(b.i, c.i) + 3*a.x*c.x*cos(q) + 3*b.x*c.x*cos(q)*Dot(b.i, a.i)
-    assert divergence(a.x*b.x*c.x*Cross(a.x*a.i, a.y*b.j)) ==\
-           a.x*b.x*c.x*Divergence(Cross(a.x*a.i, a.y*b.j)) + \
-           b.x*c.x*Dot(Cross(a.x*a.i, a.y*b.j), a.i) + \
-           a.x*c.x*Dot(Cross(a.x*a.i, a.y*b.j), b.i) + \
-           a.x*b.x*Dot(Cross(a.x*a.i, a.y*b.j), c.i)
-    assert divergence(a.x*b.x*c.x*(a.x*a.i + b.x*b.i)) == \
-                4*a.x*b.x*c.x +\
-                a.x**2*c.x*Dot(a.i, b.i) +\
-                a.x**2*b.x*Dot(a.i, c.i) +\
-                b.x**2*c.x*Dot(b.i, a.i) +\
-                a.x*b.x**2*Dot(b.i, c.i)

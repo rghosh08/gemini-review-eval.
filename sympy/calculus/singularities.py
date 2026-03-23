@@ -62,8 +62,7 @@ def singularities(expression, symbol):
             " functions are not yet implemented."
         )
     else:
-        domain = S.Reals if symbol.is_real else S.Complexes
-        return solveset(simplify(1 / expression), symbol, domain)
+        return solveset(simplify(1 / expression), symbol)
 
 
 ###########################################################################

@@ -426,29 +426,16 @@ MathMLPrinter
 
 This class is responsible for MathML printing. See ``sympy.printing.mathml``.
 
-More info on mathml : http://www.w3.org/TR/MathML2
+More info on mathml content: http://www.w3.org/TR/MathML2/chapter4.html
 
-.. autoclass:: MathMLPrinterBase
-
-.. autoclass:: MathMLContentPrinter
+.. autoclass:: MathMLPrinter
    :members:
 
-   .. autoattribute:: MathMLContentPrinter.printmethod
-
-.. autoclass:: MathMLPresentationPrinter
-   :members:
-
-   .. autoattribute:: MathMLPresentationPrinter.printmethod
+   .. autoattribute:: MathMLPrinter.printmethod
 
 .. autofunction:: mathml
 
 .. autofunction:: print_mathml
-
-PythonCodePrinter
------------------
-
-.. automodule:: sympy.printing.pycode
-    :members:
 
 PythonPrinter
 -------------

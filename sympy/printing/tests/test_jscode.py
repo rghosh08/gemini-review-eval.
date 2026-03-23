@@ -1,7 +1,5 @@
-from sympy.core import (pi, oo, symbols, Rational, Integer, GoldenRatio,
-                        EulerGamma, Catalan, Lambda, Dummy, S)
-from sympy.functions import (Piecewise, sin, cos, Abs, exp, ceiling, sqrt,
-                             sinh, cosh, tanh, asin, acos, acosh, Max, Min)
+from sympy.core import pi, oo, symbols, Rational, Integer, GoldenRatio, EulerGamma, Catalan, Lambda, Dummy
+from sympy.functions import Piecewise, sin, cos, Abs, exp, ceiling, sqrt
 from sympy.utilities.pytest import raises
 from sympy.printing.jscode import JavascriptCodePrinter
 from sympy.utilities.lambdify import implemented_function
@@ -20,7 +18,7 @@ def test_printmethod():
 def test_jscode_sqrt():
     assert jscode(sqrt(x)) == "Math.sqrt(x)"
     assert jscode(x**0.5) == "Math.sqrt(x)"
-    assert jscode(x**(S(1)/3)) == "Math.cbrt(x)"
+    assert jscode(sqrt(x)) == "Math.sqrt(x)"
 
 
 def test_jscode_Pow():
@@ -61,10 +59,6 @@ def test_jscode_Integer():
 
 def test_jscode_functions():
     assert jscode(sin(x) ** cos(x)) == "Math.pow(Math.sin(x), Math.cos(x))"
-    assert jscode(sinh(x) * cosh(x)) == "Math.sinh(x)*Math.cosh(x)"
-    assert jscode(Max(x, y) + Min(x, y)) == "Math.max(x, y) + Math.min(x, y)"
-    assert jscode(tanh(x)*acosh(y)) == "Math.tanh(x)*Math.acosh(y)"
-    assert jscode(asin(x)-acos(y)) == "-Math.acos(y) + Math.asin(x)"
 
 
 def test_jscode_inline_function():
@@ -382,4 +376,4 @@ def test_MatrixElement_printing():
     assert(jscode(3 * A[0, 0]) == "3*A[0]")
 
     F = C[0, 0].subs(C, A - B)
-    assert(jscode(F) == "(-B + A)[0]")
+    assert(jscode(F) == "((-1)*B + A)[0]")

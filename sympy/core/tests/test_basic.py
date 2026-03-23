@@ -4,12 +4,12 @@ of Basic or Atom."""
 import collections
 import sys
 
-from sympy.core.basic import Basic, Atom, preorder_traversal, as_Basic
-from sympy.core.singleton import S
+from sympy.core.basic import Basic, Atom, preorder_traversal
+from sympy.core.singleton import S, Singleton
 from sympy.core.symbol import symbols
-from sympy.core.compatibility import default_sort_key
+from sympy.core.compatibility import default_sort_key, with_metaclass
 
-from sympy import sin, Lambda, Q, cos, gamma, Tuple
+from sympy import sin, Lambda, Q, cos, gamma
 from sympy.functions.elementary.exponential import exp
 from sympy.utilities.pytest import raises
 from sympy.core import I, pi
@@ -104,9 +104,10 @@ def test_subs():
     assert b21.subs([(b2, b1), (b1, b2)]) == Basic(b2, b2)
 
     assert b21.subs({b1: b2, b2: b1}) == Basic(b2, b2)
-    if sys.version_info >= (3, 4):
+    if sys.version_info >= (3, 3):
         assert b21.subs(collections.ChainMap({b1: b2}, {b2: b1})) == Basic(b2, b2)
-    assert b21.subs(collections.OrderedDict([(b2, b1), (b1, b2)])) == Basic(b2, b2)
+    if sys.version_info >= (2, 7):
+        assert b21.subs(collections.OrderedDict([(b2, b1), (b1, b2)])) == Basic(b2, b2)
 
     raises(ValueError, lambda: b21.subs('bad arg'))
     raises(ValueError, lambda: b21.subs(b1, b2, b3))
@@ -139,6 +140,32 @@ def test_xreplace():
     raises(TypeError, lambda: b1.xreplace())
     raises(TypeError, lambda: b1.xreplace([b1, b2]))
 
+
+def test_Singleton():
+    global instantiated
+    instantiated = 0
+
+    class MySingleton(with_metaclass(Singleton, Basic)):
+        def __new__(cls):
+            global instantiated
+            instantiated += 1
+            return Basic.__new__(cls)
+
+    assert instantiated == 0
+    MySingleton() # force instantiation
+    assert instantiated == 1
+    assert MySingleton() is not Basic()
+    assert MySingleton() is MySingleton()
+    assert S.MySingleton is MySingleton()
+    assert instantiated == 1
+
+    class MySingleton_sub(MySingleton):
+        pass
+    assert instantiated == 1
+    MySingleton_sub()
+    assert instantiated == 2
+    assert MySingleton_sub() is not MySingleton()
+    assert MySingleton_sub() is MySingleton_sub()
 
 
 def test_preorder_traversal():
@@ -193,7 +220,6 @@ def test_call():
 
 def test_rewrite():
     x, y, z = symbols('x y z')
-    a, b = symbols('a b')
     f1 = sin(x) + cos(x)
     assert f1.rewrite(cos,exp) == exp(I*x)/2 + sin(x) + exp(-I*x)/2
     assert f1.rewrite([cos],sin) == sin(x) + sin(x + pi/2, evaluate=False)
@@ -209,10 +235,11 @@ def test_literal_evalf_is_number_is_zero_is_comparable():
     x = symbols('x')
     f = Function('f')
 
-    # issue 5033
-    assert f.is_number is False
-    # issue 6646
-    assert f(1).is_number is False
+    # the following should not be changed without a lot of dicussion
+    # `foo.is_number` should be equivalent to `not foo.free_symbols`
+    # it should not attempt anything fancy; see is_zero, is_constant
+    # and equals for more rigorous tests.
+    assert f(1).is_number is True
     i = Integral(0, (x, x, x))
     # expressions that are symbolically 0 can be difficult to prove
     # so in case there is some easy way to know if something is 0
@@ -229,9 +256,3 @@ def test_literal_evalf_is_number_is_zero_is_comparable():
     assert n.is_comparable is False
     assert n.n(2).is_comparable is False
     assert n.n(2).n(2).is_comparable
-
-
-def test_as_Basic():
-    assert as_Basic(1) is S.One
-    assert as_Basic(()) == Tuple()
-    raises(TypeError, lambda: as_Basic([]))

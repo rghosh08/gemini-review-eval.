@@ -1,14 +1,7 @@
-"""
-Python code printers
-
-This module contains python code printers for plain python as well as NumPy & SciPy enabled code.
-"""
-
-
 from collections import defaultdict
 from functools import wraps
 from itertools import chain
-from sympy.core import sympify, S
+from sympy.core import sympify
 from .precedence import precedence
 from .codeprinter import CodePrinter
 
@@ -45,7 +38,6 @@ _known_functions_math = {
     'hypot': 'hypot',
     'loggamma': 'lgamma',
     'log': 'log',
-    'ln': 'log',
     'log10': 'log10',
     'log1p': 'log1p',
     'log2': 'log2',
@@ -59,7 +51,6 @@ _known_functions_math = {
 _known_constants_math = {
     'Exp1': 'e',
     'Pi': 'pi',
-    'E': 'e'
     # Only in python >= 3.5:
     # 'Infinity': 'inf',
     # 'NaN': 'nan'
@@ -68,7 +59,7 @@ _known_constants_math = {
 def _print_known_func(self, expr):
     known = self.known_functions[expr.__class__.__name__]
     return '{name}({args})'.format(name=self._module_format(known),
-                                   args=', '.join(map(lambda arg: self._print(arg), expr.args)))
+                                   args=', '.join(map(self._print, expr.args)))
 
 
 def _print_known_const(self, expr):
@@ -94,8 +85,7 @@ class PythonCodePrinter(CodePrinter):
         user_functions={},
         precision=17,
         inline=True,
-        fully_qualified_modules=True,
-        contract=False
+        fully_qualified_modules=True
     )
 
     def __init__(self, settings=None):
@@ -105,9 +95,6 @@ class PythonCodePrinter(CodePrinter):
             'user_functions', {}))
         self.known_constants = dict(self._kc, **(settings or {}).get(
             'user_constants', {}))
-
-    def _get_statement(self, codestring):
-        return codestring
 
     def _declare_number_const(self, name, value):
         return "%s = %s" % (name, value)
@@ -125,9 +112,6 @@ class PythonCodePrinter(CodePrinter):
     def _format_code(self, lines):
         return lines
 
-    def _get_statement(self, codestring):
-        return "%s" % codestring
-
     def _get_comment(self, text):
         return "  # {0}".format(text)
 
@@ -136,16 +120,6 @@ class PythonCodePrinter(CodePrinter):
 
     def _print_Infinity(self, expr):
         return "float('inf')"
-
-    def _print_sign(self, e):
-        return '(0.0 if {e} == 0 else {f}(1, {e}))'.format(
-            f=self._module_format('math.copysign'), e=self._print(e.args[0]))
-
-    def _print_NegativeInfinity(self, expr):
-        return "float('-inf')"
-
-    def _print_ComplexInfinity(self, expr):
-        return self._print_NaN(expr)
 
     def _print_Mod(self, expr):
         PREC = precedence(expr)
@@ -157,38 +131,16 @@ class PythonCodePrinter(CodePrinter):
         for arg in expr.args:
             e = arg.expr
             c = arg.cond
-            if i == 0:
-                result.append('(')
-            result.append('(')
+            result.append('((')
             result.append(self._print(e))
-            result.append(')')
-            result.append(' if ')
+            result.append(') if (')
             result.append(self._print(c))
-            result.append(' else ')
+            result.append(') else (')
             i += 1
         result = result[:-1]
-        if result[-1] == 'True':
-            result = result[:-2]
-            result.append(')')
-        else:
-            result.append(' else None)')
+        result.append(') else None)')
+        result.append(')'*(2*i - 2))
         return ''.join(result)
-
-    def _print_Relational(self, expr):
-        "Relational printer for Equality and Unequality"
-        op = {
-            '==' :'equal',
-            '!=' :'not_equal',
-            '<'  :'less',
-            '<=' :'less_equal',
-            '>'  :'greater',
-            '>=' :'greater_equal',
-        }
-        if expr.rel_op in op:
-            lhs = self._print(expr.lhs)
-            rhs = self._print(expr.rhs)
-            return '({lhs} {op} {rhs})'.format(op=expr.rel_op, lhs=lhs, rhs=rhs)
-        return super(PythonCodePrinter, self)._print_Relational(expr)
 
     def _print_ITE(self, expr):
         from sympy.functions.elementary.piecewise import Piecewise
@@ -223,54 +175,6 @@ class PythonCodePrinter(CodePrinter):
         _print_ImmutableDenseMatrix = \
         lambda self, expr: self._print_MatrixBase(expr)
 
-    def _indent_codestring(self, codestring):
-        return '\n'.join([self.tab + line for line in codestring.split('\n')])
-
-    def _print_FunctionDefinition(self, fd):
-        body = '\n'.join(map(lambda arg: self._print(arg), fd.body))
-        return "def {name}({parameters}):\n{body}".format(
-            name=self._print(fd.name),
-            parameters=', '.join([self._print(var.symbol) for var in fd.parameters]),
-            body=self._indent_codestring(body)
-        )
-
-    def _print_While(self, whl):
-        body = '\n'.join(map(lambda arg: self._print(arg), whl.body))
-        return "while {cond}:\n{body}".format(
-            cond=self._print(whl.condition),
-            body=self._indent_codestring(body)
-        )
-
-    def _print_Declaration(self, decl):
-        return '%s = %s' % (
-            self._print(decl.variable.symbol),
-            self._print(decl.variable.value)
-        )
-
-    def _print_Return(self, ret):
-        arg, = ret.args
-        return 'return %s' % self._print(arg)
-
-    def _print_Print(self, prnt):
-        print_args = ', '.join(map(lambda arg: self._print(arg), prnt.print_args))
-        if prnt.format_string != None:
-            print_args = '{0} % ({1})'.format(
-                self._print(prnt.format_string), print_args)
-        if prnt.file != None:
-            print_args += ', file=%s' % self._print(prnt.file)
-        return 'print(%s)' % print_args
-
-    def _print_Stream(self, strm):
-        if str(strm.name) == 'stdout':
-            return self._module_format('sys.stdout')
-        elif str(strm.name) == 'stderr':
-            return self._module_format('sys.stderr')
-        else:
-            return self._print(strm.name)
-
-    def _print_NoneToken(self, arg):
-        return 'None'
-
 
 for k in PythonCodePrinter._kf:
     setattr(PythonCodePrinter, '_print_%s' % k, _print_known_func)
@@ -280,34 +184,12 @@ for k in _known_constants_math:
 
 
 def pycode(expr, **settings):
-    """ Converts an expr to a string of Python code
-
-    Parameters
-    ==========
-
-    expr : Expr
-        A SymPy expression.
-    fully_qualified_modules : bool
-        Whether or not to write out full module names of functions
-        (``math.sin`` vs. ``sin``). default: ``True``.
-
-    Examples
-    ========
-
-    >>> from sympy import tan, Symbol
-    >>> from sympy.printing.pycode import pycode
-    >>> pycode(tan(Symbol('x')) + 1)
-    'math.tan(x) + 1'
-
-    """
     return PythonCodePrinter(settings).doprint(expr)
 
 
 _not_in_mpmath = 'log1p log2'.split()
 _in_mpmath = [(k, v) for k, v in _known_functions_math.items() if k not in _not_in_mpmath]
-_known_functions_mpmath = dict(_in_mpmath, **{
-    'sign': 'sign',
-})
+_known_functions_mpmath = dict(_in_mpmath)
 _known_constants_mpmath = {
     'Pi': 'pi'
 }
@@ -320,9 +202,19 @@ class MpmathPrinter(PythonCodePrinter):
     printmethod = "_mpmathcode"
 
     _kf = dict(chain(
-        _known_functions.items(),
+        PythonCodePrinter._kf.items(),
         [(k, 'mpmath.' + v) for k, v in _known_functions_mpmath.items()]
     ))
+
+    def doprint(self, expr, **kwargs):
+        from sympy.functions import log
+        from sympy.codegen.cfunctions import log2, log1p
+        expr = expr.replace(log2, lambda arg: arg.rewrite(log))
+        expr = expr.replace(log1p, lambda arg: arg.rewrite(log))
+        return super(MpmathPrinter, self).doprint(expr, **kwargs)
+
+    def _print_Integer(self, e):
+        return '%s(%d)' % (self._module_format('mpmath.mpf'), e)
 
     def _print_Float(self, e):
         # XXX: This does not handle setting mpmath.mp.dps. It is assumed that
@@ -334,33 +226,14 @@ class MpmathPrinter(PythonCodePrinter):
         return '{func}({args})'.format(func=self._module_format('mpmath.mpf'), args=args)
 
 
-    def _print_Rational(self, e):
-        return '{0}({1})/{0}({2})'.format(
-            self._module_format('mpmath.mpf'),
-            e.p,
-            e.q,
-            )
-
-    def _print_uppergamma(self, e):
+    def _print_uppergamma(self,e): #printer for the uppergamma function
         return "{0}({1}, {2}, {3})".format(
-            self._module_format('mpmath.gammainc'),
-            self._print(e.args[0]),
-            self._print(e.args[1]),
+            self._module_format('mpmath.gammainc'), self._print(e.args[0]), self._print(e.args[1]),
             self._module_format('mpmath.inf'))
 
-    def _print_lowergamma(self, e):
+    def _print_lowergamma(self,e): #printer for the lowergamma functioin
         return "{0}({1}, 0, {2})".format(
-            self._module_format('mpmath.gammainc'),
-            self._print(e.args[0]),
-            self._print(e.args[1]))
-
-    def _print_log2(self, e):
-        return '{0}({1})/{0}(2)'.format(
-            self._module_format('mpmath.log'), self._print(e.args[0]))
-
-    def _print_log1p(self, e):
-        return '{0}({1}+1)'.format(
-            self._module_format('mpmath.log'), self._print(e.args[0]))
+            self._module_format('mpmath.gammainc'), self._print(e.args[0]), self._print(e.args[1]))
 
 for k in MpmathPrinter._kf:
     setattr(MpmathPrinter, '_print_%s' % k, _print_known_func)
@@ -369,7 +242,7 @@ for k in _known_constants_mpmath:
     setattr(MpmathPrinter, '_print_%s' % k, _print_known_const)
 
 
-_not_in_numpy = 'erf erfc factorial gamma loggamma'.split()
+_not_in_numpy = 'erf erfc factorial gamma lgamma'.split()
 _in_numpy = [(k, v) for k, v in _known_functions_math.items() if k not in _not_in_numpy]
 _known_functions_numpy = dict(_in_numpy, **{
     'acos': 'arccos',
@@ -380,7 +253,6 @@ _known_functions_numpy = dict(_in_numpy, **{
     'atan2': 'arctan2',
     'atanh': 'arctanh',
     'exp2': 'exp2',
-    'sign': 'sign',
 })
 
 
@@ -398,11 +270,10 @@ class NumPyPrinter(PythonCodePrinter):
     _kc = {k: 'numpy.'+v for k, v in _known_constants_math.items()}
 
 
-    def _print_seq(self, seq):
+    def _print_seq(self, seq, delimiter=', '):
         "General sequence printer: converts to tuple"
         # Print tuples here instead of lists because numba supports
         #     tuples in nopython mode.
-        delimite.get('delimiter', ', ')
         return '({},)'.format(delimiter.join(self._print(item) for item in seq))
 
     def _print_MatMul(self, expr):
@@ -418,9 +289,7 @@ class NumPyPrinter(PythonCodePrinter):
         if arg2.shape[1] != 1:
             arg2 = arg2.T
 
-        return "%s(%s, %s)" % (self._module_format('numpy.dot'),
-                               self._print(arg1),
-                               self._print(arg2))
+        return "%s(%s, %s)" % (self._module_format('numpy.dot'), self._print(arg1), self._print(arg2))
 
     def _print_Piecewise(self, expr):
         "Piecewise function printer"
@@ -454,14 +323,14 @@ class NumPyPrinter(PythonCodePrinter):
         # We have to override LambdaPrinter because it uses Python 'and' keyword.
         # If LambdaPrinter didn't define it, we could use StrPrinter's
         # version of the function and add 'logical_and' to NUMPY_TRANSLATIONS.
-        return '{0}.reduce(({1}))'.format(self._module_format('numpy.logical_and'), ','.join(self._print(i) for i in expr.args))
+        return '{0}({1})'.format(self._module_format('numpy.logical_and'), ','.join(self._print(i) for i in expr.args))
 
     def _print_Or(self, expr):
         "Logical Or printer"
         # We have to override LambdaPrinter because it uses Python 'or' keyword.
         # If LambdaPrinter didn't define it, we could use StrPrinter's
         # version of the function and add 'logical_or' to NUMPY_TRANSLATIONS.
-        return '{0}.reduce(({1}))'.format(self._module_format('numpy.logical_or'), ','.join(self._print(i) for i in expr.args))
+        return '{0}({1})'.format(self._module_format('numpy.logical_or'), ','.join(self._print(i) for i in expr.args))
 
     def _print_Not(self, expr):
         "Logical Not printer"
@@ -489,14 +358,10 @@ class NumPyPrinter(PythonCodePrinter):
         return "%s(%s)" % (self._module_format('numpy.imag', self._print(expr.args[0])))
 
     def _print_Mod(self, expr):
-        return "%s(%s)" % (self._module_format('numpy.mod'), ', '.join(
-            map(lambda arg: self._print(arg), expr.args)))
+        return "%s(%s)" % (self._module_format('numpy.mod'), ', '.join(map(self._print, expr.args)))
 
     def _print_re(self, expr):
         return "%s(%s)" % (self._module_format('numpy.real'), self._print(expr.args[0]))
-
-    def _print_sinc(self, expr):
-        return "%s(%s)" % (self._module_format('numpy.sinc'), self._print(expr.args[0]/S.Pi))
 
     def _print_MatrixBase(self, expr):
         func = self.known_functions.get(expr.__class__.__name__, None)
@@ -515,20 +380,11 @@ for k in NumPyPrinter._kc:
 _known_functions_scipy_special = {
     'erf': 'erf',
     'erfc': 'erfc',
-    'besselj': 'jn',
-    'bessely': 'yn',
-    'besseli': 'iv',
-    'besselk': 'kn',
-    'factorial': 'factorial',
     'gamma': 'gamma',
-    'loggamma': 'gammaln',
-    'digamma': 'psi',
-    'RisingFactorial': 'poch'
+    'loggamma': 'gammaln'
 }
 _known_constants_scipy_constants = {
-    'GoldenRatio': 'golden_ratio',
-    'Pi': 'pi',
-    'E': 'e'
+    'GoldenRatio': 'golden_ratio'
 }
 
 class SciPyPrinter(NumPyPrinter):
@@ -571,4 +427,4 @@ class SymPyPrinter(PythonCodePrinter):
     def _print_Function(self, expr):
         mod = expr.func.__module__ or ''
         return '%s(%s)' % (self._module_format(mod + ('.' if mod else '') + expr.func.__name__),
-                           ', '.join(map(lambda arg: self._print(arg), expr.args)))
+                           ', '.join(map(self._print, expr.args)))

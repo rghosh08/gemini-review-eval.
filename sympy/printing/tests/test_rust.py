@@ -182,12 +182,12 @@ def test_reserved_words():
 
 
 def test_ITE():
-    expr = ITE(x < 1, y, z)
+    expr = ITE(x < 1, x, x + 2)
     assert rust_code(expr) == (
             "if (x < 1) {\n"
-            "    y\n"
+            "    x\n"
             "} else {\n"
-            "    z\n"
+            "    x + 2\n"
             "}")
 
 

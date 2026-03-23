@@ -226,7 +226,7 @@ def test_output_arg_mixed_unordered():
 
 
 def test_piecewise_():
-    pw = Piecewise((0, x < -1), (x**2, x <= 1), (-x+2, x > 1), (1, True), evaluate=False)
+    pw = Piecewise((0, x < -1), (x**2, x <= 1), (-x+2, x > 1), (1, True))
     name_expr = ("pwtest", pw)
     result, = codegen(name_expr, "Rust", header=False, empty=False)
     source = result[1]

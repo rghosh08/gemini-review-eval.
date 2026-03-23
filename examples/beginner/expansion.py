@@ -5,11 +5,13 @@
 Demonstrates how to expand expressions.
 """
 
-from sympy import pprint, Symbol
+import sympy
+from sympy import pprint
+
 
 def main():
-    a = Symbol('a')
-    b = Symbol('b')
+    a = sympy.Symbol('a')
+    b = sympy.Symbol('b')
     e = (a + b)**5
 
     print("\nExpression:")

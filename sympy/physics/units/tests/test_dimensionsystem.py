@@ -1,7 +1,4 @@
 # -*- coding: utf-8 -*-
-import warnings
-
-from sympy.utilities.exceptions import SymPyDeprecationWarning
 
 from sympy import Matrix, eye, symbols
 from sympy.physics.units.dimensions import (
@@ -10,11 +7,45 @@ from sympy.physics.units.dimensions import (
 from sympy.utilities.pytest import raises
 
 
+def test_definition():
+
+    base = (length, time)
+    ms = DimensionSystem(base, (velocity,), "MS", "MS system")
+
+    assert ms._base_dims == DimensionSystem.sort_dims(base)
+    assert set(ms._dims) == set(base + (velocity,))
+    assert ms.name == "MS"
+    assert ms.descr == "MS system"
+
+
+def test_error_definition():
+    raises(ValueError, lambda: DimensionSystem((current, charge, time)))
+    raises(ValueError, lambda: DimensionSystem((length, time, velocity)))
+
+
+def test_str_repr():
+    assert str(DimensionSystem((length, time), name="MS")) == "MS"
+    dimsys = DimensionSystem((length, time))
+    assert str(dimsys) == 'DimensionSystem(Dimension(length, L), Dimension(time, T))'
+
+    assert (repr(DimensionSystem((length, time), name="MS"))
+            == '<DimensionSystem: (Dimension(length, L), Dimension(time, T))>')
+
+
 def test_call():
-    with warnings.catch_warnings():
-        warnings.filterwarnings("ignore", category=SymPyDeprecationWarning)
-        mksa = DimensionSystem((length, time, mass, current), (action,))
-        assert mksa(action) == mksa.print_dim_base(action)
+    mksa = DimensionSystem((length, time, mass, current), (action,))
+    assert mksa(action) == mksa.print_dim_base(action)
+
+
+def test_get_dim():
+    ms = DimensionSystem((length, time), (velocity,))
+
+    assert ms.get_dim("L") == length
+    assert ms.get_dim("length") == length
+    assert ms.get_dim(length) == length
+
+    assert ms["L"] == ms.get_dim("L")
+    raises(KeyError, lambda: ms["M"])
 
 
 def test_extend():
@@ -23,14 +54,13 @@ def test_extend():
     mks = ms.extend((mass,), (action,))
 
     res = DimensionSystem((length, time, mass), (velocity, action))
-    assert mks.base_dims == res.base_dims
-    assert mks.derived_dims == res.derived_dims
+    assert mks._base_dims == res._base_dims
+    assert set(mks._dims) == set(res._dims)
 
 
 def test_sort_dims():
-    with warnings.catch_warnings():
-        warnings.filterwarnings("ignore", category=SymPyDeprecationWarning)
-        assert (DimensionSystem.sort_dims((length, velocity, time))
+
+    assert (DimensionSystem.sort_dims((length, velocity, time))
                                       == (length, time, velocity))
 
 
@@ -53,11 +83,7 @@ def test_dim_can_vector():
 
 
 def test_dim_vector():
-    dimsys = DimensionSystem(
-        (length, mass, time),
-        (velocity, action),
-        {velocity: {length: 1, time: -1},
-         action: {mass: 1, length: 2, time: -1}})
+    dimsys = DimensionSystem((length, mass, time), (velocity, action))
 
     assert dimsys.dim_vector(length) == Matrix([1, 0, 0])
     assert dimsys.dim_vector(velocity) == Matrix([1, 0, -1])
@@ -75,7 +101,7 @@ def test_inv_can_transf_matrix():
     assert dimsys.inv_can_transf_matrix == eye(3)
 
     dimsys = DimensionSystem((length, velocity, action))
-    assert dimsys.inv_can_transf_matrix == Matrix([[1, 2, 1], [0, 1, 0], [-1, -1, 0]])
+    assert dimsys.inv_can_transf_matrix == Matrix([[2, 1, 1], [1, 0, 0], [-1, 0, -1]])
 
 
 def test_can_transf_matrix():
@@ -93,19 +119,11 @@ def test_is_consistent():
 
 
 def test_print_dim_base():
-    mksa = DimensionSystem(
-        (length, time, mass, current),
-        (action,),
-        {action: {mass: 1, length: 2, time: -1}})
+    mksa = DimensionSystem((length, time, mass, current), (action,))
     L, M, T = symbols("L M T")
     assert mksa.print_dim_base(action) == L**2*M/T
 
 
 def test_dim():
-    dimsys = DimensionSystem(
-        (length, mass, time),
-        (velocity, action),
-        {velocity: {length: 1, time: -1},
-         action: {mass: 1, length: 2, time: -1}}
-    )
+    dimsys = DimensionSystem((length, mass, time), (velocity, action))
     assert dimsys.dim == 3

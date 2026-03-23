@@ -6,50 +6,14 @@ from __future__ import print_function, division
 from collections import defaultdict
 from itertools import combinations, product
 
-from sympy.core.basic import Basic, as_Basic
+from sympy.core.basic import Basic
 from sympy.core.cache import cacheit
-from sympy.core.numbers import Number, oo
+from sympy.core.numbers import Number
 from sympy.core.operations import LatticeOp
 from sympy.core.function import Application, Derivative
-from sympy.core.compatibility import (ordered, range, with_metaclass,
-    as_int, reduce)
+from sympy.core.compatibility import ordered, range, with_metaclass, as_int
 from sympy.core.sympify import converter, _sympify, sympify
 from sympy.core.singleton import Singleton, S
-from sympy.utilities.misc import filldedent
-
-
-def as_Boolean(e):
-    """Like bool, return the Boolean value of an expression, e,
-    which can be any instance of Boolean or bool.
-
-    Examples
-    ========
-
-    >>> from sympy import true, false, nan
-    >>> from sympy.logic.boolalg import as_Boolean
-    >>> from sympy.abc import x
-    >>> as_Boolean(1) is true
-    True
-    >>> as_Boolean(x)
-    x
-    >>> as_Boolean(2)
-    Traceback (most recent call last):
-    ...
-    TypeError: expecting bool or Boolean, not `2`.
-    """
-    from sympy.core.symbol import Symbol
-    if e == True:
-        return S.true
-    if e == False:
-        return S.false
-    if isinstance(e, Symbol):
-        z = e.is_zero
-        if z is None:
-            return e
-        return S.false if z else S.true
-    if isinstance(e, Boolean):
-        return e
-    raise TypeError('expecting bool or Boolean, not `%s`.' % e)
 
 
 class Boolean(Basic):
@@ -114,57 +78,6 @@ class Boolean(Basic):
         return self.atoms() == other.atoms() and \
                 not satisfiable(Not(Equivalent(self, other)))
 
-    def to_nnf(self, simplify=True):
-        # override where necessary
-        return self
-
-    def as_set(self):
-        """
-        Rewrites Boolean expression in terms of real sets.
-
-        Examples
-        ========
-
-        >>> from sympy import Symbol, Eq, Or, And
-        >>> x = Symbol('x', real=True)
-        >>> Eq(x, 0).as_set()
-        {0}
-        >>> (x > 0).as_set()
-        Interval.open(0, oo)
-        >>> And(-2 < x, x < 2).as_set()
-        Interval.open(-2, 2)
-        >>> Or(x < -2, 2 < x).as_set()
-        Union(Interval.open(-oo, -2), Interval.open(2, oo))
-        """
-        from sympy.calculus.util import periodicity
-        from sympy.core.relational import Relational
-        free = self.free_symbols
-        if len(free) == 1:
-            x = free.pop()
-            reps = {}
-            for r in self.atoms(Relational):
-                if periodicity(r, x) not in (0, None):
-                    s = r._eval_as_set()
-                    if s in (S.EmptySet, S.UniversalSet, S.Reals):
-                        reps[r] = s.as_relational(x)
-                        continue
-                    raise NotImplementedError(filldedent('''
-                        as_set is not implemented for relationals
-                        with periodic solutions
-                        '''))
-            return self.subs(reps)._eval_as_set()
-        else:
-            raise NotImplementedError("Sorry, as_set has not yet been"
-                                      " implemented for multivariate"
-                                      " expressions")
-
-    @property
-    def binary_symbols(self):
-        from sympy.core.relational import Eq, Ne
-        return set().union(*[i.binary_symbols for i in self.args
-            if i.is_Boolean or i.is_Symbol
-            or isinstance(i, (Eq, Ne))])
-
 
 class BooleanAtom(Boolean):
     """
@@ -202,20 +115,6 @@ class BooleanAtom(Boolean):
     __mod__ = _noop
     __rmod__ = _noop
     _eval_power = _noop
-
-    # /// drop when Py2 is no longer supported
-    def __lt__(self, other):
-        from sympy.utilities.misc import filldedent
-        raise TypeError(filldedent('''
-            A Boolean argument can only be used in
-            Eq and Ne; all other relationals expect
-            real expressions.
-        '''))
-
-    __le__ = __lt__
-    __gt__ = __lt__
-    __ge__ = __lt__
-    # \\\
 
 
 class BooleanTrue(with_metaclass(Singleton, BooleanAtom)):
@@ -278,32 +177,15 @@ class BooleanTrue(with_metaclass(Singleton, BooleanAtom)):
     Examples
     ========
 
-    >>> from sympy import sympify, true, false, Or
+    >>> from sympy import sympify, true, Or
     >>> sympify(True)
     True
-    >>> _ is True, _ is true
-    (False, True)
-
-    >>> Or(true, false)
+    >>> ~true
+    False
+    >>> ~True
+    -2
+    >>> Or(True, False)
     True
-    >>> _ is true
-    True
-
-    Python operators give a boolean result for true but a
-    bitwise result for True
-
-    >>> ~true, ~True
-    (False, -2)
-    >>> true >> true, True >> True
-    (True, 0)
-
-    Python operators give a boolean result for true but a
-    bitwise result for True
-
-    >>> ~true, ~True
-    (False, -2)
-    >>> true >> true, True >> True
-    (True, 0)
 
     See Also
     ========
@@ -349,24 +231,15 @@ class BooleanFalse(with_metaclass(Singleton, BooleanAtom)):
     Examples
     ========
 
-    >>> from sympy import sympify, true, false, Or
+    >>> from sympy import sympify, false, Or, true
     >>> sympify(False)
     False
-    >>> _ is False, _ is false
-    (False, True)
-
-    >>> Or(true, false)
+    >>> false >> false
     True
-    >>> _ is true
+    >>> False >> False
+    0
+    >>> Or(True, False)
     True
-
-    Python operators give a boolean result for false but a
-    bitwise result for False
-
-    >>> ~false, ~False
-    (True, -1)
-    >>> false >> false, False >> False
-    (True, 0)
 
     See Also
     ========
@@ -392,7 +265,8 @@ class BooleanFalse(with_metaclass(Singleton, BooleanAtom)):
         >>> false.as_set()
         EmptySet()
         """
-        return S.EmptySet
+        from sympy.sets.sets import EmptySet
+        return EmptySet()
 
 true = BooleanTrue()
 false = BooleanFalse()
@@ -411,43 +285,8 @@ class BooleanFunction(Application, Boolean):
     """
     is_Boolean = True
 
-    def _eval_simplify(self, ratio, measure, rational, inverse):
+    def _eval_simplify(self, ratio, measure):
         return simplify_logic(self)
-
-    # /// drop when Py2 is no longer supported
-    def __lt__(self, other):
-        from sympy.utilities.misc import filldedent
-        raise TypeError(filldedent('''
-            A Boolean argument can only be used in
-            Eq and Ne; all other relationals expect
-            real expressions.
-        '''))
-    __le__ = __lt__
-    __ge__ = __lt__
-    __gt__ = __lt__
-    # \\\
-
-    @classmethod
-    def binary_check_and_simplify(self, *args):
-        from sympy.core.relational import Relational, Eq, Ne
-        args = [as_Boolean(i) for i in args]
-        bin = set().union(*[i.binary_symbols for i in args])
-        rel = set().union(*[i.atoms(Relational) for i in args])
-        reps = {}
-        for x in bin:
-            for r in rel:
-                if x in bin and x in r.free_symbols:
-                    if isinstance(r, (Eq, Ne)):
-                        if not (
-                                S.true in r.args or
-                                S.false in r.args):
-                            reps[r] = S.false
-                    else:
-                        raise TypeError(filldedent('''
-                            Incompatible use of binary symbol `%s` as a
-                            real variable in `%s`
-                            ''' % (x, r)))
-        return [i.subs(reps) for i in args]
 
     def to_nnf(self, simplify=True):
         return self._to_nnf(*self.args, simplify=simplify)
@@ -471,25 +310,6 @@ class BooleanFunction(Application, Boolean):
             else:
                 argset.add(arg)
         return cls(*argset)
-
-    # the diff method below is copied from Expr class
-    def diff(self, *symbols, **assumptions):
-        assumptions.setdefault("evaluate", True)
-        return Derivative(self, *symbols, **assumptions)
-
-    def _eval_derivative(self, x):
-        from sympy.core.relational import Eq, Relational
-        from sympy.functions.elementary.piecewise import Piecewise
-        if x in self.binary_symbols:
-            return Piecewise(
-                (0, Eq(self.subs(x, 0), self.subs(x, 1))),
-                (1, True))
-        elif x in self.free_symbols:
-            # not implemented, see https://www.encyclopediaofmath.org/
-            # index.php/Boolean_differential_calculus
-            pass
-        else:
-            return S.Zero
 
 
 class And(LatticeOp, BooleanFunction):
@@ -529,8 +349,10 @@ class And(LatticeOp, BooleanFunction):
     def _new_args_filter(cls, args):
         newargs = []
         rel = []
-        args = BooleanFunction.binary_check_and_simplify(*args)
-        for x in reversed(args):
+        for x in reversed(list(args)):
+            if isinstance(x, Number) or x in (0, 1):
+                newargs.append(True if x else False)
+                continue
             if x.is_Relational:
                 c = x.canonical
                 if c in rel:
@@ -542,9 +364,25 @@ class And(LatticeOp, BooleanFunction):
             newargs.append(x)
         return LatticeOp._new_args_filter(newargs, And)
 
-    def _eval_as_set(self):
+    def as_set(self):
+        """
+        Rewrite logic operators and relationals in terms of real sets.
+
+        Examples
+        ========
+
+        >>> from sympy import And, Symbol
+        >>> x = Symbol('x', real=True)
+        >>> And(x<2, x>-2).as_set()
+        Interval.open(-2, 2)
+        """
         from sympy.sets.sets import Intersection
-        return Intersection(*[arg.as_set() for arg in self.args])
+        if len(self.free_symbols) == 1:
+            return Intersection(*[arg.as_set() for arg in self.args])
+        else:
+            raise NotImplementedError("Sorry, And.as_set has not yet been"
+                                      " implemented for multivariate"
+                                      " expressions")
 
 
 class Or(LatticeOp, BooleanFunction):
@@ -582,8 +420,10 @@ class Or(LatticeOp, BooleanFunction):
     def _new_args_filter(cls, args):
         newargs = []
         rel = []
-        args = BooleanFunction.binary_check_and_simplify(*args)
         for x in args:
+            if isinstance(x, Number) or x in (0, 1):
+                newargs.append(True if x else False)
+                continue
             if x.is_Relational:
                 c = x.canonical
                 if c in rel:
@@ -595,9 +435,25 @@ class Or(LatticeOp, BooleanFunction):
             newargs.append(x)
         return LatticeOp._new_args_filter(newargs, Or)
 
-    def _eval_as_set(self):
+    def as_set(self):
+        """
+        Rewrite logic operators and relationals in terms of real sets.
+
+        Examples
+        ========
+
+        >>> from sympy import Or, Symbol
+        >>> x = Symbol('x', real=True)
+        >>> Or(x>2, x<-2).as_set()
+        Union(Interval.open(-oo, -2), Interval.open(2, oo))
+        """
         from sympy.sets.sets import Union
-        return Union(*[arg.as_set() for arg in self.args])
+        if len(self.free_symbols) == 1:
+            return Union(*[arg.as_set() for arg in self.args])
+        else:
+            raise NotImplementedError("Sorry, Or.as_set has not yet been"
+                                      " implemented for multivariate"
+                                      " expressions")
 
 
 class Not(BooleanFunction):
@@ -672,15 +528,7 @@ class Not(BooleanFunction):
         if isinstance(arg, GreaterThan):
             return StrictLessThan(*arg.args)
 
-    def _eval_simplify(self, ratio, measure, rational, inverse):
-        x = self.args[0]
-        try:
-            x._eval_simplify(ratio=ratio, measure=measure, rational=rational, inverse=inverse)
-        except:
-            pass
-        return self.func(x)
-
-    def _eval_as_set(self):
+    def as_set(self):
         """
         Rewrite logic operators and relationals in terms of real sets.
 
@@ -688,11 +536,16 @@ class Not(BooleanFunction):
         ========
 
         >>> from sympy import Not, Symbol
-        >>> x = Symbol('x')
-        >>> Not(x > 0).as_set()
+        >>> x = Symbol('x', real=True)
+        >>> Not(x>0).as_set()
         Interval(-oo, 0)
         """
-        return self.args[0].as_set().complement(S.Reals)
+        if len(self.free_symbols) == 1:
+            return self.args[0].as_set().complement(S.Reals)
+        else:
+            raise NotImplementedError("Sorry, Not.as_set has not yet been"
+                                      " implemented for mutivariate"
+                                      " expressions")
 
     def to_nnf(self, simplify=True):
         if is_literal(self):
@@ -1082,7 +935,7 @@ class ITE(BooleanFunction):
     If then else clause.
 
     ITE(A, B, C) evaluates and returns the result of B if A is true
-    else it returns the result of C. All args must be Booleans.
+    else it returns the result of C
 
     Examples
     ========
@@ -1101,94 +954,42 @@ class ITE(BooleanFunction):
     y
     >>> ITE(x, y, y)
     y
-
-    Trying to use non-Boolean args will generate a TypeError:
-
-    >>> ITE(True, [], ())
-    Traceback (most recent call last):
-    ...
-    TypeError: expecting bool, Boolean or ITE, not `[]`
-
     """
-    def __new__(cls, *args, **kwargs):
-        from sympy.core.relational import Eq, Ne
-        if len(args) != 3:
-            raise ValueError('expecting exactly 3 args')
-        a, b, c = args
-        # check use of binary symbols
-        if isinstance(a, (Eq, Ne)):
-            # in this context, we can evaluate the Eq/Ne
-            # if one arg is a binary symbol and the other
-            # is true/false
-            b, c = map(as_Boolean, (b, c))
-            bin = set().union(*[i.binary_symbols for i in (b, c)])
-            if len(set(a.args) - bin) == 1:
-                # one arg is a binary_symbols
-                _a = a
-                if a.lhs is S.true:
-                    a = a.rhs
-                elif a.rhs is S.true:
-                    a = a.lhs
-                elif a.lhs is S.false:
-                    a = ~a.rhs
-                elif a.rhs is S.false:
-                    a = ~a.lhs
-                else:
-                    # binary can only equal True or False
-                    a = S.false
-                if isinstance(_a, Ne):
-                    a = ~a
-        else:
-            a, b, c = BooleanFunction.binary_check_and_simplify(
-                a, b, c)
-        rv = None
-        if kwargs.get('evaluate', True):
-            rv = cls.eval(a, b, c)
-        if rv is None:
-            rv = BooleanFunction.__new__(cls, a, b, c, evaluate=False)
-        return rv
-
     @classmethod
     def eval(cls, *args):
-        from sympy.core.relational import Eq, Ne
-        # do the args give a singular result?
-        a, b, c = args
-        if isinstance(a, (Ne, Eq)):
-            _a = a
-            if S.true in a.args:
-                a = a.lhs if a.rhs is S.true else a.rhs
-            elif S.false in a.args:
-                a = ~a.lhs if a.rhs is S.false else ~a.rhs
-            else:
-                _a = None
-            if _a is not None and isinstance(_a, Ne):
-                a = ~a
-        if a is S.true:
+        try:
+            a, b, c = args
+        except ValueError:
+            raise ValueError("ITE expects exactly 3 arguments")
+        if a == True:
             return b
-        if a is S.false:
+        if a == False:
             return c
         if b == c:
             return b
         else:
-            # or maybe the results allow the answer to be expressed
-            # in terms of the condition
-            if b is S.true and c is S.false:
+            if b == True and c == False:
                 return a
-            if b is S.false and c is S.true:
+            if b == False and c == True:
                 return Not(a)
-        if [a, b, c] != args:
-            return cls(a, b, c, evaluate=False)
 
     def to_nnf(self, simplify=True):
         a, b, c = self.args
         return And._to_nnf(Or(~a, b), Or(a, c), simplify=simplify)
 
-    def _eval_as_set(self):
-        return self.to_nnf().as_set()
+    def _eval_derivative(self, x):
+        return self.func(self.args[0], *[a.diff(x) for a in self.args[1:]])
 
     def _eval_rewrite_as_Piecewise(self, *args):
         from sympy.functions import Piecewise
         return Piecewise((args[1], args[0]), (args[2], True))
+
+    # the diff method below is copied from Expr class
+    def diff(self, *symbols, **assumptions):
+        new_symbols = list(map(sympify, symbols))  # e.g. x, 2, y, z
+        assumptions.setdefault("evaluate", True)
+        return Derivative(self, *new_symbols, **assumptions)
+
 
 ### end class definitions. Some useful methods
 
@@ -1265,9 +1066,9 @@ def _distribute(info):
     """
     Distributes info[1] over info[2] with respect to info[0].
     """
-    if isinstance(info[0], info[2]):
+    if info[0].func is info[2]:
         for arg in info[0].args:
-            if isinstance(arg, info[1]):
+            if arg.func is info[1]:
                 conj = arg
                 break
         else:
@@ -1275,7 +1076,7 @@ def _distribute(info):
         rest = info[2](*[a for a in info[0].args if a is not conj])
         return info[1](*list(map(_distribute,
             [(info[2](c, rest), info[1], info[2]) for c in conj.args])))
-    elif isinstance(info[0], info[1]):
+    elif info[0].func is info[1]:
         return info[1](*list(map(_distribute,
             [(x, info[1], info[2]) for x in info[0].args])))
     else:
@@ -1468,9 +1269,9 @@ def _is_form(expr, function1, function2):
         return True
 
     # Special case of a single expression of function2
-    if isinstance(expr, function2):
+    if expr.func is function2:
         for lit in expr.args:
-            if isinstance(lit, Not):
+            if lit.func is Not:
                 if not lit.args[0].is_Atom:
                     return False
             else:
@@ -1479,23 +1280,23 @@ def _is_form(expr, function1, function2):
         return True
 
     # Special case of a single negation
-    if isinstance(expr, Not):
+    if expr.func is Not:
         if not expr.args[0].is_Atom:
             return False
 
-    if not isinstance(expr, function1):
+    if expr.func is not function1:
         return False
 
     for cls in expr.args:
         if cls.is_Atom:
             continue
-        if isinstance(cls, Not):
+        if cls.func is Not:
             if not cls.args[0].is_Atom:
                 return False
-        elif not isinstance(cls, function2):
+        elif cls.func is not function2:
             return False
         for lit in cls.args:
-            if isinstance(lit, Not):
+            if lit.func is Not:
                 if not lit.args[0].is_Atom:
                     return False
             else:
@@ -1572,7 +1373,7 @@ def to_int_repr(clauses, symbols):
     symbols = dict(list(zip(symbols, list(range(1, len(symbols) + 1)))))
 
     def append_symbol(arg, symbols):
-        if isinstance(arg, Not):
+        if arg.func is Not:
             return -symbols[arg.args[0]]
         else:
             return symbols[arg]
@@ -1715,7 +1516,7 @@ def _check_pair(minterm1, minterm2):
 
 def _convert_to_varsSOP(minterm, variables):
     """
-    Converts a term in the expansion of a function from binary to its
+    Converts a term in the expansion of a function from binary to it's
     variable form (for SOP).
     """
     temp = []
@@ -1731,7 +1532,7 @@ def _convert_to_varsSOP(minterm, variables):
 
 def _convert_to_varsPOS(maxterm, variables):
     """
-    Converts a term in the expansion of a function from binary to its
+    Converts a term in the expansion of a function from binary to it's
     variable form (for POS).
     """
     temp = []
@@ -1961,28 +1762,26 @@ def simplify_logic(expr, form=None, deep=True):
 
     """
 
-    if form not in (None, 'cnf', 'dnf'):
-        raise ValueError("form can be cnf or dnf only")
-    expr = sympify(expr)
-    if deep:
+    if form == 'cnf' or form == 'dnf' or form is None:
+        expr = sympify(expr)
+        if not isinstance(expr, BooleanFunction):
+            return expr
         variables = _find_predicates(expr)
-        from sympy.simplify.simplify import simplify
-        s = [simplify(v) for v in variables]
-        expr = expr.xreplace(dict(zip(variables, s)))
-    if not isinstance(expr, BooleanFunction):
-        return expr
-    # get variables in case not deep or after doing
-    # deep simplification since they may have changed
-    variables = _find_predicates(expr)
-    truthtable = []
-    for t in product([0, 1], repeat=len(variables)):
-        t = list(t)
-        if expr.xreplace(dict(zip(variables, t))) == True:
-            truthtable.append(t)
-    big = len(truthtable) >= (2 ** (len(variables) - 1))
-    if form == 'dnf' or form is None and big:
-        return SOPform(variables, truthtable)
-    return POSform(variables, truthtable)
+        truthtable = []
+        for t in product([0, 1], repeat=len(variables)):
+            t = list(t)
+            if expr.xreplace(dict(zip(variables, t))) == True:
+                truthtable.append(t)
+        if deep:
+            from sympy.simplify.simplify import simplify
+            variables = [simplify(v) for v in variables]
+        if form == 'dnf' or \
+           (form is None and len(truthtable) >= (2 ** (len(variables) - 1))):
+            return SOPform(variables, truthtable)
+        elif form == 'cnf' or form is None:
+            return POSform(variables, truthtable)
+    else:
+        raise ValueError("form can be cnf or dnf only")
 
 
 def _finger(eq):
@@ -2014,7 +1813,7 @@ def _finger(eq):
         elif a.is_Not:
             d[a.args[0]][1] += 1
         else:
-            o = len(a.args) + sum(isinstance(ai, Not) for ai in a.args)
+            o = len(a.args) + sum(ai.func is Not for ai in a.args)
             for ai in a.args:
                 if ai.is_Symbol:
                     d[ai][2] += 1

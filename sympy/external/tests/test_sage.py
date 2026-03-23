@@ -34,15 +34,6 @@ import sympy
 
 from sympy.utilities.pytest import XFAIL
 
-def is_trivially_equal(lhs, rhs):
-    """
-    True if lhs and rhs are trivially equal.
-
-    Use this for comparison of Sage expressions. Otherwise you
-    may start the whole proof machinery which may not exist at
-    the time of testing.
-    """
-    assert (lhs - rhs).is_trivial_zero()
 
 def check_expression(expr, var_symbols, only_from_sympy=False):
     """
@@ -82,7 +73,7 @@ def check_expression(expr, var_symbols, only_from_sympy=False):
     # Do the actual checks:
     if not only_from_sympy:
         assert sympy.S(e_sage) == e_sympy
-    is_trivially_equal(e_sage, sage.SR(e_sympy))
+    assert e_sage == sage.SR(e_sympy)
 
 
 def test_basics():
@@ -116,40 +107,40 @@ def test_real():
 
 def test_E():
     assert sympy.sympify(sage.e) == sympy.E
-    is_trivially_equal(sage.e, sage.SR(sympy.E))
+    assert sage.e == sage.SR(sympy.E)
 
 
 def test_pi():
     assert sympy.sympify(sage.pi) == sympy.pi
-    is_trivially_equal(sage.pi, sage.SR(sympy.pi))
+    assert sage.pi == sage.SR(sympy.pi)
 
 
 def test_euler_gamma():
     assert sympy.sympify(sage.euler_gamma) == sympy.EulerGamma
-    is_trivially_equal(sage.euler_gamma, sage.SR(sympy.EulerGamma))
+    assert sage.euler_gamma == sage.SR(sympy.EulerGamma)
 
 
 def test_oo():
     assert sympy.sympify(sage.oo) == sympy.oo
-    assert sage.oo == sage.SR(sympy.oo).pyobject()
+    assert sage.oo == sage.SR(sympy.oo)
     assert sympy.sympify(-sage.oo) == -sympy.oo
-    assert -sage.oo == sage.SR(-sympy.oo).pyobject()
+    assert -sage.oo == sage.SR(-sympy.oo)
     #assert sympy.sympify(sage.UnsignedInfinityRing.gen()) == sympy.zoo
     #assert sage.UnsignedInfinityRing.gen() == sage.SR(sympy.zoo)
 
 def test_NaN():
     assert sympy.sympify(sage.NaN) == sympy.nan
-    is_trivially_equal(sage.NaN, sage.SR(sympy.nan))
+    assert sage.NaN == sage.SR(sympy.nan)
 
 
 def test_Catalan():
     assert sympy.sympify(sage.catalan) == sympy.Catalan
-    is_trivially_equal(sage.catalan, sage.SR(sympy.Catalan))
+    assert sage.catalan == sage.SR(sympy.Catalan)
 
 
 def test_GoldenRation():
     assert sympy.sympify(sage.golden_ratio) == sympy.GoldenRatio
-    is_trivially_equal(sage.golden_ratio, sage.SR(sympy.GoldenRatio))
+    assert sage.golden_ratio == sage.SR(sympy.GoldenRatio)
 
 
 def test_functions():
@@ -204,7 +195,7 @@ def test_issue_4023():
     i = sympy.integrate(log(x)/a, (x, a, a + 1))
     i2 = sympy.simplify(i)
     s = sage.SR(i2)
-    is_trivially_equal(s, -log(a) + log(a + 1) + log(a + 1)/a - 1/a)
+    assert s == (a*log(1 + a) - a*log(a) + log(1 + a) - 1)/a
 
 def test_integral():
     #test Sympy-->Sage
@@ -228,7 +219,7 @@ def test_undefined_function():
     sf = sage.function('f')
     x = sympy.symbols('x')
     sx = sage.var('x')
-    is_trivially_equal(sf(sx), f(x)._sage_())
+    assert bool(sf(sx) == f(x)._sage_())
     #assert bool(f == sympy.sympify(sf))
 
 def test_abstract_function():
@@ -250,7 +241,6 @@ def test_abstract_function():
 
 TESTS::
 
-    sage: from sympy.external.tests.test_sage import *
     sage: test_basics()
     sage: test_basics()
     sage: test_complex()
@@ -267,13 +257,13 @@ TESTS::
     sage: test_issue_4023()
     sage: test_integral()
     sage: test_undefined_function()
-    sage: test_abstract_function()
+    sage  test_abstract_function()
 
 Sage has no symbolic Lucas function at the moment::
 
     sage: check_expression("lucas(x)", "x")
     Traceback (most recent call last):
     ...
-    AttributeError...
+    AttributeError: 'module' object has no attribute 'lucas'
 
 """

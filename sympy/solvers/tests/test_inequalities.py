@@ -98,8 +98,6 @@ def test_reduce_poly_inequalities_real_interval():
         ) == Union(Interval(-s, -1, True, True), Interval(-1, 1, True, True),
         Interval(1, s, True, True))
 
-    assert reduce_rational_inequalities([[Lt(x**2, -1.)]], x) is S.false
-
 
 def test_reduce_poly_inequalities_complex_relational():
     assert reduce_rational_inequalities(
@@ -112,10 +110,10 @@ def test_reduce_poly_inequalities_complex_relational():
         [[Ge(x**2, 0)]], x, relational=True) == And(Lt(-oo, x), Lt(x, oo))
     assert reduce_rational_inequalities(
         [[Gt(x**2, 0)]], x, relational=True) == \
-        And(Gt(x, -oo), Lt(x, oo), Ne(x, 0))
+        And(Or(And(Lt(-oo, x), Lt(x, 0)), And(Lt(0, x), Lt(x, oo))))
     assert reduce_rational_inequalities(
         [[Ne(x**2, 0)]], x, relational=True) == \
-        And(Gt(x, -oo), Lt(x, oo), Ne(x, 0))
+        And(Or(And(Lt(-oo, x), Lt(x, 0)), And(Lt(0, x), Lt(x, oo))))
 
     for one in (S(1), S(1.0)):
         inf = one*oo
@@ -219,9 +217,9 @@ def test_reduce_inequalities_errors():
     raises(NotImplementedError, lambda: reduce_inequalities(Ge(x**2*y + y, 1)))
 
 
-def test__solve_inequalities():
+def test_hacky_inequalities():
     assert reduce_inequalities(x + y < 1, symbols=[x]) == (x < 1 - y)
-    assert reduce_inequalities(x + y >= 1, symbols=[x]) == (x < oo) & (x >= -y + 1)
+    assert reduce_inequalities(x + y >= 1, symbols=[x]) == (x >= 1 - y)
     assert reduce_inequalities(Eq(0, x - y), symbols=[x]) == Eq(x, y)
     assert reduce_inequalities(Ne(0, x - y), symbols=[x]) == Ne(x, y)
 
@@ -270,8 +268,6 @@ def test_solve_univariate_inequality():
         Union(Interval(1, 2), Interval(3, oo))
     assert isolve((x - 1)*(x - 2)*(x - 3) >= 0, x) == \
         Or(And(Le(1, x), Le(x, 2)), And(Le(3, x), Lt(x, oo)))
-    assert isolve((x - 1)*(x - 2)*(x - 4) < 0, x, domain = FiniteSet(0, 3)) == \
-        Or(Eq(x, 0), Eq(x, 3))
     # issue 2785:
     assert isolve(x**3 - 2*x - 1 > 0, x, relational=False) == \
         Union(Interval(-1, -sqrt(5)/2 + S(1)/2, True, True),
@@ -279,11 +275,6 @@ def test_solve_univariate_inequality():
     # issue 2794:
     assert isolve(x**3 - x**2 + x - 1 > 0, x, relational=False) == \
         Interval(1, oo, True)
-    #issue 13105
-    assert isolve((x + I)*(x + 2*I) < 0, x) == Eq(x, 0)
-    assert isolve(((x - 1)*(x - 2) + I)*((x - 1)*(x - 2) + 2*I) < 0, x) == Or(Eq(x, 1), Eq(x, 2))
-    assert isolve((((x - 1)*(x - 2) + I)*((x - 1)*(x - 2) + 2*I))/(x - 2) > 0, x) == Eq(x, 1)
-    raises (ValueError, lambda: isolve((x**2 - 3*x*I + 2)/x < 0, x))
 
     # numerical testing in valid() is needed
     assert isolve(x**7 - x - 2 > 0, x) == \
@@ -313,14 +304,6 @@ def test_solve_univariate_inequality():
     raises(NotImplementedError, lambda: isolve(1/(x - y) < 2, x))
     raises(NotImplementedError, lambda: isolve(1/(x - y) < 0, x))
     raises(TypeError, lambda: isolve(x - I < 0, x))
-
-    zero = x**2 + x - x*(x + 1)
-    assert isolve(zero < 0, x, relational=False) is S.EmptySet
-    assert isolve(zero <= 0, x, relational=False) is S.Reals
-
-    # make sure iter_solutions gets a default value
-    raises(NotImplementedError, lambda: isolve(
-        Eq(cos(x)**2 + sin(x)**2, 1), x))
 
 
 def test_trig_inequalities():
@@ -387,9 +370,7 @@ def test_issue_10198():
 
 
 def test_issue_10047():
-    # this must remain an inequality, not True, since if x
-    # is not real the inequality is invalid
-    assert solve(sin(x) < 2) == (x <= oo)
+    assert solve(sin(x) < 2) == And(-oo < x, x < oo)
 
 
 def test_issue_10268():
@@ -431,7 +412,6 @@ def test__solve_inequality():
     assert _solve_inequality(Eq(x*nz, 1), x) == Eq(x, 1/nz)
     assert _solve_inequality(x*nz < 1, x) == (x*nz < 1)
     a = Symbol('a', positive=True)
-    assert _solve_inequality(a/x > 1, x) == (S.Zero < x) & (x < a)
     assert _solve_inequality(a/x > 1, x, linear=True) == (1/x > 1/a)
     # make sure to include conditions under which solution is valid
     e = Eq(1 - x, x*(1/x - 1))

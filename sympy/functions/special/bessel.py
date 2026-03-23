@@ -79,7 +79,7 @@ class BesselBase(Function):
                         self._a*self._b*f(nu + 2, z)._eval_expand_func())
         return self
 
-    def _eval_simplify(self, ratio, measure, rational, inverse):
+    def _eval_simplify(self, ratio, measure):
         from sympy.simplify.simplify import besselsimp
         return besselsimp(self)
 
@@ -1495,7 +1495,7 @@ class airyaiprime(AiryBase):
                 m = M[m]
                 # The transformation is in principle
                 # given by 03.07.16.0001.01 but note
-                # that there is an error in this formula.
+                # that there is an error in this formule.
                 # http://functions.wolfram.com/Bessel-TypeFunctions/AiryAiPrime/16/01/01/0001/
                 if (3*m).is_integer:
                     c = M[c]
@@ -1651,7 +1651,7 @@ class airybiprime(AiryBase):
                 m = M[m]
                 # The transformation is in principle
                 # given by 03.08.16.0001.01 but note
-                # that there is an error in this formula.
+                # that there is an error in this formule.
                 # http://functions.wolfram.com/Bessel-TypeFunctions/AiryBiPrime/16/01/01/0001/
                 if (3*m).is_integer:
                     c = M[c]

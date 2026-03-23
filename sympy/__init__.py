@@ -35,10 +35,11 @@ if 'dev' in __version__:
 
 
 import sys
-if ((sys.version_info[0] == 2 and sys.version_info[1] < 7) or
-    (sys.version_info[0] == 3 and sys.version_info[1] < 4)):
-    raise ImportError("Python version 2.7 or 3.4 or above "
-                      "is required for SymPy.")
+if sys.version_info[0] == 2 and sys.version_info[1] < 6:
+    raise ImportError("Python Version 2.6 or above is required for SymPy.")
+else:  # Python 3
+    pass
+    # Here we can also check for specific Python 3 versions, if needed
 
 del sys
 
@@ -62,7 +63,6 @@ from .series import *
 from .functions import *
 from .ntheory import *
 from .concrete import *
-from .discrete import *
 from .simplify import *
 from .sets import *
 from .solvers import *
@@ -73,7 +73,6 @@ from .integrals import *
 from .tensor import *
 from .parsing import *
 from .calculus import *
-from .algebras import *
 # Adds about .04-.05 seconds of import time
 # from combinatorics import *
 # This module is slow to import:

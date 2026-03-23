@@ -126,10 +126,10 @@ def _lambert(eq, x):
     if not mainlog:
         return []  # violated assumptions
     other = eq.subs(mainlog, 0)
-    if isinstance(-other, log):
+    if (-other).func is log:
         eq = (eq - other).subs(mainlog, mainlog.args[0])
         mainlog = mainlog.args[0]
-        if not isinstance(mainlog, log):
+        if mainlog.func is not log:
             return []  # violated assumptions
         other = -(-other).args[0]
         eq += other

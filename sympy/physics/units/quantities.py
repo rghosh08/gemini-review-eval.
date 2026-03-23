@@ -10,14 +10,12 @@ from sympy import (Abs, Add, AtomicExpr, Basic, Derivative, Function, Mul,
     Pow, S, Symbol, sympify)
 from sympy.core.compatibility import string_types
 from sympy.physics.units import Dimension, dimensions
-from sympy.physics.units.dimensions import dimsys_default, DimensionSystem
 from sympy.physics.units.prefixes import Prefix
-from sympy.utilities.exceptions import SymPyDeprecationWarning
 
 
 class Quantity(AtomicExpr):
     """
-    Physical quantity: can be a unit of measure, a constant or a generic quantity.
+    Physical quantity.
     """
 
     is_commutative = True
@@ -26,66 +24,10 @@ class Quantity(AtomicExpr):
     is_nonzero = True
     _diff_wrt = True
 
-    def __new__(cls, name, abbrev=None, dimension=None, scale_factor=None, **assumptions):
+    def __new__(cls, name, dimension, scale_factor=S.One, abbrev=None, **assumptions):
 
         if not isinstance(name, Symbol):
             name = Symbol(name)
-
-        # For Quantity(name, dim, scale, abbrev) to work like in the
-        # old version of Sympy:
-        if not isinstance(abbrev, string_types) and not \
-                   isinstance(abbrev, Symbol):
-            dimension, scale_factor, abbrev = abbrev, dimension, scale_factor
-
-        if dimension is not None:
-            SymPyDeprecationWarning(
-                deprecated_since_version="1.3",
-                issue=14319,
-                feature="Quantity arguments",
-                useinstead="SI_quantity_dimension_map",
-            ).warn()
-
-        if scale_factor is not None:
-            SymPyDeprecationWarning(
-                deprecated_since_version="1.3",
-                issue=14319,
-                feature="Quantity arguments",
-                useinstead="SI_quantity_scale_factors",
-            ).warn()
-
-        if abbrev is None:
-            abbrev = name
-        elif isinstance(abbrev, string_types):
-            abbrev = Symbol(abbrev)
-
-        obj = AtomicExpr.__new__(cls, name, abbrev)
-        obj._name = name
-        obj._abbrev = abbrev
-
-        if dimension is not None:
-            # TODO: remove after deprecation:
-            obj.set_dimension(dimension)
-
-        if scale_factor is not None:
-            # TODO: remove after deprecation:
-            obj.set_scale_factor(scale_factor)
-        return obj
-
-    ### Currently only SI is supported: ###
-
-    # Dimensional representations for the SI units:
-    SI_quantity_dimension_map = {}
-    # Scale factors in SI units:
-    SI_quantity_scale_factors = {}
-
-    def set_dimension(self, dimension, unit_system="SI"):
-        from sympy.physics.units.dimensions import dimsys_default, DimensionSystem
-
-        if unit_system != "SI":
-            # TODO: add support for more units and dimension systems:
-            raise NotImplementedError("Currently only SI is supported")
-
-        dim_sys = dimsys_default
 
         if not isinstance(dimension, dimensions.Dimension):
             if dimension == 1:
@@ -93,23 +35,34 @@ class Quantity(AtomicExpr):
             else:
                 raise ValueError("expected dimension or 1")
         else:
-            for dim_sym in dimension.name.atoms(Dimension):
-                if dim_sym not in [i.name for i in dim_sys._dimensional_dependencies]:
-                    raise ValueError("Dimension %s is not registered in the "
+            for dim_sym in dimension.name.atoms(Symbol):
+                if dim_sym.name not in dimensions.Dimension._dimensional_dependencies:
+                    raise ValueError("Dimension %s is not registered in the"
                                      "dimensional dependency tree." % dim_sym)
-        Quantity.SI_quantity_dimension_map[self] = dimension
-
-    def set_scale_factor(self, scale_factor, unit_system="SI"):
-        if unit_system != "SI":
-            # TODO: add support for more units and dimension systems:
-            raise NotImplementedError("Currently only SI is supported")
 
         scale_factor = sympify(scale_factor)
+
+        dimex = Quantity.get_dimensional_expr(scale_factor)
+        if dimex != 1:
+            if dimension != Dimension(dimex):
+                raise ValueError("quantity value and dimension mismatch")
+
         # replace all prefixes by their ratio to canonical units:
         scale_factor = scale_factor.replace(lambda x: isinstance(x, Prefix), lambda x: x.scale_factor)
         # replace all quantities by their ratio to canonical units:
         scale_factor = scale_factor.replace(lambda x: isinstance(x, Quantity), lambda x: x.scale_factor)
-        Quantity.SI_quantity_scale_factors[self] = scale_factor
+
+        if abbrev is None:
+            abbrev = name
+        elif isinstance(abbrev, string_types):
+            abbrev = Symbol(abbrev)
+
+        obj = AtomicExpr.__new__(cls, name, dimension, scale_factor, abbrev)
+        obj._name = name
+        obj._dimension = dimension
+        obj._scale_factor = scale_factor
+        obj._abbrev = abbrev
+        return obj
 
     @property
     def name(self):
@@ -117,8 +70,7 @@ class Quantity(AtomicExpr):
 
     @property
     def dimension(self):
-        # TODO: add support for units other than SI:
-        return Quantity.SI_quantity_dimension_map[self]
+        return self._dimension
 
     @property
     def abbrev(self):
@@ -134,7 +86,7 @@ class Quantity(AtomicExpr):
         """
         Overall magnitude of the quantity as compared to the canonical units.
         """
-        return Quantity.SI_quantity_scale_factors.get(self, S.One)
+        return self._scale_factor
 
     def _eval_is_positive(self):
         return self.scale_factor.is_positive
@@ -143,15 +95,9 @@ class Quantity(AtomicExpr):
         return self.scale_factor.is_constant()
 
     def _eval_Abs(self):
-        scale_factor = Abs(self.scale_factor)
-        if scale_factor == self.scale_factor:
-            return self
-        return None
-        q = self.func(self.name, self.abbrev)
-
-    def _eval_subs(self, old, new):
-        if isinstance(new, Quantity) and self != old:
-            return self
+        # FIXME prefer usage of self.__class__ or type(self) instead
+        return self.func(self.name, self.dimension, Abs(self.scale_factor),
+                         self.abbrev)
 
     @staticmethod
     def get_dimensional_expr(expr):
@@ -162,18 +108,16 @@ class Quantity(AtomicExpr):
         elif isinstance(expr, Add):
             return Quantity.get_dimensional_expr(expr.args[0])
         elif isinstance(expr, Derivative):
-            dim = Quantity.get_dimensional_expr(expr.expr)
-            for independent, count in expr.variable_count:
-                dim /= Quantity.get_dimensional_expr(independent)**count
+            dim = Quantity.get_dimensional_expr(expr.args[0])
+            for independent in expr.args[1:]:
+                dim /= Quantity.get_dimensional_expr(independent)
             return dim
         elif isinstance(expr, Function):
             args = [Quantity.get_dimensional_expr(arg) for arg in expr.args]
-            if all(i == 1 for i in args):
-                return S.One
             return expr.func(*args)
         elif isinstance(expr, Quantity):
             return expr.dimension.name
-        return S.One
+        return 1
 
     @staticmethod
     def _collect_factor_and_dimension(expr):
@@ -200,7 +144,7 @@ class Quantity(AtomicExpr):
                 addend_factor, addend_dim = \
                     Quantity._collect_factor_and_dimension(addend)
                 if dim != addend_dim:
-                    raise ValueError(
+                    raise TypeError(
                         'Dimension of "{0}" is {1}, '
                         'but it should be {2}'.format(
                             addend, addend_dim.name, dim.name))
@@ -208,10 +152,10 @@ class Quantity(AtomicExpr):
             return factor, dim
         elif isinstance(expr, Derivative):
             factor, dim = Quantity._collect_factor_and_dimension(expr.args[0])
-            for independent, count in expr.variable_count:
+            for independent in expr.args[1:]:
                 ifactor, idim = Quantity._collect_factor_and_dimension(independent)
-                factor /= ifactor**count
-                dim /= idim**count
+                factor /= ifactor
+                dim /= idim
             return factor, dim
         elif isinstance(expr, Function):
             fds = [Quantity._collect_factor_and_dimension(
@@ -247,3 +191,27 @@ class Quantity(AtomicExpr):
     def free_symbols(self):
         """Return free symbols from quantity."""
         return self.scale_factor.free_symbols
+
+
+def _Quantity_constructor_postprocessor_Add(expr):
+    # Construction postprocessor for the addition,
+    # checks for dimension mismatches of the addends, thus preventing
+    # expressions like `meter + second` to be created.
+
+    deset = {
+        tuple(sorted(Dimension(
+            Quantity.get_dimensional_expr(i) if not i.is_number else 1
+        ).get_dimensional_dependencies().items()))
+        for i in expr.args
+        if i.free_symbols == set()  # do not raise if there are symbols
+                    # (free symbols could contain the units corrections)
+    }
+    # If `deset` has more than one element, then some dimensions do not
+    # match in the sum:
+    if len(deset) > 1:
+        raise ValueError("summation of quantities of incompatible dimensions")
+    return expr
+
+Basic._constructor_postprocessor_mapping[Quantity] = {
+    "Add" : [_Quantity_constructor_postprocessor_Add],
+}

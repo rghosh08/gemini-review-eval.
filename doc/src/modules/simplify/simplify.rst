@@ -97,24 +97,24 @@ powdenest
 ^^^^^^^^^
 .. autofunction:: powdenest
 
-Combinatorial simplification
-----------------------------
+Combinatrial simplification
+---------------------------
 .. module:: sympy.simplify.combsimp
 
 combsimp
 ^^^^^^^^
 .. autofunction:: combsimp
 
-Square Root Denesting
----------------------
+Square Root Denest
+------------------
 .. module:: sympy.simplify.sqrtdenest
 
 sqrtdenest
 ^^^^^^^^^^
 .. autofunction:: sqrtdenest
 
-Common Subexpression Elimination
---------------------------------
+Common Subexpresion Elimination
+-------------------------------
 .. module:: sympy.simplify.cse_main
 
 cse

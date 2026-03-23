@@ -5,7 +5,6 @@ from sympy.core.mul import Mul
 from sympy.core.singleton import S
 from sympy.core.symbol import symbols
 from sympy.concrete.expr_with_intlimits import ExprWithIntLimits
-from sympy.core.exprtools import factor_terms
 from sympy.functions.elementary.exponential import exp, log
 from sympy.polys import quo, roots
 from sympy.simplify import powsimp
@@ -276,9 +275,18 @@ class Product(ExprWithIntLimits):
             return poly.LC()**(n - a + 1) * A * B
 
         elif term.is_Add:
-            factored = factor_terms(term, fraction=True)
-            if factored.is_Mul:
-                return self._eval_product(factored, (k, a, n))
+            p, q = term.as_numer_denom()
+            q = self._eval_product(q, (k, a, n))
+            if q.is_Number:
+
+                # There is expression, which couldn't change by
+                # as_numer_denom(). E.g. n**(2/3) + 1 --> (n**(2/3) + 1, 1).
+                # We have to catch this case.
+
+                p = sum([self._eval_product(i, (k, a, n)) for i in p.as_coeff_Add()])
+            else:
+                p = self._eval_product(p, (k, a, n))
+            return p / q
 
         elif term.is_Mul:
             exclude, include = [], []
@@ -318,7 +326,7 @@ class Product(ExprWithIntLimits):
             else:
                 return f
 
-    def _eval_simplify(self, ratio, measure, rational, inverse):
+    def _eval_simplify(self, ratio, measure):
         from sympy.simplify.simplify import product_simplify
         return product_simplify(self)
 

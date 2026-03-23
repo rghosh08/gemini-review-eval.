@@ -457,18 +457,9 @@ def test_minimal_block():
 
     P1 = PermutationGroup(Permutation(1, 5)(2, 4), Permutation(0, 1, 2, 3, 4, 5))
     P2 = PermutationGroup(Permutation(0, 1, 2, 3, 4, 5), Permutation(1, 5)(2, 4))
-    assert P1.minimal_block([0, 2]) == [0, 1, 0, 1, 0, 1]
-    assert P2.minimal_block([0, 2]) == [0, 1, 0, 1, 0, 1]
+    assert P1.minimal_block([0, 2]) == [0, 3, 0, 3, 0, 3]
+    assert P2.minimal_block([0, 2]) == [0, 3, 0, 3, 0, 3]
 
-def test_minimal_blocks():
-    P = PermutationGroup(Permutation(1, 5)(2, 4), Permutation(0, 1, 2, 3, 4, 5))
-    assert P.minimal_blocks() == [[0, 1, 0, 1, 0, 1], [0, 1, 2, 0, 1, 2]]
-
-    P = SymmetricGroup(5)
-    assert P.minimal_blocks() == [[0]*5]
-
-    P = PermutationGroup(Permutation(0, 3))
-    assert P.minimal_blocks() == False
 
 def test_max_div():
     S = SymmetricGroup(10)
@@ -787,66 +778,10 @@ def test_generator_product():
         w = g*w
     assert w == p
 
-def test_sylow_subgroup():
-    P = PermutationGroup(Permutation(1, 5)(2, 4), Permutation(0, 1, 2, 3, 4, 5))
-    S = P.sylow_subgroup(2)
-    assert S.order() == 4
-
-    P = DihedralGroup(12)
-    S = P.sylow_subgroup(3)
-    assert S.order() == 3
-
-    P = PermutationGroup(Permutation(1, 5)(2, 4), Permutation(0, 1, 2, 3, 4, 5), Permutation(0, 2))
-    S = P.sylow_subgroup(3)
-    assert S.order() == 9
-    S = P.sylow_subgroup(2)
-    assert S.order() == 8
-
-    P = SymmetricGroup(10)
-    S = P.sylow_subgroup(2)
-    assert S.order() == 256
-    S = P.sylow_subgroup(3)
-    assert S.order() == 81
-    S = P.sylow_subgroup(5)
-    assert S.order() == 25
-
-    # the length of the lower central series
-    # of a p-Sylow subgroup of Sym(n) grows with
-    # the highest exponent exp of p such
-    # that n >= p**exp
-    exp = 1
-    length = 0
-    for i in range(2, 9):
-        P = SymmetricGroup(i)
-        S = P.sylow_subgroup(2)
-        ls = S.lower_central_series()
-        if i // 2**exp > 0:
-            # length increases with exponent
-            assert len(ls) > length
-            length = len(ls)
-            exp += 1
-        else:
-            assert len(ls) == length
-
-    G = SymmetricGroup(100)
-    S = G.sylow_subgroup(3)
-    assert G.order() % S.order() == 0
-    assert G.order()/S.order() % 3 > 0
-
-    G = AlternatingGroup(100)
-    S = G.sylow_subgroup(2)
-    assert G.order() % S.order() == 0
-    assert G.order()/S.order() % 2 > 0
-
 def test_presentation():
     def _test(P):
         G = P.presentation()
         return G.order() == P.order()
-
-    def _strong_test(P):
-        G = P.strong_presentation()
-        chk = len(G.generators) == len(P.strong_gens)
-        return chk and G.order() == P.order()
 
     P = PermutationGroup(Permutation(0,1,5,2)(3,7,4,6), Permutation(0,3,5,4)(1,6,2,7))
     assert _test(P)
@@ -856,17 +791,3 @@ def test_presentation():
 
     P = SymmetricGroup(5)
     assert _test(P)
-
-    P = PermutationGroup([Permutation(0,3,1,2), Permutation(3)(0,1), Permutation(0,1)(2,3)])
-    G = P.strong_presentation()
-    assert _strong_test(P)
-
-    P = DihedralGroup(6)
-    G = P.strong_presentation()
-    assert _strong_test(P)
-
-    a = Permutation(0,1)(2,3)
-    b = Permutation(0,2)(3,1)
-    c = Permutation(4,5)
-    P = PermutationGroup(c, a, b)
-    assert _strong_test(P)

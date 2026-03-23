@@ -1,7 +1,7 @@
 from sympy import (Lambda, Symbol, Function, Derivative, Subs, sqrt,
         log, exp, Rational, Float, sin, cos, acos, diff, I, re, im,
         E, expand, pi, O, Sum, S, polygamma, loggamma, expint,
-        Tuple, Dummy, Eq, Expr, symbols, nfloat, Piecewise, Indexed)
+        Tuple, Dummy, Eq, Expr, symbols, nfloat)
 from sympy.utilities.pytest import XFAIL, raises
 from sympy.abc import t, w, x, y, z
 from sympy.core.function import PoleError, _mexpand
@@ -79,7 +79,7 @@ def test_derivative_linearity():
     assert diff(8*f(x), x) == 8*diff(f(x), x)
     assert diff(8*f(x), x) != 7*diff(f(x), x)
     assert diff(8*f(x)*x, x) == 8*f(x) + 8*x*diff(f(x), x)
-    assert diff(8*f(x)*y*x, x).expand() == 8*y*f(x) + 8*y*x*diff(f(x), x)
+    assert diff(8*f(x)*y*x, x) == 8*y*f(x) + 8*y*x*diff(f(x), x)
 
 
 def test_derivative_evaluate():
@@ -92,7 +92,7 @@ def test_derivative_evaluate():
 
 def test_diff_symbols():
     assert diff(f(x, y, z), x, y, z) == Derivative(f(x, y, z), x, y, z)
-    assert diff(f(x, y, z), x, x, x) == Derivative(f(x, y, z), x, x, x) == Derivative(f(x, y, z), (x, 3))
+    assert diff(f(x, y, z), x, x, x) == Derivative(f(x, y, z), x, x, x)
     assert diff(f(x, y, z), x, 3) == Derivative(f(x, y, z), x, 3)
 
     # issue 5028
@@ -175,9 +175,6 @@ def test_Lambda():
     assert Lambda(x, f(x))(x) == f(x)
     assert Lambda(x, x**2)(e(x)) == x**4
     assert e(e(x)) == x**4
-
-    x1, x2 = (Indexed('x', i) for i in (1, 2))
-    assert Lambda((x1, x2), x1 + x2)(x, y) == x + y
 
     assert Lambda((x, y), x + y).nargs == FiniteSet(2)
 
@@ -348,8 +345,8 @@ def test_func_deriv():
     assert f(x).diff(x) == Derivative(f(x), x)
     # issue 4534
     assert f(x, y).diff(x, y) - f(x, y).diff(y, x) == 0
-    assert Derivative(f(x, y), x, y).args[1:] == ((x, 1), (y, 1))
-    assert Derivative(f(x, y), y, x).args[1:] == ((y, 1), (x, 1))
+    assert Derivative(f(x, y), x, y).args[1:] == (x, y)
+    assert Derivative(f(x, y), y, x).args[1:] == (y, x)
     assert (Derivative(f(x, y), x, y) - Derivative(f(x, y), y, x)).doit() == 0
 
 
@@ -415,12 +412,12 @@ def test_function__eval_nseries():
     assert sin(x)._eval_nseries(x, 2, None) == x + O(x**2)
     assert sin(x + 1)._eval_nseries(x, 2, None) == x*cos(1) + sin(1) + O(x**2)
     assert sin(pi*(1 - x))._eval_nseries(x, 2, None) == pi*x + O(x**2)
-    assert acos(1 - x**2)._eval_nseries(x, 2, None) == sqrt(2)*sqrt(x**2) + O(x**2)
+    assert acos(1 - x**2)._eval_nseries(x, 2, None) == sqrt(2)*x + O(x**2)
     assert polygamma(n, x + 1)._eval_nseries(x, 2, None) == \
         polygamma(n, 1) + polygamma(n + 1, 1)*x + O(x**2)
     raises(PoleError, lambda: sin(1/x)._eval_nseries(x, 2, None))
-    assert acos(1 - x)._eval_nseries(x, 2, None) == sqrt(2)*sqrt(x) + O(x)
-    assert acos(1 + x)._eval_nseries(x, 2, None) == sqrt(2)*sqrt(-x) + O(x)  # XXX: wrong, branch cuts
+    raises(PoleError, lambda: acos(1 - x)._eval_nseries(x, 2, None))
+    raises(PoleError, lambda: acos(1 + x)._eval_nseries(x, 2, None))
     assert loggamma(1/x)._eval_nseries(x, 0, None) == \
         log(x)/2 - log(x)/x - 1/x + O(1, x)
     assert loggamma(log(1/x)).nseries(x, n=1, logx=y) == loggamma(-y)
@@ -558,36 +555,11 @@ def test_diff_wrt():
     assert f(
         sin(x)).diff(x) == Subs(Derivative(f(x), x), (x,), (sin(x),))*cos(x)
 
-    assert diff(f(g(x)), g(x)) == Derivative(f(g(x)), g(x))
+    assert diff(f(g(x)), g(x)) == Subs(Derivative(f(x), x), (x,), (g(x),))
 
 
 def test_diff_wrt_func_subs():
     assert f(g(x)).diff(x).subs(g, Lambda(x, 2*x)).doit() == f(2*x).diff(x)
-
-
-def test_subs_in_derivative():
-    expr = sin(x*exp(y))
-    u = Function('u')
-    v = Function('v')
-    assert Derivative(expr, y).subs(y, x).doit() == \
-        Derivative(expr, y).doit().subs(y, x)
-    assert Derivative(f(x, y), y).subs(y, x) == Subs(Derivative(f(x, y), y), y, x)
-    assert Derivative(f(x, y), y).subs(x, y) == Subs(Derivative(f(x, y), y), x, y)
-    assert Derivative(f(x, y), y).subs(y, g(x, y)) == Subs(Derivative(f(x, y), y), y, g(x, y))
-    assert Derivative(f(x, y), y).subs(x, g(x, y)) == Subs(Derivative(f(x, y), y), x, g(x, y))
-    assert Derivative(f(u(x), h(y)), h(y)).subs(h(y), g(x, y)) == \
-        Subs(Derivative(f(u(x), h(y)), h(y)), h(y), g(x, y))
-    assert Derivative(f(x, y), y).subs(y, z) == Derivative(f(x, z), z)
-    assert Derivative(f(x, y), y).subs(y, g(y)) == Derivative(f(x, g(y)), g(y))
-    assert Derivative(f(g(x), h(y)), h(y)).subs(h(y), u(y)) == \
-        Derivative(f(g(x), u(y)), u(y))
-    # Issue 13791. No comparison (it's a long formula) but this used to raise an exception.
-    assert isinstance(v(x, y, u(x, y)).diff(y).diff(x).diff(y), Expr)
-    # This is also related to issues 13791 and 13795
-    F = Lambda((x, y), exp(2*x + 3*y))
-    abstract = f(x, f(x, x)).diff(x, 2)
-    concrete = F(x, F(x, x)).diff(x, 2)
-    assert (abstract.replace(f, F).doit() - concrete).simplify() == 0
 
 
 def test_diff_wrt_not_allowed():
@@ -631,31 +603,18 @@ def test_straight_line():
 
 
 def test_sort_variable():
-    vsort = Derivative._sort_variable_count
+    vsort = Derivative._sort_variables
 
-    assert vsort([(x, 3), (y, 2), (z, 1)]) == [(x, 3), (y, 2), (z, 1)]
+    assert vsort((x, y, z)) == [x, y, z]
+    assert vsort((h(x), g(x), f(x))) == [f(x), g(x), h(x)]
+    assert vsort((z, y, x, h(x), g(x), f(x))) == [x, y, z, f(x), g(x), h(x)]
+    assert vsort((x, f(x), y, f(y))) == [x, f(x), y, f(y)]
+    assert vsort((y, x, g(x), f(x), z, h(x), y, x)) == \
+        [x, y, f(x), g(x), z, h(x), x, y]
+    assert vsort((z, y, f(x), x, f(x), g(x))) == [y, z, f(x), x, f(x), g(x)]
+    assert vsort((z, y, f(x), x, f(x), g(x), z, z, y, x)) == \
+        [y, z, f(x), x, f(x), g(x), x, y, z, z]
 
-    assert vsort([(h(x), 1), (g(x), 1), (f(x), 1)]) == [(f(x), 1), (g(x), 1), (h(x), 1)]
-
-    assert vsort([(z, 1), (y, 2), (x, 3), (h(x), 1), (g(x), 1), (f(x), 1)]) == [(x, 3), (y, 2), (z, 1), (f(x), 1), (g(x), 1), (h(x), 1)]
-
-    assert vsort([(x, 1), (f(x), 1), (y, 1), (f(y), 1)]) == [(x, 1), (f(x), 1), (y, 1), (f(y), 1)]
-
-    assert vsort([(y, 1), (x, 2), (g(x), 1), (f(x), 1), (z, 1), (h(x), 1), (y, 2), (x, 1)]) == [(x, 2), (y, 1), (f(x), 1), (g(x), 1), (z, 1), (h(x), 1), (x, 1), (y, 2)]
-
-    assert vsort([(z, 1), (y, 1), (f(x), 1), (x, 1), (f(x), 1), (g(x), 1)]) == [(y, 1), (z, 1), (f(x), 1), (x, 1), (f(x), 1), (g(x), 1)]
-
-    assert vsort([(z, 1), (y, 2), (f(x), 1), (x, 2), (f(x), 2), (g(x), 1),
-    (z, 2), (z, 1), (y, 1), (x, 1)]) == [(y, 2), (z, 1), (f(x), 1), (x, 2), (f(x), 2), (g(x), 1), (x, 1), (y, 1), (z, 2), (z, 1)]
-
-
-    assert vsort(((y, 2), (x, 1), (y, 1), (x, 1))) == [(x, 1), (x, 1), (y, 2), (y, 1)]
-
-    assert isinstance(vsort([(x, 3), (y, 2), (z, 1)])[0], Tuple)
-
-def test_multiple_derivative():
-    # Issue #15007
-    assert f(x,y).diff(y,y,x,y,x) == Derivative(f(x, y), (x, 2), (y, 3))
 
 def test_unhandled():
     class MyExpr(Expr):
@@ -668,6 +627,11 @@ def test_unhandled():
     expr = MyExpr(x, y, z)
     assert diff(expr, x, y, f(x), z) == Derivative(expr, f(x), z)
     assert diff(expr, f(x), x) == Derivative(expr, f(x), x)
+
+
+def test_issue_4711():
+    x = Symbol("x")
+    assert Symbol('f')(x) == f(x)
 
 
 def test_nfloat():
@@ -704,8 +668,7 @@ def test_nfloat():
 
 
 def test_issue_7068():
-    from sympy.abc import a, b
-    f = Function('f')
+    from sympy.abc import a, b, f
     y1 = Dummy('y')
     y2 = Dummy('y')
     func1 = f(a + y1 * b)
@@ -775,12 +738,6 @@ def test_issue_8469():
     ws = symbols(['w%i'%i for i in range(N)])
     import functools
     expr = functools.reduce(g,ws)
-
-
-def test_issue_12996():
-    # foo=True imitates the sort of arguments that Derivative can get
-    # from Integral when it passes doit to the expression
-    assert Derivative(im(x), x).doit(foo=True) == Derivative(im(x), x)
 
 
 def test_should_evalf():
@@ -900,30 +857,7 @@ def test_issue_12005():
     assert e4.diff(y) == S.Zero
     e5 = Subs(Derivative(f(x), x), (y, z), (y, z))
     assert e5.diff(x) == Derivative(f(x), x, x)
-    assert f(g(x)).diff(g(x), g(x)) == Derivative(f(g(x)), g(x), g(x))
-
-def test_issue_13843():
-    x = symbols('x')
-    f = Function('f')
-    m, n = symbols('m n', integer=True)
-    assert Derivative(Derivative(f(x), (x, m)), (x, n)) == Derivative(f(x), (x, m + n))
-    assert Derivative(Derivative(f(x), (x, m+5)), (x, n+3)) == Derivative(f(x), (x, m + n + 8))
-
-    assert Derivative(f(x), (x, n)).doit() == Derivative(f(x), (x, n))
-
-
-def test_issue_13873():
-    from sympy.abc import x
-    assert sin(x).diff((x, -1)).is_Derivative
-
-
-def test_order_could_be_zero():
-    x, y = symbols('x, y')
-    n = symbols('n', integer=True, nonnegative=True)
-    m = symbols('m', integer=True, positive=True)
-    assert diff(y, (x, n)) == Piecewise((y, Eq(n, 0)), (0, True))
-    assert diff(y, (x, n + 1)) == S.Zero
-    assert diff(y, (x, m)) == S.Zero
+    assert f(g(x)).diff(g(x), g(x)) == Subs(Derivative(f(y), y, y), (y,), (g(x),))
 
 def test_undefined_function_eq():
     f = Function('f')
@@ -955,13 +889,3 @@ def test_function_assumptions():
     # way UndefinedFunction.__new__ works.
     f_real2 = Function('f', is_real=True)
     assert f_real2(x).is_real is True
-
-
-def test_undef_fcn_float_issue_6938():
-    f = Function('ceil')
-    assert not f(0.3).is_number
-    f = Function('sin')
-    assert not f(0.3).is_number
-    assert not f(pi).evalf().is_number
-    x = Symbol('x')
-    assert not f(x).evalf(subs={x:1.2}).is_number

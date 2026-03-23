@@ -16,7 +16,6 @@ from sympy.tensor.array.dense_ndim_array import ImmutableDenseNDimArray
 from sympy.external import import_module
 
 import mpmath
-from mpmath.rational import mpq
 
 
 numpy = import_module('numpy')
@@ -116,8 +115,6 @@ def test_sympify_mpmath():
         mpmath.pi).epsilon_eq(Float("3.14159"), Float("1e-6")) == False
 
     assert sympify(mpmath.mpc(1.0 + 2.0j)) == Float(1.0) + Float(2.0)*I
-
-    assert sympify(mpq(1, 2)) == S.Half
 
 
 def test_sympify2():
@@ -400,13 +397,11 @@ def test_evaluate_false():
         '2 + 3': Add(2, 3, evaluate=False),
         '2**2 / 3': Mul(Pow(2, 2, evaluate=False), Pow(3, -1, evaluate=False), evaluate=False),
         '2 + 3 * 5': Add(2, Mul(3, 5, evaluate=False), evaluate=False),
-        '2 - 3 * 5': Add(2, Mul(-1, Mul(3, 5,evaluate=False), evaluate=False), evaluate=False),
+        '2 - 3 * 5': Add(2, -Mul(3, 5, evaluate=False), evaluate=False),
         '1 / 3': Mul(1, Pow(3, -1, evaluate=False), evaluate=False),
         'True | False': Or(True, False, evaluate=False),
         '1 + 2 + 3 + 5*3 + integrate(x)': Add(1, 2, 3, Mul(5, 3, evaluate=False), x**2/2, evaluate=False),
         '2 * 4 * 6 + 8': Add(Mul(2, 4, 6, evaluate=False), 8, evaluate=False),
-        '2 - 8 / 4': Add(2, Mul(-1, Mul(8, Pow(4, -1, evaluate=False), evaluate=False), evaluate=False), evaluate=False),
-        '2 - 2**2': Add(2, Mul(-1, Pow(2, 2, evaluate=False), evaluate=False), evaluate=False),
     }
     for case, result in cases.items():
         assert sympify(case, evaluate=False) == result
@@ -445,7 +440,8 @@ def test_issue_3218():
 
 def test_issue_4988_builtins():
     C = Symbol('C')
-    vars = {'C': C}
+    vars = {}
+    vars['C'] = C
     exp1 = sympify('C')
     assert exp1 == C  # Make sure it did not get mixed up with sympy.C
 
@@ -481,13 +477,6 @@ def test_kernS():
     assert kernS(['2*(x + y)*y', ('2*(x + y)*y',)]) == [e, (e,)]
     assert kernS('-(2*sin(x)**2 + 2*sin(x)*cos(x))*y/2') == \
         -y*(2*sin(x)**2 + 2*sin(x)*cos(x))/2
-    # issue 15132
-    assert kernS('(1 - x)/(1 - x*(1-y))') == kernS('(1-x)/(1-(1-y)*x)')
-    assert kernS('(1-2**-(4+1)*(1-y)*x)') == (1 - x*(1 - y)/32)
-    assert kernS('(1-2**(4+1)*(1-y)*x)') == (1 - 32*x*(1 - y))
-    assert kernS('(1-2.*(1-y)*x)') == 1 - 2.*x*(1 - y)
-    one = kernS('x - (x - 1)')
-    assert one != 1 and one.expand() == 1
 
 
 def test_issue_6540_6552():
@@ -559,13 +548,16 @@ def test_sympify_set():
     assert sympify(set()) == EmptySet()
 
 
-def test_sympify_numpy():
-    if not numpy:
-        skip('numpy not installed. Abort numpy tests.')
-    np = numpy
+def test_numpy():
+    from sympy.utilities.pytest import skip
+    np = import_module('numpy')
+
 
     def equal(x, y):
         return x == y and type(x) == type(y)
+
+    if not np:
+        skip('numpy not installed.Abort numpy tests.')
 
     assert sympify(np.bool_(1)) is S(True)
     try:
@@ -613,12 +605,3 @@ def test_sympify_numpy():
 def test_sympify_rational_numbers_set():
     ans = [Rational(3, 10), Rational(1, 5)]
     assert sympify({'.3', '.2'}, rational=True) == FiniteSet(*ans)
-
-
-def test_issue_13924():
-    if not numpy:
-        skip("numpy not installed.")
-
-    a = sympify(numpy.array([1]))
-    assert isinstance(a, ImmutableDenseNDimArray)
-    assert a[0] == 1

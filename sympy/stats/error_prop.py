@@ -1,4 +1,4 @@
-"""Tools for arithmetic error propagation."""
+"""Tools for arithmetic error propogation."""
 from __future__ import print_function, division
 from itertools import repeat, combinations
 

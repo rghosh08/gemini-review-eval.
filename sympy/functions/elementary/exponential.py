@@ -152,9 +152,9 @@ class exp_polar(ExpBase):
     is_polar = True
     is_comparable = False  # cannot be evalf'd
 
-    def _eval_Abs(self):   # Abs is never a polar number
-        from sympy.functions.elementary.complexes import re
-        return exp(re(self.args[0]))
+    def _eval_Abs(self):
+        from sympy import expand_mul
+        return sqrt( expand_mul(self * self.conjugate()) )
 
     def _eval_evalf(self, prec):
         """ Careful! any evalf of polar numbers is flaky """
@@ -229,8 +229,6 @@ class exp(ExpBase):
     def eval(cls, arg):
         from sympy.assumptions import ask, Q
         from sympy.calculus import AccumBounds
-        from sympy.sets.setexpr import SetExpr
-        from sympy.matrices.matrices import MatrixBase
         if arg.is_Number:
             if arg is S.NaN:
                 return S.NaN
@@ -242,14 +240,10 @@ class exp(ExpBase):
                 return S.Infinity
             elif arg is S.NegativeInfinity:
                 return S.Zero
-        elif arg is S.ComplexInfinity:
-            return S.NaN
-        elif isinstance(arg, log):
+        elif arg.func is log:
             return arg.args[0]
         elif isinstance(arg, AccumBounds):
             return AccumBounds(exp(arg.min), exp(arg.max))
-        elif isinstance(arg, SetExpr):
-            return arg._eval_func(cls)
         elif arg.is_Mul:
             if arg.is_number or arg.is_Symbol:
                 coeff = arg.coeff(S.Pi*S.ImaginaryUnit)
@@ -277,7 +271,7 @@ class exp(ExpBase):
 
             coeffs, log_term = [coeff], None
             for term in Mul.make_args(terms):
-                if isinstance(term, log):
+                if term.func is log:
                     if log_term is None:
                         log_term = term.args[0]
                     else:
@@ -297,14 +291,14 @@ class exp(ExpBase):
                     add.append(a)
                     continue
                 newa = cls(a)
-                if isinstance(newa, cls):
+                if newa.func is cls:
                     add.append(a)
                 else:
                     out.append(newa)
             if out:
                 return Mul(*out)*cls(Add(*add), evaluate=False)
 
-        elif isinstance(arg, MatrixBase):
+        elif arg.is_Matrix:
             return arg.exp()
 
     @property
@@ -370,9 +364,9 @@ class exp(ExpBase):
             old = exp(old.exp*log(old.base))
         elif old is S.Exp1 and new.is_Function:
             old = exp
-        if isinstance(old, exp) or old is S.Exp1:
+        if old.func is exp or old is S.Exp1:
             f = lambda a: Pow(*a.as_base_exp(), evaluate=False) if (
-                a.is_Pow or isinstance(a, exp)) else a
+                a.is_Pow or a.func is exp) else a
             return Pow._eval_subs(f(self), f(old), new)
 
         if old is exp and not new.is_Function:
@@ -458,15 +452,6 @@ class exp(ExpBase):
         from sympy import tanh
         return (1 + tanh(arg/2))/(1 - tanh(arg/2))
 
-    def _eval_rewrite_as_sqrt(self, arg):
-        from sympy.functions.elementary.trigonometric import sin, cos
-        if arg.is_Mul:
-            coeff = arg.coeff(S.Pi*S.ImaginaryUnit)
-            if coeff and coeff.is_number:
-                cosine, sine = cos(S.Pi*coeff), sin(S.Pi*coeff)
-                if not isinstance(cosine, cos) and not isinstance (sine, sin):
-                    return cosine + S.ImaginaryUnit*sine
-
 
 class log(Function):
     r"""
@@ -500,8 +485,6 @@ class log(Function):
     def eval(cls, arg, base=None):
         from sympy import unpolarify
         from sympy.calculus import AccumBounds
-        from sympy.sets.setexpr import SetExpr
-
         arg = sympify(arg)
 
         if base is not None:
@@ -541,22 +524,19 @@ class log(Function):
                 return S.Infinity
             elif arg is S.NaN:
                 return S.NaN
-            elif arg.is_Rational and arg.p == 1:
-                return -cls(arg.q)
+            elif arg.is_Rational:
+                if arg.q != 1:
+                    return cls(arg.p) - cls(arg.q)
 
-        if arg is S.ComplexInfinity:
-                return S.ComplexInfinity
-        if isinstance(arg, exp) and arg.args[0].is_real:
+        if arg.func is exp and arg.args[0].is_real:
             return arg.args[0]
-        elif isinstance(arg, exp_polar):
+        elif arg.func is exp_polar:
             return unpolarify(arg.exp)
         elif isinstance(arg, AccumBounds):
             if arg.min.is_positive:
                 return AccumBounds(log(arg.min), log(arg.max))
             else:
                 return
-        elif isinstance(arg, SetExpr):
-            return arg._eval_func(cls)
 
         if arg.is_number:
             if arg.is_negative:
@@ -617,8 +597,6 @@ class log(Function):
             p = perfect_power(int(arg))
             if p is not False:
                 return p[1]*self.func(p[0])
-        elif arg.is_Rational:
-            return log(arg.p) - log(arg.q)
         elif arg.is_Mul:
             expr = []
             nonpos = []
@@ -652,15 +630,11 @@ class log(Function):
 
         return self.func(arg)
 
-    def _eval_simplify(self, ratio, measure, rational, inverse):
-        from sympy.simplify.simplify import expand_log, simplify, inversecombine
+    def _eval_simplify(self, ratio, measure):
+        from sympy.simplify.simplify import expand_log, simplify
         if (len(self.args) == 2):
-            return simplify(self.func(*self.args), ratio=ratio, measure=measure,
-                            rational=rational, inverse=inverse)
-        expr = self.func(simplify(self.args[0], ratio=ratio, measure=measure,
-                         rational=rational, inverse=inverse))
-        if inverse:
-            expr = inversecombine(expr)
+            return simplify(self.func(*self.args), ratio=ratio, measure=measure)
+        expr = self.func(simplify(self.args[0], ratio=ratio, measure=measure))
         expr = expand_log(expr, deep=True)
         return min([expr, self], key=measure)
 

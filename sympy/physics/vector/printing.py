@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 
 from sympy import Derivative
-from sympy.core.function import UndefinedFunction, AppliedUndef
+from sympy.core.function import UndefinedFunction
 from sympy.core.symbol import Symbol
 from sympy.interactive.printing import init_printing
 from sympy.printing.conventions import split_super_sub
@@ -50,8 +50,7 @@ class VectorLatexPrinter(LatexPrinter):
         func = expr.func.__name__
         t = dynamicsymbols._t
 
-        if hasattr(self, '_print_' + func) and \
-            not isinstance(type(expr), UndefinedFunction):
+        if hasattr(self, '_print_' + func):
             return getattr(self, '_print_' + func)(expr, exp)
         elif isinstance(type(expr), UndefinedFunction) and (expr.args == (t,)):
 
@@ -121,10 +120,10 @@ class VectorLatexPrinter(LatexPrinter):
 
     def _print_Derivative(self, der_expr):
         from sympy.physics.vector.functions import dynamicsymbols
-        # make sure it is in the right form
+        # make sure it is an the right form
         der_expr = der_expr.doit()
         if not isinstance(der_expr, Derivative):
-            return r"\left(%s\right)" % self.doprint(der_expr)
+            return self.doprint(der_expr)
 
         # check if expr is a dynamicsymbol
         from sympy.core.function import AppliedUndef
@@ -151,6 +150,13 @@ class VectorLatexPrinter(LatexPrinter):
         if len(base_split) is not 1:
             base += '_' + base_split[1]
         return base
+
+    def parenthesize(self, item, level, strict=False):
+        item_latex = self._print(item)
+        if item_latex.startswith(r"\dot") or item_latex.startswith(r"\ddot") or item_latex.startswith(r"\dddot"):
+            return self._print(item)
+        else:
+            return LatexPrinter.parenthesize(self, item, level, strict)
 
 
 class VectorPrettyPrinter(PrettyPrinter):
