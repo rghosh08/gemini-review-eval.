@@ -2,13 +2,13 @@
 Essential Classes in sympy.vector (docstrings)
 ==============================================
 
-CoordSys3D
+CoordSysCartesian
 =================
 
-.. autoclass:: sympy.vector.coordsysrect.CoordSys3D
+.. autoclass:: sympy.vector.coordsysrect.CoordSysCartesian
    :members:
 
-   .. automethod:: sympy.vector.coordsysrect.CoordSys3D.__init__
+   .. automethod:: sympy.vector.coordsysrect.CoordSysCartesian.__init__
 
 
 Vector
